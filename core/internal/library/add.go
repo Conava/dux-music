@@ -1,6 +1,7 @@
 package library
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
+	"github.com/Conava/dux-music/core/internal/reach"
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
@@ -224,6 +226,7 @@ func (m *Manager) Remove(ctx context.Context, id string) error {
 	delete(m.pacers, id)
 	m.changes.Add(1)
 	delete(m.syncOff, id)
+	delete(m.queueOff, id)
 	delete(m.shown, id)
 	delete(m.lists, id)
 	// The user removed it: the queue passes over its tracks without a notice
@@ -232,6 +235,12 @@ func (m *Manager) Remove(ctx context.Context, id string) error {
 	m.mu.Unlock()
 	if src != nil {
 		_ = src.Close()
+	}
+	// It names the server's address.
+	if dir := cmp.Or(m.env.StateDir, m.env.CacheDir); dir != "" {
+		if err := os.Remove(reach.StateFile(dir, id)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			log.Warnf("library %s: can't remove what was known of its server: %v", id, err)
+		}
 	}
 	if off := m.offline.Load(); off != nil {
 		if err := (*off).Clear(ctx, id); err != nil {

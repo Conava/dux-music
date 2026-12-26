@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/Conava/dux-music/core/internal/reach"
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
@@ -29,7 +30,8 @@ func TestProbe(t *testing.T) {
 		{"web page", 200, `<html></html>`, 200, `true`, nil, source.ErrNotRecognized},
 		{"other json", 200, `{"subsonic-response":{}}`, 200, `true`, nil, source.ErrNotRecognized},
 		{"not found", 404, `nope`, 200, `true`, nil, source.ErrNotRecognized},
-		{"behind a login", 401, ``, 200, `true`, nil, source.ErrNotRecognized},
+		{"behind a login", 401, ``, 200, `true`, nil, reach.ErrRefused},
+		{"forbidden", 403, ``, 200, `true`, nil, reach.ErrRefused},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

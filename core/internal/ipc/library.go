@@ -47,7 +47,7 @@ func RegisterLibraries(r *Registry, d *Deps) {
 		MethodSpec{Name: "libraries.list", Desc: "Configured libraries with capabilities and errors", Read: true},
 		MethodSpec{Name: "libraries.kinds", Desc: "Library kinds that can be added: local (folders), subsonic ((Open)Subsonic), jellyfin, ytmusic (YouTube Music)", Read: true},
 		MethodSpec{Name: "libraries.quickConnectKinds", Desc: "The kinds that sign in with Quick Connect", Read: true},
-		MethodSpec{Name: "libraries.add", Desc: "Add a library; a local one is scanned right away", Params: []ParamSpec{Req("kind", "one of libraries.kinds"), Req("name", ""), Opt("folders", "local: absolute folders"), Opt("subfolders", "local: true|false, read folders below each folder; default true"), Opt("url", "server address"), Opt("username", "server account"), Opt("password", "server password; stored in the keyring"), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey"), Opt("session", "browser sign-in: a ticket from libraries.importSession, instead of url, username and password; name defaults to the kind's"), Opt("anonymous", "true|false: a browser sign-in kind without an account (libraries.sessionKinds says which); no session is stored, hearts stay in the app; instead of session"), Opt("fingerprint", fingerprintDesc)}},
+		MethodSpec{Name: "libraries.add", Desc: "Add a library; a local one is scanned right away", Params: []ParamSpec{Req("kind", "one of libraries.kinds"), Req("name", ""), Opt("folders", "local: absolute folders"), Opt("subfolders", "local: true|false, read folders below each folder; default true"), Opt("url", "server address"), Opt("username", "server account"), Opt("password", "server password; stored in the keyring"), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey"), Opt("session", "browser sign-in: a ticket from libraries.importSession, instead of url, username and password; name defaults to the kind's"), Opt("anonymous", "true|false: a browser sign-in kind without an account (libraries.sessionKinds says which); no session is stored, hearts stay in the app; instead of session"), Opt("fingerprint", fingerprintDesc), Opt("clientCert", "full path of a PKCS #12 file (.p12, .pfx)"), Opt("clientCertPassword", "stored in the keyring"), Opt("headers", headersDesc)}},
 		MethodSpec{Name: "libraries.remove", Desc: "Remove a library and its index", Params: []ParamSpec{Req("library", "")}},
 		MethodSpec{Name: "libraries.scan", Desc: "Rescan a library or sync a server's catalog; progress on the libraries topic. A sync that would remove much of the app's copy (the server lists no tracks, under half of them, or under half of the favorites) removes nothing and sends a scanConfirm event with tracks and favorites to remove; confirm=true runs it again and lets it through", Params: []ParamSpec{Req("library", ""), Opt("confirm", "true|false: let a sync remove what scanConfirm reported; default false"), Opt("tracks", "with confirm: the tracks scanConfirm reported; a sync that would remove more asks again"), Opt("favorites", "with confirm: the favorites scanConfirm reported; a sync that would remove more asks again")}},
 		MethodSpec{Name: "libraries.ping", Desc: "Check a remote library's server", Params: []ParamSpec{Req("library", "")}, Read: true},
@@ -55,10 +55,10 @@ func RegisterLibraries(r *Registry, d *Deps) {
 		MethodSpec{Name: "libraries.setEnabled", Desc: "Turn a library on or off", Params: []ParamSpec{Req("library", ""), Req("enabled", "true|false")}},
 		MethodSpec{Name: "libraries.setOptions", Desc: "Change a library's options; answers the library", Params: []ParamSpec{Req("library", ""), Opt("syncFavorites", "true|false: take the service's likes and send hearts to it; off keeps hearts in the app"), Opt("hideAI", "true|false: hide AI-generated music from what the service suggests or finds (YouTube Music); default true"), Opt("syncQueue", "true|false: keep the play queue on the server for other devices ((Open)Subsonic); default true")}},
 		MethodSpec{Name: "libraries.retry", Desc: "Check an unavailable library again now", Params: []ParamSpec{Req("library", "")}},
-		MethodSpec{Name: "libraries.quickConnect", Desc: "Request a Quick Connect code for a new library (kind, url, name) or to sign in again to one (library); the library is added or updated once the code is approved, reported by a quickConnect event", Params: []ParamSpec{Opt("library", "sign in again to this library"), Opt("kind", "a server kind from libraries.kinds"), Opt("url", ""), Opt("name", ""), Opt("fingerprint", fingerprintDesc)}},
+		MethodSpec{Name: "libraries.quickConnect", Desc: "Request a Quick Connect code for a new library (kind, url, name) or to sign in again to one (library); the library is added or updated once the code is approved, reported by a quickConnect event", Params: []ParamSpec{Opt("library", "sign in again to this library"), Opt("kind", "a server kind from libraries.kinds"), Opt("url", ""), Opt("name", ""), Opt("fingerprint", fingerprintDesc), Opt("clientCert", "full path of a PKCS #12 file (.p12, .pfx)"), Opt("clientCertPassword", "stored in the keyring"), Opt("headers", headersDesc)}},
 		MethodSpec{Name: "libraries.quickConnectCancel", Desc: "Stop waiting for a Quick Connect approval", Params: []ParamSpec{Req("session", "from libraries.quickConnect")}},
-		MethodSpec{Name: "libraries.probe", Desc: "Check that a server address answers like the kind, without signing in", Params: []ParamSpec{Req("kind", "a server kind from libraries.kinds"), Req("url", ""), Opt("fingerprint", fingerprintDesc)}, Read: true},
-		MethodSpec{Name: "libraries.test", Desc: "Ping a server without adding it", Params: []ParamSpec{Req("kind", "a server kind from libraries.kinds"), Req("url", ""), Opt("username", ""), Opt("password", ""), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey"), Opt("fingerprint", fingerprintDesc)}, Read: true},
+		MethodSpec{Name: "libraries.probe", Desc: "Check that a server address answers like the kind, without signing in", Params: []ParamSpec{Req("kind", "a server kind from libraries.kinds"), Req("url", ""), Opt("fingerprint", fingerprintDesc), Opt("clientCert", "full path of a PKCS #12 file (.p12, .pfx)"), Opt("clientCertPassword", "stored in the keyring"), Opt("headers", headersDesc)}, Read: true},
+		MethodSpec{Name: "libraries.test", Desc: "Ping a server without adding it", Params: []ParamSpec{Opt("library", "editing: reach the server as this library does while the host is unchanged"), Req("kind", "a server kind from libraries.kinds"), Req("url", ""), Opt("username", ""), Opt("password", ""), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey"), Opt("fingerprint", fingerprintDesc), Opt("clientCert", "full path of a PKCS #12 file (.p12, .pfx)"), Opt("clientCertPassword", "stored in the keyring"), Opt("headers", headersDesc)}, Read: true},
 		MethodSpec{Name: "libraries.setConnection", Desc: "Change how a server is reached: a second address, an accepted certificate, a client certificate, an extra request header", Params: []ParamSpec{Req("library", ""), Opt("secondAddress", "used when the first doesn't answer; empty removes it"), Opt("certificate", "host:port of an address whose certificate to accept; with an empty fingerprint it is forgotten"), Opt("fingerprint", fingerprintDesc), Opt("clientCert", "full path of a PKCS #12 file (.p12, .pfx); empty removes it"), Opt("clientCertPassword", "stored in the keyring"), Opt("header", "name of an extra request header"), Opt("value", "its value, stored in the keyring; empty removes the header")}},
 	)
 	r.Group("browse", func(ctx context.Context, w *ConnWriter, req Request) { handleBrowse(ctx, w, req, *d) },
@@ -86,6 +86,8 @@ func RegisterLibraries(r *Registry, d *Deps) {
 	)
 }
 
+const headersDesc = "extra request headers as {name: value}, stored in the keyring"
+
 const fingerprintDesc = "SHA-256 fingerprint of a certificate that isn't publicly trusted, to accept it"
 
 func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
@@ -106,6 +108,12 @@ func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 		w.Respond(req.ID, deps.Libraries.QuickConnectKinds())
 	case "libraries.add":
 		config, secrets := libraryParams(p, false)
+		if _, server := config["url"]; server {
+			if err := connectionParams(p).Apply(config, secrets); err != nil {
+				respondErr(w, req.ID, err)
+				return
+			}
+		}
 		kind, name, ticket := Str(p, "kind"), Str(p, "name"), Str(p, "session")
 		if err := kindOnlyParams(deps.KindOptions, p, config, kind); err != nil {
 			respondErr(w, req.ID, err)
@@ -212,18 +220,42 @@ func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 		answer(w, req.ID)(deps.Libraries.Retry(ctx, lib))
 	case "libraries.quickConnect":
 		config, _ := libraryParams(p, false)
-		session, code, err := deps.Libraries.QuickConnectStart(ctx, lib, Str(p, "kind"), Str(p, "name"), config)
+		secrets := map[string]string{}
+		if lib == "" {
+			if err := connectionParams(p).Apply(config, secrets); err != nil {
+				respondErr(w, req.ID, err)
+				return
+			}
+		}
+		session, code, err := deps.Libraries.QuickConnectStart(ctx, lib, Str(p, "kind"), Str(p, "name"), config, secrets)
 		replyServer(w, req.ID)(map[string]string{"session": session, "code": code}, err)
 	case "libraries.quickConnectCancel":
 		deps.Libraries.QuickConnectCancel(Str(p, "session"))
 		ReplyOK(w, req.ID, nil)
 	case "libraries.probe":
-		replyServer(w, req.ID)(deps.Libraries.ProbeAddress(ctx, Str(p, "kind"), Str(p, "url"), trusted(p)))
+		replyServer(w, req.ID)(deps.Libraries.ProbeAddress(ctx, Str(p, "kind"), Str(p, "url"), connectionParams(p)))
 	case "libraries.setConnection":
-		err := deps.Libraries.SetConnection(ctx, lib, connectionChange(p))
-		replyServer(w, req.ID)(map[string]bool{"ok": err == nil}, err)
+		change := connectionChange(p)
+		err := deps.Libraries.SetConnection(ctx, lib, change)
+		saved := connectionSaved{OK: err == nil}
+		// Saved, but the address the user just typed doesn't work.
+		if err == nil && change.SecondAddress != nil && *change.SecondAddress != "" {
+			if problem := deps.Libraries.SecondAddressProblem(lib); problem != nil {
+				warning := serverReply(problem)
+				saved.Warning = &warning
+			}
+		}
+		replyServer(w, req.ID)(saved, err)
 	case "libraries.test":
 		config, secrets := libraryParams(p, true)
+		if lib != "" {
+			replyServer(w, req.ID)(deps.Libraries.TestLibrary(ctx, lib, Str(p, "kind"), config, secrets))
+			return
+		}
+		if err := connectionParams(p).Apply(config, secrets); err != nil {
+			respondErr(w, req.ID, err)
+			return
+		}
 		replyServer(w, req.ID)(deps.Libraries.Test(ctx, Str(p, "kind"), config, secrets))
 	}
 }
@@ -388,6 +420,24 @@ func trusted(p map[string]any) map[string]any {
 		return nil
 	}
 	return map[string]any{reach.HostPort(u): print}
+}
+
+type connectionSaved struct {
+	OK      bool        `json:"ok"`
+	Warning *codedError `json:"warning,omitempty"`
+}
+
+// connectionParams is what reaching a server that isn't a library yet takes.
+func connectionParams(p map[string]any) library.Connection {
+	c := library.Connection{Trust: trusted(p), ClientCert: strings.TrimSpace(Str(p, "clientCert")),
+		ClientCertPassword: Str(p, "clientCertPassword"), Headers: map[string]string{}}
+	headers, _ := p["headers"].(map[string]any)
+	for name, v := range headers {
+		if value, ok := v.(string); ok {
+			c.Headers[strings.TrimSpace(name)] = value
+		}
+	}
+	return c
 }
 
 func connectionChange(p map[string]any) library.ConnectionChange {

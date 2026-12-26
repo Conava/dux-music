@@ -16,6 +16,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/Conava/dux-music/core/internal/reach"
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
@@ -151,6 +152,8 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, body
 		c.serverDate.Store(d.Unix())
 	}
 	switch {
+	case resp.StatusCode == http.StatusBadRequest && errors.Is(reach.Answered(resp), reach.ErrNeedsClientCert):
+		return fmt.Errorf("%s: %w", endpointName(path), reach.ErrNeedsClientCert)
 	case resp.StatusCode == http.StatusUnauthorized:
 		return fmt.Errorf("%s: %w", endpointName(path), ErrUnauthorized)
 	case resp.StatusCode < 200 || resp.StatusCode > 299:

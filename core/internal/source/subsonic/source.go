@@ -133,7 +133,7 @@ func anonymousPing(ctx context.Context, hc *http.Client, base *url.URL) (envelop
 		return envelope{}, fmt.Errorf("ping: %w", err)
 	}
 	defer resp.Body.Close()
-	if err := reach.Answered(resp.StatusCode); err != nil {
+	if err := reach.Answered(resp); err != nil {
 		return envelope{}, err
 	}
 	body, err := source.ReadCapped(resp.Body, 1<<20)

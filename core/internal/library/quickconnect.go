@@ -78,11 +78,11 @@ func withAuth(config map[string]any) map[string]any {
 }
 
 // QuickConnectStart requests a code from the server of a new library (kind,
-// name, config) or of the existing library libID, which signs in again. It
+// name, config, secrets) or of the existing library libID, which signs in again. It
 // returns the session id and the code to show. The library is added or
 // updated once the code is approved, and a quickConnect event on the
 // libraries topic reports how it ended. One request runs at a time.
-func (m *Manager) QuickConnectStart(ctx context.Context, libID, kind, name string, config map[string]any) (session, code string, err error) {
+func (m *Manager) QuickConnectStart(ctx context.Context, libID, kind, name string, config map[string]any, secrets map[string]string) (session, code string, err error) {
 	var lib source.Library
 	if libID != "" {
 		if lib, err = m.library(ctx, libID); err != nil {
@@ -100,6 +100,7 @@ func (m *Manager) QuickConnectStart(ctx context.Context, libID, kind, name strin
 	}
 	lib.Config = withAuth(config)
 	vals := map[string]string{}
+	maps.Copy(vals, secrets)
 	var base source.Secrets
 	if libID != "" {
 		base = m.env.Secrets

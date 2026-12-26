@@ -1431,11 +1431,11 @@ Singleton {
     function search(text) {
         CatalogService.search(text);
     }
-    function testServer(kind, url, user, password, ticket, fingerprint) {
-        CatalogService.testServer(kind, url, user, password, ticket, fingerprint);
+    function testServer(kind, url, user, password, ticket, fingerprint, connection) {
+        CatalogService.testServer(kind, url, user, password, ticket, fingerprint, connection);
     }
-    function probeServer(kind, url, done, fingerprint) {
-        CatalogService.probeServer(kind, url, done, fingerprint);
+    function probeServer(kind, url, done, fingerprint, connection) {
+        CatalogService.probeServer(kind, url, done, fingerprint, connection);
     }
     function updateLibrary(id, patch, done) {
         CatalogService.updateLibrary(id, patch, done);

@@ -50,8 +50,11 @@ WindowDialog {
             if (ticket !== self?._ticket)
                 return;
             self.saving = false;
+            const warning = reply.warning;
             if (reply.error)
                 self.refusal = Phrases.reason(reply.code, reply.error, reply.detail);
+            else if (warning)
+                self.refusal = I18n.tr("Saved. %1", "a second address was saved but doesn't work, %1 is why").arg(Phrases.reason(warning.code, warning.error, warning.detail));
             else
                 self.opened = false;
         });

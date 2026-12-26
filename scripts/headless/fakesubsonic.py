@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """A fake OpenSubsonic server for headless runs, on 127.0.0.1 and a free port. Accepts any credentials.
-usage: fakesubsonic.py MANIFEST PORTFILE [CERT KEY]: with a certificate and key it speaks https.
+usage: fakesubsonic.py MANIFEST PORTFILE [CERT KEY [CLIENTCA]]: with a certificate and key it speaks https, and with a
+CA file it takes only clients that show a certificate it signed. With FAKE_HEADER="Name: value" in the environment,
+requests without that header get a 403, as behind an access proxy.
 
 MANIFEST is JSON: {"artists": [{"name", "albums": [{"name", "year", "genre", "tracks": [{"title", "track",
 "duration", "path"}]}]}]}. The port goes to PORTFILE once the server listens. Favorites, ratings and plays live in
@@ -316,6 +318,10 @@ class Handler(BaseHTTPRequestHandler):
         if not path.startswith("/rest/"):
             self.send_error(404)
             return
+        name, _, value = os.environ.get("FAKE_HEADER", "").partition(": ")
+        if name and self.headers.get(name) != value:
+            self.send_error(403)
+            return
         method = path[len("/rest/"):].removesuffix(".view")
         q = parse_qs(query, keep_blank_values=True)
         try:
@@ -406,6 +412,9 @@ def main():
     if tls:
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(tls[0], tls[1])
+        if tls[2:]:
+            context.verify_mode = ssl.CERT_REQUIRED
+            context.load_verify_locations(tls[2])
         server.socket = context.wrap_socket(server.socket, server_side=True)
     with open(portfile + ".tmp", "w") as f:
         f.write(str(server.server_address[1]))

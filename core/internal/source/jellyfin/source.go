@@ -98,6 +98,11 @@ func Factory(lib source.Library, env source.Env) (source.Source, error) {
 	if version == "" {
 		version = "dev"
 	}
+	for _, name := range source.ConfigStrings(lib.Config, source.ConfigHeaders) {
+		if strings.EqualFold(name, "Authorization") || strings.EqualFold(name, "X-Emby-Authorization") {
+			return nil, fmt.Errorf("%w: %s", reach.ErrOwnHeader, source.Clean(name))
+		}
+	}
 	conn, err := reach.Server(lib, env, identify)
 	if err != nil {
 		return nil, err
@@ -162,7 +167,7 @@ func identify(ctx context.Context, hc *http.Client, base *url.URL) (string, erro
 		return "", err
 	}
 	defer resp.Body.Close()
-	if err := reach.Answered(resp.StatusCode); err != nil {
+	if err := reach.Answered(resp); err != nil {
 		return "", err
 	}
 	var info struct {

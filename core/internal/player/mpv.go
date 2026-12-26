@@ -404,11 +404,34 @@ func playEnv(inherited string, env []string) []string {
 	return append(out, key+"{ state.restore-target = false "+props+"}")
 }
 
+// loopbackDirect keeps mpv's requests to this machine away from a proxy: the
+// stream addresses there carry sign-ins, which the proxy would get in clear
+// text.
+func loopbackDirect(vars []string) []string {
+	set := map[string]string{}
+	for _, kv := range vars {
+		if key, value, _ := strings.Cut(kv, "="); strings.EqualFold(key, "no_proxy") {
+			set[key] = value
+		}
+	}
+	for _, key := range []string{"no_proxy", "NO_PROXY"} {
+		kept, ok := set[key]
+		if !ok {
+			kept = cmp.Or(set["no_proxy"], set["NO_PROXY"])
+		}
+		if kept != "" {
+			kept += ","
+		}
+		vars = append(vars, key+"="+kept+"127.0.0.1,localhost,::1")
+	}
+	return vars
+}
+
 func startProcess(ctx context.Context, binary, socket string, extra, env []string) (*process, error) {
 	_ = os.Remove(socket)
 	args := append(baseArgs(socket), extra...)
 	cmd := exec.Command(binary, args...)
-	cmd.Env = append(os.Environ(), playEnv(os.Getenv("PIPEWIRE_PROPS"), env)...)
+	cmd.Env = loopbackDirect(append(os.Environ(), playEnv(os.Getenv("PIPEWIRE_PROPS"), env)...))
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM}
 	if err := StartLocked(cmd); err != nil {
 		return nil, fmt.Errorf("start mpv: %w", err)

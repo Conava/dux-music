@@ -66,6 +66,10 @@ const (
 	CodeUnknownServer        = "unknownServer"
 	CodeBadHeader            = "badHeader"
 	CodeSecondNeedsHTTPS     = "secondNeedsHttps"
+	CodeHeaderNeedsHTTPS     = "headerNeedsHttps"
+	// CodeAddressRefused is a 401 or 403 before anything was signed in.
+	CodeAddressRefused          = "addressRefused"
+	CodeClientCertificateNeeded = "clientCertificateNeeded"
 )
 
 // failure is testFailure that also names a certificate to accept.
@@ -147,6 +151,12 @@ func testFailure(err error) Reason {
 		return Reason{CodeRateLimited, "The service is limiting requests; try again later"}
 	case errors.Is(err, source.ErrClientCertificate):
 		return Reason{CodeClientCertificate, "Can't read the client certificate; check the file and its password"}
+	case errors.Is(err, reach.ErrRefused):
+		return Reason{CodeAddressRefused, "The address refused the request"}
+	case errors.Is(err, reach.ErrNeedsClientCert):
+		return Reason{CodeClientCertificateNeeded, "The server asks for a client certificate"}
+	case errors.Is(err, reach.ErrOwnHeader):
+		return Reason{CodeBadHeader, "That header can't be added"}
 	case errors.Is(err, reach.ErrPlainSecond):
 		return Reason{CodeSecondNeedsHTTPS, "A second address has to use https"}
 	case errors.Is(err, reach.ErrOtherServer):

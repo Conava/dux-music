@@ -32,6 +32,47 @@ type ConnectionChange struct {
 	HeaderValue string
 }
 
+// Connection is what reaching a server that isn't in a library yet takes.
+type Connection struct {
+	// Trust maps host:port to an accepted certificate's fingerprint.
+	Trust                          map[string]any
+	ClientCert, ClientCertPassword string
+	// Headers are extra request headers by name.
+	Headers map[string]string
+}
+
+// Apply adds the connection to a new library's config, which holds its url,
+// and secrets.
+func (c Connection) Apply(config map[string]any, secrets map[string]string) error {
+	accept(config, c.Trust)
+	var changes []ConnectionChange
+	if c.ClientCert != "" {
+		changes = append(changes, ConnectionChange{ClientCert: &c.ClientCert, ClientCertPassword: &c.ClientCertPassword})
+	}
+	for _, name := range slices.Sorted(maps.Keys(c.Headers)) {
+		changes = append(changes, ConnectionChange{Header: name, HeaderValue: c.Headers[name]})
+	}
+	for _, change := range changes {
+		set, values, _, err := connectionConfig(config, change)
+		if err != nil {
+			return err
+		}
+		applyConfig(config, set)
+		maps.Copy(secrets, values)
+	}
+	return nil
+}
+
+// carriesHeaders says whether an address of the config is one the extra
+// headers can be sent to.
+func carriesHeaders(config map[string]any) bool {
+	return slices.ContainsFunc([]string{"url", source.ConfigSecondURL}, func(key string) bool {
+		address, _ := config[key].(string)
+		u, err := source.ServerURL(address)
+		return err == nil && reach.Private(u)
+	})
+}
+
 var errNoServer = errors.New("only a server library has connection settings")
 
 // SetConnection applies a change and reaches the server anew. A change that
@@ -75,15 +116,39 @@ func (m *Manager) SetConnection(ctx context.Context, id string, change Connectio
 	}
 	m.dropKeys(id, drop...)
 	m.build(lib)
+	c, connected := m.connected(id)
+	// Saving a second address is the user's word that the first one is right
+	// on this network.
+	if connected && change.SecondAddress != nil && *change.SecondAddress != "" {
+		c.ConfirmNetwork(ctx)
+	}
 	m.check(ctx, lib)
-	m.mu.RLock()
-	src := m.sources[id]
-	m.mu.RUnlock()
-	if c, ok := src.(source.Connected); ok {
+	if connected {
 		c.CheckAddresses(ctx)
 	}
 	m.changes.Add(1)
 	m.PublishChanges(ctx)
+	return nil
+}
+
+// connected is the library's source when it knows how it reaches its server.
+func (m *Manager) connected(id string) (source.Connected, bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	c, ok := m.sources[id].(source.Connected)
+	return c, ok
+}
+
+// SecondAddressProblem is why the library's second address last failed, nil if
+// it didn't.
+func (m *Manager) SecondAddressProblem(id string) error {
+	c, ok := m.connected(id)
+	if !ok {
+		return nil
+	}
+	if err := c.SecondError(); err != nil {
+		return failure(err)
+	}
 	return nil
 }
 
@@ -159,6 +224,11 @@ func connectionConfig(current map[string]any, change ConnectionChange) (config m
 			if reach.CheckHeader(change.Header, change.HeaderValue) != nil || len(names) >= reach.MaxHeaders {
 				return nil, nil, nil, Reason{CodeBadHeader, "That header can't be added"}
 			}
+			after := maps.Clone(current)
+			applyConfig(after, config)
+			if !carriesHeaders(after) {
+				return nil, nil, nil, Reason{CodeHeaderNeedsHTTPS, "Extra headers are only sent over https"}
+			}
 			names = append(names, change.Header)
 			secrets[source.SecretHeader(change.Header)] = change.HeaderValue
 		}
@@ -199,14 +269,22 @@ func (m *Manager) dropKeys(id string, keys ...string) {
 	}
 }
 
-// leaveServer drops what belongs to the server a library moves away from: its
-// other address, accepted certificates and headers. It returns the secret keys
-// to remove.
-func leaveServer(config map[string]any) (drop []string) {
+// dropCredentials drops what the connection shows a server: the headers and the
+// client certificate. It returns the secret keys to remove.
+func dropCredentials(config map[string]any) (drop []string) {
 	for _, n := range source.ConfigStrings(config, source.ConfigHeaders) {
 		drop = append(drop, source.SecretHeader(n))
 	}
 	delete(config, source.ConfigHeaders)
+	delete(config, source.ConfigClientCert)
+	return append(drop, source.SecretClientCert)
+}
+
+// leaveServer drops what belongs to the server a library moves away from: its
+// other address, accepted certificates, headers and client certificate. It
+// returns the secret keys to remove.
+func leaveServer(config map[string]any) (drop []string) {
+	drop = dropCredentials(config)
 	delete(config, source.ConfigSecondURL)
 	delete(config, source.ConfigTrust)
 	return drop

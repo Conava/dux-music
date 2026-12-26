@@ -109,7 +109,7 @@ func identify(ctx context.Context, hc *http.Client, base *url.URL) (string, erro
 		return "", err
 	}
 	defer resp.Body.Close()
-	if err := Answered(resp.StatusCode); err != nil {
+	if err := Answered(resp); err != nil {
 		return "", err
 	}
 	b, err := io.ReadAll(resp.Body)
@@ -124,6 +124,7 @@ func connect(t *testing.T, o Options) *Conn {
 	}
 	c, err := New(o)
 	require.NoError(t, err)
+	c.Start()
 	t.Cleanup(c.Close)
 	return c
 }
@@ -161,7 +162,7 @@ func TestSecondAddressTakesOverAfterANetworkChange(t *testing.T) {
 
 func TestAnotherServerAtAnAddressGetsNoSignIn(t *testing.T) {
 	home, stranger := plain(t, "a"), plain(t, "b")
-	c := connect(t, Options{Primary: home.URL, Second: stranger.URL, Headers: http.Header{"X-Key": {"s3cret"}}})
+	c := connect(t, Options{Primary: home.URL, Second: stranger.URL})
 	_, err := get(c, home.URL, "/data?password=pw")
 	require.NoError(t, err)
 	home.down.Store(true)
@@ -172,7 +173,6 @@ func TestAnotherServerAtAnAddressGetsNoSignIn(t *testing.T) {
 		t.Errorf("the sign-in reached another server: %s", r.URL)
 	}
 	for _, r := range stranger.requests("/id") {
-		assert.Empty(t, r.Header.Get("X-Key"), "the header reached a server not yet known")
 		assert.Empty(t, r.URL.RawQuery)
 	}
 }

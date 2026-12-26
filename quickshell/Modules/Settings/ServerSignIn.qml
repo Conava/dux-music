@@ -37,6 +37,8 @@ Column {
     property var certificate: null
     // the one accepted for the address as typed, sent with every call
     property string fingerprint: ""
+    // a new server asked for a client certificate or refused the request, so the fields for them show
+    property bool asksConnection: false
 
     readonly property bool editing: libraryId !== ""
     readonly property var library: editing ? PlayerService.library(libraryId) : null
@@ -91,10 +93,51 @@ Column {
             selectMethod("quickConnect");
     }
 
+    // What reaching the server takes beyond its address: of an edit the library's own, of a new server the fields.
+    function connection() {
+        if (editing)
+            return {
+                "library": libraryId
+            };
+        if (!asksConnection)
+            return {};
+        const headers = {};
+        for (let i = 0; i < headerFields.count; i++) {
+            const row = headerFields.itemAt(i) as HeaderFields;
+            if (row && row.name !== "")
+                headers[row.name] = row.value;
+        }
+        return {
+            "clientCert": certificateField.text.trim(),
+            "clientCertPassword": certificatePassword.text,
+            "headers": headers
+        };
+    }
+
+    function offerConnection(code) {
+        if (!editing && (code === "addressRefused" || code === "clientCertificateNeeded"))
+            asksConnection = true;
+    }
+
+    // they belong to one server
+    function dropConnection() {
+        asksConnection = false;
+        certificateField.text = "";
+        certificatePassword.text = "";
+        headerModel.clear();
+        headerModel.append({});
+    }
+
     function clear() {
+        certificatePassword.text = "";
         passwordField.text = "";
         invalidateTest();
         CatalogService.cancelQuickConnect();
+    }
+
+    function connectionEdited() {
+        invalidateTest();
+        edited();
     }
 
     // Reads the certificate out of a refusal, whose detail is "host:port fingerprint".
@@ -130,6 +173,7 @@ Column {
         probedQuick = undefined;
         certificate = null;
         method = "password";
+        dropConnection();
         CatalogService.cancelQuickConnect();
         invalidateTest();
     }
@@ -150,6 +194,7 @@ Column {
                 self.probeCode = r.code;
                 self.stage = "error";
                 self.offerCertificate(r.code, r.detail);
+                self.offerConnection(r.code);
                 return;
             }
             self.probedQuick = r.quickConnect;
@@ -157,7 +202,7 @@ Column {
                 self.showAddress(r.url);
             self.stage = "form";
             field.forceActiveFocus();
-        }, fingerprint);
+        }, fingerprint, connection());
     }
 
     function showAddress(address) {
@@ -180,7 +225,7 @@ Column {
     function startQuickConnect() {
         if (url === "")
             return;
-        CatalogService.startQuickConnect(libraryId, kind, name, url, fingerprint);
+        CatalogService.startQuickConnect(libraryId, kind, name, url, fingerprint, editing ? {} : connection());
     }
 
     function selectMethod(next) {
@@ -202,7 +247,7 @@ Column {
     function runTest() {
         testState = "testing";
         certificate = null;
-        PlayerService.testServer(kind, url, user, passwordField.text, ++testTicket, fingerprint);
+        PlayerService.testServer(kind, url, user, passwordField.text, ++testTicket, fingerprint, connection());
     }
 
     function submit() {
@@ -232,6 +277,37 @@ Column {
         };
     }
 
+    // one extra request header of a new server
+    component HeaderFields: Column {
+        readonly property string name: headerName.text.trim()
+        readonly property string value: headerValue.text
+        width: parent?.width ?? 0
+        spacing: root.spacing
+
+        DTextField {
+            id: headerName
+            objectName: "newHeaderName"
+            width: parent.width
+            outlined: true
+            labelText: I18n.tr("Header name", "add server dialog field: name of an extra request header")
+            leftIconName: "data_object"
+            onTextChanged: root.connectionEdited()
+        }
+
+        DTextField {
+            id: headerValue
+            objectName: "newHeaderValue"
+            width: parent.width
+            outlined: true
+            labelText: I18n.tr("Header value", "add server dialog field: value of an extra request header")
+            supportingText: I18n.tr("Stored in the system keyring.", "where a secret is kept")
+            echoMode: TextInput.Password
+            showPasswordToggle: true
+            leftIconName: "key"
+            onTextChanged: root.connectionEdited()
+        }
+    }
+
     width: parent?.width ?? 0
     onKindChanged: backToAddress()
     Component.onDestruction: CatalogService.cancelQuickConnect()
@@ -242,6 +318,7 @@ Column {
             if (ticket !== root.testTicket || root.testState !== "testing")
                 return;
             root.offerCertificate(code, detail);
+            root.offerConnection(code);
             root.testState = ok ? "ok" : "failed";
             root.testMessage = message;
             const pending = root.savePending;
@@ -314,6 +391,73 @@ Column {
                 onClicked: root.acceptCertificate()
             }
         }
+    }
+
+    Column {
+        objectName: "connectionFields"
+        visible: root.asksConnection
+        width: parent.width
+        spacing: root.spacing
+
+        DTextField {
+            id: certificateField
+            objectName: "newCertificateFile"
+            width: parent.width
+            outlined: true
+            labelText: I18n.tr("Client certificate (.p12 or .pfx)", "add server dialog field: a certificate file")
+            leftIconName: "badge"
+            onTextChanged: root.connectionEdited()
+        }
+
+        DButton {
+            text: I18n.tr("Choose file", "button that opens a file picker")
+            backgroundColor: Theme.secondaryContainer
+            textColor: Theme.onSecondaryContainer
+            onClicked: certificatePicker.open()
+        }
+
+        DTextField {
+            id: certificatePassword
+            objectName: "newCertificatePassword"
+            visible: certificateField.text !== ""
+            width: parent.width
+            outlined: true
+            labelText: I18n.tr("Certificate password", "add server dialog field")
+            supportingText: I18n.tr("Stored in the system keyring.", "where a secret is kept")
+            echoMode: TextInput.Password
+            showPasswordToggle: true
+            leftIconName: "key"
+            onTextChanged: root.connectionEdited()
+        }
+
+        Repeater {
+            id: headerFields
+            model: ListModel {
+                id: headerModel
+                ListElement {}
+            }
+
+            HeaderFields {}
+        }
+
+        DButton {
+            // the daemon's limit
+            visible: headerModel.count < 8
+            text: I18n.tr("Add header", "connection setting action: an extra request header")
+            iconName: "add"
+            backgroundColor: Theme.secondaryContainer
+            textColor: Theme.onSecondaryContainer
+            onClicked: headerModel.append({})
+        }
+    }
+
+    PathPicker {
+        id: certificatePicker
+        parentModal: root.QsWindow.window
+        browserTitle: I18n.tr("Choose certificate", "file picker title")
+        bucket: "certificate"
+        filters: ["*.p12", "*.pfx"]
+        onFileSelected: path => certificateField.text = path
     }
 
     DButtonGroup {

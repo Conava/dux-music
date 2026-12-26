@@ -60,6 +60,12 @@ type Connected interface {
 	// CheckAddresses asks every address at once, so a certificate to accept
 	// shows before its address is needed.
 	CheckAddresses(ctx context.Context)
+	// ConfirmNetwork trusts a plain first address where this device is now.
+	ConfirmNetwork(ctx context.Context)
+	// Relearn takes what answers at the first address for the server.
+	Relearn(ctx context.Context)
+	// SecondError is why the second address last failed.
+	SecondError() error
 }
 
 // ErrClientCertificate is a client certificate that can't be read.

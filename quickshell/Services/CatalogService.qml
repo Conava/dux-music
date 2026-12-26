@@ -641,34 +641,35 @@ Singleton {
 
     // The password goes to the keyring in the daemon; it never lands in libraries or settings.
     // fingerprint: here and below, a certificate accepted for the address, "" for none
-    function testServer(kind, url, user, password, ticket, fingerprint) {
-        DaemonBridge.call("libraries.test", {
+    // connection: {library} of an edit, else what reaching a new server takes, see libraries.test
+    function testServer(kind, url, user, password, ticket, fingerprint, connection) {
+        DaemonBridge.call("libraries.test", Object.assign({
             "kind": kind,
             "url": url,
             "username": user,
             "password": password,
             "fingerprint": fingerprint
-        }, info => root.serverTestFinished(!info.error, info.error ? Phrases.reason(info.code, info.error) : "", ticket, info.code ?? "", info.detail ?? ""));
+        }, connection), info => root.serverTestFinished(!info.error, info.error ? Phrases.reason(info.code, info.error) : "", ticket, info.code ?? "", info.detail ?? ""));
     }
 
     // done gets the daemon's reply: {type, version, quickConnect?} or {error, code}
-    function probeServer(kind, url, done, fingerprint) {
-        DaemonBridge.call("libraries.probe", {
+    function probeServer(kind, url, done, fingerprint, connection) {
+        DaemonBridge.call("libraries.probe", Object.assign({
             "kind": kind,
             "url": url,
             "fingerprint": fingerprint
-        }, done);
+        }, connection), done);
     }
 
-    function addServerLibrary(kind, name, url, user, password, done, fingerprint) {
-        DaemonBridge.call("libraries.add", {
+    function addServerLibrary(kind, name, url, user, password, done, fingerprint, connection) {
+        DaemonBridge.call("libraries.add", Object.assign({
             "kind": kind,
             "name": name || _addressName(url),
             "url": url,
             "username": user,
             "password": password,
             "fingerprint": fingerprint
-        }, done);
+        }, connection), done);
     }
 
     // change: {secondAddress, certificate, fingerprint, clientCert, clientCertPassword, header, value}, see
@@ -701,7 +702,7 @@ Singleton {
     }
 
     // libraryId: sign in again to that library; otherwise a new library of `kind` at `url`
-    function startQuickConnect(libraryId, kind, name, url, fingerprint) {
+    function startQuickConnect(libraryId, kind, name, url, fingerprint, connection) {
         cancelQuickConnect();
         const ticket = ++_quickConnectTicket;
         _setQuickConnect({
@@ -714,12 +715,12 @@ Singleton {
         });
         DaemonBridge.call("libraries.quickConnect", libraryId ? {
             "library": libraryId
-        } : {
+        } : Object.assign({
             "kind": kind,
             "name": name || _addressName(url),
             "url": url,
             "fingerprint": fingerprint
-        }, r => {
+        }, connection), r => {
             if (ticket !== root._quickConnectTicket) {
                 if (!r.error)
                     DaemonBridge.call("libraries.quickConnectCancel", {

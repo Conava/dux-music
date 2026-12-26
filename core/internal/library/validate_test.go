@@ -288,7 +288,7 @@ func TestProbeOfABareAddress(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			res, err := probeManager(t, roots).ProbeAddress(t.Context(), "fake", tt.addr, nil)
+			res, err := probeManager(t, roots).ProbeAddress(t.Context(), "fake", tt.addr, Connection{})
 			if tt.code != "" {
 				assert.Equal(t, tt.code, refusal(err).Code)
 				return

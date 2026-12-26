@@ -3,6 +3,7 @@ package queuesync
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -21,6 +22,10 @@ type store struct {
 	queue source.SavedQueue
 	saves int
 	fail  error
+	// lost saves and then fails, as when the answer doesn't arrive.
+	lost bool
+	// held makes a save wait until it is closed.
+	held chan struct{}
 }
 
 func (s *store) SavedQueue(context.Context) (source.SavedQueue, error) {
@@ -30,6 +35,9 @@ func (s *store) SavedQueue(context.Context) (source.SavedQueue, error) {
 }
 
 func (s *store) SaveQueue(_ context.Context, ids []string, current int, pos time.Duration) error {
+	if s.held != nil {
+		<-s.held
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.saves++
@@ -37,6 +45,9 @@ func (s *store) SaveQueue(_ context.Context, ids []string, current int, pos time
 		return s.fail
 	}
 	s.queue = source.SavedQueue{Tracks: tracks("srv", ids...), Current: current, Position: pos, Changed: time.Now()}
+	if s.lost {
+		return errors.New("no answer")
+	}
 	return nil
 }
 
@@ -185,4 +196,94 @@ func TestAServerThatFailsOffersNothing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, offer)
 	assert.Error(t, q.Take(t.Context(), "srv"))
+}
+
+func TestOwnQueueIsNotOfferedWhenTheAnswerWasLost(t *testing.T) {
+	s := &store{}
+	path := filepath.Join(t.TempDir(), "q.json")
+	q, _ := newSync(t, s, path)
+	play(q, player.StatePlaying, tracks("srv", "a"), 0, 1)
+	q.Flush(t.Context())
+	s.lost = true
+	play(q, player.StatePaused, tracks("srv", "a"), 0, 80)
+	q.Flush(t.Context())
+	offer, err := q.Offer(t.Context())
+	require.NoError(t, err)
+	assert.Nil(t, offer)
+	// also after a restart
+	again, _ := newSync(t, s, path)
+	offer, err = again.Offer(t.Context())
+	require.NoError(t, err)
+	assert.Nil(t, offer)
+}
+
+func TestQuittingWhilePlayingSavesWhereItIs(t *testing.T) {
+	s := &store{}
+	q, _ := newSync(t, s, filepath.Join(t.TempDir(), "q.json"))
+	play(q, player.StatePlaying, tracks("srv", "a"), 0, 1)
+	q.Flush(t.Context())
+	q.Close(t.Context())
+	_, saves := s.read()
+	assert.Equal(t, 2, saves)
+}
+
+func TestNoPeriodicSaveOnAMeteredConnection(t *testing.T) {
+	s := &store{}
+	q, _ := newSync(t, s, filepath.Join(t.TempDir(), "q.json"))
+	q.cfg.Metered = func() bool { return true }
+	q.settle, q.every = 10*time.Millisecond, 20*time.Millisecond
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go q.Run(ctx)
+	saves := func() int { _, n := s.read(); return n }
+	play(q, player.StatePlaying, tracks("srv", "a"), 0, 1)
+	require.Eventually(t, func() bool { return saves() == 1 }, 5*time.Second, 5*time.Millisecond)
+	assert.Never(t, func() bool { return saves() > 1 }, 200*time.Millisecond, 10*time.Millisecond)
+	play(q, player.StatePaused, tracks("srv", "a"), 0, 2)
+	require.Eventually(t, func() bool { return saves() == 2 }, 5*time.Second, 5*time.Millisecond)
+}
+
+func TestASlowSaveHoldsNobodyWhoGivesUp(t *testing.T) {
+	s := &store{held: make(chan struct{})}
+	q, _ := newSync(t, s, filepath.Join(t.TempDir(), "q.json"))
+	play(q, player.StatePlaying, tracks("srv", "a"), 0, 1)
+	first := make(chan struct{})
+	go func() {
+		defer close(first)
+		q.Flush(context.Background())
+	}()
+	require.Eventually(t, func() bool {
+		q.mu.Lock()
+		defer q.mu.Unlock()
+		return q.due.IsZero()
+	}, 5*time.Second, time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		q.Close(ctx)
+	}()
+	select {
+	case <-done:
+		assert.Less(t, time.Since(start), 2*time.Second)
+	case <-time.After(3 * time.Second):
+		t.Error("closing waits for another save")
+	}
+	close(s.held)
+	<-first
+	<-done
+}
+
+func TestARemovedLibraryIsForgotten(t *testing.T) {
+	s := &store{}
+	path := filepath.Join(t.TempDir(), "q.json")
+	q, _ := newSync(t, s, path)
+	play(q, player.StatePlaying, tracks("srv", "a"), 0, 1)
+	q.Flush(t.Context())
+	q.Forget("srv")
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.NotContains(t, string(data), "srv")
 }

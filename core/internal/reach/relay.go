@@ -110,7 +110,6 @@ func (c *Conn) Stream(ctx context.Context, stream string, err error) (string, er
 		}
 		return c.moved(i, u).String(), nil
 	}
-	c.Start()
 	relay.Lock()
 	defer relay.Unlock()
 	if err := listen(); err != nil {

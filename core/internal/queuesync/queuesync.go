@@ -46,6 +46,8 @@ type Config struct {
 	Libraries func() []library.QueueLibrary
 	// Path remembers what this device saved.
 	Path string
+	// Metered says the connection costs by the byte, nil for never.
+	Metered func() bool
 }
 
 // Offer is a queue another device left on a server.
@@ -71,6 +73,9 @@ func (m mark) holds(q source.SavedQueue) bool {
 
 type memory struct {
 	Saved map[string]mark `json:"saved"`
+	// Tried is what the last save without an answer sent, which the server may
+	// hold all the same.
+	Tried map[string]mark `json:"tried,omitempty"`
 	// Played is when music last played here.
 	Played time.Time `json:"played"`
 }
@@ -81,8 +86,10 @@ type Sync struct {
 	cfg           Config
 	settle, every time.Duration
 	wake          chan struct{}
-	// saving runs one save at a time.
-	saving sync.Mutex
+	// saving runs one save at a time; a channel, so a waiter can give up.
+	saving chan struct{}
+	// failed holds the libraries whose last save failed, to log it once.
+	failed map[string]bool
 
 	mu     sync.Mutex
 	memory memory
@@ -102,7 +109,8 @@ type Sync struct {
 
 // New reads what was saved before; it does no network I/O.
 func New(cfg Config) *Sync {
-	s := &Sync{cfg: cfg, settle: settleWait, every: saveEvery, wake: make(chan struct{}, 1), speed: 1}
+	s := &Sync{cfg: cfg, settle: settleWait, every: saveEvery, wake: make(chan struct{}, 1), speed: 1,
+		saving: make(chan struct{}, 1), failed: map[string]bool{}}
 	data, err := os.ReadFile(cfg.Path)
 	if err == nil {
 		err = json.Unmarshal(data, &s.memory)
@@ -112,6 +120,9 @@ func New(cfg Config) *Sync {
 	}
 	if s.memory.Saved == nil {
 		s.memory.Saved = map[string]mark{}
+	}
+	if s.memory.Tried == nil {
+		s.memory.Tried = map[string]mark{}
 	}
 	return s
 }
@@ -203,8 +214,14 @@ func (s *Sync) Position(p player.Position) {
 	}
 }
 
-// Close saves what is waiting and remembers when music last played here.
+// Close saves what is waiting, or where a playing queue got to, and remembers
+// when music last played here.
 func (s *Sync) Close(ctx context.Context) {
+	s.mu.Lock()
+	if s.armed && s.state == player.StatePlaying {
+		s.due = time.Now()
+	}
+	s.mu.Unlock()
 	s.Flush(ctx)
 	s.mu.Lock()
 	armed := s.armed
@@ -220,7 +237,8 @@ func (s *Sync) Run(ctx context.Context) {
 	for {
 		s.mu.Lock()
 		due := s.due
-		if due.IsZero() && s.armed && s.state == player.StatePlaying {
+		// Only for the position, which isn't worth metered data.
+		if due.IsZero() && s.armed && s.state == player.StatePlaying && (s.cfg.Metered == nil || !s.cfg.Metered()) {
 			due = s.saved.Add(s.every)
 		}
 		s.mu.Unlock()
@@ -246,8 +264,12 @@ func (s *Sync) Run(ctx context.Context) {
 
 // Flush saves now what is waiting to be saved.
 func (s *Sync) Flush(ctx context.Context) {
-	s.saving.Lock()
-	defer s.saving.Unlock()
+	select {
+	case s.saving <- struct{}{}:
+	case <-ctx.Done():
+		return
+	}
+	defer func() { <-s.saving }()
 	s.mu.Lock()
 	if s.due.IsZero() {
 		s.mu.Unlock()
@@ -278,11 +300,24 @@ func (s *Sync) Flush(ctx context.Context) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	if err := lib.Store.SaveQueue(ctx, ids, current, position); err != nil {
-		log.Infof("save the play queue to %s: %s", lib.Name, logtext.Clean(err.Error()))
+	sent := mark{track.ID, position.Milliseconds()}
+	s.mu.Lock()
+	s.memory.Tried[lib.ID] = sent
+	s.mu.Unlock()
+	// Before the call, which a quit may cut off after the server took it.
+	s.write()
+	err := lib.Store.SaveQueue(ctx, ids, current, position)
+	s.mu.Lock()
+	logged := s.failed[lib.ID]
+	s.failed[lib.ID] = err != nil
+	s.mu.Unlock()
+	if err != nil {
+		if !logged {
+			log.Infof("save the play queue to %s: %s", lib.Name, logtext.Clean(err.Error()))
+		}
 		return
 	}
-	s.remember(lib.ID, mark{track.ID, position.Milliseconds()})
+	s.remember(lib.ID, sent)
 }
 
 func (s *Sync) library(id string) (library.QueueLibrary, bool) {
@@ -295,8 +330,13 @@ func (s *Sync) library(id string) (library.QueueLibrary, bool) {
 }
 
 func (s *Sync) remember(id string, m mark) {
+	// A library removed during the call stays forgotten.
+	if _, ok := s.library(id); !ok {
+		return
+	}
 	s.mu.Lock()
 	s.memory.Saved[id] = m
+	delete(s.memory.Tried, id)
 	s.mu.Unlock()
 	s.write()
 }
@@ -338,10 +378,11 @@ func (s *Sync) Offer(ctx context.Context) (*Offer, error) {
 			continue
 		}
 		s.mu.Lock()
-		own, ok := s.memory.Saved[lib.ID]
+		saved, known := s.memory.Saved[lib.ID]
+		tried, sent := s.memory.Tried[lib.ID]
 		played := s.memory.Played
 		s.mu.Unlock()
-		if ok && own.holds(q) || !q.Changed.IsZero() && q.Changed.Before(played.Add(-clockSlack)) {
+		if known && saved.holds(q) || sent && tried.holds(q) || !q.Changed.IsZero() && q.Changed.Before(played.Add(-clockSlack)) {
 			continue
 		}
 		if out != nil && !q.Changed.After(newest) {
@@ -373,4 +414,14 @@ func (s *Sync) Take(ctx context.Context, id string) error {
 	}
 	s.remember(lib.ID, mark{q.Tracks[q.Current].ID, q.Position.Milliseconds()})
 	return nil
+}
+
+// Forget drops what is remembered of a removed library.
+func (s *Sync) Forget(id string) {
+	s.mu.Lock()
+	delete(s.memory.Saved, id)
+	delete(s.memory.Tried, id)
+	delete(s.failed, id)
+	s.mu.Unlock()
+	s.write()
 }

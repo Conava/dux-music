@@ -5,6 +5,7 @@
 package reach
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
@@ -12,12 +13,15 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
@@ -36,9 +40,12 @@ var (
 	// ErrPlainSecond is a second address over plain http. Nothing proves who
 	// listens there, and a move to it would send the sign-in by itself.
 	ErrPlainSecond = errors.New("a second address has to use https")
-	// errRefused is a check answered with 401 or 403, as a proxy that wants
+	// ErrRefused is a check answered with 401 or 403, as a proxy that wants
 	// the extra headers does.
-	errRefused = errors.New("the address refused the check")
+	ErrRefused = errors.New("the address refused the check")
+	// ErrNeedsClientCert is a server or proxy that asked for a client
+	// certificate over plain words.
+	ErrNeedsClientCert = errors.New("the server wants a client certificate")
 )
 
 // Variables so tests can shorten them.
@@ -60,13 +67,19 @@ var (
 // Answered's error for a refused request.
 type Identify func(ctx context.Context, hc *http.Client, base *url.URL) (string, error)
 
-// Answered is the error of an Identify request by its status.
-func Answered(status int) error {
-	switch status {
+// Answered is the error of an Identify request by its response.
+func Answered(resp *http.Response) error {
+	switch resp.StatusCode {
 	case http.StatusOK:
 		return nil
 	case http.StatusUnauthorized, http.StatusForbidden:
-		return errRefused
+		return ErrRefused
+	case http.StatusBadRequest:
+		// nginx says it in the page, after a handshake that succeeded.
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
+		if bytes.Contains(body, []byte("No required SSL certificate was sent")) {
+			return ErrNeedsClientCert
+		}
 	}
 	return source.ErrNotRecognized
 }
@@ -92,6 +105,19 @@ type address struct {
 	until time.Time
 	wait  time.Duration
 	err   error
+	// running is the check under way, which every caller waits for.
+	running *running
+	// certWanted is set once a handshake asked for a client certificate that
+	// there is none of.
+	certWanted atomic.Bool
+}
+
+type running struct {
+	done chan struct{}
+	gen  uint64
+	err  error
+	// stale says the connection changed under the check.
+	stale bool
 }
 
 // Conn is one library's connection. It is safe for concurrent use.
@@ -99,10 +125,14 @@ type Conn struct {
 	opts  Options
 	addrs []*address
 
-	// picking runs one check at a time.
-	picking sync.Mutex
-
-	mu      sync.Mutex
+	mu sync.Mutex
+	// gen counts network changes; what a check or request started before the
+	// last one found is dropped, and ctx ends its checks.
+	gen    uint64
+	ctx    context.Context
+	cancel context.CancelFunc
+	// relearn takes whatever answers at the first address for the server.
+	relearn bool
 	active  int // -1 before a check
 	checked time.Time
 	since   time.Time
@@ -112,6 +142,7 @@ type Conn struct {
 // New checks the options; it does no network I/O.
 func New(o Options) (*Conn, error) {
 	c := &Conn{opts: o, active: -1, pending: map[int]source.Certificate{}}
+	c.ctx, c.cancel = context.WithCancel(context.Background())
 	for _, raw := range []string{o.Primary, o.Second} {
 		if raw == "" {
 			continue
@@ -129,7 +160,7 @@ func New(o Options) (*Conn, error) {
 		return nil, source.ErrBadAddress
 	}
 	for _, a := range c.addrs {
-		a.tr = c.transport(a.url)
+		a.tr = c.transport(a)
 	}
 	return c, nil
 }
@@ -140,6 +171,10 @@ func loopback(host string) bool {
 	ip := net.ParseIP(host)
 	return strings.EqualFold(host, "localhost") || ip != nil && ip.IsLoopback()
 }
+
+// Private says whether what goes to u stays unread on the way, as the extra
+// headers have to.
+func Private(u *url.URL) bool { return u.Scheme == "https" || loopback(u.Hostname()) }
 
 // HostPort is the address an accepted certificate belongs to.
 func HostPort(u *url.URL) string {
@@ -168,13 +203,19 @@ func fingerprint(cert *x509.Certificate) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (c *Conn) transport(u *url.URL) *http.Transport {
+func (c *Conn) transport(a *address) *http.Transport {
+	u := a.url
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.DialContext = (&net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second}).DialContext
 	tr.TLSHandshakeTimeout = checkTimeout
 	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
 	if c.opts.Cert != nil {
 		cfg.Certificates = []tls.Certificate{*c.opts.Cert}
+	} else {
+		cfg.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
+			a.certWanted.Store(true)
+			return &tls.Certificate{}, nil
+		}
 	}
 	hostPort, host := HostPort(u), u.Hostname()
 	if pin := c.opts.Trust[hostPort]; pin != "" {
@@ -205,9 +246,15 @@ func (c *Conn) transport(u *url.URL) *http.Transport {
 	return tr
 }
 
-// certificate turns a failed verification into the error that names the
-// certificate.
-func certificate(u *url.URL, err error) error {
+// explain names what a failed request lacked: a certificate to accept, or one
+// to show.
+func explain(a *address, err error) error {
+	u := a.url
+	// The alert differs between TLS versions and servers.
+	var op *net.OpError
+	if a.certWanted.Load() && errors.As(err, &op) && op.Op == "remote error" {
+		return fmt.Errorf("%w: %w", ErrNeedsClientCert, err)
+	}
 	var named *source.CertificateError
 	var failed *tls.CertificateVerificationError
 	if errors.As(err, &named) || !errors.As(err, &failed) || len(failed.UnverifiedCertificates) == 0 {
@@ -229,9 +276,12 @@ func (c *Conn) NetworkChanged() {
 		return
 	}
 	c.mu.Lock()
+	c.gen++
+	c.cancel()
+	c.ctx, c.cancel = context.WithCancel(context.Background())
 	c.active = -1
 	for _, a := range c.addrs {
-		a.until, a.wait, a.err = time.Time{}, 0, nil
+		a.until, a.wait, a.err, a.running = time.Time{}, 0, nil, nil
 	}
 	c.mu.Unlock()
 	c.closeIdle()
@@ -243,13 +293,14 @@ func (c *Conn) closeIdle() {
 	}
 }
 
-// Close drops idle connections and the relayed streams' way in.
+// Close ends running checks, drops idle connections and the relayed streams'
+// way in.
 func (c *Conn) Close() {
 	if c == nil {
 		return
 	}
 	c.unrelay()
-	c.closeIdle()
+	c.NetworkChanged()
 }
 
 // PendingCertificate is one an address presented and wasn't accepted.
@@ -267,9 +318,9 @@ func (c *Conn) PendingCertificate() (source.Certificate, bool) {
 	return source.Certificate{}, false
 }
 
+// note keeps or drops the certificate to accept at address i. It runs with mu
+// held.
 func (c *Conn) note(i int, err error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	var cert *source.CertificateError
 	switch {
 	case errors.As(err, &cert):
@@ -279,19 +330,80 @@ func (c *Conn) note(i int, err error) {
 	}
 }
 
+// guarded says address i is a plain one with an https one beside it. Any
+// network can have something at its name, so it is used only on the network
+// where it was confirmed.
+func (c *Conn) guarded(i int) bool {
+	return i == 0 && len(c.addrs) > 1 && c.addrs[1].url.Scheme == "https" && !Private(c.addrs[0].url)
+}
+
+func (c *Conn) usable(i int) bool {
+	if !c.guarded(i) {
+		return true
+	}
+	network := CurrentNetwork()
+	return network != "" && c.known().Network == network
+}
+
+// ConfirmNetwork trusts the plain first address on the current network, if the
+// server answers there now. Only a choice the user just made calls for it.
+func (c *Conn) ConfirmNetwork(ctx context.Context) {
+	if c == nil || !c.guarded(0) {
+		return
+	}
+	network := CurrentNetwork()
+	gen, err := c.check(ctx, 0, true)
+	if err != nil || network == "" {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if gen == c.gen {
+		k := c.known()
+		k.Network = network
+		c.remember(k)
+		c.active = -1
+	}
+}
+
+// Relearn asks the first address who the server is and takes its answer, as
+// after it was set up anew. A guarded address is left alone away from the
+// network it was confirmed on.
+func (c *Conn) Relearn(ctx context.Context) {
+	if c == nil || len(c.addrs) < 2 || !c.usable(0) {
+		return
+	}
+	c.mu.Lock()
+	c.relearn = true
+	c.mu.Unlock()
+	_, _ = c.check(ctx, 0, true)
+	c.mu.Lock()
+	c.relearn = false
+	c.mu.Unlock()
+}
+
+// SecondError is why the second address failed when it was last asked, nil if
+// it didn't.
+func (c *Conn) SecondError() error {
+	if c == nil || len(c.addrs) < 2 {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.addrs[1].err
+}
+
 // CheckAddresses asks every address now, so a certificate to accept is known
 // before its address is needed.
 func (c *Conn) CheckAddresses(ctx context.Context) {
-	if c == nil {
-		return
-	}
-	c.picking.Lock()
-	defer c.picking.Unlock()
-	if len(c.addrs) < 2 {
+	if c == nil || len(c.addrs) < 2 {
 		return
 	}
 	for i := range c.addrs {
-		if err := c.check(ctx, i); err != nil {
+		if !c.usable(i) {
+			continue
+		}
+		if _, err := c.check(ctx, i, true); err != nil {
 			log.Infof("check %s: %s", HostPort(c.addrs[i].url), logtext.Clean(err.Error()))
 		}
 	}
@@ -302,31 +414,30 @@ func (c *Conn) pick(ctx context.Context) (int, error) {
 	if len(c.addrs) < 2 {
 		return 0, nil
 	}
-	c.picking.Lock()
-	defer c.picking.Unlock()
 	c.mu.Lock()
 	i, checked, since := c.active, c.checked, c.since
 	c.mu.Unlock()
 	if i > 0 && time.Since(since) > tryFirst {
 		i = -1
 	}
-	if i >= 0 && (c.addrs[i].url.Scheme == "https" || time.Since(checked) < recheckPlain) {
+	if i >= 0 && (c.addrs[i].url.Scheme == "https" || time.Since(checked) < recheckPlain) && c.usable(i) {
 		return i, nil
 	}
 	var failed error
-	for i, a := range c.addrs {
-		c.mu.Lock()
-		until, err := a.until, a.err
-		c.mu.Unlock()
-		if !time.Now().Before(until) {
-			if ctx.Err() != nil {
-				return 0, ctx.Err()
-			}
-			err = c.check(ctx, i)
+	for i := range c.addrs {
+		if !c.usable(i) {
+			continue
 		}
+		if ctx.Err() != nil {
+			return 0, ctx.Err()
+		}
+		gen, err := c.check(ctx, i, false)
 		if err == nil {
-			c.use(i)
+			c.use(i, gen)
 			return i, nil
+		}
+		if ctx.Err() != nil {
+			return 0, ctx.Err()
 		}
 		// A certificate to accept or a wrong server says more than a dead
 		// address.
@@ -338,10 +449,15 @@ func (c *Conn) pick(ctx context.Context) (int, error) {
 	return 0, failed
 }
 
-func (c *Conn) use(i int) {
+func (c *Conn) use(i int, gen uint64) {
 	c.mu.Lock()
+	if gen != c.gen {
+		c.mu.Unlock()
+		return
+	}
 	moved := c.active != i
-	if moved {
+	// An address past tryFirst that won again stays for as long once more.
+	if moved || time.Since(c.since) > tryFirst {
 		c.since = time.Now()
 	}
 	c.active, c.checked = i, time.Now()
@@ -361,22 +477,26 @@ func (c *Conn) lose(i int) {
 	c.addrs[i].tr.CloseIdleConnections()
 }
 
+// known is what the state file holds.
 type known struct {
 	Primary  string `json:"primary"`
 	Identity string `json:"identity"`
+	// Network is where the plain first address was last confirmed.
+	Network string `json:"network,omitempty"`
 }
 
-func (c *Conn) identity() (string, bool) {
+// known is what was remembered about the first address.
+func (c *Conn) known() known {
 	data, err := os.ReadFile(c.opts.StatePath)
 	var k known
 	if err != nil || json.Unmarshal(data, &k) != nil || k.Primary != c.addrs[0].url.String() {
-		return "", false
+		return known{Primary: c.addrs[0].url.String()}
 	}
-	return k.Identity, true
+	return k
 }
 
-func (c *Conn) remember(id string) {
-	data, err := json.Marshal(known{c.addrs[0].url.String(), id})
+func (c *Conn) remember(k known) {
+	data, err := json.Marshal(k)
 	if err == nil {
 		err = atomicfile.WriteFile(c.opts.StatePath, data, 0o600)
 	}
@@ -385,63 +505,89 @@ func (c *Conn) remember(id string) {
 	}
 }
 
-// check asks address i whether it is the server, with no credentials, and
-// records the outcome. It runs with picking held.
-func (c *Conn) check(ctx context.Context, i int) error {
+// check waits for address i to be asked whether it is the server. Callers
+// share one check, and one who gives up leaves it running. An address that
+// didn't answer lately isn't asked again unless force is set. It returns the
+// gen the answer belongs to.
+func (c *Conn) check(ctx context.Context, i int, force bool) (uint64, error) {
 	a := c.addrs[i]
-	// A caller that gives up must not count against the address.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), checkTimeout)
-	defer cancel()
-	ask := func(headers bool) (string, error) {
-		hc := &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
-			if headers {
-				r = r.Clone(r.Context())
-				c.addHeaders(r)
+	for {
+		c.mu.Lock()
+		r := a.running
+		if r == nil {
+			if !force && time.Now().Before(a.until) {
+				defer c.mu.Unlock()
+				return c.gen, a.err
 			}
-			return a.tr.RoundTrip(r)
-		}), CheckRedirect: source.SameOrigin}
-		return c.opts.Identify(ctx, hc, a.url)
+			r = &running{done: make(chan struct{}), gen: c.gen}
+			a.running = r
+			go c.ask(c.ctx, i, r)
+		}
+		c.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return 0, ctx.Err()
+		case <-r.done:
+		}
+		if !r.stale {
+			return r.gen, r.err
+		}
 	}
-	// Over plain http nothing says who listens, so the headers, which are
-	// secrets, only go where they are asked for.
-	secure := a.url.Scheme == "https"
-	id, err := ask(secure)
-	if errors.Is(err, errRefused) && !secure && len(c.opts.Headers) > 0 {
-		id, err = ask(true)
-	}
+}
+
+// ask asks address i who it is, with no credentials, and records the outcome.
+func (c *Conn) ask(conn context.Context, i int, r *running) {
+	defer close(r.done)
+	a := c.addrs[i]
+	ctx, cancel := context.WithTimeout(conn, checkTimeout)
+	defer cancel()
+	hc := &http.Client{Transport: roundTrip(func(req *http.Request) (*http.Response, error) {
+		if Private(a.url) {
+			req = req.Clone(req.Context())
+			c.addHeaders(req)
+		}
+		return a.tr.RoundTrip(req)
+	}), CheckRedirect: source.SameOrigin}
+	id, err := c.opts.Identify(ctx, hc, a.url)
 	if err != nil {
 		var ue *url.Error
 		if errors.As(err, &ue) {
 			err = ue.Err
 		}
-		err = certificate(a.url, err)
-	} else {
-		was, ok := c.identity()
-		switch {
-		case ok && was == id:
+		err = explain(a, err)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if r.gen != c.gen {
+		r.stale = true
+		return
+	}
+	a.running = nil
+	if err == nil {
+		switch k := c.known(); {
+		case k.Identity == id && id != "":
 		// A verified certificate proves the first address, so a reinstalled
 		// server is learned anew there.
-		case i == 0 && (!ok || secure):
-			c.remember(id)
-		case !ok:
+		case i == 0 && (k.Identity == "" || c.relearn || a.url.Scheme == "https"):
+			k.Identity = id
+			c.remember(k)
+		case k.Identity == "":
 			err = ErrUnknownServer
 		default:
 			err = ErrOtherServer
 		}
 	}
+	r.err = err
 	c.note(i, err)
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	if err == nil {
 		a.until, a.wait, a.err = time.Time{}, 0, nil
-		return nil
+		return
 	}
 	a.wait = min(max(a.wait*2, firstWait), lastWait)
 	a.until, a.err = time.Now().Add(a.wait), err
 	if c.active == i {
 		c.active = -1
 	}
-	return err
 }
 
 type roundTrip func(*http.Request) (*http.Response, error)
@@ -480,7 +626,7 @@ func (c *Conn) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	// A request that changes something may have arrived unless the dial failed.
 	var op *net.OpError
-	changes := req.Method != http.MethodGet && req.Method != http.MethodHead
+	changes := req.Method != http.MethodGet && req.Method != http.MethodHead || source.IsChange(req.Context())
 	if changes && (!errors.As(err, &op) || op.Op != "dial") {
 		return nil, err
 	}
@@ -520,14 +666,25 @@ func (c *Conn) send(i int, req *http.Request) (*http.Response, error) {
 	a, first := c.addrs[i], c.addrs[0].url
 	out := req.Clone(req.Context())
 	out.URL, out.Host = c.moved(i, req.URL), ""
-	c.addHeaders(out)
+	// The headers are secrets; plain http to another machine gets none.
+	if Private(a.url) {
+		c.addHeaders(out)
+	}
+	c.mu.Lock()
+	gen := c.gen
+	c.mu.Unlock()
 	resp, err := a.tr.RoundTrip(out)
 	if err != nil {
-		err = certificate(a.url, err)
+		err = explain(a, err)
+	}
+	c.mu.Lock()
+	if gen == c.gen {
 		c.note(i, err)
+	}
+	c.mu.Unlock()
+	if err != nil {
 		return nil, err
 	}
-	c.note(i, nil)
 	// A redirect to the address in use is one within the server.
 	if loc, lerr := url.Parse(resp.Header.Get("Location")); lerr == nil && loc.Host != "" && sameOrigin(loc, a.url) {
 		loc.Scheme, loc.Host = first.Scheme, first.Host

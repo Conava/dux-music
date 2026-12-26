@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Conava/dux-music/core/internal/ipc"
+	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/queuesync"
 )
@@ -26,7 +27,7 @@ func init() {
 		},
 		start: func(d *daemon) error {
 			sync = queuesync.New(queuesync.Config{Player: d.Player, Libraries: d.Libraries.QueueStores,
-				Path: filepath.Join(d.StateDir, "queuesync.json")})
+				Path: filepath.Join(d.StateDir, "queuesync.json"), Metered: d.Metered.Metered})
 			go sync.Run(d.Ctx)
 			d.Bus.On(d.Ctx, func(_ string, data any) {
 				switch v := data.(type) {
@@ -36,8 +37,10 @@ func init() {
 					sync.Queue(v)
 				case player.Position:
 					sync.Position(v)
+				case map[string]any:
+					forgetRemoved(sync, v)
 				}
-			}, player.TopicStatus, player.TopicQueue, player.TopicPosition)
+			}, player.TopicStatus, player.TopicQueue, player.TopicPosition, library.TopicLibraries)
 			return nil
 		},
 		stop: func() {
@@ -50,6 +53,13 @@ func init() {
 		},
 	})
 	queueCmd.AddCommand(queueTakeCmd)
+}
+
+// forgetRemoved takes the libraries events.
+func forgetRemoved(s *queuesync.Sync, event map[string]any) {
+	if id, ok := event["library"].(string); ok && event["type"] == "removed" {
+		s.Forget(id)
+	}
 }
 
 // registerQueueSync adds the methods; sync is nil outside the daemon.

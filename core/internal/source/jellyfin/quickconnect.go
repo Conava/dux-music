@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/Conava/dux-music/core/internal/reach"
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
@@ -99,7 +100,10 @@ func (s *Source) Probe(ctx context.Context) (source.ProbeResult, error) {
 	var syn *json.SyntaxError
 	var typ *json.UnmarshalTypeError
 	switch {
-	case errors.As(err, &he), errors.As(err, &syn), errors.As(err, &typ), errors.Is(err, ErrUnauthorized):
+	// Nothing was signed in, so a refusal is a proxy's.
+	case errors.Is(err, ErrUnauthorized), errors.As(err, &he) && he.code == http.StatusForbidden:
+		return source.ProbeResult{}, reach.ErrRefused
+	case errors.As(err, &he), errors.As(err, &syn), errors.As(err, &typ):
 		return source.ProbeResult{}, source.ErrNotRecognized
 	case err != nil:
 		return source.ProbeResult{}, err

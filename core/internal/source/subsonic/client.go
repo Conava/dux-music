@@ -374,6 +374,11 @@ func (c *Client) unsupported(ctx context.Context, err error) bool {
 	return ae.Code == 30 || (ae.Code == 0 && notImplemented.MatchString(ae.Message))
 }
 
+// writes are the calls that change something. Most go out as GET, which says
+// otherwise, and a second address must not get one the first may have taken.
+var writes = []string{"scrobble", "star", "unstar", "setRating", "createPlaylist", "updatePlaylist", "deletePlaylist",
+	"savePlayQueue", "savePlayQueueByIndex"}
+
 // call signs in (probing the server on first use) and does one API call.
 func (c *Client) call(ctx context.Context, method string, params url.Values, out any) (envelope, error) {
 	return c.callVia(ctx, method, params, out, false)
@@ -391,6 +396,9 @@ func (c *Client) callVia(ctx context.Context, method string, params url.Values, 
 	}
 	if err := c.ensureProbed(ctx); err != nil {
 		return envelope{}, err
+	}
+	if slices.Contains(writes, method) {
+		ctx = source.ForChange(ctx)
 	}
 	st := c.state()
 	env, err := c.rawVia(ctx, st, method, params, out, form && slices.Contains(st.Extensions, "formPost"))

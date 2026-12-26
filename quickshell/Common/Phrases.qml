@@ -379,13 +379,13 @@ Singleton {
         return reason(code, "");
     }
 
-    // A reason the daemon sends as a code plus English; the English is the fallback for a code this version
-    // doesn't know. detail: the folder of folderMissing and folderNotFound, the library of folderInLibrary, serverAdded and kindAdded.
     // a certificate fingerprint in groups of four, so it wraps and can be compared
     function fingerprint(hex) {
         return (hex.toUpperCase().match(/.{1,4}/g) ?? []).join(" ");
     }
 
+    // A reason the daemon sends as a code plus English; the English is the fallback for a code this version
+    // doesn't know. detail: the folder of folderMissing and folderNotFound, the library of folderInLibrary, serverAdded and kindAdded.
     function reason(code, english, detail) {
         switch (code) {
         case "serverUnreachable":
@@ -531,6 +531,12 @@ Singleton {
             return I18n.tr("The first address has to answer once first.", "why a server's second address can't be used yet");
         case "badHeader":
             return I18n.tr("That header can't be added", "why an extra request header is refused");
+        case "headerNeedsHttps":
+            return I18n.tr("Extra headers are only sent over https.", "why a request header can't be added");
+        case "addressRefused":
+            return I18n.tr("The address refused the request", "why a server check failed: 401 or 403 before signing in");
+        case "clientCertificateNeeded":
+            return I18n.tr("The server asks for a client certificate", "why a server check failed");
         case "secondNeedsHttps":
             return I18n.tr("A second address has to use https.", "why a server's second address is refused");
         case "badAddress":

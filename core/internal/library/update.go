@@ -80,12 +80,17 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 	config = maps.Clone(config)
 	delete(config, source.ConfigTrust)
 	applyConfig(lib.Config, config)
-	// Headers are secrets for one server; they don't follow to another.
+	// Headers and the client certificate are for one server; they don't follow
+	// to another, nor onto a connection anyone can read.
 	var leave []string
 	newAddr, addressGiven := config["url"].(string)
 	moved := addressGiven && otherHost(oldURL, newAddr)
-	if moved {
+	stepped := addressGiven && !moved && stepsDown(oldURL, newAddr)
+	switch {
+	case moved:
 		leave = leaveServer(lib.Config)
+	case stepped:
+		leave = dropCredentials(lib.Config)
 	}
 	accept(lib.Config, accepted)
 	if err := m.checkConflicts(ctx, id, lib.Name, before, lib.Config); err != nil {
@@ -163,8 +168,11 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 			fresh.Config = map[string]any{}
 		}
 		applyConfig(fresh.Config, config)
-		if moved {
+		switch {
+		case moved:
 			leaveServer(fresh.Config)
+		case stepped:
+			dropCredentials(fresh.Config)
 		}
 		accept(fresh.Config, accepted)
 		lib = fresh
@@ -186,8 +194,9 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 		}
 	}
 	m.dropKeys(id, leave...)
-	// Saving the server again learns anew who it is.
-	if _, ok := config["url"]; ok && m.env.StateDir+m.env.CacheDir != "" {
+	// What was known of another address says nothing about this one.
+	changed := addressGiven && strings.TrimRight(oldURL, "/") != strings.TrimRight(newAddr, "/")
+	if changed && m.env.StateDir+m.env.CacheDir != "" {
 		_ = os.Remove(reach.StateFile(cmp.Or(m.env.StateDir, m.env.CacheDir), id))
 	}
 	// A library that signs in with a code keeps no password.
@@ -212,6 +221,13 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 		}
 	}
 	m.build(lib)
+	// Saving the server again learns anew who it is, and a new address is
+	// confirmed where it was typed in.
+	if c, ok := m.connected(id); ok && changed {
+		c.ConfirmNetwork(ctx)
+	} else if ok && addressGiven {
+		c.Relearn(ctx)
+	}
 	if reindex {
 		m.mu.Lock()
 		m.indexGen[id]++
@@ -332,6 +348,13 @@ func otherHost(a, b string) bool {
 		return a != b
 	}
 	return !strings.EqualFold(ua.Hostname(), ub.Hostname()) || explicitPort(ua) != explicitPort(ub)
+}
+
+// stepsDown says the address gave up https.
+func stepsDown(a, b string) bool {
+	ua, erra := url.Parse(a)
+	ub, errb := url.Parse(b)
+	return erra == nil && errb == nil && strings.EqualFold(ua.Scheme, "https") && strings.EqualFold(ub.Scheme, "http")
 }
 
 // explicitPort is the URL's port, empty when it only spells out the scheme's

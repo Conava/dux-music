@@ -43,6 +43,12 @@ settle 2
 shot connection-plain-refused
 fact "a plain second address is refused" "$([ "$(ask shown "A second address has to use https.")" -ge 1 ] && echo 1) $(field secondUrl)" "1 "
 wtype -M ctrl -k a -m ctrl
+wtype "http://127.0.0.1:1"
+ask press Save -1 >/dev/null
+settle 3
+shot connection-second-dead
+fact "a second address that doesn't answer is saved and named" "$([ "$(ask shown "Saved. Server unreachable")" -ge 1 ] && echo 1) $(field secondUrl)" "1 http://127.0.0.1:1"
+wtype -M ctrl -k a -m ctrl
 wtype "http://127.0.0.1:$(cat "$W/server/port2")"
 ask press Save -1 >/dev/null
 settle 2
@@ -122,5 +128,14 @@ shot queue-taken
 fact "its track, part way in" "$(rpc player.status '{}' | jsonq 'd["track"]["id"], d["index"], d["position"] >= 4')" "('$track', 1, True)"
 fact "the offer is gone" "$(offered)" ""
 rpc player.stop '{}' >/dev/null
+# what is sent has its switch with the others
+ui settings online
+wait_until "the Online services page" 10 eval '[ "$(ask shown "Sync play queue")" -ge 1 ]'
+read -r wx wy < <(winat "Dux Music Settings")
+pointer m "$((wx + 600))" "$((wy + 500))"
+pointer w 30
+settle 1.5
+shot online-queue
+fact "the queue switch is listed" "$([ "$(ask shown "Replaces the queue saved on Server.")" -ge 1 ] && echo 1)" 1
 
 [ "$failed" = 0 ] || exit 1

@@ -226,10 +226,10 @@ SettingsPage {
     }
 
     SettingsCard {
-        enabled: root.online
         title: I18n.tr("Tells a service", "online services settings section: where plays are reported")
 
         PageToggleRow {
+            enabled: root.online
             objectName: "scrobblingRow"
             page: "scrobble"
             iconName: "podcasts"
@@ -241,6 +241,7 @@ SettingsPage {
         }
 
         PageToggleRow {
+            enabled: root.online
             objectName: "discordRow"
             page: "integrations"
             iconName: "extension"
@@ -248,6 +249,38 @@ SettingsPage {
             subtitle: root.online ? I18n.tr("Shows the playing track on the Discord profile.", "discord presence description") : root.onlineFirst
             checked: root.settings.discordPresence
             onToggled: value => SettingsService.setSetting("discordPresence", value)
+        }
+
+        // goes to the library's own server, so the switch for online services doesn't stop it
+        Repeater {
+            model: CatalogService.libraries.filter(l => l.syncQueue !== undefined)
+
+            SettingsToggleRow {
+                id: queueRow
+                required property var modelData
+                property var pending: null
+                objectName: "syncQueueRow"
+                width: parent?.width ?? 0
+                iconName: "queue_music"
+                text: I18n.tr("Sync play queue", "library setting")
+                keywords: "resume handoff"
+                description: CatalogService.manyLibraries ? I18n.tr("Replaces the queue saved on %1.", "setting description, %1 is a server library's name").arg(modelData.name) : I18n.tr("Replaces the queue saved on the server.", "description of the Sync play queue library setting")
+                toggling: pending !== null
+                checked: pending ?? modelData.syncQueue
+                onToggled: value => {
+                    // the delegate is rebuilt once the list reports the value
+                    const self = queueRow;
+                    pending = value;
+                    CatalogService.setLibraryOptions(modelData.id, {
+                        "syncQueue": value
+                    }, reply => {
+                        if (self)
+                            self.pending = null;
+                        if (reply.error)
+                            DaemonBridge.notice(I18n.tr("Couldn't change the library", "toast when turning a library on or off fails"));
+                    });
+                }
+            }
         }
     }
 

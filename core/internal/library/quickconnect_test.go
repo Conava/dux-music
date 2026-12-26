@@ -179,7 +179,7 @@ func TestQuickConnectAddsTheLibraryOnApproval(t *testing.T) {
 	ctx := context.Background()
 	m, script, secrets, ev := newQCManager(t)
 
-	session, code, err := m.QuickConnectStart(ctx, "", "qc", "Home", map[string]any{"url": "https://a.example"})
+	session, code, err := m.QuickConnectStart(ctx, "", "qc", "Home", map[string]any{"url": "https://a.example"}, nil)
 	require.NoError(t, err)
 	assert.Equal(t, "482917", code)
 
@@ -250,7 +250,7 @@ func TestQuickConnectEndings(t *testing.T) {
 			if tt.lifetime > 0 {
 				m.qcLifetime = tt.lifetime
 			}
-			_, _, err := m.QuickConnectStart(context.Background(), "", "qc", "Home", map[string]any{"url": "https://a.example"})
+			_, _, err := m.QuickConnectStart(context.Background(), "", "qc", "Home", map[string]any{"url": "https://a.example"}, nil)
 			require.NoError(t, err)
 			got := ev.next(t)
 			assert.Equal(t, tt.want, got["state"])
@@ -273,15 +273,15 @@ func TestACancelledQuickConnectIsSilent(t *testing.T) {
 	cfg := map[string]any{"url": "https://a.example"}
 
 	s.Step("a cancel ends the wait without a word")
-	first, _, err := m.QuickConnectStart(ctx, "", "qc", "One", cfg)
+	first, _, err := m.QuickConnectStart(ctx, "", "qc", "One", cfg, nil)
 	require.NoError(s, err)
 	m.QuickConnectCancel(first)
 	ev.none(s.T)
 
 	s.Step("only the latest request finishes")
-	_, _, err = m.QuickConnectStart(ctx, "", "qc", "Two", cfg)
+	_, _, err = m.QuickConnectStart(ctx, "", "qc", "Two", cfg, nil)
 	require.NoError(s, err)
-	second, _, err := m.QuickConnectStart(ctx, "", "qc", "Three", cfg)
+	second, _, err := m.QuickConnectStart(ctx, "", "qc", "Three", cfg, nil)
 	require.NoError(s, err)
 	script.mu.Lock()
 	script.polls = nil
@@ -296,7 +296,7 @@ func TestACancelledQuickConnectIsSilent(t *testing.T) {
 
 	s.Step("a cancel during the final exchange is silent too")
 	script.finishWait = make(chan struct{})
-	session, _, err := m.QuickConnectStart(ctx, "", "qc", "Four", map[string]any{"url": "https://b.example"})
+	session, _, err := m.QuickConnectStart(ctx, "", "qc", "Four", map[string]any{"url": "https://b.example"}, nil)
 	require.NoError(s, err)
 	<-script.finishWait
 	m.QuickConnectCancel(session)
@@ -325,13 +325,13 @@ func TestQuickConnectStartRefusals(t *testing.T) {
 
 	s.Step("a server with it turned off is told apart")
 	script.startErr = source.ErrQuickConnectOff
-	_, _, err := m.QuickConnectStart(ctx, "", "qc", "Home", map[string]any{"url": "https://a.example"})
+	_, _, err := m.QuickConnectStart(ctx, "", "qc", "Home", map[string]any{"url": "https://a.example"}, nil)
 	var r Reason
 	require.ErrorAs(s, err, &r)
 	assert.Equal(s, CodeQuickConnectOff, r.Code)
 
 	s.Step("a kind without it is refused")
-	_, _, err = m.QuickConnectStart(ctx, "", "plain", "Home", map[string]any{"url": "https://a.example"})
+	_, _, err = m.QuickConnectStart(ctx, "", "plain", "Home", map[string]any{"url": "https://a.example"}, nil)
 	assert.Error(s, err)
 }
 
@@ -345,7 +345,7 @@ func TestQuickConnectForAnAccountAlreadyAdded(t *testing.T) {
 	require.NoError(s, err)
 
 	s.Step("a new library for it is refused and names the one that has it")
-	_, _, err = m.QuickConnectStart(ctx, "", "qc", "Home", map[string]any{"url": "https://a.example"})
+	_, _, err = m.QuickConnectStart(ctx, "", "qc", "Home", map[string]any{"url": "https://a.example"}, nil)
 	require.NoError(s, err)
 	got := ev.next(s.T)
 	assert.Equal(s, QuickConnectFailed, got["state"])
@@ -353,7 +353,7 @@ func TestQuickConnectForAnAccountAlreadyAdded(t *testing.T) {
 	assert.Equal(s, "Living room", got["errorDetail"])
 
 	s.Step("signing in again keeps the library and its id")
-	_, _, err = m.QuickConnectStart(ctx, lib.ID, "", "", nil)
+	_, _, err = m.QuickConnectStart(ctx, lib.ID, "", "", nil, nil)
 	require.NoError(s, err)
 	got = ev.next(s.T)
 	assert.Equal(s, QuickConnectDone, got["state"])
@@ -473,7 +473,7 @@ func TestSecretStoreFailuresLeaveNothing(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			secrets := failSecrets{&memSecrets{}, "sessionFor", tt.err}
 			m, _, ev := newQCManagerWith(t, secrets)
-			_, _, err := m.QuickConnectStart(context.Background(), "", "qc", "Home", map[string]any{"url": "https://a.example"})
+			_, _, err := m.QuickConnectStart(context.Background(), "", "qc", "Home", map[string]any{"url": "https://a.example"}, nil)
 			require.NoError(t, err)
 			got := ev.next(t)
 			assert.Equal(t, QuickConnectFailed, got["state"])

@@ -242,7 +242,7 @@
   {
     "term": "%1 is still unavailable",
     "context": "%1 is still unavailable",
-    "reference": "Services/CatalogService.qml:868",
+    "reference": "Services/CatalogService.qml:869",
     "comment": "snackbar after a retry, %1 is the library"
   },
   {
@@ -542,7 +542,7 @@
   {
     "term": "A second address has to use https.",
     "context": "A second address has to use https.",
-    "reference": "Common/Phrases.qml:535",
+    "reference": "Common/Phrases.qml:541",
     "comment": "why a server's second address is refused"
   },
   {
@@ -590,7 +590,7 @@
   {
     "term": "Accept",
     "context": "Accept",
-    "reference": "Modules/Settings/ConnectionCard.qml:72, Modules/Settings/ServerSignIn.qml:311",
+    "reference": "Modules/Settings/ConnectionCard.qml:72, Modules/Settings/ServerSignIn.qml:388",
     "comment": "button that accepts a server certificate"
   },
   {
@@ -614,7 +614,7 @@
   {
     "term": "Account has no password",
     "context": "Account has no password",
-    "reference": "Modules/Settings/ServerSignIn.qml:444",
+    "reference": "Modules/Settings/ServerSignIn.qml:588",
     "comment": "edit server dialog toggle"
   },
   {
@@ -722,7 +722,7 @@
   {
     "term": "Add header",
     "context": "Add header",
-    "reference": "Modules/Settings/ConnectionCard.qml:182, Modules/Settings/ConnectionDialog.qml:60",
+    "reference": "Modules/Settings/ConnectionCard.qml:182, Modules/Settings/ConnectionDialog.qml:63, Modules/Settings/ServerSignIn.qml:446",
     "comment": "connection setting action: an extra request header"
   },
   {
@@ -1154,7 +1154,7 @@
   {
     "term": "Approved. Signing in…",
     "context": "Approved. Signing in…",
-    "reference": "Modules/Settings/ServerSignIn.qml:344",
+    "reference": "Modules/Settings/ServerSignIn.qml:488",
     "comment": "Quick Connect state"
   },
   {
@@ -1664,7 +1664,7 @@
   {
     "term": "Cancel",
     "context": "Cancel",
-    "reference": "Modules/ConfirmDialog.qml:25, Modules/NewPageDialog.qml:64, Modules/NewPlaylistDialog.qml:92, Modules/PageHeader.qml:205, Modules/Settings/ConnectionDialog.qml:119, Modules/Settings/LibraryDialog.qml:580, Modules/Settings/LibraryServerDialog.qml:113, Modules/Settings/OfflineItemPicker.qml:118, Modules/Settings/OfflineRuleDialog.qml:162, Modules/Settings/RestoreDialog.qml:66, Modules/Settings/SaveRuleDialog.qml:263, Modules/Settings/SessionSignIn.qml:475, Modules/TextPromptDialog.qml:46",
+    "reference": "Modules/ConfirmDialog.qml:25, Modules/NewPageDialog.qml:64, Modules/NewPlaylistDialog.qml:92, Modules/PageHeader.qml:205, Modules/Settings/ConnectionDialog.qml:122, Modules/Settings/LibraryDialog.qml:580, Modules/Settings/LibraryServerDialog.qml:113, Modules/Settings/OfflineItemPicker.qml:118, Modules/Settings/OfflineRuleDialog.qml:162, Modules/Settings/RestoreDialog.qml:66, Modules/Settings/SaveRuleDialog.qml:263, Modules/Settings/SessionSignIn.qml:475, Modules/TextPromptDialog.qml:46",
     "comment": "dialog dismiss button"
   },
   {
@@ -1706,8 +1706,14 @@
   {
     "term": "Certificate not trusted",
     "context": "Certificate not trusted",
-    "reference": "Modules/Settings/ConnectionCard.qml:64, Modules/Settings/ServerSignIn.qml:302",
+    "reference": "Modules/Settings/ConnectionCard.qml:64, Modules/Settings/ServerSignIn.qml:379",
     "comment": "server dialog: a certificate that can be accepted by its fingerprint"
+  },
+  {
+    "term": "Certificate password",
+    "context": "Certificate password",
+    "reference": "Modules/Settings/ServerSignIn.qml:425",
+    "comment": "add server dialog field"
   },
   {
     "term": "Change",
@@ -1820,13 +1826,13 @@
   {
     "term": "Choose certificate",
     "context": "Choose certificate",
-    "reference": "Modules/Settings/ConnectionDialog.qml:111",
+    "reference": "Modules/Settings/ConnectionDialog.qml:114, Modules/Settings/ServerSignIn.qml:457",
     "comment": "file picker title"
   },
   {
     "term": "Choose file",
     "context": "Choose file",
-    "reference": "Modules/Settings/ConnectionDialog.qml:79",
+    "reference": "Modules/Settings/ConnectionDialog.qml:82, Modules/Settings/ServerSignIn.qml:413",
     "comment": "button that opens a file picker"
   },
   {
@@ -1928,8 +1934,14 @@
   {
     "term": "Client certificate",
     "context": "Client certificate",
-    "reference": "Modules/Settings/ConnectionCard.qml:107, Modules/Settings/ConnectionDialog.qml:60",
+    "reference": "Modules/Settings/ConnectionCard.qml:107, Modules/Settings/ConnectionDialog.qml:63",
     "comment": "connection setting: a certificate that identifies this device to the server"
+  },
+  {
+    "term": "Client certificate (.p12 or .pfx)",
+    "context": "Client certificate (.p12 or .pfx)",
+    "reference": "Modules/Settings/ServerSignIn.qml:407",
+    "comment": "add server dialog field: a certificate file"
   },
   {
     "term": "Close",
@@ -2048,7 +2060,7 @@
   {
     "term": "Connected",
     "context": "Connected",
-    "reference": "Modules/Settings/ServerSignIn.qml:469, Modules/Setup/PagesStep.qml:223",
+    "reference": "Modules/Settings/ServerSignIn.qml:613, Modules/Setup/PagesStep.qml:223",
     "comment": "add server dialog, connection test passed | setup: player look attached to the window"
   },
   {
@@ -2076,12 +2088,6 @@
     "comment": "home shelf with the last queue"
   },
   {
-    "term": "Continue the queue on other devices.",
-    "context": "Continue the queue on other devices.",
-    "reference": "Modules/Settings/LibraryPage.qml:313",
-    "comment": "description of the Sync play queue library setting"
-  },
-  {
     "term": "Control playback from the system tray.",
     "context": "Control playback from the system tray.",
     "reference": "Modules/Settings/GeneralSettings.qml:58",
@@ -2102,13 +2108,13 @@
   {
     "term": "Copied",
     "context": "Copied",
-    "reference": "Modules/DetailsDialog.qml:143, Modules/Settings/CommandBox.qml:47, Modules/Settings/GeneralSettings.qml:179, Modules/Settings/ServerSignIn.qml:374",
+    "reference": "Modules/DetailsDialog.qml:143, Modules/Settings/CommandBox.qml:47, Modules/Settings/GeneralSettings.qml:179, Modules/Settings/ServerSignIn.qml:518",
     "comment": "toast after text was copied to the clipboard"
   },
   {
     "term": "Copy",
     "context": "Copy",
-    "reference": "Modules/DetailsDialog.qml:139, Modules/Settings/CommandBox.qml:41, Modules/Settings/GeneralSettings.qml:173, Modules/Settings/ServerSignIn.qml:370",
+    "reference": "Modules/DetailsDialog.qml:139, Modules/Settings/CommandBox.qml:41, Modules/Settings/GeneralSettings.qml:173, Modules/Settings/ServerSignIn.qml:514",
     "comment": "copy a config snippet"
   },
   {
@@ -2144,7 +2150,7 @@
   {
     "term": "Couldn't add to the queue",
     "context": "Couldn't add to the queue",
-    "reference": "Modules/Router.qml:745, Services/CatalogService.qml:919, Services/PlayerService.qml:670, Services/PlayerService.qml:764, Services/PlaylistService.qml:565",
+    "reference": "Modules/Router.qml:745, Services/CatalogService.qml:920, Services/PlayerService.qml:670, Services/PlayerService.qml:764, Services/PlaylistService.qml:565",
     "comment": "toast when adding tracks to the play queue fails"
   },
   {
@@ -2216,7 +2222,7 @@
   {
     "term": "Couldn't change the library",
     "context": "Couldn't change the library",
-    "reference": "Modules/Settings/LibraryPage.qml:150, Modules/Settings/LibraryPage.qml:165, Modules/Settings/LibraryPage.qml:201, Services/CatalogService.qml:830, Services/CatalogService.qml:859",
+    "reference": "Modules/Settings/LibraryPage.qml:150, Modules/Settings/LibraryPage.qml:165, Modules/Settings/LibraryPage.qml:201, Modules/Settings/OnlineSettings.qml:280, Services/CatalogService.qml:831, Services/CatalogService.qml:860",
     "comment": "toast when turning a library on or off fails"
   },
   {
@@ -2276,13 +2282,13 @@
   {
     "term": "Couldn't connect to server",
     "context": "Couldn't connect to server",
-    "reference": "Modules/Settings/ServerSignIn.qml:469",
+    "reference": "Modules/Settings/ServerSignIn.qml:613",
     "comment": "add server dialog, connection test failed title"
   },
   {
     "term": "Couldn't connect to this server",
     "context": "Couldn't connect to this server",
-    "reference": "Common/Phrases.qml:545",
+    "reference": "Common/Phrases.qml:551",
     "comment": "why a server connection test failed"
   },
   {
@@ -2528,7 +2534,7 @@
   {
     "term": "Couldn't reach %1",
     "context": "Couldn't reach %1",
-    "reference": "Services/CatalogService.qml:866",
+    "reference": "Services/CatalogService.qml:867",
     "comment": "toast when retrying an unavailable library fails, %1 is the library"
   },
   {
@@ -2612,7 +2618,7 @@
   {
     "term": "Couldn't remove the library",
     "context": "Couldn't remove the library",
-    "reference": "Services/CatalogService.qml:911",
+    "reference": "Services/CatalogService.qml:912",
     "comment": "toast when removing a library fails"
   },
   {
@@ -2672,7 +2678,7 @@
   {
     "term": "Couldn't save the library",
     "context": "Couldn't save the library",
-    "reference": "Services/CatalogService.qml:803",
+    "reference": "Services/CatalogService.qml:804",
     "comment": "toast when editing a library's name, folders or server fails"
   },
   {
@@ -2696,7 +2702,7 @@
   {
     "term": "Couldn't scan %1",
     "context": "Couldn't scan %1",
-    "reference": "Services/CatalogService.qml:1396",
+    "reference": "Services/CatalogService.qml:1397",
     "comment": "toast when a library scan fails, %1 is the library"
   },
   {
@@ -2744,7 +2750,7 @@
   {
     "term": "Couldn't sign in with Quick Connect",
     "context": "Couldn't sign in with Quick Connect",
-    "reference": "Modules/Settings/ServerSignIn.qml:393",
+    "reference": "Modules/Settings/ServerSignIn.qml:537",
     "comment": "Quick Connect state"
   },
   {
@@ -2768,7 +2774,7 @@
   {
     "term": "Couldn't start the scan",
     "context": "Couldn't start the scan",
-    "reference": "Services/CatalogService.qml:905",
+    "reference": "Services/CatalogService.qml:906",
     "comment": "toast when a library scan can't start"
   },
   {
@@ -3074,7 +3080,7 @@
   {
     "term": "Discord Rich Presence",
     "context": "Discord Rich Presence",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:35, Modules/Settings/IntegrationsSettings.qml:47, Modules/Settings/OnlineSettings.qml:247",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:35, Modules/Settings/IntegrationsSettings.qml:47, Modules/Settings/OnlineSettings.qml:248",
     "comment": "integrations setting"
   },
   {
@@ -3362,31 +3368,31 @@
   {
     "term": "Enter the password again for a new server address.",
     "context": "Enter the password again for a new server address.",
-    "reference": "Modules/Settings/ServerSignIn.qml:72",
+    "reference": "Modules/Settings/ServerSignIn.qml:74",
     "comment": "edit server dialog, why save is disabled"
   },
   {
     "term": "Enter the password.",
     "context": "Enter the password.",
-    "reference": "Modules/Settings/ServerSignIn.qml:68",
+    "reference": "Modules/Settings/ServerSignIn.qml:70",
     "comment": "edit server dialog, why save is disabled"
   },
   {
     "term": "Enter the server address and user name.",
     "context": "Enter the server address and user name.",
-    "reference": "Modules/Settings/ServerSignIn.qml:70",
+    "reference": "Modules/Settings/ServerSignIn.qml:72",
     "comment": "add server dialog, why add is disabled"
   },
   {
     "term": "Enter the server address.",
     "context": "Enter the server address.",
-    "reference": "Modules/Settings/ServerSignIn.qml:66, Modules/Settings/ServerSignIn.qml:355",
+    "reference": "Modules/Settings/ServerSignIn.qml:68, Modules/Settings/ServerSignIn.qml:499",
     "comment": "Quick Connect state before a code can be asked for"
   },
   {
     "term": "Enter the user name and password in their own fields, not in the server address",
     "context": "Enter the user name and password in their own fields, not in the server address",
-    "reference": "Common/Phrases.qml:539",
+    "reference": "Common/Phrases.qml:545",
     "comment": "why a server connection test failed"
   },
   {
@@ -3486,6 +3492,12 @@
     "comment": "button that saves a file to export | playlist menu action"
   },
   {
+    "term": "Extra headers are only sent over https.",
+    "context": "Extra headers are only sent over https.",
+    "reference": "Common/Phrases.qml:535",
+    "comment": "why a request header can't be added"
+  },
+  {
     "term": "Fade on pause",
     "context": "Fade on pause",
     "reference": "Modules/Settings/PlaybackSettings.qml:56",
@@ -3548,7 +3560,7 @@
   {
     "term": "File (.p12 or .pfx)",
     "context": "File (.p12 or .pfx)",
-    "reference": "Modules/Settings/ConnectionDialog.qml:73",
+    "reference": "Modules/Settings/ConnectionDialog.qml:76",
     "comment": "client certificate file field"
   },
   {
@@ -3812,13 +3824,13 @@
   {
     "term": "Get a code",
     "context": "Get a code",
-    "reference": "Modules/Settings/ServerSignIn.qml:403",
+    "reference": "Modules/Settings/ServerSignIn.qml:547",
     "comment": "Quick Connect action"
   },
   {
     "term": "Get a new code",
     "context": "Get a new code",
-    "reference": "Modules/Settings/ServerSignIn.qml:403",
+    "reference": "Modules/Settings/ServerSignIn.qml:547",
     "comment": "Quick Connect action"
   },
   {
@@ -3830,7 +3842,7 @@
   {
     "term": "Getting a code…",
     "context": "Getting a code…",
-    "reference": "Modules/Settings/ServerSignIn.qml:344",
+    "reference": "Modules/Settings/ServerSignIn.qml:488",
     "comment": "Quick Connect state"
   },
   {
@@ -3894,6 +3906,18 @@
     "comment": "why ratings weren't written to a file"
   },
   {
+    "term": "Header name",
+    "context": "Header name",
+    "reference": "Modules/Settings/ServerSignIn.qml:292",
+    "comment": "add server dialog field: name of an extra request header"
+  },
+  {
+    "term": "Header value",
+    "context": "Header value",
+    "reference": "Modules/Settings/ServerSignIn.qml:302",
+    "comment": "add server dialog field: value of an extra request header"
+  },
+  {
     "term": "Headphones",
     "context": "Headphones",
     "reference": "Common/UiLabels.qml:196",
@@ -3926,7 +3950,7 @@
   {
     "term": "Hidden artists",
     "context": "Hidden artists",
-    "reference": "Modules/Settings/OnlineSettings.qml:256",
+    "reference": "Modules/Settings/OnlineSettings.qml:289",
     "comment": "online services settings section: artists never suggested"
   },
   {
@@ -4190,7 +4214,7 @@
   {
     "term": "It wasn't approved in time.",
     "context": "It wasn't approved in time.",
-    "reference": "Modules/Settings/ServerSignIn.qml:394",
+    "reference": "Modules/Settings/ServerSignIn.qml:538",
     "comment": "Quick Connect state"
   },
   {
@@ -4340,13 +4364,13 @@
   {
     "term": "Leave empty if the account has none. Stored in the system keyring.",
     "context": "Leave empty if the account has none. Stored in the system keyring.",
-    "reference": "Modules/Settings/ServerSignIn.qml:429",
+    "reference": "Modules/Settings/ServerSignIn.qml:573",
     "comment": "add server dialog password hint"
   },
   {
     "term": "Leave empty to keep the saved password. Stored in the system keyring.",
     "context": "Leave empty to keep the saved password. Stored in the system keyring.",
-    "reference": "Modules/Settings/ServerSignIn.qml:429",
+    "reference": "Modules/Settings/ServerSignIn.qml:573",
     "comment": "edit server dialog password hint"
   },
   {
@@ -4574,7 +4598,7 @@
   {
     "term": "Lost the connection to the player",
     "context": "Lost the connection to the player",
-    "reference": "Common/Phrases.qml:547",
+    "reference": "Common/Phrases.qml:553",
     "comment": "why a request to the player daemon failed"
   },
   {
@@ -4886,7 +4910,7 @@
   {
     "term": "Name",
     "context": "Name",
-    "reference": "Common/UiLabels.qml:146, Modules/NewPageDialog.qml:38, Modules/NewPlaylistDialog.qml:60, Modules/Settings/ConnectionDialog.qml:73, Modules/Settings/LibraryPage.qml:226, Modules/TextPromptDialog.qml:16",
+    "reference": "Common/UiLabels.qml:146, Modules/NewPageDialog.qml:38, Modules/NewPlaylistDialog.qml:60, Modules/Settings/ConnectionDialog.qml:76, Modules/Settings/LibraryPage.qml:226, Modules/TextPromptDialog.qml:16",
     "comment": "a name: field label, sort key"
   },
   {
@@ -5072,7 +5096,7 @@
   {
     "term": "No hidden artists",
     "context": "No hidden artists",
-    "reference": "Modules/Settings/OnlineSettings.qml:283",
+    "reference": "Modules/Settings/OnlineSettings.qml:316",
     "comment": "empty list of the artists never suggested"
   },
   {
@@ -5276,7 +5300,7 @@
   {
     "term": "Not connected to the player",
     "context": "Not connected to the player",
-    "reference": "Common/Phrases.qml:551, Modules/MainWindow.qml:768",
+    "reference": "Common/Phrases.qml:557, Modules/MainWindow.qml:768",
     "comment": "main window state when the daemon is unreachable | why a request to the player daemon failed"
   },
   {
@@ -5462,7 +5486,7 @@
   {
     "term": "On a signed-in device, open Settings, then Quick Connect, and enter this code.",
     "context": "On a signed-in device, open Settings, then Quick Connect, and enter this code.",
-    "reference": "Modules/Settings/ServerSignIn.qml:364",
+    "reference": "Modules/Settings/ServerSignIn.qml:508",
     "comment": "Quick Connect instructions"
   },
   {
@@ -5702,7 +5726,7 @@
   {
     "term": "Password",
     "context": "Password",
-    "reference": "Modules/Settings/ConnectionDialog.qml:91, Modules/Settings/ServerSignIn.qml:323, Modules/Settings/ServerSignIn.qml:428",
+    "reference": "Modules/Settings/ConnectionDialog.qml:94, Modules/Settings/ServerSignIn.qml:467, Modules/Settings/ServerSignIn.qml:572",
     "comment": "add server dialog field"
   },
   {
@@ -6206,7 +6230,7 @@
   {
     "term": "Quick Connect",
     "context": "Quick Connect",
-    "reference": "Modules/Settings/ServerSignIn.qml:327",
+    "reference": "Modules/Settings/ServerSignIn.qml:471",
     "comment": "add server dialog sign-in method"
   },
   {
@@ -6582,6 +6606,18 @@
     "comment": "layout import confirmation"
   },
   {
+    "term": "Replaces the queue saved on %1.",
+    "context": "Replaces the queue saved on %1.",
+    "reference": "Modules/Settings/OnlineSettings.qml:267",
+    "comment": "setting description, %1 is a server library's name"
+  },
+  {
+    "term": "Replaces the queue saved on the server.",
+    "context": "Replaces the queue saved on the server.",
+    "reference": "Modules/Settings/LibraryPage.qml:313, Modules/Settings/OnlineSettings.qml:267",
+    "comment": "description of the Sync play queue library setting"
+  },
+  {
     "term": "ReplayGain (album)",
     "context": "ReplayGain (album)",
     "reference": "Modules/DetailsDialog.qml:75",
@@ -6860,7 +6896,7 @@
   {
     "term": "SHA-256 fingerprint: %1",
     "context": "SHA-256 fingerprint: %1",
-    "reference": "Modules/Settings/ConnectionCard.qml:65, Modules/Settings/ConnectionCard.qml:162, Modules/Settings/ServerSignIn.qml:303",
+    "reference": "Modules/Settings/ConnectionCard.qml:65, Modules/Settings/ConnectionCard.qml:162, Modules/Settings/ServerSignIn.qml:380",
     "comment": "certificate fingerprint, %1 is the hex digits"
   },
   {
@@ -6872,7 +6908,7 @@
   {
     "term": "Save",
     "context": "Save",
-    "reference": "Modules/BrowsePage.qml:212, Modules/MediaMenu.qml:234, Modules/Settings/ConnectionDialog.qml:126, Modules/Settings/LibraryPage.qml:230, Modules/Settings/LibraryServerDialog.qml:128, Modules/Settings/OfflineRuleDialog.qml:168, Modules/TextPromptDialog.qml:10",
+    "reference": "Modules/BrowsePage.qml:212, Modules/MediaMenu.qml:234, Modules/Settings/ConnectionDialog.qml:129, Modules/Settings/LibraryPage.qml:230, Modules/Settings/LibraryServerDialog.qml:128, Modules/Settings/OfflineRuleDialog.qml:168, Modules/TextPromptDialog.qml:10",
     "comment": "dialog confirm button"
   },
   {
@@ -6880,6 +6916,12 @@
     "context": "Save to",
     "reference": "Modules/NewPlaylistDialog.qml:66",
     "comment": "new playlist dialog location label"
+  },
+  {
+    "term": "Saved. %1",
+    "context": "Saved. %1",
+    "reference": "Modules/Settings/ConnectionDialog.qml:57",
+    "comment": "a second address was saved but doesn't work, %1 is why"
   },
   {
     "term": "Scanning…",
@@ -7034,7 +7076,7 @@
   {
     "term": "Second address",
     "context": "Second address",
-    "reference": "Modules/Settings/ConnectionCard.qml:86, Modules/Settings/ConnectionDialog.qml:60",
+    "reference": "Modules/Settings/ConnectionCard.qml:86, Modules/Settings/ConnectionDialog.qml:63",
     "comment": "connection setting: another address of the same server"
   },
   {
@@ -7166,7 +7208,7 @@
   {
     "term": "Server address",
     "context": "Server address",
-    "reference": "Modules/Settings/ConnectionDialog.qml:73, Modules/Settings/ServerSignIn.qml:267",
+    "reference": "Modules/Settings/ConnectionDialog.qml:76, Modules/Settings/ServerSignIn.qml:344",
     "comment": "add server dialog field"
   },
   {
@@ -7352,7 +7394,7 @@
   {
     "term": "Shows the playing track on the Discord profile.",
     "context": "Shows the playing track on the Discord profile.",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:36, Modules/Settings/OnlineSettings.qml:248",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:36, Modules/Settings/OnlineSettings.qml:249",
     "comment": "discord presence description"
   },
   {
@@ -7430,7 +7472,7 @@
   {
     "term": "Sign in with a password instead.",
     "context": "Sign in with a password instead.",
-    "reference": "Modules/Settings/ServerSignIn.qml:394",
+    "reference": "Modules/Settings/ServerSignIn.qml:538",
     "comment": "Quick Connect state"
   },
   {
@@ -7820,7 +7862,7 @@
   {
     "term": "Stored in the system keyring.",
     "context": "Stored in the system keyring.",
-    "reference": "Modules/Settings/ConnectionDialog.qml:92, Modules/Settings/ScrobbleSettings.qml:91",
+    "reference": "Modules/Settings/ConnectionDialog.qml:95, Modules/Settings/ScrobbleSettings.qml:91, Modules/Settings/ServerSignIn.qml:303, Modules/Settings/ServerSignIn.qml:426",
     "comment": "ListenBrainz sign-in hint | where a secret is kept"
   },
   {
@@ -7922,7 +7964,7 @@
   {
     "term": "Sync play queue",
     "context": "Sync play queue",
-    "reference": "Modules/Settings/LibraryPage.qml:312",
+    "reference": "Modules/Settings/LibraryPage.qml:312, Modules/Settings/OnlineSettings.qml:265",
     "comment": "library setting"
   },
   {
@@ -7994,7 +8036,7 @@
   {
     "term": "Tells a service",
     "context": "Tells a service",
-    "reference": "Modules/Settings/OnlineSettings.qml:230",
+    "reference": "Modules/Settings/OnlineSettings.qml:229",
     "comment": "online services settings section: where plays are reported"
   },
   {
@@ -8012,7 +8054,7 @@
   {
     "term": "Test connection",
     "context": "Test connection",
-    "reference": "Modules/Settings/ServerSignIn.qml:458",
+    "reference": "Modules/Settings/ServerSignIn.qml:602",
     "comment": "add server dialog action"
   },
   {
@@ -8036,7 +8078,7 @@
   {
     "term": "That address isn't a server of this type",
     "context": "That address isn't a server of this type",
-    "reference": "Common/Phrases.qml:543",
+    "reference": "Common/Phrases.qml:549",
     "comment": "why a server address check failed"
   },
   {
@@ -8048,8 +8090,14 @@
   {
     "term": "That isn't an http(s) server address",
     "context": "That isn't an http(s) server address",
-    "reference": "Common/Phrases.qml:537",
+    "reference": "Common/Phrases.qml:543",
     "comment": "why a server connection test failed"
+  },
+  {
+    "term": "The address refused the request",
+    "context": "The address refused the request",
+    "reference": "Common/Phrases.qml:537",
+    "comment": "why a server check failed: 401 or 403 before signing in"
   },
   {
     "term": "The backup is damaged or too large",
@@ -8084,19 +8132,19 @@
   {
     "term": "The certificate changed",
     "context": "The certificate changed",
-    "reference": "Modules/Settings/ConnectionCard.qml:64, Modules/Settings/ServerSignIn.qml:302",
+    "reference": "Modules/Settings/ConnectionCard.qml:64, Modules/Settings/ServerSignIn.qml:379",
     "comment": "server dialog: another certificate than the accepted one"
   },
   {
     "term": "The code expired",
     "context": "The code expired",
-    "reference": "Modules/Settings/ServerSignIn.qml:393",
+    "reference": "Modules/Settings/ServerSignIn.qml:537",
     "comment": "Quick Connect state"
   },
   {
     "term": "The code expires after 10 minutes.",
     "context": "The code expires after 10 minutes.",
-    "reference": "Modules/Settings/ServerSignIn.qml:382",
+    "reference": "Modules/Settings/ServerSignIn.qml:526",
     "comment": "Quick Connect hint"
   },
   {
@@ -8180,7 +8228,7 @@
   {
     "term": "The player didn't answer in time",
     "context": "The player didn't answer in time",
-    "reference": "Common/Phrases.qml:549",
+    "reference": "Common/Phrases.qml:555",
     "comment": "why a request to the player daemon failed"
   },
   {
@@ -8208,9 +8256,15 @@
     "comment": "remove server library confirmation"
   },
   {
+    "term": "The server asks for a client certificate",
+    "context": "The server asks for a client certificate",
+    "reference": "Common/Phrases.qml:539",
+    "comment": "why a server check failed"
+  },
+  {
     "term": "The server redirected to another address. Use that address instead.",
     "context": "The server redirected to another address. Use that address instead.",
-    "reference": "Common/Phrases.qml:541",
+    "reference": "Common/Phrases.qml:547",
     "comment": "why a server connection test failed"
   },
   {
@@ -8486,7 +8540,7 @@
   {
     "term": "Try again",
     "context": "Try again",
-    "reference": "Modules/AlbumPage.qml:227, Modules/ArtistPage.qml:739, Modules/ArtistReleasesPage.qml:157, Modules/ArtistSongsPage.qml:229, Modules/CatalogSearchPage.qml:153, Modules/ExplorePage.qml:134, Modules/PlaylistPage.qml:272, Modules/ServiceShelfPage.qml:200, Modules/ServiceShelfPage.qml:235, Modules/Settings/AccountsFailed.qml:20, Modules/Settings/LibraryDialog.qml:607, Modules/Settings/LibraryDialog.qml:610, Modules/Settings/LibraryPage.qml:533, Modules/Settings/ServerSignIn.qml:403, Modules/Settings/SessionSignIn.qml:484, Modules/Settings/SessionSignIn.qml:607",
+    "reference": "Modules/AlbumPage.qml:227, Modules/ArtistPage.qml:739, Modules/ArtistReleasesPage.qml:157, Modules/ArtistSongsPage.qml:229, Modules/CatalogSearchPage.qml:153, Modules/ExplorePage.qml:134, Modules/PlaylistPage.qml:272, Modules/ServiceShelfPage.qml:200, Modules/ServiceShelfPage.qml:235, Modules/Settings/AccountsFailed.qml:20, Modules/Settings/LibraryDialog.qml:607, Modules/Settings/LibraryDialog.qml:610, Modules/Settings/LibraryPage.qml:533, Modules/Settings/ServerSignIn.qml:547, Modules/Settings/SessionSignIn.qml:484, Modules/Settings/SessionSignIn.qml:607",
     "comment": "library action that checks an unavailable library again"
   },
   {
@@ -8576,7 +8630,7 @@
   {
     "term": "Unhide",
     "context": "Unhide",
-    "reference": "Modules/Settings/LibraryPage.qml:477, Modules/Settings/OnlineSettings.qml:273",
+    "reference": "Modules/Settings/LibraryPage.qml:477, Modules/Settings/OnlineSettings.qml:306",
     "comment": "button that shows a hidden song again"
   },
   {
@@ -8678,7 +8732,7 @@
   {
     "term": "User name",
     "context": "User name",
-    "reference": "Modules/Settings/ServerSignIn.qml:415",
+    "reference": "Modules/Settings/ServerSignIn.qml:559",
     "comment": "add server dialog field"
   },
   {
@@ -8726,7 +8780,7 @@
   {
     "term": "Value",
     "context": "Value",
-    "reference": "Modules/Settings/ConnectionDialog.qml:91",
+    "reference": "Modules/Settings/ConnectionDialog.qml:94",
     "comment": "request header value field"
   },
   {
@@ -8786,7 +8840,7 @@
   {
     "term": "Waiting for approval",
     "context": "Waiting for approval",
-    "reference": "Modules/Settings/ServerSignIn.qml:381",
+    "reference": "Modules/Settings/ServerSignIn.qml:525",
     "comment": "Quick Connect state"
   },
   {
@@ -9038,7 +9092,7 @@
   {
     "term": "https://music.example.net",
     "context": "https://music.example.net",
-    "reference": "Modules/Settings/ServerSignIn.qml:268",
+    "reference": "Modules/Settings/ServerSignIn.qml:345",
     "comment": "example server address in the add server dialog"
   },
   {

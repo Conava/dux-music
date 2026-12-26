@@ -1995,6 +1995,13 @@
     "comment": ""
   },
   {
+    "term": "Certificate password",
+    "translation": "",
+    "context": "add server dialog field",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Change",
     "translation": "",
     "context": "button that changes a setting's folder | sign-in step, goes back to the sign-in options",
@@ -2254,6 +2261,13 @@
     "comment": ""
   },
   {
+    "term": "Client certificate (.p12 or .pfx)",
+    "translation": "",
+    "context": "add server dialog field: a certificate file",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Close",
     "translation": "",
     "context": "dialog dismiss button",
@@ -2418,13 +2432,6 @@
     "term": "Continue listening",
     "translation": "",
     "context": "home shelf with the last queue",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Continue the queue on other devices.",
-    "translation": "",
-    "context": "description of the Sync play queue library setting",
     "reference": "",
     "comment": ""
   },
@@ -4067,6 +4074,13 @@
     "comment": ""
   },
   {
+    "term": "Extra headers are only sent over https.",
+    "translation": "",
+    "context": "why a request header can't be added",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Fade on pause",
     "translation": "",
     "context": "playback setting",
@@ -4539,6 +4553,20 @@
     "term": "Has other hard links",
     "translation": "",
     "context": "why ratings weren't written to a file",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Header name",
+    "translation": "",
+    "context": "add server dialog field: name of an extra request header",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Header value",
+    "translation": "",
+    "context": "add server dialog field: value of an extra request header",
     "reference": "",
     "comment": ""
   },
@@ -7679,6 +7707,20 @@
     "comment": ""
   },
   {
+    "term": "Replaces the queue saved on %1.",
+    "translation": "",
+    "context": "setting description, %1 is a server library's name",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Replaces the queue saved on the server.",
+    "translation": "",
+    "context": "description of the Sync play queue library setting",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "ReplayGain (album)",
     "translation": "",
     "context": "details field",
@@ -8025,6 +8067,13 @@
     "term": "Save to",
     "translation": "",
     "context": "new playlist dialog location label",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Saved. %1",
+    "translation": "",
+    "context": "a second address was saved but doesn't work, %1 is why",
     "reference": "",
     "comment": ""
   },
@@ -9394,6 +9443,13 @@
     "comment": ""
   },
   {
+    "term": "The address refused the request",
+    "translation": "",
+    "context": "why a server check failed: 401 or 403 before signing in",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "The backup is damaged or too large",
     "translation": "",
     "context": "toast when a Metrolist backup can't be read",
@@ -9572,6 +9628,13 @@
     "term": "The server and its saved password are removed from Dux Music. Nothing is deleted on the server.",
     "translation": "",
     "context": "remove server library confirmation",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "The server asks for a client certificate",
+    "translation": "",
+    "context": "why a server check failed",
     "reference": "",
     "comment": ""
   },

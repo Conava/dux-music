@@ -46,6 +46,10 @@ func CheckHeader(name, value string) error {
 	return nil
 }
 
+// ErrOwnHeader is an extra header the source sets itself, which would replace
+// it on every request.
+var ErrOwnHeader = errors.New("the server's sign-in uses this header")
+
 // ClientCertificate reads a PKCS #12 file. Its errors never hold the password.
 func ClientCertificate(path, password string) (*tls.Certificate, error) {
 	f, err := os.Open(path)

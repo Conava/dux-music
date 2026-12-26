@@ -2,7 +2,8 @@
 # checked before the sign-in fields show. A reachable (Open)Subsonic server leads to the sign-in step with an optional name, an address
 # nothing listens on shows the error with Continue anyway and Try again, and editing the address after a passed check
 # goes back to the address step. Back returns to the cards and Escape closes the dialog. A typed name names the library.
-# Needs SERVER=1.
+# A server behind a proxy that asks for a header, and one that asks for a client certificate, show the fields for
+# them once the check says so, and are added with them. Needs SERVER=1 and openssl.
 failed=0
 fact() { # fact NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then
@@ -147,6 +148,81 @@ is_named() { [ "$(named)" = 1 ]; }
 wait_until "a typed name names the server library" 15 is_named
 shot addserver-named
 fact "a typed name names the server library" "$(named)" 1
+
+# Servers that answer only with something more than a password
+here_dir=$(dirname "$LIB")
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=home -addext "subjectAltName=IP:127.0.0.1" \
+    -keyout "$W/server/key.pem" -out "$W/server/cert.pem" 2>"$W/out/openssl.log"
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=me -addext "extendedKeyUsage=clientAuth" \
+    -keyout "$W/server/clientkey.pem" -out "$W/server/client.pem" 2>>"$W/out/openssl.log"
+openssl pkcs12 -export -in "$W/server/client.pem" -inkey "$W/server/clientkey.pem" -passout pass:certpw -out "$W/server/me.p12" 2>>"$W/out/openssl.log"
+FAKE_HEADER="X-Access-Key: s3cret" python3 -I "$here_dir/fakesubsonic.py" "$W/server/manifest.json" "$W/server/port4" 2>"$W/out/fakesubsonic4.log" &
+SERVER_PIDS="$SERVER_PIDS $!"
+python3 -I "$here_dir/fakesubsonic.py" "$W/server/manifest.json" "$W/server/port5" "$W/server/cert.pem" "$W/server/key.pem" "$W/server/client.pem" \
+    2>"$W/out/fakesubsonic5.log" &
+SERVER_PIDS="$SERVER_PIDS $!"
+wait_for "the header server's port" 30 test -s "$W/server/port4"
+wait_for "the certificate server's port" 30 test -s "$W/server/port5"
+# openDialog ADDRESS: the Add library dialog at a Subsonic server, with the address checked
+openDialog() {
+    ui settings libraries
+    settle 2
+    ask press "Add library" 0 >/dev/null
+    settle 1
+    ask press Server -1 >/dev/null
+    settle 1
+    ask press "Subsonic" -1 >/dev/null
+    settle 1
+    wtype "$1"
+    wtype -k Return
+    settle 3
+}
+# fill LABEL TEXT: types into the dialog's field of that label
+fill() {
+    addressclick "$1"
+    settle 0.5 150
+    wtype "$2"
+    settle 0.5 150
+}
+# signIn USER: signs in and adds; the library is named after the address
+signIn() {
+    fill "User name" "$1"
+    wtype -k Return
+}
+has() { rpc libraries.list '{}' | jsonq "[bool(l['config'].get('$2')) for l in d if l.get('config', {}).get('username') == '$1']"; }
+
+openDialog "http://127.0.0.1:$(cat "$W/server/port4")"
+shot addserver-header-asked
+fact "a refusal is named" "$(refusal "The address refused the request")" 1
+fact "a refusal shows the header fields" "$(ask shown "Header name")" 1
+fill "Header name" "X-Access-Key"
+fill "Header value" "s3cret"
+ask press "Try again" -1 >/dev/null
+settle 3
+shot addserver-header-form
+fact "with the header the sign-in follows" "$(ask shown "User name")" 1
+signIn proxied
+wait_until "the server behind the proxy is added" 20 eval '[ "$(has proxied headers)" = "[True]" ]'
+fact "it keeps the header" "$(has proxied headers)" "[True]"
+wtype -k Escape
+settle 1
+
+openDialog "https://127.0.0.1:$(cat "$W/server/port5")"
+fact "its certificate is offered first" "$([ "$(ask press Accept -1)" -ge 1 ] && echo 1)" 1
+settle 3
+shot addserver-cert-asked
+fact "the wanted client certificate is named" "$(refusal "The server asks for a client certificate")" 1
+fill "Client certificate (.p12 or .pfx)" "$W/server/me.p12"
+fill "Certificate password" "certpw"
+ask press "Try again" -1 >/dev/null
+settle 3
+shot addserver-cert-form
+fact "with the certificate the sign-in follows" "$(ask shown "User name")" 1
+signIn certified
+wait_until "the server that wants a certificate is added" 20 eval '[ "$(has certified clientCert)" = "[True]" ]'
+fact "it keeps the certificate" "$(has certified clientCert)" "[True]"
+wtype -k Escape
+settle 1
 
 # Add library asked for from outside the settings: inline from closed, in the separate window last on another page,
 # and inline again with that window hidden on Libraries

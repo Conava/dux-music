@@ -310,7 +310,7 @@ Column {
             // the daemon reports the option only for a server that keeps a queue
             visible: root.library?.syncQueue !== undefined
             text: I18n.tr("Sync play queue", "library setting")
-            description: I18n.tr("Continue the queue on other devices.", "description of the Sync play queue library setting")
+            description: I18n.tr("Replaces the queue saved on the server.", "description of the Sync play queue library setting")
             keywords: "resume handoff"
             toggling: root.pendingQueue !== null
             checked: root.pendingQueue ?? root.library?.syncQueue ?? true
