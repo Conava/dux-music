@@ -139,6 +139,8 @@ Item {
                         dropdownWidth: SettingsMetrics.dropdownWidth
                         options: [I18n.tr("Best quality", "preferred library option")].concat(PlayerService.libraries.map(l => l.name))
                         optionValues: [""].concat(PlayerService.libraries.map(l => l.id))
+                        // the "" value shows emptyText, not its option label
+                        emptyText: options[0]
                         onValueChanged: value => SettingsService.setSetting("preferredLibrary", value)
                     }
 

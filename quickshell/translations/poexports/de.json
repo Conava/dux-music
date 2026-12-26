@@ -560,6 +560,9 @@
   "Already used by %1": {
     "Already used by %1": "Bereits belegt: %1"
   },
+  "Also in": {
+    "Also in": "Auch in"
+  },
   "Also removes its navigation entry and home shelf. No music is deleted.": {
     "Also removes its navigation entry and home shelf. No music is deleted.": "Entfernt auch Navigationseintrag und Reihe auf Home. Es wird keine Musik gelöscht."
   },
@@ -745,6 +748,9 @@
   },
   "Below the seekbar": {
     "Below the seekbar": "Unter der Fortschrittsleiste"
+  },
+  "Best quality": {
+    "Best quality": "Beste Qualität"
   },
   "Bitrate": {
     "Bitrate": "Bitrate"
@@ -1511,6 +1517,9 @@
   "Couldn't switch outputs": {
     "Couldn't switch outputs": "Wechsel der Ausgabegeräte fehlgeschlagen"
   },
+  "Couldn't switch the library": {
+    "Couldn't switch the library": "Mediathek konnte nicht gewechselt werden"
+  },
   "Couldn't switch the playback device": {
     "Couldn't switch the playback device": "Wiedergabegerät konnte nicht gewechselt werden"
   },
@@ -2014,6 +2023,9 @@
   },
   "For %1": {
     "For %1": "Für %1"
+  },
+  "For songs in several libraries.": {
+    "For songs in several libraries.": "Für Titel in mehreren Mediatheken."
   },
   "For this time of day": {
     "For this time of day": "Passend zur Tageszeit"
@@ -3284,6 +3296,9 @@
   "Plays and skips, for History, Statistics and suggestions.": {
     "Plays and skips, for History, Statistics and suggestions.": "Wiedergaben und Sprünge, für Verlauf, Statistik und Vorschläge."
   },
+  "Plays from %1": {
+    "Plays from %1": "Wiedergabe aus %1"
+  },
   "Plays may count twice if the server also scrobbles.": {
     "Plays may count twice if the server also scrobbles.": "Wiedergaben zählen eventuell doppelt, wenn auch der Server scrobbelt."
   },
@@ -3304,6 +3319,9 @@
   },
   "Prefer songs over videos": {
     "Prefer songs over videos": "Titel statt Videos bevorzugen"
+  },
+  "Preferred library": {
+    "Preferred library": "Bevorzugte Mediathek"
   },
   "Preset": {
     "Preset": "Voreinstellung"
@@ -4572,7 +4590,7 @@
     "Total plays": "Wiedergaben gesamt"
   },
   "Track": {
-    "Track": "Titel"
+    "Track": "Track"
   },
   "Track actions": {
     "Track actions": "Titelaktionen"

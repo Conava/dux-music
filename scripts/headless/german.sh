@@ -1,5 +1,5 @@
 # The app in German: the Language row switches it live; every main page, every settings page, the full view, the mini
-# player, some dialogs and menus, and the first-run setup, each at the smallest window width and at a wide one. The
+# player, the album, artist and playlist pages, the track menu and the common dialogs, and the first-run setup, each at the smallest window width and at a wide one. The
 # screenshots are cut to the window, tall so a page shows whole: read them for cut off or wrapping texts.
 # Run with SERVER=1.
 # headless-timeout: 590
@@ -119,6 +119,66 @@ if [ -n "$server" ]; then
     ui closeSettings
     sleep 0.5
 fi
+
+# album, artist and playlist pages of the server library
+track_menu() {
+    local x y wx wy
+    read -r x y < <(ask trackPoint)
+    read -r wx wy < <(winat)
+    rclick "$((wx + x))" "$((wy + y))"
+    settle 1
+}
+detail() { # detail SUFFIX
+    ui open album "$(ask albumId "First Light")"
+    snap main "$1-detail-album"
+    go tracks
+    settle 1.5
+    track_menu
+    ask menuTrigger "Zum Künstler" >/dev/null
+    snap main "$1-detail-artist"
+    ui open playlist "$server:pl-1"
+    snap main "$1-detail-playlist"
+}
+size main 1400 900
+detail wide
+size main 640 900
+detail narrow
+
+# the track menu and the dialogs used most
+escape() {
+    wtype -k Escape
+    settle 1
+}
+go tracks
+settle 1.5
+track_menu
+snap main narrow-menu-track
+fact "the menu offers adding to a playlist" "$(ask menuTrigger "Zu Playlist hinzufügen …")" true
+snap main narrow-dialog-add-to-playlist
+escape
+ask showDetails "First Light 1" >/dev/null
+snap main narrow-dialog-details
+escape
+go playlists
+settle 1.5
+clicknamed "Neue Playlist"
+snap main narrow-dialog-new-playlist
+escape
+clicknamed "Importieren"
+snap main narrow-dialog-import
+escape
+ui open album "$(ask albumId "First Light")"
+settle 1.5
+clicknamed "Seitenoptionen"
+snap main narrow-dialog-page-options
+escape
+go tracks
+expand true
+settle 1.5
+clicknamed "Sleeptimer"
+snap main narrow-dialog-sleep
+escape
+expand false
 
 dp mini >/dev/null 2>&1
 mini_up() { [ -n "$(client mini)" ]; }
