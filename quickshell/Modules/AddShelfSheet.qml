@@ -44,6 +44,10 @@ PinTargetSheet {
         return shelves.some(s => s.type === "serviceShelf" && s.options.shelf === which);
     }
 
+    function hasSuggested(which) {
+        return shelves.some(s => s.type === "suggested" && s.options.shelf === which);
+    }
+
     // an online library's section: its service shelves, then one row per feed shelf valued "library:feed"
     function librarySection(id) {
         const service = OnlineCatalogService.homeShelfLibraries.some(l => l.id === id) ? UiConfig.serviceShelfIds.map(which => ({
@@ -114,6 +118,20 @@ PinTargetSheet {
                         "value": [type, ""],
                         "done": root.has(type, "")
                     }))
+        },
+        {
+            "title": I18n.tr("Recommendations", "home shelf kind: the app's own suggestions"),
+            "items": UiConfig.suggestedShelfIds.map(which => ({
+                        "label": UiConfig.shelfSourceLabel(which),
+                        "icon": UiConfig.shelfIcon({
+                            "type": "suggested",
+                            "options": {
+                                "shelf": which
+                            }
+                        }),
+                        "value": ["suggested", which],
+                        "done": root.hasSuggested(which)
+                    }))
         }
     ].concat(root.onlineLibraries.map(id => root.librarySection(id)))
     onOpenedChanged: {
@@ -125,6 +143,8 @@ PinTargetSheet {
         if (value[0] === "serviceShelf") {
             // "" follows whichever library offers the shelves, so the shelf survives the library being added again
             options.source = "";
+            options.shelf = value[1];
+        } else if (value[0] === "suggested") {
             options.shelf = value[1];
         } else if (value[0] === "recommendation") {
             const split = value[1].indexOf(":");

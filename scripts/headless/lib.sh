@@ -62,13 +62,14 @@
 #   clickunder NAME LABEL  click the item labelled LABEL inside the item with objectName NAME (a tab of the Library tabs)
 #   ask covers       one line per visible cover: "KIND SHEETS STACK X Y W H TITLE" in window points (KIND: track, single, album, playlist)
 #   ask tiles        one line per visible tile: "KIND X Y W H SURFACE_TOP INSET TITLE" in window points
+#   ui suggestions JSON   shows those suggestions as if recs.home had answered with them
 #   other ask helpers: navLit (the selected navigation entry), tint (the page tint), playingTiles, carouselX, topItem
 #                    (the tile at the top of a page's list), heroRect (an album's cover and facts), dialTiles (Speed dial),
 #                    prefValue NAME (an app setting as JSON)
 #   themeColor NAME  ask themeColor primary prints Theme.primary as #rrggbb
 #   objectText NAME, countObjects NAME   the text of the first visible item with that objectName, and how many there are
 #   ask objectProp NAME PROP   a property of the first visible item with that objectName in the main window, as JSON ("" when none shows)
-#   ask homeShelves, ask catalogSearch   the layout's Home shelves (a type, serviceShelf:ID for an online one) and whether search is set to show the catalog (1 or 0)
+#   ask homeShelves, ask catalogSearch   the layout's Home shelves (a type, serviceShelf:ID for an online one, suggested:ID for one of the app's own suggestions) and whether search is set to show the catalog (1 or 0)
 #   ask defaultSize   "WIDTH HEIGHT" the main window opens with on a fresh start
 #   ask reveal NAME   scrolls the setup's body so the item with that objectName is in view (1 when found)
 #   ask mainShown LABEL   how many visible items of the main window (and its dialogs) have that text, title or tooltip; shown does the same for the settings window
@@ -394,5 +395,5 @@ window_close() {
     dir=$(signin_window) && touch "$dir/do-close"
 }
 
-# seed_plays < [[played at, track], ...]: counted plays in the daemon's history.
+# seed_plays < [[played at, track], ...]: counted plays in the daemon's history; [at, track, "album"] plays it from its album.
 seed_plays() { python3 -I "$W/scripts/seedplays.py" "$XDG_DATA_HOME/dmusic/history.db"; }

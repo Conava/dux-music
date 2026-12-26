@@ -130,7 +130,7 @@ FocusScope {
     readonly property var searchEntries: SettingsSearch.merge(tabs.map(t => ({
                 "page": t.id,
                 "title": t.label,
-                "text": t.hint,
+                "text": Phrases.joinAll([t.title, t.hint]),
                 "isPage": true
             })).concat(SettingsSearchIndex.entries.map(e => ({
                 "page": e.page,
@@ -259,6 +259,8 @@ FocusScope {
             return "AppearanceSettings.qml";
         case "integrations":
             return "IntegrationsSettings.qml";
+        case "online":
+            return "OnlineSettings.qml";
         case "about":
             return "AboutSettings.qml";
         }
@@ -920,7 +922,7 @@ FocusScope {
                             anchors.left: backSlot.right
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
-                            text: root.subTitle || root.currentTab.label
+                            text: root.subTitle || (root.currentTab.title ?? root.currentTab.label)
                             font.pixelSize: Theme.fontSizeXXLarge
                             color: Theme.surfaceText
                             elide: Text.ElideRight

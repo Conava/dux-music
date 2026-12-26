@@ -177,7 +177,7 @@ Optional, picked up when installed:
 
 ## Privacy and online services
 
-Dux Music talks to the servers you add and, for the features below, to a few services. Each one can be turned off in Settings.
+Dux Music talks to the servers you add and, for the features below, to a few services. Settings > Online services turns each one off, or all of them at once.
 
 | Service | When | What is sent | Why |
 |---|---|---|---|

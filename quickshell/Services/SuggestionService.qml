@@ -56,6 +56,10 @@ Singleton {
             _shelves[shelfId] = true;
     }
 
+    function suggests(shelfId) {
+        return _shelves[shelfId] === true;
+    }
+
     // another page shows, or none: what was seen on the last one counts again next time
     function newVisit() {
         Suggestions.visit(_log);

@@ -13,9 +13,6 @@ import qs.Widgets
 SettingsPage {
     id: root
 
-    readonly property var keyProviders: (SettingsService.artistInfo.providers ?? []).filter(p => p.needsKey)
-    readonly property string onlineServices: (SettingsService.artistInfo.providers ?? []).map(p => p.name).join(", ")
-    property bool keysShown: false
     property string layoutStatus: ""
     property bool layoutStatusError: false
     // the file read for an import, waiting for the confirm dialog
@@ -57,70 +54,6 @@ SettingsPage {
             enabled: SettingsService.trayKnown
             checked: SettingsService.settings.showTrayIcon
             onToggled: value => SettingsService.setSetting("showTrayIcon", value)
-        }
-    }
-
-    SettingsCard {
-        title: I18n.tr("Artists", "navigation destination")
-
-        SettingsToggleRow {
-            text: I18n.tr("Look up artist info online", "general setting")
-            keywords: "biography image"
-            description: SettingsService.artistInfoKnown ? I18n.tr("Sends artist names to %1 for images and biographies.", "general setting description, %1 lists online services").arg(root.onlineServices) : PlayerService.unavailableText
-            enabled: SettingsService.artistInfoKnown
-            checked: SettingsService.settings.artistInfoOnline
-            onToggled: value => SettingsService.setSetting("artistInfoOnline", value)
-        }
-
-        SettingsRow {
-            visible: root.keyProviders.length > 0
-            unavailableReason: SettingsService.artistInfoKnown ? "" : PlayerService.unavailableText
-            enabled: SettingsService.settings.artistInfoOnline
-            title: I18n.tr("API keys", "general setting: keys for online artist info services")
-            keywords: "fanart"
-            subtitle: I18n.tr("Required by some services.", "general setting description")
-            clickable: true
-            Accessible.checkable: true
-            Accessible.checked: root.keysShown
-            onClicked: root.keysShown = !root.keysShown
-
-            DIcon {
-                anchors.verticalCenter: parent.verticalCenter
-                name: root.keysShown ? "expand_less" : "expand_more"
-                size: Theme.iconSize
-                color: Theme.surfaceVariantText
-            }
-        }
-
-        Repeater {
-            model: root.keysShown ? root.keyProviders : []
-
-            SettingsFieldRow {
-                id: keyRow
-                required property var modelData
-                width: parent?.width ?? 0
-                enabled: SettingsService.settings.artistInfoOnline
-                title: modelData.name
-                subtitle: modelData.hasKey ? I18n.tr("Key stored in the system keyring", "artist info API key state") : I18n.tr("No key set", "artist info API key state")
-                field.echoMode: TextInput.Password
-                field.showPasswordToggle: true
-                field.placeholderText: I18n.tr("API key", "API key field")
-                onAccepted: {
-                    if (field.text.trim() === "")
-                        return;
-                    SettingsService.setArtistInfoKey(modelData.id, field.text.trim());
-                    field.text = "";
-                }
-
-                DActionButton {
-                    visible: keyRow.modelData.hasKey
-                    anchors.verticalCenter: parent?.verticalCenter
-                    iconName: "delete"
-                    tooltipText: I18n.tr("Remove key", "artist info API key action")
-                    Accessible.name: tooltipText
-                    onClicked: SettingsService.setArtistInfoKey(keyRow.modelData.id, "")
-                }
-            }
         }
     }
 

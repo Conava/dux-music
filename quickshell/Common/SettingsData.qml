@@ -81,6 +81,10 @@ Singleton {
     property alias emptyShelves: stateAdapter.emptyShelves
     // online songs hidden from recommendations, searches and mixes: [{library, id, name, artist}]
     property alias hiddenItems: stateAdapter.hiddenItems
+    // what the switches for all online services and for online lyrics turned off, to turn on again: {all, lyrics}
+    property alias servicesBefore: stateAdapter.servicesBefore
+    // the suggested shelves that had something last time, which keep their room until the first answer
+    property alias suggestedShelves: stateAdapter.suggestedShelves
 
     function shelfKnownEmpty(library, shelf) {
         return emptyShelves[library + "\n" + shelf] === true;
@@ -393,6 +397,8 @@ Singleton {
             property int navigationFormat: 0
             property var emptyShelves: ({})
             property var hiddenItems: []
+            property var servicesBefore: ({})
+            property var suggestedShelves: []
         }
     }
 }

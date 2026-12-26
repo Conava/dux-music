@@ -9,10 +9,13 @@ hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
 hyprctl dispatch "hl.dsp.window.resize({x=$w,y=$h})" >/dev/null
 shown() { [ -n "$(ask rect "$1")" ]; }
 next_enabled() { [ "$(ask rect setupNext | awk '{print $5}')" = true ]; }
-on_interface() { ask_is 1 objectProp setupView shown; }
+on_interface() { ask_is 2 objectProp setupView shown; }
 wait_until "the setup" 30 shown setupView
 rpc libraries.add "{\"kind\":\"local\",\"name\":\"Test\",\"folders\":[\"$W/music\"]}" >/dev/null
 wait_until "Next enabled" 30 next_enabled
+clickrect setupNext
+wait_until "the Online step" 10 ask_is 1 objectProp setupView shown
+settle 1
 clickrect setupNext
 wait_until "the Interface step" 10 on_interface
 settle 2 500

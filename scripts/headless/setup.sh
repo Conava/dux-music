@@ -1,10 +1,12 @@
 # headless-nolib
-# headless-timeout: 420
+# headless-timeout: 480
+# headless-online-notice
 # The first-run setup from a window with no library, against the real daemon, a generated music folder and the fake
 # YouTube Music: with a Dux Shell detected, Style and Title bars on Appearance; no app, Next disabled and keys that do
 # nothing; a music folder; YouTube Music signed in with the clipboard, removed and added again; the step titles; the
+# Online step's choices, confirmed at the daemon by going on; the
 # Interface step's defaults (navigation Home, Library, Favorites, the service's library, the rest off; Home's shelves
-# in the setup's order), the miniature left of the lists (stacked above them on a narrow window), the player look
+# in the setup's order, the app's own suggestions among them), the miniature left of the lists (stacked above them on a narrow window), the player look
 # and the miniature's bar, every page on at once, the Pages list's switches, remove buttons and the Add entry sheet,
 # the shelf list's remove buttons and the Add shelf sheet, reordering by Ctrl+Down and by dragging a handle, the
 # miniature following all of it; Appearance, Dependencies and Playback (Pause on disconnect reaching the daemon)
@@ -237,7 +239,11 @@ wait_until "the setup" 30 has ask rect setupView
 # the later steps need a library; adding one now doesn't close a setup that is already open
 rpc libraries.add "{\"kind\":\"local\",\"name\":\"Shell leg\",\"folders\":[\"$W/music\"]}" >/dev/null
 wait_until "Next enabled" 20 is true enabled setupNext
+seen() { rpc services.seen '{}' | jsonq 'd["seen"]'; }
 next_to 1
+fact "nothing is confirmed while Online shows" "$(seen)" False
+next_to 2
+wait_until "the answer at the daemon" 10 is True seen
 settle 1
 shot pages-shell
 fact "without its library Explore has no row" "$(ask rect page-explore)" ""
@@ -249,7 +255,7 @@ fact "with scroll shadows off the lists reach the footer" "$(($(ask rect interfa
 echo '{"popupTransparency":0.7,"foregroundLayerTransparency":0.6}' >"$shell_file"
 wait_until "the end fade to switch on" 10 shown interfaceEndFade
 settle 1
-next_to 2
+next_to 3
 fact "Style shows with a Dux Shell" "$(yes_no shown styleRow)" yes
 fact "Style starts on Dux Shell" "$(prop styleRow currentIndex)" 0
 fact "the shell's own colors, no Custom card" "$(yes_no shown customCard)" no
@@ -373,8 +379,21 @@ settle 1
 fact "Libraries with two libraries fits the default window" "$(fits)" fits
 footer_check "step 0"
 
-# 6. Pages
+# 5. what goes online: asked before anything is sent, and answered by going on
+setting() { rpc settings.get '{}' | jsonq "d['settings'].get('$1')"; }
 next_to 1
+fact "the Online step is titled Choose what goes online" "$(objectText setupHeading)" "Choose what goes online"
+fact "its choices start on" "$(checked choiceOnlineSearch) $(checked choiceSimilarArtists) $(checked choiceHistory)" "true true true"
+fact "Online fits the default window" "$(fits)" fits
+shot online
+clickrect choiceOnlineSearch
+wait_until "the daemon to take the online search off" 10 is False setting onlineSearch
+fact "search leaves YouTube Music out" "$(ask catalogSearch | tr -d '\n')" 0
+clickrect choiceOnlineSearch
+wait_until "the daemon to take it on again" 10 is True setting onlineSearch
+
+# 6. Pages
+next_to 2
 shot pages
 fact "the Interface step is titled Make it yours" "$(objectText setupHeading)" "Make it yours"
 # the miniature stands left of the lists, as tall as they are from the top
@@ -386,7 +405,7 @@ fact "and starts one margin lower than the lists' top" "$((py - ly))" 24
 nav_order() { ask navEntries | cut -d' ' -f1-4; }
 fact "the rail starts with Home, Library, Favorites and the service's library" "$(nav_order)" "page:home page:collection page:favorites library:$ytm_id"
 fact "the other pages are off" "$(ask shownEntries | tr ' ' '\n' | grep -c '^page:')" 3
-fact "Home's shelves start in the setup's order" "$(ask homeShelves)" "search continue playlists serviceShelf:new-from-artists favoriteTracks recentlyAdded serviceShelf:mixes mostPlayed serviceShelf:discover statistics"
+fact "Home's shelves start in the setup's order" "$(ask homeShelves)" "search continue suggested:keepListening playlists suggested:because suggested:newReleases favoriteTracks recentlyAdded serviceShelf:mixes mostPlayed suggested:discover statistics"
 fact "the Pages list shows the service's library" "$(yes_no shown "entry-library-$ytm_id")" yes
 fact "Search has no row" "$(ask rect page-search)" ""
 fact "pages that are off aren't listed" "$(ask rect page-playlists)$(ask rect page-explore)$(ask rect page-tracks)$(ask rect page-mostPlayed)" ""
@@ -419,7 +438,7 @@ fact "the settled Interface step draws no frame" "$idle_min" 0
 heading_before=$(ask rect setupHeading)
 preview_before=$(ask rect interfacePreview)
 fact "the Interface step fits the default window" "$(fits)" fits
-ask reveal catalogSearch >/dev/null
+ask reveal hideAI >/dev/null
 settle 0.5 150
 fact "the Interface list scrolls" "$([ "$(prop interfaceLists contentY | cut -d. -f1)" -gt 0 ] && echo yes || echo no)" yes
 fact "the title stays while the list scrolls" "$(ask rect setupHeading)" "$heading_before"
@@ -449,7 +468,7 @@ for entry in $(ask homeLayouts); do
     expected_looks="$expected_looks $look"
 done
 fact "the miniature draws each shelf as its Home layout" "$(ask previewLooks)" "${expected_looks# }"
-for name in serviceShelf-discover shelf-mostPlayed; do
+for name in shelf-discover shelf-mostPlayed; do
     ask reveal "$name" >/dev/null
     settle 0.5 150
     hover "$name"
@@ -477,12 +496,10 @@ fact "Floating writes it back" "$(prop playerLookRow currentIndex)" 0
 for p in Explore Tracks Albums Artists "Most played" Playlists; do add_entry "$p"; done
 fact "all nine pages are on" "$(on_pages | wc -w)" 9
 shot pages-all
-fact "the service's rows carry its badge" "$(ask countObjects serviceBadge | tr -d '\n')" 4
+fact "the service's rows carry its badge" "$(ask countObjects serviceBadge | tr -d '\n')" 2
 remove_row page-tracks
 fact "Tracks leaves the list and the miniature's rail" "$(yes_no shown page-tracks) $(ask previewKeys previewRail | tr ' ' '\n' | grep -c '^page:tracks$')" "no 0"
-fact "catalogSearch is enabled" "$(switchable catalogSearch)" true
-fact "catalogSearch is on" "$(checked catalogSearch)" true
-for n in serviceShelf-mixes serviceShelf-discover serviceShelf-new-from-artists; do
+for n in serviceShelf-mixes shelf-discover shelf-newReleases shelf-keepListening shelf-because; do
     fact "$n is a shelf of the list" "$(yes_no shown "$n")" yes
     fact "$n has no eye" "$(ask namedUnder "$n" "Show $(prop "$n" title | tr -d '"\n')" | tr -d '\n')" ""
 done
@@ -506,19 +523,24 @@ fact "Most played leaves Home" "$(yes_no has_shelf mostPlayed)" no
 fact "and the list" "$(yes_no shown shelf-mostPlayed)" no
 remove_row serviceShelf-mixes
 fact "Mixes for you leaves Home" "$(yes_no has_shelf serviceShelf:mixes)" no
-ask reveal addShelf >/dev/null
-settle 0.5 150
-clickrect addShelf
-wait_until "the shelf sheet" 10 atleast 1 ask mainShown "Suggested"
-settle 1.5
+open_shelf_sheet() {
+    ask reveal addShelf >/dev/null
+    settle 0.5 150
+    clickrect addShelf
+    wait_until "the shelf sheet" 10 atleast 1 ask mainShown "Suggested"
+    settle 1.5
+}
+open_shelf_sheet
+wait_until "Mixes for you picked" 10 pick_main "Mixes for you"
+wait_until "Mixes for you back on Home" 10 has_shelf serviceShelf:mixes
+wait_until "the sheet to close" 10 is 0 ask mainShown "Suggested"
+open_shelf_sheet
 shot pages-add-shelf
 wait_until "Most played picked" 10 pick_main "Most played"
 wait_until "Most played back on Home" 10 has_shelf mostPlayed
 fact "Add shelf appends the shelf" "$(ask homeShelves | tr ' ' '\n' | tail -1)" mostPlayed
 wait_until "the sheet to close" 10 is 0 ask mainShown "Suggested"
 fact "the shelf has its row again" "$(yes_no shown shelf-mostPlayed)" yes
-toggle catalogSearch
-fact "Search YouTube Music leaves the search sections" "$(ask catalogSearch | tr -d '\n')" 0
 # a pinned playlist of the service: Add entry lists it, picking it adds a row with a remove x, which takes it out again
 ask reveal addEntry >/dev/null
 settle 0.5 150
@@ -557,10 +579,10 @@ fact "dragging Library below Home reorders the rail" "$(nav_pair)" "page:home pa
 ask reveal shelf-continue >/dev/null
 settle 0.5 150
 shelf_before=$(ask homeShelves | cut -d' ' -f1-3)
-fact "Home's shelves start in the setup's order" "$shelf_before" "search continue playlists"
-drag_row shelf-continue shelf-playlists
-wait_until "the shelf drop" 10 is "search playlists continue" shelf_head
-fact "dragging Continue listening below Playlists reorders Home" "$(shelf_head)" "search playlists continue"
+fact "Home's shelves start in the setup's order" "$shelf_before" "search continue suggested:keepListening"
+drag_row shelf-continue shelf-keepListening
+wait_until "the shelf drop" 10 is "search suggested:keepListening continue" shelf_head
+fact "dragging Continue listening below Keep listening reorders Home" "$(shelf_head)" "search suggested:keepListening continue"
 shot pages-dragged
 dragged_nav=$(ask navEntries)
 dragged_home=$(ask homeShelves)
@@ -599,7 +621,7 @@ fact "above the lists" "$([ "$ly" -ge $((py + ph)) ] && echo yes || echo no)" ye
 fact "the stacked step fits" "$(fits)" fits
 shot pages-narrow-light
 stacked_before=$(ask rect interfacePreview)
-ask reveal catalogSearch >/dev/null
+ask reveal hideAI >/dev/null
 settle 0.5 150
 fact "the stacked miniature stays while the list scrolls" "$(ask rect interfacePreview)" "$stacked_before"
 shot pages-narrow-end
@@ -612,7 +634,7 @@ settle 1.5
 fact "a wide window puts it beside the lists again" "$(prop interfacePreview stacked)" false
 
 # 7. Appearance without a shell
-next_to 2
+next_to 3
 fact "the Appearance step is titled Choose your style" "$(objectText setupHeading)" "Choose your style"
 fact "no Style row" "$(yes_no shown styleRow)" no
 fact "the cover colors row shows without a shell" "$(yes_no shown coverColorRow)" yes
@@ -643,15 +665,15 @@ ui pref language '"ar"'
 settle 2
 shot appearance-themes-rtl
 clickrect setupBack
-wait_until "the Interface step in RTL" 10 step_is 1
+wait_until "the Interface step in RTL" 10 step_is 2
 settle 1
 shot pages-rtl
 fact "RTL: the heading sits at the right edge" "$(prop setupHeading effectiveHorizontalAlignment)" 2
-read -r first_x _ < <(ask namedAll "Libraries, step 1 of 5" | sed -n 1p)
-read -r last_x _ < <(ask namedAll "Playback, step 5 of 5" | sed -n 1p)
+read -r first_x _ < <(ask namedAll "Libraries, step 1 of 6" | sed -n 1p)
+read -r last_x _ < <(ask namedAll "Playback, step 6 of 6" | sed -n 1p)
 fact "RTL: the stepper runs right to left" "$([ "$first_x" -gt "$last_x" ] && echo yes || echo "no $first_x $last_x")" yes
 clickrect setupNext
-wait_until "Appearance in RTL" 10 step_is 2
+wait_until "Appearance in RTL" 10 step_is 3
 settle 1
 clickrect themeCard-nord
 wait_until "the Nord card in RTL" 5 is '"nord"' pref presetTheme
@@ -734,7 +756,7 @@ fact "From a color and a swatch set the seed" "$(pref colorScheme)" '"seed"'
 shot appearance-seed
 
 # 8. Dependencies
-next_to 3
+next_to 4
 wait_until "the dependencies card" 15 shown dependenciesCard
 fact "the Dependencies step is titled Dependencies" "$(objectText setupHeading)" "Dependencies"
 mapfile -t comps < <(rpc system.components '{}' | jsonq '"\n".join(c["id"] + "|" + c["status"] + "|" + c.get("version", "") for c in d["components"])')
@@ -749,7 +771,7 @@ fact "Dependencies fits the default window" "$(fits)" fits
 shot dependencies
 
 # 9. Playback
-next_to 4
+next_to 5
 fact "Normalize volume starts on Track" "$(prop replayGainRow currentIndex)" 1
 clicknamed Album
 wait_until "Album at the daemon" 10 is album replay_gain
@@ -769,11 +791,11 @@ fact "the row reaches the daemon" "$(pause_pref) $(prop pauseOnDisconnectRow che
 shot playback
 
 # 10. the stepper
-clicknamed "Interface, step 2 of 5"
-wait_until "the Interface step" 10 step_is 1
-clicknamed "Playback, step 5 of 5"
-wait_until "the Playback step" 10 step_is 4
-fact "the stepper goes back and forward" "$(prop setupView step)" 4
+clicknamed "Interface, step 3 of 6"
+wait_until "the Interface step" 10 step_is 2
+clicknamed "Playback, step 6 of 6"
+wait_until "the Playback step" 10 step_is 5
+fact "the stepper goes back and forward" "$(prop setupView step)" 5
 
 # 11. Finish
 clickrect setupNext
@@ -804,7 +826,7 @@ fact "the dragged shelf order is Home's" "$(ask homeShelves)" "$dragged_home"
 fact "Library is in the rail" "$(ask navEntries | tr ' ' '\n' | grep -c '^page:collection$')" 1
 fact "Library shows" "$([ "$(ask namedAll Library | grep -c .)" -ge 1 ] && echo yes || echo no)" yes
 fact "Home has Most played again, added back last" "$(yes_no has_shelf mostPlayed) $(ask homeShelves | tr ' ' '\n' | tail -1)" "yes mostPlayed"
-fact "Home keeps Discover" "$(yes_no has_shelf serviceShelf:discover)" yes
+fact "Home keeps Discover" "$(yes_no has_shelf suggested:discover)" yes
 read -r _ sy _ sh _ < <(ask rect railSettings)
 read -r _ _ _ ph _ < <(ask rect pagePane)
 fact "Settings sits at the rail's bottom" "$([ -n "$sy" ] && [ $((sy + sh)) -gt $((ph / 2)) ] && echo yes || echo no)" yes
@@ -841,16 +863,15 @@ wait_until "the library pinned" 20 has_nav "library:$(ytm_library)"
 add_folder
 wait_until "a library" 15 has local_library
 wait_until "Next enabled" 20 is true enabled setupNext
-next_to 1
+next_to 2
 fact "the service's Home shelves aren't listed without a session" "$(yes_no shown serviceShelf-mixes)" no
 fact "the YouTube Music library is in the Pages list" "$(yes_no shown "entry-library-$(ytm_library)")" yes
 fact "Explore isn't listed by default" "$(yes_no shown page-explore)" no
-fact "Search YouTube Music is switchable" "$(switchable catalogSearch)" true
-ask reveal catalogSearch >/dev/null
+ask reveal hideAI >/dev/null
 settle 0.5 150
 shot setup-without-account-pages
 fact "the service saw no session" "$(ytstate '"sessionInAnonymous" in d["calls"]')" False
-next_to 4
+next_to 5
 clickrect setupNext
 wait_until "the welcome page" 15 shown welcomePage
 settle 1
@@ -883,7 +904,7 @@ only_ytm() { # MODE: anonymous or account
         sign_in_ytm
     fi
     wait_until "Next enabled" 20 is true enabled setupNext
-    next_to 4
+    next_to 5
     clickrect setupNext
     wait_until "the welcome page" 15 shown welcomePage
 }

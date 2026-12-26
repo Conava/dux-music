@@ -60,7 +60,7 @@ SetupStep {
     }
 
     function shelfKey(shelf) {
-        const source = shelf.type === "serviceShelf" ? shelf.options.shelf : shelf.options?.source ?? "";
+        const source = Layouts.shelfWhich(shelf) || (shelf.options?.source ?? "");
         return "shelf:" + shelf.type + (source !== "" ? ":" + source : "");
     }
 
@@ -274,7 +274,7 @@ SetupStep {
 
                                     required property var modelData
                                     readonly property bool service: modelData.type === "serviceShelf"
-                                    readonly property string shelfId: service ? modelData.options.shelf : modelData.type
+                                    readonly property string shelfId: Layouts.shelfWhich(modelData) || modelData.type
 
                                     objectName: (service ? "serviceShelf-" : "shelf-") + shelfId
                                     markKey: root.shelfKey(modelData)
@@ -300,14 +300,6 @@ SetupStep {
                     SettingsCard {
                         id: serviceCard
                         title: I18n.tr("%1 features", "add pages step: group of an online service's features, %1 is the service").arg(root.serviceName)
-
-                        ServiceRow {
-                            objectName: "catalogSearch"
-                            available: OnlineCatalogService.catalogLibraries.length > 0
-                            text: I18n.tr("Search %1", "add pages step: show the online service's results in search, %1 is the service").arg(root.serviceName)
-                            checked: available && UiConfig.catalogSearchShown()
-                            onToggled: value => UiConfig.setCatalogSearchShown(value)
-                        }
 
                         ServiceRow {
                             objectName: "hideAI"

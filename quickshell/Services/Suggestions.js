@@ -15,31 +15,52 @@ function halfVisible(item, clips) {
     return area > 0 && right > left && bottom > top && (right - left) * (bottom - top) >= area / 2;
 }
 
-// The entry the daemon stores for a tile of this kind on this shelf, null for what isn't counted. The UI's ids
-// are "library:id"; the daemon takes them without the library.
+// The UI's ids are "library:id"; the daemon takes them without the library.
+function rawId(library, id) {
+    return (id ?? "").startsWith(library + ":") ? id.slice(library.length + 1) : id ?? "";
+}
+
+// {library, artistId, artist} of an item's first artist (several: true when it isn't the only one), null when nobody is named: a playlist, or no tag
+function artistOf(kind, item) {
+    const library = item?.library ?? "";
+    if (library === "" || ["track", "album", "artist"].indexOf(kind) < 0)
+        return null;
+    const first = kind === "artist" ? item : item.artists?.[0];
+    const artistId = rawId(library, first?.id ?? item.artistId);
+    const artist = first?.name ?? item.artist ?? "";
+    if (artistId === "" && artist === "")
+        return null;
+    const by = {
+        "library": library,
+        "artistId": artistId,
+        "artist": artist
+    };
+    if (kind !== "artist" && item.artists?.length > 1)
+        by.several = true;
+    return by;
+}
+
+// The entry the daemon stores for a tile of this kind on this shelf, null for what isn't counted.
 function itemEntry(shelf, kind, item) {
     const library = item?.library ?? "";
-    const raw = id => (id ?? "").startsWith(library + ":") ? id.slice(library.length + 1) : id ?? "";
     const id = item?.rawId ?? item?.id ?? "";
     if (!shelf || library === "" || id === "" || ["track", "album", "artist", "playlist"].indexOf(kind) < 0)
         return null;
-    let artistId = "", artist = "";
-    if (kind === "artist") {
-        artistId = id;
-        artist = item.name ?? "";
-    } else if (kind !== "playlist") {
-        const first = item.artists?.[0];
-        artistId = raw(first?.id ?? item.artistId);
-        artist = first?.name ?? item.artist ?? "";
-    }
-    return {
+    const by = artistOf(kind, item);
+    const entry = {
         "shelf": shelf,
         "library": library,
         "kind": kind,
         "id": id,
-        "artistId": artistId,
-        "artist": artist
+        "artistId": by?.artistId ?? "",
+        "artist": by?.artist ?? ""
     };
+    // why the app itself suggested it
+    for (const key of ["reason", "seedKind", "seedId", "seedLibrary", "policy"]) {
+        if (item.suggestion?.[key])
+            entry[key] = item.suggestion[key];
+    }
+    return entry;
 }
 
 // where item is on the shelf that lists entries, either items or {type, item}; -1 when it isn't

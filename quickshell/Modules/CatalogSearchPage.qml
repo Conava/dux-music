@@ -91,6 +91,9 @@ Item {
             fetch();
     }
 
+    readonly property bool off: SettingsService.settings.onlineSearch === false
+    onOffChanged: restart()
+
     function fetch() {
         const ticket = _ticket;
         loading = true;
@@ -100,7 +103,7 @@ Item {
                 return;
             root.loading = false;
             if (reply.error !== undefined) {
-                root.failed = true;
+                root.failed = !root.off;
                 return;
             }
             root.appending = root.items.length > 0;
@@ -152,9 +155,20 @@ Item {
             onActionClicked: root.fetch()
         }
 
+        // reached through Back or a link after online search was turned off
         EmptyState {
             width: status.width
-            visible: root.answered && !root.loading && !root.failed && root.items.length === 0
+            visible: root.off
+            iconName: "search_off"
+            text: I18n.tr("Turn on YouTube Music in search first.", "why the online search page is empty")
+            actionText: I18n.tr("Settings", "navigation rail entry")
+            actionIcon: "settings"
+            onActionClicked: Router.openSettings("online")
+        }
+
+        EmptyState {
+            width: status.width
+            visible: !root.off && root.answered && !root.loading && !root.failed && root.items.length === 0
             iconName: "search_off"
             text: I18n.tr("Nothing matches \"%1\".", "search page empty result").arg(root.query)
         }

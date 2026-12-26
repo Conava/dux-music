@@ -852,6 +852,8 @@ DFloatingWindow {
 
         DetailsDialog {}
 
+        OnlineNotice {}
+
         SavePicker {
             id: savePicker
         }

@@ -919,11 +919,14 @@ function contextOf(origin) {
     };
 }
 
-// the stable id of a Home shelf: a service's shelf by its own name, a recommendation feed by the feed, else the
+// the stable id of a Home shelf: a service's shelf and one of the app's suggestions by its own name, a recommendation feed by the feed, else the
 // kind of source it shows
 function shelfId(shelf) {
     if (shelf.type === "recommendation")
         return feedShelfId(shelf.options.feed ?? "");
+    // both have a Discover, whose counts must not mix
+    if (shelf.type === "suggested")
+        return "recs-" + (shelf.options.shelf ?? "");
     return shelf.type === "serviceShelf" ? shelf.options.shelf ?? "" : shelf.type;
 }
 
