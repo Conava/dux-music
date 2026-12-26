@@ -311,8 +311,8 @@ func (s *Store) Search(ctx context.Context, libID, query string, limit int) (sou
 	}
 	// The LIMIT -1 keeps SQLite from flattening the subquery, which would
 	// rank every row twice.
-	res.Albums, err = s.queryAlbums(ctx, libID, `AND al.id IN (SELECT id FROM (SELECT id, name, artist, year,
-		search_rank(?2, name, artist, '', year) AS r FROM albums WHERE library_id = ?1 LIMIT -1)
+	res.Albums, err = s.queryAlbums(ctx, libID, `AND al.id IN (SELECT id FROM (SELECT id, name, artist, coalesce(nullif(original_year, 0), year) AS year,
+		search_rank(?2, name, artist, '', coalesce(nullif(original_year, 0), year)) AS r FROM albums WHERE library_id = ?1 LIMIT -1)
 		WHERE r >= 0 ORDER BY r DESC, artist COLLATE NOCASE, year, name COLLATE NOCASE, id LIMIT ?3)`,
 		limit, query, limit)
 	if err != nil {

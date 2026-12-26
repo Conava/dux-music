@@ -936,6 +936,9 @@ cat >>"$W/tree/shell.qml" <<'Q'
         function albumId(title: string): string {
             return PlayerService.query("albums", {}).find(a => a.title === title)?.id ?? "";
         }
+        function artistId(name: string): string {
+            return PlayerService.query("artists", {}).find(a => a.name === name)?.id ?? "";
+        }
         function shortcutFree(sequence: string): bool {
             return Shortcuts.problem("searchPage", sequence) === "";
         }

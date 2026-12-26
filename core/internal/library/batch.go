@@ -28,6 +28,8 @@ type IndexedTrack struct {
 	AlbumArtistTagged bool
 	AlbumTagged       bool
 	Compilation       bool
+	// The album facts this file is tagged with; see albumTags.
+	ReleaseType string
 }
 
 // FileStamps returns path → (size, mtime) for a library, to skip unchanged
@@ -148,6 +150,8 @@ type Batch struct {
 	// to the next Commit.
 	hold    bool
 	listing bool
+	// discTitles are those of the albums a sync put, by album id.
+	discTitles map[string]map[int]string
 	// catalog is a server sync (BeginCatalog), leaveFavorites one that
 	// writes ratings only.
 	catalog        bool
@@ -293,8 +297,8 @@ func (b *Batch) PutTrack(ctx context.Context, t IndexedTrack, cover string) erro
 	b.artists.add(t.ArtistID)
 	_, err = b.exec(ctx, `INSERT INTO tracks (library_id, id, path, title, artist, artist_id, album, album_id,
 			album_artist, track_no, disc_no, year, genre, duration, size, mtime, scan_gen, rg_track_gain, rg_album_gain,
-			composer, format, bitrate, album_artist_tagged, album_tagged, compilation, match_key, regroup_from)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')
+			composer, format, bitrate, album_artist_tagged, album_tagged, compilation, disc_title, release_type, original_year, match_key, regroup_from)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')
 		ON CONFLICT (library_id, id) DO UPDATE SET path = excluded.path, title = excluded.title,
 			artist = excluded.artist, artist_id = excluded.artist_id, album = excluded.album,
 			album_id = excluded.album_id, album_artist = excluded.album_artist, track_no = excluded.track_no,
@@ -303,14 +307,15 @@ func (b *Batch) PutTrack(ctx context.Context, t IndexedTrack, cover string) erro
 			rg_track_gain = excluded.rg_track_gain, rg_album_gain = excluded.rg_album_gain,
 			composer = excluded.composer, format = excluded.format, bitrate = excluded.bitrate,
 			album_artist_tagged = excluded.album_artist_tagged, album_tagged = excluded.album_tagged,
-			compilation = excluded.compilation, match_key = excluded.match_key, regroup_from = coalesce(tracks.regroup_from, tracks.album_id),
+			compilation = excluded.compilation, disc_title = excluded.disc_title, release_type = excluded.release_type,
+			original_year = excluded.original_year, match_key = excluded.match_key, regroup_from = coalesce(tracks.regroup_from, tracks.album_id),
 			loudness_gain = CASE WHEN `+sameAudio+` THEN tracks.loudness_gain END,
 			loudness_state = CASE WHEN `+sameAudio+` THEN tracks.loudness_state ELSE '' END,
 			silence_start = CASE WHEN `+sameAudio+` THEN tracks.silence_start END,
 			silence_end = CASE WHEN `+sameAudio+` THEN tracks.silence_end END`,
 		b.libID, t.ID, t.Path, t.Title, t.Artist, t.ArtistID, t.Album, t.AlbumID, t.AlbumArtist,
 		t.TrackNo, t.DiscNo, t.Year, t.Genre, t.Duration, t.Size, t.MTime, b.gen, t.RGTrack, t.RGAlbum,
-		t.Composer, t.Format, t.Bitrate, t.AlbumArtistTagged, t.AlbumTagged, t.Compilation, matchKey(t.Track))
+		t.Composer, t.Format, t.Bitrate, t.AlbumArtistTagged, t.AlbumTagged, t.Compilation, t.DiscTitle, t.ReleaseType, t.OriginalYear, matchKey(t.Track))
 	if err != nil {
 		return fmt.Errorf("index %s: %w", t.Path, err)
 	}
@@ -401,6 +406,13 @@ func (b *Batch) Finish(ctx context.Context, scope ...string) (int, error) {
 	if err := clean(ctx); err != nil {
 		b.Abort()
 		return 0, err
+	}
+	if !b.catalog {
+		if _, err := b.exec(ctx, albumTags+"library_id = ?1 AND id IN (SELECT value FROM json_each(?2))",
+			b.libID, jsonIDs(slices.Collect(maps.Keys(b.albums)))); err != nil {
+			b.Abort()
+			return 0, err
+		}
 	}
 	if err := b.tx.Commit(); err != nil {
 		return 0, err

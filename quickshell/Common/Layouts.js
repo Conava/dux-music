@@ -166,7 +166,14 @@ const kinds = dict({
     // the Library page: its tabs, each with the options of its own page kind
     "collection": {
         "type": "",
-        "sections": ["tracks", "albums", "artists", "playlists"]
+        "sections": ["tracks", "albums", "artists", "playlists", "folders"]
+    },
+    // the Library page's Folders tab
+    "folders": {
+        "type": "tracks",
+        "defaults": {
+            "lines": ["artist"]
+        }
     },
     "favorites": {
         "type": "",

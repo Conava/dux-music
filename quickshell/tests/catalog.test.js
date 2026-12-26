@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Catalog.js"), "utf8").replace(".pragma library", "");
-const C = new Function(source + "; return { library, otherServer, trackPositions, notHeld, sortBy, sortSteps, sortsAnew, queueSort, runSorts, numberedRows, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, applyDiff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries };")();
+const C = new Function(source + "; return { library, otherServer, trackPositions, notHeld, sortBy, sortSteps, sortsAnew, queueSort, runSorts, numberedRows, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, applyDiff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, releaseSections, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries };")();
 
 // how a server is reached, for the library page
 {
@@ -822,3 +822,36 @@ assert.strictEqual(C.holdsWhole(null), false, "no copy is not whole");
     assert.deepStrictEqual(C.filterText(rows, "bjork"), [rows[1]]);
     assert.deepStrictEqual(C.filterText([Object.assign({}, rows[0], { "title": "Renamed" })], "emigre"), []);
 }
+
+// the artist page's sections of releases
+{
+    const cases = [
+        ["nothing", [], []],
+        ["typed", [["a", "album", 9], ["e", "ep", 4], ["s", "single", 1], ["l", "live", 12], ["c", "compilation", 20]],
+            [["albums", ["a"]], ["singles", ["e", "s"]], ["live", ["l"]], ["compilations", ["c"]]]],
+        ["untyped goes by its track count", [["one", "", 1], ["many", "", 2], ["unknown", "", 0]],
+            [["albums", ["many", "unknown"]], ["singles", ["one"]]]],
+        ["a type wins over the count", [["a", "album", 1], ["l", "live", 1]], [["albums", ["a"]], ["live", ["l"]]]]
+    ];
+    for (const [name, albums, want] of cases) {
+        const got = C.releaseSections(albums.map(([id, releaseType, trackCount]) => ({ id, releaseType, trackCount })));
+        assert.deepStrictEqual(got.map(s => [s.id, s.albums.map(a => a.id)]), want, name);
+    }
+    assert.strictEqual(C.coverKind("album", { "releaseType": "ep", "trackCount": 5 }), "single");
+    assert.strictEqual(C.coverKind("album", { "releaseType": "live", "trackCount": 1 }), "album");
+    assert.strictEqual(C.album({ "id": "a", "library": "l", "year": 2019, "originalYear": 1977 }).year, 1977);
+    assert.strictEqual(C.album({ "id": "a", "library": "l", "year": 2019 }).year, 2019);
+}
+
+// a queue started from a folder keeps its path, unless the daemon would refuse its length
+{
+    const context = { "type": "folder", "id": "l:Music/a:b", "name": "a:b" };
+    const origin = C.originOf(context, {});
+    assert.deepStrictEqual(origin, { "kind": "folder", "library": "l", "id": "Music/a:b", "name": "a:b" });
+    assert.deepStrictEqual(C.contextOf(origin), context);
+    assert.strictEqual("id" in C.originOf({ "type": "folder", "id": "l:" + "é".repeat(300), "name": "x" }, {}), false);
+}
+
+// a remaster's tracks sort and filter under the year the music came out, as its album does
+assert.strictEqual(C.track({ "id": "t", "year": 2019, "originalYear": 1971 }).year, 1971);
+assert.strictEqual(C.track({ "id": "t", "year": 2019 }).year, 2019);

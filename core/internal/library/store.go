@@ -203,6 +203,15 @@ var migrations = []string{
 		pick_id      TEXT NOT NULL,
 		PRIMARY KEY (library_id, track_id)
 	);`,
+	// Release types, original years and disc titles. mtime 0 rereads the local
+	// files that are there (missing ones are read when they are back), and
+	// last_scan 1 sends a server to a new walk at its next check.
+	`ALTER TABLE tracks ADD COLUMN disc_title TEXT NOT NULL DEFAULT '';
+	ALTER TABLE tracks ADD COLUMN release_type TEXT NOT NULL DEFAULT '';
+	ALTER TABLE tracks ADD COLUMN original_year INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE albums ADD COLUMN original_year INTEGER NOT NULL DEFAULT 0;
+	UPDATE tracks SET mtime = 0 WHERE path <> '' AND missing = 0;
+	UPDATE libraries SET last_scan = 1 WHERE kind IN ('subsonic', 'jellyfin') AND last_scan > 0;`,
 }
 
 // natural_order is a collation for file names: digit runs compare as numbers, so

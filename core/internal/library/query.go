@@ -31,7 +31,8 @@ func artistRefs(data []byte, name, id string) []source.ArtistRef {
 var trackCols = `t.library_id, t.id, t.path, t.title, t.artist, t.artist_id, t.album, t.album_id, t.album_artist,
 	t.track_no, t.disc_no, t.year, t.genre, t.duration, a.cover, t.missing, ` + markCols(source.ItemTrack, "t") + `, ` +
 	artistsCol(source.ItemTrack, "t") + `, t.composer, t.format, t.bitrate, t.mtime / 1000000000, t.cover_id,
-	t.play_count, t.last_played, t.rg_track_gain, t.rg_album_gain, t.video`
+	t.play_count, t.last_played, t.rg_track_gain, t.rg_album_gain, t.video, t.disc_title,
+	coalesce(nullif(a.original_year, 0), t.original_year)`
 
 const tracksFrom = ` FROM tracks t
 	LEFT JOIN albums a ON a.library_id = t.library_id AND a.id = t.album_id
@@ -45,7 +46,7 @@ func (s *Store) scanTrack(rows interface{ Scan(...any) error }) (IndexedTrack, e
 	var coverID string
 	err := rows.Scan(&t.Library, &t.ID, &t.Path, &t.Title, &t.Artist, &t.ArtistID, &t.Album, &t.AlbumID,
 		&t.AlbumArtist, &t.TrackNo, &t.DiscNo, &t.Year, &t.Genre, &t.Duration, &cover, &missing, &t.Favorite, &t.Rating, &artists,
-		&t.Composer, &t.Format, &t.Bitrate, &t.Added, &coverID, &t.PlayCount, &t.LastPlayed, &t.RGTrack, &t.RGAlbum, &t.Video)
+		&t.Composer, &t.Format, &t.Bitrate, &t.Added, &coverID, &t.PlayCount, &t.LastPlayed, &t.RGTrack, &t.RGAlbum, &t.Video, &t.DiscTitle, &t.OriginalYear)
 	mainID := ""
 	if t.Artist == t.AlbumArtist {
 		mainID = t.ArtistID
@@ -197,7 +198,7 @@ var albumCols = `al.id, al.name, al.artist, al.artist_id, al.year, al.cover, al.
 	(SELECT coalesce(sum(duration), 0) FROM tracks t WHERE t.library_id = al.library_id AND t.album_id = al.id),
 	coalesce((SELECT t.genre FROM tracks t WHERE t.library_id = al.library_id AND t.album_id = al.id AND t.genre != ''
 		GROUP BY t.genre ORDER BY count(*) DESC, t.genre LIMIT 1), ''), ` +
-	markCols(source.ItemAlbum, "al") + `, ` + artistsCol(source.ItemAlbum, "al") + `, al.release_type`
+	markCols(source.ItemAlbum, "al") + `, ` + artistsCol(source.ItemAlbum, "al") + `, al.release_type, al.original_year`
 
 func (s *Store) queryAlbums(ctx context.Context, libID, where string, limit int, args ...any) ([]source.Album, error) {
 	if limit <= 0 {
@@ -205,7 +206,7 @@ func (s *Store) queryAlbums(ctx context.Context, libID, where string, limit int,
 	}
 	args = append(append([]any{libID}, args...), limit)
 	rows, err := s.db.QueryContext(ctx, "SELECT "+albumCols+" FROM albums al WHERE al.library_id = ? "+where+
-		" ORDER BY al.artist COLLATE NOCASE, al.year, al.name COLLATE NOCASE LIMIT ?", args...)
+		" ORDER BY al.artist COLLATE NOCASE, coalesce(nullif(al.original_year, 0), al.year), al.name COLLATE NOCASE LIMIT ?", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -215,7 +216,7 @@ func (s *Store) queryAlbums(ctx context.Context, libID, where string, limit int,
 		a := source.Album{Library: libID}
 		var cover string
 		var artists []byte
-		if err := rows.Scan(&a.ID, &a.Name, &a.Artist, &a.ArtistID, &a.Year, &cover, &a.CoverID, &a.PlayCount, &a.LastPlayed, &a.Added, &a.TrackCount, &a.Duration, &a.Genre, &a.Favorite, &a.Rating, &artists, &a.ReleaseType); err != nil {
+		if err := rows.Scan(&a.ID, &a.Name, &a.Artist, &a.ArtistID, &a.Year, &cover, &a.CoverID, &a.PlayCount, &a.LastPlayed, &a.Added, &a.TrackCount, &a.Duration, &a.Genre, &a.Favorite, &a.Rating, &artists, &a.ReleaseType, &a.OriginalYear); err != nil {
 			return nil, err
 		}
 		a.Artists = artistRefs(artists, a.Artist, a.ArtistID)

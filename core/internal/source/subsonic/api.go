@@ -89,6 +89,19 @@ type AlbumEntry struct {
 	MusicBrainzID string           `json:"musicBrainzId"`
 	Genres        list[namedEntry] `json:"genres"`
 	Artists       list[idName]     `json:"artists"`
+	// OpenSubsonic release facts.
+	ReleaseTypes        lenient[list[str]]       `json:"releaseTypes"`
+	OriginalReleaseDate lenient[itemDate]        `json:"originalReleaseDate"`
+	DiscTitles          lenient[list[discTitle]] `json:"discTitles"`
+}
+
+type itemDate struct {
+	Year num `json:"year"`
+}
+
+type discTitle struct {
+	Disc  num    `json:"disc"`
+	Title string `json:"title"`
 }
 
 type PlaylistEntry struct {

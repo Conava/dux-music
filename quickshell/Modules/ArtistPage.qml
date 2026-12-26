@@ -52,8 +52,8 @@ Item {
     readonly property bool hasSongs: liveOnly && PlayerService.hasCapability(libraryId, "artistSongs")
     readonly property bool hasReleases: liveOnly && PlayerService.hasCapability(libraryId, "artistReleases")
     readonly property var releases: releaseShown === "" ? [] : releasesBySort[releaseShown] ?? []
-    readonly property var shownReleaseAlbums: Catalog.filterText(releases.filter(a => a.releaseType !== "single"), filterText)
-    readonly property var shownSingles: Catalog.filterText(releases.filter(a => a.releaseType === "single"), filterText)
+    readonly property var shownReleaseAlbums: Catalog.filterText(releases.filter(a => Catalog.coverKind("album", a, false) !== "single"), filterText)
+    readonly property var shownSingles: Catalog.filterText(releases.filter(a => Catalog.coverKind("album", a, false) === "single"), filterText)
     readonly property var shownSongs: Catalog.filterText(songs, filterText)
     // the artist answer's own sections stand in for the releases where the library has none or they failed
     readonly property bool releaseSections: !hasReleases || releasesFailed
@@ -139,6 +139,18 @@ Item {
     // an account change or the AI filter switched: the artist is asked for again
     readonly property int account: OnlineCatalogService.accountRevision(libraryId)
     onAccountChanged: load()
+
+    function releaseTitle(section: string): string {
+        switch (section) {
+        case "singles":
+            return I18n.tr("EPs and singles", "an artist's singles and EPs");
+        case "live":
+            return I18n.tr("Live albums", "artist page section");
+        case "compilations":
+            return I18n.tr("Compilations", "artist page section");
+        }
+        return UiConfig.typeLabel("albums");
+    }
 
     function load() {
         const id = artistId;
@@ -605,7 +617,7 @@ Item {
 
                     LiveShelf {
                         shown: !root.releaseSections && root.shownSingles.length > 0
-                        title: I18n.tr("Singles", "an artist's singles and EPs")
+                        title: I18n.tr("EPs and singles", "an artist's singles and EPs")
                         seeAll: ["artistReleases", root.artistId + "/singles"]
                         items: root.shownSingles
                         sort: root.releaseSort
@@ -833,43 +845,67 @@ Item {
                         horizontalAlignment: Text.AlignLeft
                     }
 
-                    Flow {
-                        id: albumFlow
+                    Column {
+                        id: albumSections
                         readonly property bool grid: root.options.layout === "grid"
                         readonly property CountWidth countWidth: CountWidth {
-                            item: albumFlow
+                            item: albumSections
                         }
                         readonly property int columnCount: Math.max(1, Math.floor(countWidth.width / root.tileWidth))
+                        readonly property var sections: visible ? Catalog.releaseSections(root.shownAlbums) : []
                         width: parent.width
                         visible: root.view === "albums" && !root.liveOnly
-                        spacing: grid ? 0 : Theme.groupedListGap
+                        spacing: PlayerMetrics.sectionSpacing
 
                         Repeater {
-                            model: albumFlow.visible && albumFlow.grid ? root.shownAlbums : []
+                            model: albumSections.sections
 
-                            MediaTile {
+                            Column {
+                                id: section
                                 required property var modelData
-                                width: Math.floor(albumFlow.width / albumFlow.columnCount)
-                                tileSize: root.options.tileSize ?? "m"
-                                kind: "album"
-                                item: modelData
-                                lines: root.options.lines
-                            }
-                        }
+                                width: albumSections.width
+                                spacing: Theme.spacingS
 
-                        Repeater {
-                            model: albumFlow.visible && !albumFlow.grid ? root.shownAlbums : []
+                                SectionTitle {
+                                    // albums alone need no title under the Albums switch
+                                    visible: albumSections.sections.length > 1 || section.modelData.id !== "albums"
+                                    text: root.releaseTitle(section.modelData.id)
+                                }
 
-                            MediaRow {
-                                required property var modelData
-                                required property int index
-                                width: albumFlow.width
-                                kind: "album"
-                                item: modelData
-                                lines: root.options.lines
-                                compact: root.options.layout === "compact"
-                                firstInGroup: index === 0
-                                lastInGroup: index === root.shownAlbums.length - 1
+                                Flow {
+                                    id: albumFlow
+                                    width: parent.width
+                                    spacing: albumSections.grid ? 0 : Theme.groupedListGap
+
+                                    Repeater {
+                                        model: albumSections.grid ? section.modelData.albums : []
+
+                                        MediaTile {
+                                            required property var modelData
+                                            width: Math.floor(albumFlow.width / albumSections.columnCount)
+                                            tileSize: root.options.tileSize ?? "m"
+                                            kind: "album"
+                                            item: modelData
+                                            lines: root.options.lines
+                                        }
+                                    }
+
+                                    Repeater {
+                                        model: albumSections.grid ? [] : section.modelData.albums
+
+                                        MediaRow {
+                                            required property var modelData
+                                            required property int index
+                                            width: albumFlow.width
+                                            kind: "album"
+                                            item: modelData
+                                            lines: root.options.lines
+                                            compact: root.options.layout === "compact"
+                                            firstInGroup: index === 0
+                                            lastInGroup: index === section.modelData.albums.length - 1
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

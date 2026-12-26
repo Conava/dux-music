@@ -259,6 +259,13 @@
     "comment": ""
   },
   {
+    "term": "%1 folders",
+    "translation": "",
+    "context": "folder count, plural",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "%1 genres",
     "translation": "",
     "context": "genre count, plural",
@@ -584,6 +591,13 @@
     "term": "1 favorite",
     "translation": "",
     "context": "favorite count, singular",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "1 folder",
+    "translation": "",
+    "context": "folder count, singular",
     "reference": "",
     "comment": ""
   },
@@ -2548,6 +2562,13 @@
     "comment": ""
   },
   {
+    "term": "Compilations",
+    "translation": "",
+    "context": "artist page section",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Composer",
     "translation": "",
     "context": "view info line and sort key",
@@ -3048,6 +3069,13 @@
     "term": "Couldn't load the artist",
     "translation": "",
     "context": "page title when an artist of an online library can't load",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't load the folder",
+    "translation": "",
+    "context": "toast when a folder's tracks can't be listed",
     "reference": "",
     "comment": ""
   },
@@ -3675,6 +3703,13 @@
     "comment": ""
   },
   {
+    "term": "Current folder",
+    "translation": "",
+    "context": "state of the last step of a folder path",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Custom",
     "translation": "",
     "context": "option for your own values",
@@ -3934,6 +3969,13 @@
     "comment": ""
   },
   {
+    "term": "Disc %1: %2",
+    "translation": "",
+    "context": "album page section header, %1 is the disc number and %2 its title",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Disc number",
     "translation": "",
     "context": "template field",
@@ -4189,6 +4231,13 @@
     "term": "Dux Shell theme file with light and dark palettes.",
     "translation": "",
     "context": "custom theme description",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "EPs and singles",
+    "translation": "",
+    "context": "an artist's singles and EPs",
     "reference": "",
     "comment": ""
   },
@@ -4615,7 +4664,7 @@
   {
     "term": "Folder",
     "translation": "",
-    "context": "library dialog folder field",
+    "context": "library dialog folder field | playback context: a folder of a library",
     "reference": "",
     "comment": ""
   },
@@ -4650,7 +4699,7 @@
   {
     "term": "Folders",
     "translation": "",
-    "context": "library kind option",
+    "context": "Library tab and the first step of a folder path | library kind option",
     "reference": "",
     "comment": ""
   },
@@ -5719,6 +5768,13 @@
     "comment": ""
   },
   {
+    "term": "Live albums",
+    "translation": "",
+    "context": "artist page section",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Loading",
     "translation": "",
     "context": "something still waiting for data: the play button, a list",
@@ -6363,6 +6419,13 @@
     "comment": ""
   },
   {
+    "term": "No EPs or singles",
+    "translation": "",
+    "context": "artist releases page empty state",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "No actions",
     "translation": "",
     "context": "buttons and menus settings: a menu picture with no entries",
@@ -6576,13 +6639,6 @@
     "term": "No signed-in session found",
     "translation": "",
     "context": "why a browser sign-in can't be used",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "No singles",
-    "translation": "",
-    "context": "artist releases page empty state",
     "reference": "",
     "comment": ""
   },
@@ -7185,6 +7241,13 @@
     "term": "Orange",
     "translation": "",
     "context": "color palette name",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Original year",
+    "translation": "",
+    "context": "details field: the year the music first came out",
     "reference": "",
     "comment": ""
   },
@@ -8946,6 +9009,13 @@
     "comment": ""
   },
   {
+    "term": "Search in folder",
+    "translation": "",
+    "context": "search field of the Library's Folders tab",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Search playlists",
     "translation": "",
     "context": "Playlists page search field",
@@ -9586,13 +9656,6 @@
     "term": "Single",
     "translation": "",
     "context": "kind of item, in an accessible name",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Singles",
-    "translation": "",
-    "context": "an artist's singles and EPs",
     "reference": "",
     "comment": ""
   },
@@ -10909,6 +10972,13 @@
     "term": "UI components and theming",
     "translation": "",
     "context": "about page credit",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Unavailable",
+    "translation": "",
+    "context": "a folder whose files aren't there",
     "reference": "",
     "comment": ""
   },

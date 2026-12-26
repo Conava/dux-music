@@ -113,6 +113,10 @@ Singleton {
         return n === 1 ? I18n.tr("1 track", "track count, singular") : I18n.tr("%1 tracks", "track count, plural").arg(n);
     }
 
+    function folders(n) {
+        return n === 1 ? I18n.tr("1 folder", "folder count, singular") : I18n.tr("%1 folders", "folder count, plural").arg(n);
+    }
+
     function favorites(n) {
         return n === 1 ? I18n.tr("1 favorite", "favorite count, singular") : I18n.tr("%1 favorites", "favorite count, plural").arg(n);
     }

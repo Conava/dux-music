@@ -129,6 +129,7 @@ var lanes = map[string]access{
 	"browse.albums":          reads(laneLibs, laneMarks, laneHistory),
 	"browse.album":           reads(laneLibs, laneMarks, laneHistory),
 	"browse.tracks":          reads(laneLibs, laneMarks, laneHistory),
+	"browse.folders":         reads(laneLibs, laneMarks, laneHistory),
 	"browse.items":           reads(laneLibs, laneMarks, laneHistory),
 	"browse.search":          reads(laneLibs, laneMarks, laneHistory),
 	"browse.details":         reads(laneLibs, laneMarks, laneHistory),

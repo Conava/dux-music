@@ -15,6 +15,14 @@ import (
 // library (?2), through the (library_id, path) index.
 const inFolder = "library_id = ?2 AND path > ?1 || '/' AND path < ?1 || '0' AND instr(substr(path, length(?1) + 2), '/') = 0"
 
+// albumTags gives local albums the release type and original year of their
+// first track by path, so editions merged into one album answer the same after
+// every scan. +t.path keeps SQLite on the album index: by path it walks the
+// library once per album. The condition naming the albums follows it.
+const albumTags = `UPDATE albums SET (release_type, original_year) = (SELECT t.release_type, t.original_year FROM tracks t
+	WHERE t.library_id = albums.library_id AND t.album_id = albums.id ORDER BY +t.path LIMIT 1)
+	WHERE EXISTS (SELECT 1 FROM tracks t WHERE t.library_id = albums.library_id AND t.album_id = albums.id) AND `
+
 // folderKey is a folder as inFolder takes it: "/" becomes "".
 func folderKey(dir string) string { return strings.TrimSuffix(dir, "/") }
 
@@ -137,6 +145,11 @@ func (b *Batch) RegroupFolder(ctx context.Context, dir string, groups []AlbumGro
 			}
 		}
 		if _, err := b.exec(ctx, "UPDATE tracks SET regroup_from = NULL WHERE "+inFolder, folderKey(dir), b.libID); err != nil {
+			return err
+		}
+		// Here too: a scan that stopped before Finish groups its folders next time.
+		if _, err := b.exec(ctx, albumTags+"library_id = ?2 AND id IN (SELECT album_id FROM tracks WHERE "+inFolder+")",
+			folderKey(dir), b.libID); err != nil {
 			return err
 		}
 		for _, old := range slices.Sorted(maps.Keys(went)) {

@@ -265,10 +265,25 @@ func (s *Source) tracks(songs []Song) []source.Track {
 }
 
 func (s *Source) album(a AlbumEntry) source.Album {
+	titles := map[int]string{}
+	for _, d := range a.DiscTitles.v {
+		if title := source.Clean(d.Title); title != "" {
+			titles[d.Disc.int()] = title
+		}
+	}
+	tracks := s.tracks(a.Song)
+	for i := range tracks {
+		tracks[i].DiscTitle = titles[tracks[i].DiscNo]
+	}
+	var types []string
+	for _, v := range a.ReleaseTypes.v {
+		types = append(types, string(v))
+	}
 	return source.Album{
+		ReleaseType: source.ReleaseTypeOf(types), OriginalYear: a.OriginalReleaseDate.v.Year.int(), DiscTitles: titles,
 		Library: s.lib.ID, ID: string(a.ID), Name: source.Clean(a.Name), Artist: source.Clean(a.Artist),
 		ArtistID: string(a.ArtistID), Year: a.Year.int(), TrackCount: a.SongCount.int(), Duration: max(float64(a.Duration), 0),
-		CoverID: string(a.CoverArt), Tracks: s.tracks(a.Song), Favorite: a.Starred != "",
+		CoverID: string(a.CoverArt), Tracks: tracks, Favorite: a.Starred != "",
 		Rating: clampRating(a.UserRating.int()), Genre: source.Clean(a.Genre), Added: unixTime(a.Created),
 		PlayCount: a.PlayCount.int(), LastPlayed: unixTime(a.Played), Artists: artistRefs(a.Artists, a.Artist, string(a.ArtistID)),
 	}

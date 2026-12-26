@@ -27,7 +27,7 @@ var trackOrders = func() map[string][]orderKey {
 		source.SortDefault: rest,
 		source.SortTitle:   after(orderKey{expr: "t.title" + noCase}),
 		source.SortAlbum:   after(orderKey{expr: "t.album" + noCase}),
-		source.SortYear:    after(orderKey{expr: "t.year"}),
+		source.SortYear:    after(orderKey{expr: "coalesce(nullif(a.original_year, 0), nullif(t.original_year, 0), t.year)"}),
 		// A track without an album row comes last.
 		source.SortAdded: after(orderKey{expr: "coalesce(a.added, -1)", desc: true}),
 	}
@@ -139,7 +139,7 @@ func (s *Store) TrackPage(ctx context.Context, libID string, q source.TrackQuery
 	}
 	// The page's ids are picked first, so sorting and skipping read no other columns.
 	picked := "SELECT t.id FROM tracks t "
-	if q.Sort == source.SortAdded {
+	if q.Sort == source.SortAdded || q.Sort == source.SortYear {
 		picked = "SELECT t.id" + tracksFrom
 	}
 	picked += "WHERE " + where + " ORDER BY " + orderBy(keys) + " LIMIT ? OFFSET ?"

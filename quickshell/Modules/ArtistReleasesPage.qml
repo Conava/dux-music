@@ -4,6 +4,7 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
+import "../Services/Catalog.js" as Catalog
 
 // Every album or every single of an online artist as a grid. The route's id is "<artist id>/albums" or
 // "<artist id>/singles".
@@ -34,7 +35,7 @@ Item {
     ]
     // every release of the artist; a source that doesn't type its releases lists albums only
     property var releases: []
-    readonly property var shown: releases.filter(a => (a.releaseType === "single") === singles)
+    readonly property var shown: releases.filter(a => (Catalog.coverKind("album", a, false) === "single") === singles)
     property bool loading: false
     property bool failed: false
     // an answer for this artist is in
@@ -91,7 +92,7 @@ Item {
         anchors.right: parent.right
         anchors.leftMargin: PlayerMetrics.pagePadding
         anchors.rightMargin: PlayerMetrics.pagePadding
-        title: root.singles ? I18n.tr("Singles", "an artist's singles and EPs") : UiConfig.typeLabel("albums")
+        title: root.singles ? I18n.tr("EPs and singles", "an artist's singles and EPs") : UiConfig.typeLabel("albums")
         subtitle: root.artistName
 
         ArtistSortButton {
@@ -163,7 +164,7 @@ Item {
                 width: parent.width
                 visible: root.loaded && !root.failed && root.shown.length === 0
                 iconName: "album"
-                title: root.singles ? I18n.tr("No singles", "artist releases page empty state") : I18n.tr("No albums", "browse page empty state")
+                title: root.singles ? I18n.tr("No EPs or singles", "artist releases page empty state") : I18n.tr("No albums", "browse page empty state")
             }
         }
 

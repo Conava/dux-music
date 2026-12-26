@@ -244,6 +244,7 @@ type item struct {
 	IndexNumber          int               `json:"IndexNumber"`
 	ParentIndexNumber    int               `json:"ParentIndexNumber"`
 	ProductionYear       int               `json:"ProductionYear"`
+	PremiereDate         string            `json:"PremiereDate"`
 	Genres               []string          `json:"Genres"`
 	RunTimeTicks         int64             `json:"RunTimeTicks"`
 	ChildCount           int               `json:"ChildCount"`
@@ -356,6 +357,12 @@ func (s *Source) album(it item) source.Album {
 		a.Genre = source.Clean(it.Genres[0])
 	}
 	a.Added = it.added()
+	// The date is a local midnight stored as UTC, so half a day more gives its year.
+	if t, err := time.Parse(time.RFC3339Nano, it.PremiereDate); err == nil {
+		if year := t.Add(12 * time.Hour).Year(); year > 1 && (a.Year == 0 || year < a.Year) {
+			a.OriginalYear = year
+		}
+	}
 	switch {
 	case len(it.AlbumArtists) > 0:
 		a.ArtistID = it.AlbumArtists[0].ID

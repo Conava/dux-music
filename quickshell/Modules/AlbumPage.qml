@@ -45,9 +45,18 @@ Item {
         })
     // a disc header per disc, when the album has more than one
     readonly property bool byDisc: options.group === "disc" && tracks.some(t => t.disc !== tracks[0].disc)
-    readonly property var shownTracks: byDisc ? tracks.map(t => Object.assign({}, t, {
-            "discLabel": I18n.tr("Disc %1", "album page section header, %1 is the disc number").arg(t.disc)
-        })) : tracks
+    // one title per disc, whichever of its tracks carries it
+    readonly property var discTitles: tracks.reduce((all, t) => {
+        if (t.discTitle)
+            all[t.disc] = t.discTitle;
+        return all;
+    }, {})
+    readonly property var shownTracks: byDisc ? tracks.map(t => {
+        const title = discTitles[t.disc];
+        return Object.assign({}, t, {
+            "discLabel": title ? I18n.tr("Disc %1: %2", "album page section header, %1 is the disc number and %2 its title").arg(t.disc).arg(title) : I18n.tr("Disc %1", "album page section header, %1 is the disc number").arg(t.disc)
+        });
+    }) : tracks
     // the album may load after the page opens (catalog still coming in)
     readonly property string loadKey: catalogAlbum?.id ?? ""
     readonly property bool sideBySide: options.detailLayout === "sideBySide" && !notFound

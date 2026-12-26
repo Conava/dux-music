@@ -217,7 +217,8 @@ func TestMigrationAsksForAWalkToFillReleaseTypes(t *testing.T) {
 		scans[id] = n
 	}
 	require.NoError(t, rows.Err())
-	assert.Equal(t, map[string]int64{"yt": 1, "jf": 1700000000, "loc": 1700000000}, scans)
+	// A later upgrade sends the servers to a walk as well.
+	assert.Equal(t, map[string]int64{"yt": 1, "jf": 1, "loc": 1700000000}, scans)
 	assert.True(t, s.Synced(ctx, "yt"), "browsing stays on the stored catalog until the walk")
 	albums, err := s.Albums(ctx, "yt", "")
 	require.NoError(t, err)

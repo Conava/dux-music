@@ -20,15 +20,19 @@ Item {
     readonly property bool tabbed: page === "collection" || page === "favorites"
     readonly property var tabSections: tabbed ? UiConfig.pageOptions(page, "").sections : []
     // through strings, so a layout write that leaves the tabs alone rebuilds neither them nor their lists
-    readonly property string tabList: tabSections.filter(s => !s.hidden).map(s => s.type).join(",")
-    readonly property var tabs: tabList === "" ? [] : tabList.split(",")
+    // Folders needs a library that is browsed by them
+    readonly property bool hasFolders: CatalogService.libraries.some(l => l.enabled && CatalogService.hasCapability(l.id, "folders"))
+    readonly property string tabList: tabSections.filter(s => !s.hidden && (s.type !== "folders" || hasFolders)).map(s => s.type).join(",")
+    // only Folders left shown, and no library for it: the first tab stands in
+    readonly property var tabs: !tabbed ? [] : tabList === "" ? [tabSections[0].type] : tabList.split(",")
     readonly property string listKeys: tabSections.map(s => s.type).sort().join(",")
     property string pickedFavorites: ""
     readonly property string picked: page === "collection" ? UiConfig.libraryTab : pickedFavorites
     readonly property string tab: tabs.indexOf(picked) >= 0 ? picked : tabs[0] ?? ""
     // the list on screen: the wanted one once it is built
     property string shownList: ""
-    property BrowseList list: null
+    // a BrowseList, or the FoldersPage that answers like one
+    property var list: null
     readonly property string type: list?.type ?? ""
     readonly property var items: list?.items ?? []
     readonly property bool offersShelf: list !== null && list.context.shelf !== undefined
@@ -49,7 +53,7 @@ Item {
     property string slidFrom: ""
     onTabChanged: slideTab()
 
-    function showList(key: string, built: BrowseList): void {
+    function showList(key: string, built: var): void {
         const first = list === null;
         shownList = key;
         list = built;
@@ -101,7 +105,7 @@ Item {
         onEditRequested: Router.editing = true
         subtitle: {
             const list = root.list;
-            if (!list)
+            if (!list || list.countless === true)
                 return "";
             const count = list.ruled ? I18n.tr("%1 of %2", "browse page count on a filtered page, %2 is the whole count with its noun: 312 of 1105 tracks").arg(list.items.length).arg(Phrases.count(list.type, list.unruledCount)) : Phrases.count(list.type, list.itemCount);
             return list.type === "tracks" && (CatalogService.tracksLoading || CatalogService.ordering) ? I18n.tr("%1, loading more…", "browse page item count while tracks still load").arg(count) : count;
@@ -150,7 +154,7 @@ Item {
                         return;
                     active = true;
                     if (status === Loader.Ready && root.list !== item)
-                        root.showList(modelData, item as BrowseList);
+                        root.showList(modelData, item);
                 }
 
                 // a hidden list would still lay out on every resize
@@ -165,14 +169,29 @@ Item {
                     restoreMode: Binding.RestoreNone
                 }
 
-                sourceComponent: BrowseList {
-                    page: root.page
-                    itemId: root.itemId
-                    tab: loader.modelData
-                    filterText: loader.shown ? root.filterText : ""
-                    shuffleSeed: root.shuffleSeed
-                    fabRoom: fab.height + Theme.spacingL
-                    onFilterCleared: root.filterText = ""
+                sourceComponent: modelData === "folders" ? foldersTab : listTab
+
+                Component {
+                    id: foldersTab
+
+                    FoldersPage {
+                        filterText: loader.shown ? root.filterText : ""
+                        onFilterCleared: root.filterText = ""
+                    }
+                }
+
+                Component {
+                    id: listTab
+
+                    BrowseList {
+                        page: root.page
+                        itemId: root.itemId
+                        tab: loader.modelData
+                        filterText: loader.shown ? root.filterText : ""
+                        shuffleSeed: root.shuffleSeed
+                        fabRoom: fab.height + Theme.spacingL
+                        onFilterCleared: root.filterText = ""
+                    }
                 }
             }
         }
@@ -197,7 +216,7 @@ Item {
 
     PageEditor {
         id: sheet
-        readonly property BrowseList viewed: root.list
+        readonly property var viewed: root.list
         readonly property var groupChoices: viewed?.savedView ? UiConfig.groupChoices(viewed.type) : []
         readonly property bool tracksView: viewed?.savedView != null && viewed.type === "tracks"
 

@@ -1,6 +1,7 @@
 package local
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"path/filepath"
@@ -96,6 +97,9 @@ func readTrack(path string) (library.IndexedTrack, error) {
 		t.Album = folderAlbum(filepath.Dir(path))
 	}
 	it.Compilation = leadingInt(first(tags, "COMPILATION")) == 1
+	it.ReleaseType = source.ReleaseTypeOf(cleanAll(append(slices.Clone(tags["RELEASETYPE"]), tags["MUSICBRAINZ_ALBUMTYPE"]...)))
+	t.OriginalYear = leadingInt(cmp.Or(first(tags, "ORIGINALDATE"), first(tags, "ORIGINALYEAR")))
+	t.DiscTitle = cmp.Or(first(tags, "DISCSUBTITLE"), first(tags, "SETSUBTITLE"))
 	t.Artists = artistRefs(tags, "ARTISTS", taglib.Artist, t.Artist)
 	it.AlbumArtists = artistRefs(tags, "ALBUMARTISTS", taglib.AlbumArtist, t.AlbumArtist)
 	it.AlbumArtistTagged = len(cleanAll(tags[taglib.AlbumArtist])) > 0 || len(cleanAll(tags["ALBUMARTISTS"])) > 0

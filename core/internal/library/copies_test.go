@@ -224,7 +224,8 @@ func TestFailedCopiesAndForgottenChoices(t *testing.T) {
 func TestMatchKeyMigration(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "library.db")
-	old, err := OpenDB(ctx, path, migrations[:len(migrations)-1])
+	// the schema before match_key
+	old, err := OpenDB(ctx, path, migrations[:13])
 	require.NoError(t, err)
 	_, err = old.ExecContext(ctx, `INSERT INTO libraries (id, kind, name) VALUES ('a', 'x', 'a')`)
 	require.NoError(t, err)

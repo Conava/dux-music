@@ -1006,9 +1006,9 @@ console.log("layouts: ok");
 // Library's tabs can be reordered and hidden, and one always shows; a page's cover layout takes its two values only
 {
     const tabs = sections => types(L.pageOptions(L.effective({ "lists": { "overrides": { "collection": { "sections": sections } } } }), "collection", "").sections);
-    assert.deepStrictEqual(types(L.pageOptions(L.effective({}), "collection", "").sections), ["tracks", "albums", "artists", "playlists"]);
-    assert.deepStrictEqual(tabs([{ "type": "playlists" }, { "type": "albums", "hidden": true }]), ["playlists", "tracks", "artists"]);
-    assert.deepStrictEqual(tabs(["tracks", "albums", "artists", "playlists"].map(t => ({ "type": t, "hidden": true }))), ["tracks"]);
+    assert.deepStrictEqual(types(L.pageOptions(L.effective({}), "collection", "").sections), ["tracks", "albums", "artists", "playlists", "folders"]);
+    assert.deepStrictEqual(tabs([{ "type": "playlists" }, { "type": "albums", "hidden": true }]), ["playlists", "tracks", "artists", "folders"]);
+    assert.deepStrictEqual(tabs(["tracks", "albums", "artists", "playlists", "folders"].map(t => ({ "type": t, "hidden": true }))), ["tracks"]);
     const set = L.setPageOptions(L.setKindDefault({}, "playlist", { "detailLayout": "sideBySide" }), "playlist", "l:1", { "detailLayout": "stacked" });
     const read = (kind, id) => L.pageOptions(L.effective(set), kind, id).detailLayout;
     assert.deepStrictEqual([read("playlist", "l:1"), read("playlist", "l:2"), read("album", "l:1")], ["stacked", "sideBySide", "stacked"]);

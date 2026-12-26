@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -67,12 +68,15 @@ type Track struct {
 	AlbumArtist string      `json:"albumArtist,omitempty"`
 	TrackNo     int         `json:"trackNo,omitempty"`
 	DiscNo      int         `json:"discNo,omitempty"`
+	DiscTitle   string      `json:"discTitle,omitempty"`
 	Year        int         `json:"year,omitempty"`
-	Genre       string      `json:"genre,omitempty"`
-	Duration    float64     `json:"duration"`
-	CoverID     string      `json:"coverId,omitempty"`
-	Favorite    bool        `json:"favorite"`
-	Rating      int         `json:"rating"`
+	// OriginalYear is when the music first came out; Year is this edition's.
+	OriginalYear int     `json:"originalYear,omitempty"`
+	Genre        string  `json:"genre,omitempty"`
+	Duration     float64 `json:"duration"`
+	CoverID      string  `json:"coverId,omitempty"`
+	Favorite     bool    `json:"favorite"`
+	Rating       int     `json:"rating"`
 	// ReplayGain the server reported, for streams whose own tags may be gone
 	// (transcoding). Local files carry theirs in the file.
 	ReplayGain *ReplayGain `json:"replayGain,omitempty"`
@@ -119,11 +123,38 @@ type Artist struct {
 	Subscribers int64 `json:"subscribers,omitempty"`
 }
 
-// Release types of Album.ReleaseType; singles include EPs.
+// Release types of Album.ReleaseType. A source that doesn't tell EPs apart
+// calls them singles.
 const (
-	ReleaseAlbum  = "album"
-	ReleaseSingle = "single"
+	ReleaseAlbum       = "album"
+	ReleaseSingle      = "single"
+	ReleaseEP          = "ep"
+	ReleaseLive        = "live"
+	ReleaseCompilation = "compilation"
 )
+
+// ReleaseTypeOf is the release type of MusicBrainz-style values, which name a
+// main type and any number of secondary ones, in one string or several. Live
+// and compilation win over the main type; soundtracks and the rest are albums.
+func ReleaseTypeOf(values []string) string {
+	var has []string
+	for _, v := range values {
+		for _, p := range strings.FieldsFunc(strings.ToLower(v), func(r rune) bool { return r == ';' || r == ',' || r == '/' }) {
+			if p = strings.TrimSpace(p); p != "" {
+				has = append(has, p)
+			}
+		}
+	}
+	if len(has) == 0 {
+		return ""
+	}
+	for _, t := range []string{ReleaseLive, ReleaseCompilation, ReleaseEP, ReleaseSingle} {
+		if slices.Contains(has, t) {
+			return t
+		}
+	}
+	return ReleaseAlbum
+}
 
 type Album struct {
 	Library  string `json:"library"`
@@ -145,9 +176,13 @@ type Album struct {
 	// Added is when the album came into the library, in unix seconds.
 	Added  int64   `json:"added,omitempty"`
 	Tracks []Track `json:"tracks,omitempty"`
-	// ReleaseType is ReleaseAlbum or ReleaseSingle where a catalog source
-	// knows it.
+	// ReleaseType is one of the Release constants where the source knows it.
 	ReleaseType string `json:"releaseType,omitempty"`
+	// OriginalYear is when the music first came out; Year is this edition's.
+	OriginalYear int `json:"originalYear,omitempty"`
+	// DiscTitles are the disc titles by disc number a server lists with an
+	// album; nil when it wasn't asked.
+	DiscTitles map[int]string `json:"-"`
 }
 
 type Playlist struct {
@@ -1140,6 +1175,7 @@ const (
 	CapSubscribe       = "subscribe"          // an artist's heart follows it on the service's account
 	CapShareLinks      = "shareLinks"         // ShareLinks: items have public web addresses
 	CapReportPlays     = "reportPlays"        // PlayReporter: the service can be told what was heard
+	CapFolders         = "folders"            // FolderBrowser: browse by the folders of files
 )
 
 // Capabilities names what src can do: the optional interfaces it
@@ -1178,6 +1214,7 @@ func Capabilities(src Source) []string {
 		{CapArtistSongs, is[ArtistSongs](src)},
 		{CapShareLinks, is[ShareLinks](src)},
 		{CapReportPlays, is[PlayReporter](src)},
+		{CapFolders, is[FolderBrowser](src)},
 		{CapPlayQueue, is[QueueStore](src)},
 	}
 	caps := []string{}

@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/duxlabs-dev/dux-go/ipc/params"
 	"github.com/duxlabs-dev/dux-go/log"
 
 	"github.com/Conava/dux-music/core/internal/library"
@@ -65,6 +66,7 @@ func RegisterLibraries(r *Registry, d *Deps) {
 		MethodSpec{Name: "browse.artists", Desc: "Artists of a library", Params: []ParamSpec{Req("library", "")}, Read: true},
 		MethodSpec{Name: "browse.albums", Desc: "Albums of a library or one artist", Params: []ParamSpec{Req("library", ""), Opt("artist", "artist id")}, Read: true},
 		MethodSpec{Name: "browse.album", Desc: "An album with its tracks", Params: []ParamSpec{Req("library", ""), Req("id", "album id")}, Read: true},
+		MethodSpec{Name: "browse.folders", Desc: "One folder of a local library: its folders and tracks, from the index", Params: []ParamSpec{Req("library", ""), Opt("path", "root/folder/folder as an earlier answer gave it; default the list of roots"), Opt("query", "list what below the folder matches instead"), Opt("all", "true: the refs of every track below, in folder order")}, Read: true},
 		MethodSpec{Name: "browse.tracks", Desc: "One page of all tracks of a library", Params: []ParamSpec{Req("library", ""), Opt("offset", "default 0"), Opt("limit", "1-1000, default 500"), Opt("sort", "title|album|year|added; default album artist, album, track"), Opt("artist", "artist id: only this artist's tracks, album by album")}, Read: true},
 		MethodSpec{Name: "browse.items", Desc: "Tracks, albums and artists of an indexed library by id, as its lists show them; what is gone is left out. moves is browse.albumMoves", Params: []ParamSpec{Req("library", ""), Opt("tracks", "track ids"), Opt("albums", "album ids"), Opt("artists", "artist ids")}, Read: true},
 		MethodSpec{Name: "browse.search", Desc: "Search one library", Params: []ParamSpec{Req("library", ""), Req("query", ""), Opt("limit", "per kind, default 20")}, Read: true},
@@ -694,6 +696,17 @@ func handleBrowse(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 	}
 	if req.Method == "browse.details" {
 		answer(w, req.ID)(details(ctx, deps, lib, Str(p, "kind"), Str(p, "id")))
+		return
+	}
+	if req.Method == "browse.folders" {
+		f, err := Capability[source.FolderBrowser](deps.Libraries, lib, "folders")
+		if err != nil {
+			w.RespondError(req.ID, err.Error())
+			return
+		}
+		page, err := f.Folders(ctx, source.FolderQuery{Path: Str(p, "path"), Search: Str(p, "query"), All: params.BoolLoose(p, "all")})
+		annotate(deps, &page.Tracks)
+		Reply(w, req.ID)(page, err)
 		return
 	}
 	b, err := browser(deps, lib)

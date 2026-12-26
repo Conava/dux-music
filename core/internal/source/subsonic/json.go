@@ -58,6 +58,17 @@ func (v *boolean) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// lenient reads as empty what doesn't fit T, for fields the app can do without.
+type lenient[T any] struct{ v T }
+
+func (l *lenient[T]) UnmarshalJSON(b []byte) error {
+	var v T
+	if json.Unmarshal(b, &v) == nil {
+		l.v = v
+	}
+	return nil
+}
+
 // list is a JSON array or a single object.
 type list[T any] []T
 

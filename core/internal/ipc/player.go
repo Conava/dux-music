@@ -73,7 +73,7 @@ func RegisterPlayer(r *Registry, d *Deps) {
 }
 
 var originKinds = map[string]bool{"track": true, "album": true, "playlist": true, "library": true, "favorites": true,
-	"tracks": true, "adhoc": true, "artist": true, "genre": true, "view": true, "search": true, "history": true, "radio": true}
+	"tracks": true, "adhoc": true, "artist": true, "genre": true, "view": true, "search": true, "history": true, "radio": true, "folder": true}
 
 // tracksFrom gathers tracks from the tracks, paths, album and playlist
 // params, in that order, or a whole list (library or favorites), and works

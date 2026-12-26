@@ -66,17 +66,18 @@ type Source struct {
 }
 
 var (
-	_ source.Browser      = (*Source)(nil)
-	_ source.Scanner      = (*Source)(nil)
-	_ source.CoverArt     = (*Source)(nil)
-	_ source.Loudness     = (*Source)(nil)
-	_ source.Notices      = (*Source)(nil)
-	_ source.FileLyrics   = (*Source)(nil)
-	_ source.RandomTracks = (*Source)(nil)
-	_ source.TrackPager   = (*Source)(nil)
-	_ source.Ratings      = (*Source)(nil)
-	_ source.Favorites    = (*Source)(nil)
-	_ tagwrite.Files      = (*Source)(nil)
+	_ source.Browser       = (*Source)(nil)
+	_ source.Scanner       = (*Source)(nil)
+	_ source.CoverArt      = (*Source)(nil)
+	_ source.Loudness      = (*Source)(nil)
+	_ source.Notices       = (*Source)(nil)
+	_ source.FileLyrics    = (*Source)(nil)
+	_ source.RandomTracks  = (*Source)(nil)
+	_ source.TrackPager    = (*Source)(nil)
+	_ source.FolderBrowser = (*Source)(nil)
+	_ source.Ratings       = (*Source)(nil)
+	_ source.Favorites     = (*Source)(nil)
+	_ tagwrite.Files       = (*Source)(nil)
 
 	_ library.Availability = (*Source)(nil)
 )
@@ -290,6 +291,10 @@ func (s *Source) TrackPage(ctx context.Context, q source.TrackQuery) (source.Tra
 	return s.store.TrackPage(ctx, s.lib.ID, q)
 }
 
+func (s *Source) Folders(ctx context.Context, q source.FolderQuery) (source.FolderPage, error) {
+	return s.store.Folder(ctx, s.lib.ID, Folders(s.lib), s.goneRoots(), q)
+}
+
 func (s *Source) Search(ctx context.Context, query string, limit int) (source.SearchResult, error) {
 	return s.store.Search(ctx, s.lib.ID, query, limit)
 }
@@ -445,6 +450,11 @@ func (s *Source) index(ctx context.Context, files, gone, scope []string, progres
 		t, err := s.read(path)
 		if err != nil {
 			stats.Failed++
+			// An indexed file keeps its row and is read again at the next scan.
+			if _, ok := stamps[path]; ok {
+				read = append(read, readFile{path: path})
+				kept[path] = true
+			}
 			continue
 		}
 		t.Library = s.lib.ID

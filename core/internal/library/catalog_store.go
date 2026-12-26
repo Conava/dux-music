@@ -143,14 +143,20 @@ func (b *Batch) putServerAlbum(ctx context.Context, a source.Album, keepMark, li
 	if !validID(a.ID) {
 		return nil
 	}
-	if _, err := b.exec(ctx, `INSERT INTO albums (library_id, id, name, artist, artist_id, year, cover_id, added, play_count, last_played, listed, release_type)
-		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+	if _, err := b.exec(ctx, `INSERT INTO albums (library_id, id, name, artist, artist_id, year, cover_id, added, play_count, last_played, listed, release_type, original_year)
+		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
 		ON CONFLICT (library_id, id) DO UPDATE SET name = excluded.name, artist = excluded.artist, artist_id = excluded.artist_id,
 			year = excluded.year, cover_id = excluded.cover_id, added = excluded.added,
 			play_count = excluded.play_count, last_played = excluded.last_played, listed = ?11 OR albums.listed,
-			release_type = excluded.release_type`,
-		b.libID, a.ID, a.Name, a.Artist, a.ArtistID, a.Year, a.CoverID, a.Added, a.PlayCount, a.LastPlayed, listed, a.ReleaseType); err != nil {
+			release_type = excluded.release_type, original_year = excluded.original_year`,
+		b.libID, a.ID, a.Name, a.Artist, a.ArtistID, a.Year, a.CoverID, a.Added, a.PlayCount, a.LastPlayed, listed, a.ReleaseType, a.OriginalYear); err != nil {
 		return err
+	}
+	if a.DiscTitles != nil {
+		if b.discTitles == nil {
+			b.discTitles = map[string]map[int]string{}
+		}
+		b.discTitles[a.ID] = a.DiscTitles
 	}
 	if err := b.putServerArtists(ctx, source.ItemAlbum, a.ID, a.Artists); err != nil {
 		return err
@@ -171,19 +177,28 @@ func (b *Batch) PutServerTrack(ctx context.Context, t source.Track, keepMark boo
 	if t.ReplayGain != nil {
 		rgTrack, rgAlbum = t.ReplayGain.Track, t.ReplayGain.Album
 	}
+	// A track doesn't carry its disc's title; its album does. Without the
+	// album, such as for one track stored outside a walk, the title stays.
+	titles, known := b.discTitles[t.AlbumID]
+	if t.DiscTitle == "" {
+		t.DiscTitle = titles[t.DiscNo]
+	}
+	keepTitle := !known && t.DiscTitle == ""
 	if _, err := b.exec(ctx, `INSERT INTO tracks (library_id, id, path, title, artist, artist_id, album, album_id, album_artist,
 			track_no, disc_no, year, genre, duration, size, mtime, scan_gen, rg_track_gain, rg_album_gain,
-			composer, format, bitrate, cover_id, play_count, last_played, video, match_key)
-		VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			composer, format, bitrate, cover_id, play_count, last_played, video, disc_title, match_key)
+		VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (library_id, id) DO UPDATE SET title = excluded.title, artist = excluded.artist, artist_id = excluded.artist_id,
 			album = excluded.album, album_id = excluded.album_id, album_artist = excluded.album_artist,
 			track_no = excluded.track_no, disc_no = excluded.disc_no, year = excluded.year, genre = excluded.genre,
 			duration = excluded.duration, mtime = excluded.mtime, scan_gen = excluded.scan_gen,
 			rg_track_gain = excluded.rg_track_gain, rg_album_gain = excluded.rg_album_gain, composer = excluded.composer,
 			format = excluded.format, bitrate = excluded.bitrate, cover_id = excluded.cover_id,
-			play_count = excluded.play_count, last_played = excluded.last_played, video = excluded.video, match_key = excluded.match_key`,
+			play_count = excluded.play_count, last_played = excluded.last_played, video = excluded.video, match_key = excluded.match_key,
+			disc_title = CASE WHEN ? THEN tracks.disc_title ELSE excluded.disc_title END`,
 		b.libID, t.ID, t.Title, t.Artist, t.ArtistID, t.Album, t.AlbumID, t.AlbumArtist, t.TrackNo, t.DiscNo, t.Year, t.Genre,
-		t.Duration, t.Added*1e9, b.gen, rgTrack, rgAlbum, t.Composer, t.Format, t.Bitrate, t.CoverID, t.PlayCount, t.LastPlayed, t.Video, matchKey(t)); err != nil {
+		t.Duration, t.Added*1e9, b.gen, rgTrack, rgAlbum, t.Composer, t.Format, t.Bitrate, t.CoverID, t.PlayCount, t.LastPlayed, t.Video,
+		t.DiscTitle, matchKey(t), keepTitle); err != nil {
 		return fmt.Errorf("index track %s: %w", t.ID, err)
 	}
 	if err := b.putServerArtists(ctx, source.ItemTrack, t.ID, t.Artists); err != nil {

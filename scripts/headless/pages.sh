@@ -128,7 +128,7 @@ clicknamed Library
 settle 2
 expect "the Library entry opens its page" "$(ask route)" "collection/"
 expect "Library opens on Tracks" "$(tab_shown)" '["tracks"]'
-expect "the tabs in their default order" "$(tabs_in_order)" "tracks albums artists playlists"
+expect "the tabs in their default order" "$(tabs_in_order)" "tracks albums artists playlists folders"
 tabs_at=$(ask rect pageTabs)
 field_at=$(ask rect scopedSearch)
 for t in Albums:albums Artists:artists Playlists:playlists Tracks:tracks; do
@@ -181,7 +181,7 @@ sections() { # sections NAME...: the Library tabs, a leading - hides one
     settle 1.5
 }
 sections playlists artists -albums tracks
-expect "the tabs follow the set order without the hidden one" "$(tabs_in_order)" "playlists artists tracks"
+expect "the tabs follow the set order without the hidden one" "$(tabs_in_order)" "playlists artists tracks folders"
 expect "the first tab shows when the open one is hidden" "$(tab_shown)" '["playlists"]'
 clickunder pageTabs Artists
 settle 1.5
@@ -673,5 +673,56 @@ settle 1
 wtype -k Escape
 settle 1.5
 expect "the tiles go when Collection tiles is off" "$(ask namedAll Favorites | count)" 1
+
+# ---- Folders, release types and disc titles
+release() { # release DIR FILE TITLE ALBUM TRACK TAG=VALUE...
+    local dir=$1 file=$2 title=$3 album=$4 track=$5 tags=() t
+    shift 5
+    for t in "$@"; do tags+=(-metadata "$t"); done
+    mkdir -p "$dir"
+    ffmpeg -loglevel error -f lavfi -i "sine=frequency=$((300 + track * 20)):duration=3" -metadata title="$title" \
+        -metadata artist="Kind Artist" -metadata album="$album" -metadata track="$track" "${tags[@]}" "$dir/$file" </dev/null || exit 1
+}
+shelf="$W/music/0 Shelf/Kind Artist"
+for t in 1 2; do
+    release "$shelf/Long Player" "1-$t.flac" "Side One $t" "Long Player" "$t" disc=1 DISCSUBTITLE="The Studio Takes" DATE=2011 ORIGINALDATE=1971-04-02
+    release "$shelf/Long Player" "2-$t.flac" "Side Two $t" "Long Player" "$t" disc=2 DISCSUBTITLE="Demos" DATE=2011 ORIGINALDATE=1971-04-02
+done
+release "$shelf/Short Player" 1.flac "Short One" "Short Player" 1 RELEASETYPE=ep DATE=1974
+release "$shelf/On Stage" 1.flac "Stage One" "On Stage" 1 RELEASETYPE=album RELEASETYPE=live DATE=1976
+release "$shelf/Collected" 1.flac "Collected One" "Collected" 1 RELEASETYPE=compilation DATE=1980
+rpc libraries.scan "{\"library\":\"$local_lib\"}" >/dev/null
+settle_scan "Long Player" "Short Player" "On Stage" Collected
+
+go home
+clicknamed Library
+settle 1.5
+clickunder pageTabs Folders
+settle 2
+expect "the Folders tab lists by folder" "$(ask props FoldersPage tab)" '["folders"]'
+shot folders-top
+clicknamed "0 Shelf, 1 folder"
+settle 1.5
+clicknamed "Kind Artist, 4 folders"
+settle 1.5
+expect "one folder per release" "$(ask namedAll "Long Player, 4 tracks" | count)" 1
+shot folders-artist
+clicknamed "Long Player, 4 tracks"
+settle 1.5
+expect "the folder's tracks are listed" "$(ask props FoldersPage path | grep -c 'Long Player')" 1
+shot folders-album
+ui back
+settle 1
+
+ui open artist "$(ask artistId "Kind Artist" | tr -d '\n')"
+settle 2.5
+for heading in Albums "EPs and singles" "Live albums" Compilations; do
+    check "the artist page has $heading" test "$(ask mainShown "$heading")" -ge 1
+done
+shot artist-releases
+ui open album "$(ask albumId "Long Player" | tr -d '\n')"
+settle 2.5
+expect "a disc shows its title" "$(ask mainShown "Disc 1: The Studio Takes")" 1
+shot album-discs
 
 [ "$failed" = 0 ]

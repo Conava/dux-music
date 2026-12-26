@@ -531,9 +531,43 @@ function artistRefs(library, list, name, id) {
 function coverKind(kind, item, countCounts) {
     if (kind !== "album")
         return kind;
-    if (item?.releaseType === "single" || item?.releaseType === "album")
-        return item.releaseType;
+    switch (item?.releaseType) {
+    case "single":
+    case "ep":
+        return "single";
+    case "album":
+    case "live":
+    case "compilation":
+        return "album";
+    }
     return countCounts !== false && item?.trackCount === 1 ? "single" : "album";
+}
+
+// The artist page's sections of releases, in their order, the empty ones left out. An album of unknown type is a
+// single with one track.
+function releaseSections(albums) {
+    const sections = {
+        "albums": [],
+        "singles": [],
+        "live": [],
+        "compilations": []
+    };
+    for (const a of albums) {
+        switch (a.releaseType) {
+        case "live":
+            sections.live.push(a);
+            break;
+        case "compilation":
+            sections.compilations.push(a);
+            break;
+        default:
+            sections[coverKind("album", a) === "single" ? "singles" : "albums"].push(a);
+        }
+    }
+    return Object.keys(sections).filter(id => sections[id].length > 0).map(id => ({
+                "id": id,
+                "albums": sections[id]
+            }));
 }
 
 // How many sheets a cover of that kind shows behind it
@@ -561,8 +595,9 @@ function track(t) {
         "number": t.trackNo ?? 0,
         "disc": t.discNo ?? 1,
         "discTag": t.discNo ?? 0,
+        "discTitle": t.discTitle ?? "",
         "duration": t.duration ?? 0,
-        "year": t.year ?? 0,
+        "year": t.originalYear || (t.year ?? 0),
         "genre": t.genre ?? "",
         "genres": genresOf(t.genre),
         "coverId": t.coverId ?? "",
@@ -592,7 +627,8 @@ function album(a) {
         "artist": a.artist ?? "",
         "artistId": a.artistId ? a.library + ":" + a.artistId : "",
         "artists": artistRefs(a.library, a.artists, a.artist, a.artistId),
-        "year": a.year ?? 0,
+        // shown and sorted by when the music first came out
+        "year": a.originalYear || (a.year ?? 0),
         "genre": a.genre ?? "",
         "genres": genresOf(a.genre),
         "trackCount": a.trackCount ?? 0,
@@ -1036,9 +1072,10 @@ function contextOf(origin) {
     case "album":
     case "playlist":
     case "artist":
+    case "folder":
         return {
             "type": origin.kind,
-            "id": (origin.library ?? "") + ":" + origin.id,
+            "id": (origin.library ?? "") + ":" + (origin.id ?? ""),
             "name": origin.name ?? ""
         };
     case "library":
@@ -1137,6 +1174,14 @@ function kindOrigin(context, known) {
                 "name": name ?? context.name ?? ""
             });
     switch (context.type) {
+    case "folder":
+        {
+            const folder = item();
+            // the daemon refuses a longer id, so a very deep folder keeps only its name
+            if (unescape(encodeURIComponent(folder.id)).length > 512)
+                delete folder.id;
+            return folder;
+        }
     case "track":
         return item();
     case "album":

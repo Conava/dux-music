@@ -508,6 +508,8 @@ UiLabels {
             return Phrases.join(I18n.tr("Artist", "track list column"), PlayerService.artist(id)?.name ?? context.name ?? "");
         case "genre":
             return Phrases.join(I18n.tr("Genre", "view info line"), PlayerService.genre(id)?.name ?? context.name ?? "");
+        case "folder":
+            return Phrases.join(I18n.tr("Folder", "playback context: a folder of a library"), context.name ?? "");
         case "library":
             return Phrases.join(I18n.tr("Library", "track list column"), PlayerService.libraryName(id));
         case "view":

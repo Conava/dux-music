@@ -72,7 +72,11 @@ func oldIndex(t *testing.T, root, dbPath string, files []string) {
 		"DROP INDEX tracks_match",
 		"ALTER TABLE tracks DROP COLUMN match_key",
 		"DROP TABLE copy_picks",
-		fmt.Sprintf("PRAGMA user_version = %d", version-6),
+		"ALTER TABLE tracks DROP COLUMN disc_title",
+		"ALTER TABLE tracks DROP COLUMN release_type",
+		"ALTER TABLE tracks DROP COLUMN original_year",
+		"ALTER TABLE albums DROP COLUMN original_year",
+		fmt.Sprintf("PRAGMA user_version = %d", version-7),
 	} {
 		_, err := db.ExecContext(ctx, q)
 		require.NoError(t, err, q)
