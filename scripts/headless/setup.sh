@@ -384,6 +384,7 @@ setting() { rpc settings.get '{}' | jsonq "d['settings'].get('$1')"; }
 next_to 1
 fact "the Online step is titled Online Services & Data Collection" "$(objectText setupHeading)" "Online Services & Data Collection"
 fact "its choices start on" "$(checked choiceOnlineSearch) $(checked choiceSimilarArtists) $(checked choiceHistory)" "true true true"
+fact "reporting plays starts off" "$(checked choiceReportPlays)" false
 fact "Online fits the default window" "$(fits)" fits
 shot online
 resize_window 480 "$(ask defaultSize | cut -d' ' -f2)"

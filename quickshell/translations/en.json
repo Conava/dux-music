@@ -894,6 +894,12 @@
     "comment": "home card that offers to add an online library"
   },
   {
+    "term": "Adds plays to the account's watch history.",
+    "context": "Adds plays to the account's watch history.",
+    "reference": "Modules/Settings/OnlineChoices.qml:59, Modules/Settings/OnlineSettings.qml:275",
+    "comment": "YouTube Music history setting description"
+  },
+  {
     "term": "Adds your library and mixes.",
     "context": "Adds your library and mixes.",
     "reference": "Modules/LibraryHomePage.qml:260",
@@ -1760,7 +1766,7 @@
   {
     "term": "Change later in Settings > Online services.",
     "context": "Change later in Settings > Online services.",
-    "reference": "Modules/Settings/OnlineChoices.qml:55",
+    "reference": "Modules/Settings/OnlineChoices.qml:66",
     "comment": "where the choices about online services are found again"
   },
   {
@@ -2168,7 +2174,7 @@
   {
     "term": "Correction imported",
     "context": "Correction imported",
-    "reference": "Services/SettingsService.qml:288",
+    "reference": "Services/SettingsService.qml:291",
     "comment": "toast after importing a headphone correction file"
   },
   {
@@ -2264,7 +2270,7 @@
   {
     "term": "Couldn't change the library",
     "context": "Couldn't change the library",
-    "reference": "Modules/Settings/LibraryPage.qml:150, Modules/Settings/LibraryPage.qml:165, Modules/Settings/LibraryPage.qml:202, Modules/Settings/LibraryPage.qml:215, Modules/Settings/OnlineSettings.qml:293, Services/CatalogService.qml:836, Services/CatalogService.qml:865",
+    "reference": "Modules/Settings/LibraryPage.qml:150, Modules/Settings/LibraryPage.qml:165, Modules/Settings/LibraryPage.qml:202, Modules/Settings/LibraryPage.qml:215, Modules/Settings/OnlineSettings.qml:306, Services/CatalogService.qml:836, Services/CatalogService.qml:865",
     "comment": "toast when turning a library on or off fails"
   },
   {
@@ -2396,7 +2402,7 @@
   {
     "term": "Couldn't finish the sign-in",
     "context": "Couldn't finish the sign-in",
-    "reference": "Services/SettingsService.qml:345",
+    "reference": "Services/SettingsService.qml:348",
     "comment": "snackbar when finishing the Last.fm sign-in fails"
   },
   {
@@ -2576,7 +2582,7 @@
   {
     "term": "Couldn't reach the account",
     "context": "Couldn't reach the account",
-    "reference": "Services/SettingsService.qml:361",
+    "reference": "Services/SettingsService.qml:364",
     "comment": "snackbar after a failed scrobbling account test"
   },
   {
@@ -2618,7 +2624,7 @@
   {
     "term": "Couldn't read the correction file",
     "context": "Couldn't read the correction file",
-    "reference": "Services/SettingsService.qml:285",
+    "reference": "Services/SettingsService.qml:288",
     "comment": "toast when an equalizer correction file is refused"
   },
   {
@@ -2714,7 +2720,7 @@
   {
     "term": "Couldn't save the API key",
     "context": "Couldn't save the API key",
-    "reference": "Services/SettingsService.qml:144",
+    "reference": "Services/SettingsService.qml:146",
     "comment": "toast when storing an artist info API key fails"
   },
   {
@@ -2750,7 +2756,7 @@
   {
     "term": "Couldn't save the password",
     "context": "Couldn't save the password",
-    "reference": "Services/SettingsService.qml:238",
+    "reference": "Services/SettingsService.qml:241",
     "comment": "toast when the keyring refuses the proxy password"
   },
   {
@@ -2762,7 +2768,7 @@
   {
     "term": "Couldn't save the setting",
     "context": "Couldn't save the setting",
-    "reference": "Services/OutputService.qml:78, Services/OutputService.qml:89, Services/SettingsService.qml:224, Services/SettingsService.qml:273, Services/SettingsService.qml:409, Services/SettingsService.qml:427, Services/SettingsService.qml:476, Services/SettingsService.qml:500",
+    "reference": "Services/OutputService.qml:78, Services/OutputService.qml:89, Services/SettingsService.qml:227, Services/SettingsService.qml:276, Services/SettingsService.qml:412, Services/SettingsService.qml:430, Services/SettingsService.qml:479, Services/SettingsService.qml:503",
     "comment": "toast when the daemon refuses a settings change"
   },
   {
@@ -2810,7 +2816,7 @@
   {
     "term": "Couldn't sign in",
     "context": "Couldn't sign in",
-    "reference": "Services/SettingsService.qml:331",
+    "reference": "Services/SettingsService.qml:334",
     "comment": "toast when connecting a scrobbling account fails"
   },
   {
@@ -2822,7 +2828,7 @@
   {
     "term": "Couldn't sign out",
     "context": "Couldn't sign out",
-    "reference": "Services/SettingsService.qml:355",
+    "reference": "Services/SettingsService.qml:358",
     "comment": "toast when disconnecting a scrobbling account fails"
   },
   {
@@ -4452,6 +4458,12 @@
     "comment": "sort key"
   },
   {
+    "term": "Last report didn't arrive",
+    "context": "Last report didn't arrive",
+    "reference": "Modules/Settings/OnlineSettings.qml:275",
+    "comment": "reporting plays is paused: the watch history lacks what was sent"
+  },
+  {
     "term": "Last scanned %1",
     "context": "Last scanned %1",
     "reference": "Modules/Settings/LibraryPage.qml:117",
@@ -5384,7 +5396,7 @@
   {
     "term": "Not approved on Last.fm yet",
     "context": "Not approved on Last.fm yet",
-    "reference": "Services/SettingsService.qml:345",
+    "reference": "Services/SettingsService.qml:348",
     "comment": "snackbar when the Last.fm sign-in isn't approved"
   },
   {
@@ -5654,7 +5666,7 @@
   {
     "term": "Online Services & Data Collection",
     "context": "Online Services & Data Collection",
-    "reference": "Modules/OnlineNotice.qml:15, Modules/Setup/SetupView.qml:35",
+    "reference": "Modules/OnlineNotice.qml:15, Modules/Settings/SettingsTabs.qml:104, Modules/Setup/SetupView.qml:35",
     "comment": "setup step title: online services and the listening history"
   },
   {
@@ -5668,12 +5680,6 @@
     "context": "Online services",
     "reference": "Modules/Settings/AboutSettings.qml:141, Modules/Settings/SettingsTabs.qml:102",
     "comment": "about page section | settings sidebar tab label"
-  },
-  {
-    "term": "Online services and data",
-    "context": "Online services and data",
-    "reference": "Modules/Settings/SettingsTabs.qml:104",
-    "comment": "settings page title: what is recorded and sent"
   },
   {
     "term": "Only local playlists can be exported",
@@ -6782,13 +6788,13 @@
   {
     "term": "Replaces the queue saved on %1.",
     "context": "Replaces the queue saved on %1.",
-    "reference": "Modules/Settings/OnlineSettings.qml:280",
+    "reference": "Modules/Settings/OnlineSettings.qml:293",
     "comment": "setting description, %1 is a server library's name"
   },
   {
     "term": "Replaces the queue saved on the server.",
     "context": "Replaces the queue saved on the server.",
-    "reference": "Modules/Settings/LibraryPage.qml:328, Modules/Settings/OnlineSettings.qml:280",
+    "reference": "Modules/Settings/LibraryPage.qml:328, Modules/Settings/OnlineSettings.qml:293",
     "comment": "description of the Sync play queue library setting"
   },
   {
@@ -7700,7 +7706,7 @@
   {
     "term": "Signed in as %1",
     "context": "Signed in as %1",
-    "reference": "Common/Phrases.qml:281, Modules/Settings/LibraryPage.qml:253, Modules/Settings/LibraryPage.qml:253, Modules/Settings/LibraryPage.qml:296, Modules/Settings/ScrobbleSettings.qml:20, Modules/Settings/SessionSignIn.qml:767, Services/SettingsService.qml:361",
+    "reference": "Common/Phrases.qml:281, Modules/Settings/LibraryPage.qml:253, Modules/Settings/LibraryPage.qml:253, Modules/Settings/LibraryPage.qml:296, Modules/Settings/ScrobbleSettings.qml:20, Modules/Settings/SessionSignIn.qml:767, Services/SettingsService.qml:364",
     "comment": "scrobbling account state, %1 is the user name"
   },
   {
@@ -8162,7 +8168,7 @@
   {
     "term": "Sync play queue",
     "context": "Sync play queue",
-    "reference": "Modules/Settings/LibraryPage.qml:327, Modules/Settings/OnlineSettings.qml:278",
+    "reference": "Modules/Settings/LibraryPage.qml:327, Modules/Settings/OnlineSettings.qml:291",
     "comment": "library setting"
   },
   {
@@ -8790,6 +8796,12 @@
     "comment": "why the smooth highlight option is unavailable"
   },
   {
+    "term": "Turned off after songs were refused to the account.",
+    "context": "Turned off after songs were refused to the account.",
+    "reference": "Modules/Settings/OnlineSettings.qml:275",
+    "comment": "why the app turned reporting plays off"
+  },
+  {
     "term": "Turned off in settings",
     "context": "Turned off in settings",
     "reference": "Modules/Settings/DownloadsSettings.qml:334",
@@ -9238,6 +9250,18 @@
     "context": "YouTube Music file format",
     "reference": "Modules/Settings/DownloadsSettings.qml:417",
     "comment": "Download to folder setting: the codec of YouTube Music files"
+  },
+  {
+    "term": "YouTube Music history",
+    "context": "YouTube Music history",
+    "reference": "Modules/Settings/OnlineChoices.qml:58, Modules/Settings/OnlineSettings.qml:273",
+    "comment": "setting: report plays to the account's watch history"
+  },
+  {
+    "term": "YouTube Music history turned off",
+    "context": "YouTube Music history turned off",
+    "reference": "Services/SettingsService.qml:631",
+    "comment": "toast when the app stops reporting plays by itself"
   },
   {
     "term": "YouTube Music in search",

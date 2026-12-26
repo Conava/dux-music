@@ -1043,6 +1043,13 @@
     "comment": ""
   },
   {
+    "term": "Adds plays to the account's watch history.",
+    "translation": "",
+    "context": "YouTube Music history setting description",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Adds your library and mixes.",
     "translation": "",
     "context": "library page card that offers to log in to an online library",
@@ -5194,6 +5201,13 @@
     "comment": ""
   },
   {
+    "term": "Last report didn't arrive",
+    "translation": "",
+    "context": "reporting plays is paused: the watch history lacks what was sent",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Last scanned %1",
     "translation": "",
     "context": "library row status, %1 is a date and time",
@@ -6611,13 +6625,6 @@
     "term": "Online services",
     "translation": "",
     "context": "about page section | settings sidebar tab label",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Online services and data",
-    "translation": "",
-    "context": "settings page title: what is recorded and sent",
     "reference": "",
     "comment": ""
   },
@@ -10255,6 +10262,13 @@
     "comment": ""
   },
   {
+    "term": "Turned off after songs were refused to the account.",
+    "translation": "",
+    "context": "why the app turned reporting plays off",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Turned off in settings",
     "translation": "",
     "context": "library card status",
@@ -10776,6 +10790,20 @@
     "term": "YouTube Music file format",
     "translation": "",
     "context": "Download to folder setting: the codec of YouTube Music files",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "YouTube Music history",
+    "translation": "",
+    "context": "setting: report plays to the account's watch history",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "YouTube Music history turned off",
+    "translation": "",
+    "context": "toast when the app stops reporting plays by itself",
     "reference": "",
     "comment": ""
   },

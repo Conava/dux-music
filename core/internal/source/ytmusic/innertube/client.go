@@ -35,6 +35,8 @@ const (
 	maxInFlight = 2
 
 	maxRetryAfter = 60 * time.Second
+	// maxReportWait bounds the wait a refused play report asks for.
+	maxReportWait = 24 * time.Hour
 	// cookieNotifyEvery spaces OnCookies calls apart.
 	cookieNotifyEvery = time.Minute
 )
@@ -293,6 +295,76 @@ func (c *Client) Account(ctx context.Context) (Account, error) {
 	return Account{Name: name, Handle: source.Clean(h.Get("channelHandle").Runs())}, nil
 }
 
+// SignedOnce sends one signed request and never a second one. retryAfter is
+// the wait a refusal (429 or 403) asked for.
+func (c *Client) SignedOnce(ctx context.Context, endpoint string, body map[string]any) (n Node, retryAfter time.Duration, err error) {
+	if !c.SignedIn() {
+		return Node{}, 0, ErrSignedOut
+	}
+	id := c.opts.Identity
+	payload, err := json.Marshal(c.withContext(body, true, c.opts.Lang, id))
+	if err != nil {
+		return Node{}, 0, errors.New("couldn't build the request")
+	}
+	n, retryAfter, err = c.once(ctx, endpoint, payload, true, AuthOptional, id)
+	if err == nil && !loggedInReply(n) {
+		err = ErrSignedOut
+	}
+	return n, retryAfter, err
+}
+
+// Ping sends one signed GET to address, as the web app tells the service what
+// plays. No error quotes the address.
+func (c *Client) Ping(ctx context.Context, address string) (retry time.Duration, err error) {
+	if !c.SignedIn() {
+		return 0, ErrSignedOut
+	}
+	release, err := c.lim.acquire(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer release()
+	ctx, cancel := context.WithTimeout(ctx, source.CallTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		return 0, errors.New("couldn't build the request")
+	}
+	id := c.opts.Identity
+	c.mu.Lock()
+	jar := c.jar.clone()
+	c.mu.Unlock()
+	h := req.Header
+	h.Set("User-Agent", c.opts.UserAgent)
+	h.Set("Origin", origin)
+	h.Set("X-Origin", origin)
+	h.Set("Referer", origin+"/")
+	h.Set("Cookie", jar.Header()+"; "+consentCookie)
+	h.Set("Authorization", jar.authorization(c.now().Unix()))
+	h.Set("X-Goog-AuthUser", strconv.Itoa(id.AuthUser))
+	if id.PageID != "" {
+		h.Set("X-Goog-PageId", id.PageID)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		if errors.Is(err, ErrRateLimited) {
+			return 0, ErrRateLimited
+		}
+		return 0, errors.New("couldn't reach YouTube")
+	}
+	defer resp.Body.Close()
+	c.absorbCookies(resp)
+	switch {
+	case resp.StatusCode == http.StatusTooManyRequests:
+		return askedWait(resp.Header.Get("Retry-After")), ErrRateLimited
+	case resp.StatusCode == http.StatusForbidden:
+		return askedWait(resp.Header.Get("Retry-After")), HTTPError{Status: resp.StatusCode}
+	case resp.StatusCode < 200 || resp.StatusCode > 299:
+		return 0, HTTPError{Status: resp.StatusCode}
+	}
+	return 0, nil
+}
+
 // Post sends one InnerTube request and decodes the reply. A 429 is retried once after
 // Retry-After (at most a minute).
 func (c *Client) Post(ctx context.Context, endpoint string, body map[string]any, auth Auth) (Node, error) {
@@ -324,6 +396,8 @@ func (c *Client) postAs(ctx context.Context, endpoint string, body map[string]an
 		if attempt == 1 {
 			return Node{}, err
 		}
+		// A browse retries soon, however long the service asks to wait.
+		retryAfter = min(max(retryAfter, time.Second), maxRetryAfter)
 		// a wait the caller's deadline would cut short only hides the reason
 		if until, ok := ctx.Deadline(); ok && time.Until(until) < retryAfter {
 			return Node{}, err
@@ -416,12 +490,12 @@ func (c *Client) once(ctx context.Context, endpoint string, payload []byte, sign
 
 	switch {
 	case resp.StatusCode == http.StatusTooManyRequests:
-		return Node{}, retryAfter(resp.Header.Get("Retry-After")), ErrRateLimited
+		return Node{}, askedWait(resp.Header.Get("Retry-After")), ErrRateLimited
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
 		if auth == AuthRequired {
 			return Node{}, 0, ErrSignedOut
 		}
-		return Node{}, 0, HTTPError{Status: resp.StatusCode}
+		return Node{}, askedWait(resp.Header.Get("Retry-After")), HTTPError{Status: resp.StatusCode}
 	case resp.StatusCode < 200 || resp.StatusCode > 299:
 		return Node{}, 0, HTTPError{Status: resp.StatusCode}
 	}
@@ -467,12 +541,13 @@ func loggedInReply(n Node) bool {
 	return true
 }
 
-func retryAfter(h string) time.Duration {
-	secs, err := strconv.Atoi(strings.TrimSpace(h))
+// askedWait reads a Retry-After in seconds, 0 without a usable one.
+func askedWait(h string) time.Duration {
+	secs, err := strconv.ParseInt(strings.TrimSpace(h), 10, 64)
 	if err != nil || secs < 1 {
-		return time.Second
+		return 0
 	}
-	return min(time.Duration(secs)*time.Second, maxRetryAfter)
+	return time.Duration(min(secs, int64(maxReportWait/time.Second))) * time.Second
 }
 
 // absorbCookies applies Set-Cookie of a reply to the jar and reports a

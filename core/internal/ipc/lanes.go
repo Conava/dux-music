@@ -106,9 +106,10 @@ var lanes = map[string]access{
 	"queue.jump": writes(lanePlay), "queue.clear": writes(lanePlay), "queue.continue": writes(lanePlay),
 	// The other device's queue is read from a server, so nothing waits for it.
 	"queue.remote": {}, "queue.takeRemote": writes(lanePlay),
-	"settings.get":  reads(laneSettings),
-	"settings.set":  {writes: []string{laneSettings, lanePlay}},
-	"services.seen": reads(laneSettings), "services.confirm": writes(laneSettings),
+	"settings.get":      reads(laneSettings),
+	"settings.set":      {writes: []string{laneSettings, lanePlay}},
+	"playreport.status": reads(laneSettings),
+	"services.seen":     reads(laneSettings), "services.confirm": writes(laneSettings),
 	"proxy.setPassword": {writes: []string{laneSettings, lanePlay}},
 	"equalizer.import":  {writes: []string{laneSettings, lanePlay}},
 

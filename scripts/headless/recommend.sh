@@ -1,7 +1,7 @@
 # headless-online-notice
 # headless-timeout: 540
 # Recommendations and the switches for what is recorded and sent (YTM=1): an installation from before the switches is
-# asked until Done, which alone confirms; the page Online services and data dark, light and narrow,
+# asked until Done, which alone confirms; the page Online Services & Data Collection dark, light and narrow,
 # its one switch turning off everything online and bringing back only what was on, each switch reaching the daemon. Then a
 # seeded history of made-up artists: the shelves with data show with a reason per item and those without don't, the
 # counts carry reason, seed and ranking, Hide artist and Suggest less of this artist act at once and come back with
@@ -56,7 +56,7 @@ restart_app() {
 # 1. the one-time notice
 wait_until "the notice" 15 shown choiceSimilarArtists
 expect "nothing is confirmed while the notice shows" "$(seen)" False
-expect "no YouTube Music row without its library" "$(ask rect choiceOnlineSearch)" ""
+expect "no YouTube Music row without its library" "$(ask rect choiceOnlineSearch)$(ask rect choiceReportPlays)" ""
 shot notice
 resize 480 900
 shot notice-narrow
@@ -83,6 +83,7 @@ wait_until "the page" 10 shown allOnlineRow
 wait_until "the rows of the YouTube Music library" 20 shown onlineSearchRow
 settle 1
 shot settings-dark
+expect "plays to YouTube Music start off" "$(checked reportPlaysRow)" false
 expect "the check for new releases starts on" "$(checked checkReleasesRow)" true
 expect "skipping parts without music starts off" "$(checked skipNonMusicRow)" false
 read -r x y w h _ <<<"$(ask rect allOnlineRow)"
@@ -97,7 +98,7 @@ clickrect allOnlineRow
 wait_until "everything online to go off" 10 setting_is similarArtistsOnline False
 settle 1
 shot settings-off
-for key in artistInfoOnline similarArtistsOnline onlineSearch checkNewReleases discordPresence; do
+for key in artistInfoOnline similarArtistsOnline onlineSearch checkNewReleases discordPresence reportPlays; do
     expect "$key with online services off" "$(setting "$key")" False
 done
 expect "lyrics providers with online services off" "$(providers_on)" 0
@@ -108,7 +109,7 @@ clickrect allOnlineRow
 wait_until "what was on to come back" 10 setting_is similarArtistsOnline True
 settle 1
 expect "the lyrics providers are back" "$(providers_on)" "$providers"
-expect "what was off stays off" "$(setting discordPresence)" False
+expect "what was off stays off" "$(setting reportPlays) $(setting discordPresence)" "False False"
 
 clickrect recordHistoryRow
 wait_until "the history to stop" 10 setting_is recordHistory False
@@ -123,6 +124,34 @@ resize 480 900
 shot settings-narrow
 resize 1300 900
 look dark
+
+# a play reaches the account only once it is switched on
+lib=$(rpc libraries.list '{}' | jsonq 'next(l["id"] for l in d if l["kind"] == "ytmusic")')
+reported() { ytstate '" ".join(k + ":" + v for k, v in d["reports"])'; }
+scroll_to_end() { # the row sits below the fold
+    read -r x y w h _ <<<"$(ask rect recordHistoryRow)"
+    pointer "$(printf 'm %s %s\nw 30' "$((wx + x + w / 2))" "$((wy + y + h / 2))")"
+    settle 1.5
+}
+read -r wx wy <<<"$(winat)"
+scroll_to_end
+clickrect reportPlaysRow
+wait_until "reporting to be on" 10 setting_is reportPlays True
+rpc player.play "{\"tracks\":[{\"library\":\"$lib\",\"id\":\"headless401\"}],\"index\":0}" >/dev/null
+start_arrived() { [[ "$(reported)" == "playback:headless401 watchtime:headless401"* ]]; }
+wait_until "the play to be reported" 60 start_arrived
+dp stop >/dev/null 2>&1
+history_read() { [ "$(ytstate 'd["calls"].get("historyReads", 0)')" = 1 ]; }
+wait_until "the history to be read once" 20 history_read
+expect "nothing speaks against it" "$(rpc playreport.status '{}' | jsonq 'd["reason"]')" ""
+fact "reports: $(reported)"
+ui settings online
+wait_until "the page" 10 shown reportPlaysRow
+settle 1
+scroll_to_end
+shot settings-reporting
+clickrect reportPlaysRow
+wait_until "reporting to be off" 10 setting_is reportPlays False
 
 # 3. a history of made-up artists: four played in part lately, eight liked long ago, twenty never heard
 expect "a Home from before gets no new shelf by itself" "$(ask homeShelves | tr ' ' '\n' | grep -c '^suggested')" 0

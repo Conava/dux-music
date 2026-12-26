@@ -62,6 +62,7 @@ func (m *Manager) renewSession(ctx context.Context, lib source.Library, src sour
 		return renewal{}, false
 	}
 	m.build(lib)
+	m.emit(TopicLibraries, map[string]any{"type": "signedIn", "library": lib.ID})
 	m.mu.RLock()
 	renewed, ok := m.sources[lib.ID]
 	m.mu.RUnlock()

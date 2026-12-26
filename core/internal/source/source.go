@@ -1134,6 +1134,7 @@ const (
 	CapArtistSongs     = "artistSongs"        // ArtistSongs: all songs of an artist, paged
 	CapSubscribe       = "subscribe"          // an artist's heart follows it on the service's account
 	CapShareLinks      = "shareLinks"         // ShareLinks: items have public web addresses
+	CapReportPlays     = "reportPlays"        // PlayReporter: the service can be told what was heard
 )
 
 // Capabilities names what src can do: the optional interfaces it
@@ -1171,6 +1172,7 @@ func Capabilities(src Source) []string {
 		{CapHomeShelves, is[HomeShelves](src)},
 		{CapArtistSongs, is[ArtistSongs](src)},
 		{CapShareLinks, is[ShareLinks](src)},
+		{CapReportPlays, is[PlayReporter](src)},
 		{CapPlayQueue, is[QueueStore](src)},
 	}
 	caps := []string{}

@@ -8,7 +8,7 @@ const O = new Function(source + "; return { running, isOff, changes, anyRunning,
 
 const provider = (id, enabled) => ({ "id": id, "enabled": enabled });
 const state = more => Object.assign({
-    "settings": { "lyrics": true, "artistInfoOnline": true, "similarArtistsOnline": true, "onlineSearch": true, "discordPresence": false, "gapless": true },
+    "settings": { "lyrics": true, "artistInfoOnline": true, "similarArtistsOnline": true, "onlineSearch": true, "discordPresence": false, "reportPlays": false, "gapless": true },
     "providers": [provider("server", true), provider("lrclib", true), provider("other", false)],
     "scrobble": { "listenbrainz": { "connected": true, "enabled": true }, "lastfm": { "connected": false, "enabled": true } }
 }, more);
@@ -107,6 +107,17 @@ function apply(s, c) {
     const quiet = apply(before, off);
     assert.strictEqual(O.changes(quiet, true, off.memory).settings.skipNonMusic, true);
     assert.strictEqual("skipNonMusic" in O.changes(quiet, true, null).settings, false);
+}
+
+// reporting plays goes off with the switch for all and comes back with it, never on by itself
+{
+    const before = state();
+    before.settings.reportPlays = true;
+    const off = O.changes(before, false, null);
+    assert.strictEqual(off.settings.reportPlays, false);
+    const quiet = apply(before, off);
+    assert.strictEqual(O.changes(quiet, true, off.memory).settings.reportPlays, true);
+    assert.strictEqual("reportPlays" in O.changes(quiet, true, null).settings, false);
 }
 
 console.log("onlineservices.test.js: ok");

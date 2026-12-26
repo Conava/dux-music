@@ -4,7 +4,7 @@
 // state: {settings, providers: [{id, enabled}], scrobble: {listenbrainz, lastfm}} as the daemon reports them. What was
 // on is {settings: [key], providers: [id], accounts: [id]}.
 
-const switches = ["artistInfoOnline", "similarArtistsOnline", "onlineSearch", "checkNewReleases", "discordPresence", "skipNonMusic"];
+const switches = ["artistInfoOnline", "similarArtistsOnline", "onlineSearch", "checkNewReleases", "discordPresence", "skipNonMusic", "reportPlays"];
 const accounts = ["listenbrainz", "lastfm"];
 // what a fresh installation has on; no account is signed in there
 const defaults = ["artistInfoOnline", "similarArtistsOnline", "onlineSearch", "checkNewReleases"];

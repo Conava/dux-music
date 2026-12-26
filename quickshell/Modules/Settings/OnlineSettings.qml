@@ -264,6 +264,19 @@ SettingsPage {
             onToggled: value => SettingsService.setSetting("discordPresence", value)
         }
 
+        SettingsToggleRow {
+            objectName: "reportPlaysRow"
+            visible: OnlineServices.reports
+            unavailableReason: root.serviceFirst
+            enabled: root.online
+            iconName: "upload"
+            text: I18n.tr("YouTube Music history", "setting: report plays to the account's watch history")
+            keywords: "watch report plays scrobble"
+            description: !root.online ? root.onlineFirst : SettingsService.reportPlaysReason === "refusedTracks" ? I18n.tr("Turned off after songs were refused to the account.", "why the app turned reporting plays off") : SettingsService.reportPlaysReason === "notArrived" ? I18n.tr("Last report didn't arrive", "reporting plays is paused: the watch history lacks what was sent") : I18n.tr("Adds plays to the account's watch history.", "YouTube Music history setting description")
+            checked: root.settings.reportPlays === true
+            onToggled: value => SettingsService.setSetting("reportPlays", value)
+        }
+
         // goes to the library's own server, so the switch for online services doesn't stop it
         Repeater {
             model: CatalogService.libraries.filter(l => l.syncQueue !== undefined)

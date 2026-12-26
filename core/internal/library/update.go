@@ -240,6 +240,9 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 		}
 	}
 	m.build(lib)
+	if _, signedIn := secrets[source.SecretCookies]; signedIn {
+		m.emit(TopicLibraries, map[string]any{"type": "signedIn", "library": id})
+	}
 	// Saving the server again learns anew who it is, and a new address is
 	// confirmed where it was typed in.
 	if c, ok := m.connected(id); ok && changed {

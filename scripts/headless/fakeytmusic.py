@@ -17,7 +17,7 @@ its sibling file "nofollow" exists, the account follows no artists (an empty New
 GET /state reports for scenarios (with a count per endpoint, per browse page that only a signed-in
 request may read, and per first page of an artist's songs playlist as "songs:<artist id>", and as "misreads" every
 browse that asked for a page with another kind's id). Filtered searches answer in pages of SEARCH_PAGE rows with continuation tokens. The player
-endpoint offers Opus in WebM and AAC in fragmented MP4 whose URLs point back here: /videoplayback answers a
+endpoint offers Opus in WebM and AAC in fragmented MP4 whose URLs point back here and names the two play report addresses, which /api/stats answers (GET /state lists the signed reports as "reports"; the history lists what was reported): /videoplayback answers a
 Range header with 403 and a "&range=a-b" query with that slice, as googlevideo does. While PORTFILE's sibling file
 "block" exists, it refuses every video with the bot check instead; the sibling file "aged" lists video ids (one per
 line) that answer with the age gate. The sibling files "slow" and "slowmedia" hold milliseconds (at most 10000) that
@@ -156,6 +156,8 @@ readme_applied = [False]
 tracks = {}  # video id -> dict
 albums = {}  # album id -> dict
 artists = {}  # artist id -> dict
+# the play reports that arrived signed, as [playback|watchtime, video id]
+reports = []
 state = {}
 # the library of each account of the "switcher" file, by identity ("AUTHUSER" or "AUTHUSER:PAGEID"); a request of one
 # reads and writes its own, which answer() makes `state` for the request's time
@@ -1073,7 +1075,9 @@ def player_page(vid):
     return {"playabilityStatus": {"status": "OK"},
             "videoDetails": {"videoId": vid, "lengthSeconds": str(t["seconds"])},
             "streamingData": {"expiresInSeconds": "21540", "adaptiveFormats": formats},
-            "playerConfig": {"audioConfig": {"loudnessDb": 2.5, "perceptualLoudnessDb": -11.5}}}
+            "playerConfig": {"audioConfig": {"loudnessDb": 2.5, "perceptualLoudnessDb": -11.5}},
+            "playbackTracking": {kind: {"baseUrl": f"https://s.youtube.com/api/stats/{path}?docid={vid}"}
+                                 for kind, path in (("videostatsPlaybackUrl", "playback"), ("videostatsWatchtimeUrl", "watchtime"))}}
 
 
 def suggestions_page(text):
@@ -1445,9 +1449,14 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 calls["aiList"] = calls.get("aiList", 0) + 1
             return self.send(200, ai_list(), "text/plain")
+        if url.path in ("/api/stats/playback", "/api/stats/watchtime"):
+            with lock:
+                if signed_in(self.headers):
+                    reports.append([url.path.rsplit("/", 1)[1], parse_qs(url.query).get("docid", [""])[0]])
+            return self.send(204, b"")
         if url.path == "/state":
             with lock:
-                snap = json.dumps(dict(state, calls=dict(calls), misreads=list(misreads), session=session, accounts=ACCOUNT_STATES)).encode()
+                snap = json.dumps(dict(state, calls=dict(calls), misreads=list(misreads), reports=list(reports), session=session, accounts=ACCOUNT_STATES)).encode()
             return self.send(200, snap)
         if url.path.startswith("/cover/"):
             key = url.path[len("/cover/"):].rsplit("=", 1)[0]
@@ -1560,7 +1569,10 @@ class Handler(BaseHTTPRequestHandler):
             calls["sessionInAnonymous"] = calls.get("sessionInAnonymous", 0) + 1
             return {"error": {"code": 401}}, 401
         if name == "player":
-            return player_page(str(body.get("videoId", ""))), 200
+            out = player_page(str(body.get("videoId", "")))
+            if signed_in(self.headers):
+                out["responseContext"] = context(True)
+            return out, 200
         rotate = (read_sibling(ROTATE) or "").strip()
         if not rotate:
             session["psidts"] = None
@@ -1597,6 +1609,10 @@ class Handler(BaseHTTPRequestHandler):
             out = account_page(who[3], who[2]) if who else None
         elif name == "account/account_menu":
             out = account_page(*(account_of(cookie_pairs(self.headers).get("SID", "")) or ("@headless", ACCOUNT)))
+        elif name == "browse" and body.get("browseId") == "FEmusic_history":
+            calls["historyReads"] = calls.get("historyReads", 0) + 1
+            rows = [{"musicResponsiveListItemRenderer": {"playlistItemData": {"videoId": vid}}} for kind, vid in reports if kind == "playback"]
+            out = {"contents": rows}
         elif name == "browse":
             if os.path.exists(MORE) and not more_added[0]:
                 add_more()

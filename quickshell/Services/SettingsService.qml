@@ -64,7 +64,9 @@ Singleton {
             "backupInterval": "off"
         })
     // switches an older daemon doesn't report: they are in settings only once this one has
-    readonly property var laterSwitches: ["recordHistory", "recordSuggestions", "similarArtistsOnline", "onlineSearch", "checkNewReleases", "skipNonMusic"]
+    readonly property var laterSwitches: ["recordHistory", "recordSuggestions", "similarArtistsOnline", "onlineSearch", "checkNewReleases", "skipNonMusic", "reportPlays"]
+    // why reporting plays rests or was turned off: "" | "refusedTracks" | "notArrived"
+    property string reportPlaysReason: ""
     // the notice about online services was seen; true until the daemon says otherwise
     property bool servicesSeen: true
 
@@ -209,6 +211,7 @@ Singleton {
         case "recordSuggestions":
         case "similarArtistsOnline":
         case "onlineSearch":
+        case "reportPlays":
         case "checkNewReleases":
             params[name] = value;
             break;
@@ -567,6 +570,11 @@ Singleton {
             scrobble = s;
     }
 
+    function _refreshReportPlays() {
+        // an older daemon doesn't have it
+        DaemonBridge.call("playreport.status", null, r => root.reportPlaysReason = r.reason ?? "", undefined, true);
+    }
+
     function _refreshSettings() {
         DaemonBridge.request("settings.get", null, null, r => root._applySettings(r));
     }
@@ -586,6 +594,7 @@ Singleton {
     }
 
     function _refreshAll() {
+        _refreshReportPlays();
         _refreshSettings();
         DaemonBridge.request("lyrics.providers", null, null, list => root.lyricsProviders = list);
         DaemonBridge.request("scrobble.status", null, null, s => root._applyScrobble(s));
@@ -615,6 +624,11 @@ Singleton {
         DaemonBridge.subscribeTopic("settings", r => {
             if (root._settingsBusy === 0)
                 root._applySettings(r);
+        });
+        DaemonBridge.subscribeTopic("playreport", e => {
+            root.reportPlaysReason = e.reason ?? "";
+            if (e.switchedOff)
+                DaemonBridge.notice(I18n.tr("YouTube Music history turned off", "toast when the app stops reporting plays by itself"));
         });
         DaemonBridge.subscribeTopic("lyricsProviders", list => root.lyricsProviders = list);
         DaemonBridge.subscribeTopic("scrobble", s => root._applyScrobble(s));

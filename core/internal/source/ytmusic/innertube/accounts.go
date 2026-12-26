@@ -2,12 +2,14 @@ package innertube
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
 
@@ -132,6 +134,27 @@ func (c *Client) Accounts(ctx context.Context) ([]AccountChoice, error) {
 		}
 	}
 	return out[:min(len(out), maxAccounts)], nil
+}
+
+// AccountsOnce lists what the client's own Google account can act as, with one
+// request and never a second one. retryAfter is the wait a refusal asked for.
+func (c *Client) AccountsOnce(ctx context.Context) (list []AccountChoice, retryAfter time.Duration, err error) {
+	if !c.SignedIn() {
+		return nil, 0, ErrSignedOut
+	}
+	id := Identity{AuthUser: c.opts.Identity.AuthUser}
+	payload, err := json.Marshal(c.withContext(accountsBody, true, c.opts.Lang, id))
+	if err != nil {
+		return nil, 0, errors.New("couldn't build the request")
+	}
+	n, retryAfter, err := c.once(ctx, "account/accounts_list", payload, true, AuthOptional, id)
+	switch {
+	case err != nil:
+		return nil, retryAfter, err
+	case explicitlyLoggedOut(n):
+		return nil, 0, ErrSignedOut
+	}
+	return parseAccounts(n, id.AuthUser), 0, nil
 }
 
 // parseAccounts reads the items of an account list reply. The Google
