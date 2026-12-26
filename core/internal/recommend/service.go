@@ -71,6 +71,9 @@ type Service struct {
 	dirty, urgent, wanted bool
 	// working says a build of Home is under way.
 	working bool
+	// promised says somebody was told to wait, and hears of the next build even
+	// when it changes nothing.
+	promised bool
 	// short are the shelves that couldn't be filled today, with what they held.
 	short map[shelfDay]int
 	// libraries are those that were on last.
@@ -86,8 +89,10 @@ type Service struct {
 // memory holds what this run made, since nothing is stored while the history
 // or suggestions aren't recorded and a day's shelves stay the same even then.
 type memory struct {
-	shelves map[shelfDay]history.Recommended
-	lists   map[[3]string]history.SimilarList
+	// generation is the history's that all of it was made of.
+	generation int
+	shelves    map[shelfDay]history.Recommended
+	lists      map[[3]string]history.SimilarList
 }
 
 type shelfDay struct {
@@ -96,17 +101,35 @@ type shelfDay struct {
 }
 
 func newMemory() memory {
-	return memory{map[shelfDay]history.Recommended{}, map[[3]string]history.SimilarList{}}
+	return memory{shelves: map[shelfDay]history.Recommended{}, lists: map[[3]string]history.SimilarList{}}
 }
 
-func (s *Service) remember(add func(*memory)) {
+// forget drops what was made of a history that was deleted since, which can be
+// noticed before Cleared is called.
+func (s *Service) forget(h *history.Store) {
+	generation := h.Generation()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	add(&s.memory)
+	if s.memory.generation == generation {
+		return
+	}
+	s.memory = newMemory()
+	s.memory.generation = generation
+	s.before, s.restore = map[string][]history.Recommended{}, nil
+}
+
+// remember adds what was made of that generation of the history.
+func (s *Service) remember(generation int, add func(*memory)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.memory.generation == generation {
+		add(&s.memory)
+	}
 }
 
 // recommended are the shelves since day, newest first, stored or remembered.
 func (s *Service) recommended(ctx context.Context, h *history.Store, since int) ([]history.Recommended, error) {
+	s.forget(h)
 	rows, err := h.Recommended(ctx, since)
 	if err != nil {
 		return nil, err
@@ -132,7 +155,7 @@ func (s *Service) keepShelves(ctx context.Context, h *history.Store, generation 
 	if err := h.KeepRecommended(ctx, generation, rows, since); err != nil {
 		return err
 	}
-	s.remember(func(k *memory) {
+	s.remember(generation, func(k *memory) {
 		maps.DeleteFunc(k.shelves, func(at shelfDay, _ history.Recommended) bool { return at.day < since })
 		for _, r := range rows {
 			k.shelves[shelfDay{r.Day, r.Shelf}] = r
@@ -312,11 +335,13 @@ func (s *Service) Prepare(ctx context.Context) (err error) {
 		return err
 	}
 	now := h.Now()
+	s.forget(h)
 	generation := h.Generation()
 	m, err := s.read(ctx, h, now)
 	if err != nil {
 		return err
 	}
+	m.generation = generation
 	s.model.Store(m)
 	if !asked {
 		return nil
@@ -572,8 +597,10 @@ func (s *Service) build(ctx context.Context, h *history.Store, generation int, m
 	s.home, s.homeSlot = &home, slotName(now)
 	// Whoever asked during the build gets what it made.
 	s.wanted, s.working = false, false
+	tell := !same || s.promised
+	s.promised = false
 	s.mu.Unlock()
-	if !same {
+	if tell {
 		s.cfg.Publish(Topic, map[string]any{"type": "home"})
 	}
 	return nil

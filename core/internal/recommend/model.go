@@ -91,10 +91,12 @@ type exposure struct{ exposed, taken float64 }
 
 // Model is what the history says at one moment; it doesn't change.
 type Model struct {
-	now     time.Time
-	tracks  map[source.Ref]*trackStat
-	artists map[string]*artistStat
-	albums  map[source.Ref]*albumStat
+	now time.Time
+	// generation is the history's when it was read.
+	generation int
+	tracks     map[source.Ref]*trackStat
+	artists    map[string]*artistStat
+	albums     map[source.Ref]*albumStat
 	// names are the artist keys of ids whose name another record knows.
 	names map[source.Ref]string
 	// unfollowed are the artists whose follow was taken back.

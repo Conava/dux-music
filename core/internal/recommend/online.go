@@ -141,6 +141,10 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time) (add
 	}
 	// Counted before they are sent, so that a restart can't forget them.
 	spend := func(n int) error {
+		// What would be sent comes from the model's history.
+		if h.Generation() != m.generation {
+			return history.ErrCleared
+		}
 		if spent+n > maxRequests {
 			return ErrSpent
 		}
@@ -151,7 +155,6 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time) (add
 		sent += n
 		return nil
 	}
-	generation := h.Generation()
 	stored, err := h.SimilarLists(ctx, now.Add(-listsKept))
 	if err != nil {
 		return 0, sent, err
@@ -175,9 +178,9 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time) (add
 		data, err := json.Marshal(v)
 		if err == nil {
 			row := history.SimilarList{Source: list, Library: library, Seed: seed, At: now.Unix(), Items: data}
-			if err = h.KeepSimilarList(ctx, generation, row); err == nil {
+			if err = h.KeepSimilarList(ctx, m.generation, row); err == nil {
 				added++
-				s.remember(func(k *memory) { k.lists[[3]string{list, library, seed}] = row })
+				s.remember(m.generation, func(k *memory) { k.lists[[3]string{list, library, seed}] = row })
 			}
 		}
 		if err != nil {
@@ -199,6 +202,9 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time) (add
 			cancel()
 			switch {
 			case errors.Is(err, ErrSpent):
+				return
+			case errors.Is(err, history.ErrCleared):
+				lost = err
 				return
 			case err != nil:
 				if ctx.Err() == nil {
