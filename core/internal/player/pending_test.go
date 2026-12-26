@@ -353,9 +353,11 @@ func TestAStreamTheServiceRefuses(t *testing.T) {
 type lookupResolver struct {
 	pathResolver
 	picky bool
-	mu    sync.Mutex
-	due   [][]string
-	asked []source.Urgency
+	// copies plays every song from a copy, named with "-copy".
+	copies bool
+	mu     sync.Mutex
+	due    [][]string
+	asked  []source.Urgency
 }
 
 func (r *lookupResolver) StreamsDue(refs []source.Ref) {
@@ -378,25 +380,32 @@ func (r *lookupResolver) Stream(ctx context.Context, ref source.Ref) (Stream, er
 			return Stream{}, source.ErrBotCheck
 		}
 	}
-	return r.pathResolver.Stream(ctx, ref)
+	st, err := r.pathResolver.Stream(ctx, ref)
+	if r.copies {
+		st.Copy = &source.Track{Library: "other", ID: ref.ID + "-copy", Duration: 70}
+	}
+	return st, err
 }
 
 func TestTheNextTrackIsLookedUpWhenDue(t *testing.T) {
 	for name, tt := range map[string]struct {
 		seconds float64
 		picky   bool
+		copies  bool
 		due     [][]string
 		asked   []source.Urgency
 	}{
 		"a long track names only itself":    {seconds: 70, due: [][]string{{"a"}}},
 		"the last minute names the next":    {seconds: 30, due: [][]string{{"a"}, {"a", "b"}}},
+		"a song from a copy names the copy": {seconds: 70, copies: true, due: [][]string{{"a"}, {"a-copy"}}},
+		"and so does the next one":          {seconds: 30, copies: true, due: [][]string{{"a"}, {"a-copy"}, {"a-copy", "b-copy"}}},
 		"a refused next one is asked again": {seconds: 5, picky: true, asked: []source.Urgency{source.Queued, source.Due}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				files := wavs(t, tt.seconds, "a")
 				files["b"] = wavs(t, 5, "b")["b"]
-				res := &lookupResolver{pathResolver: files, picky: tt.picky}
+				res := &lookupResolver{pathResolver: files, picky: tt.picky, copies: tt.copies}
 				p, ctx := startBuiltinPlayer(t, res)
 				list := tracks("a", "b")
 				list[0].Duration = tt.seconds

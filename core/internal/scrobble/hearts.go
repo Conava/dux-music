@@ -23,7 +23,7 @@ var errNoRecording = permanentError{errors.New("MusicBrainz knows no such record
 
 // Heart reports a heart the user set or removed on a track.
 func (s *Service) Heart(library, id string, loved bool) {
-	if !s.wantsHeart(library) {
+	if !s.wantsHeart(library) && !s.heartWaits(library, id) {
 		return
 	}
 	li := Listen{Library: library, ID: id, PlayedAt: time.Now().UTC()}
@@ -39,10 +39,26 @@ func (s *Service) Heart(library, id string, loved bool) {
 	go s.flushHearts()
 }
 
+// heartWaits says that a heart of this track is still queued while the account
+// is off. A newer one is queued behind it, so the older one isn't the last word.
+func (s *Service) heartWaits(library, id string) bool {
+	return s.accountOff() && slices.ContainsFunc(s.queue.snapshot(), func(p pending) bool {
+		return p.Target == targetHeart && p.Library == library && p.ID == id
+	})
+}
+
+// accountOff says that ListenBrainz is signed in but switched off.
+func (s *Service) accountOff() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.settings.ListenBrainz.Connected && !s.settings.ListenBrainz.Enabled
+}
+
 func (s *Service) wantsHeart(library string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.settings.Hearts && s.settings.ListenBrainz.Connected && !slices.Contains(s.settings.NoAccountsLibraries, library)
+	a := s.settings.ListenBrainz
+	return s.settings.Hearts && a.Connected && a.Enabled && !slices.Contains(s.settings.NoAccountsLibraries, library)
 }
 
 // named fills in what the track of li is called.
@@ -82,6 +98,8 @@ func (s *Service) flushHearts() {
 				}
 			}
 			err = s.sendHeart(li, p.Loved)
+		} else if s.accountOff() {
+			return // queued hearts go out once it is on again
 		}
 		if err != nil && !permanent(err) {
 			log.Debugf("queued heart: %v", err)

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
 	"modernc.org/sqlite"
@@ -123,13 +124,22 @@ func (m *Manager) tier(ref source.Ref) (tier int, ok bool) {
 // asking anything over the network.
 func (m *Manager) canOpen(ctx context.Context, t source.Track) bool {
 	ref := t.Ref()
-	if t.Unavailable != "" && !m.hasCopy(ref) || m.Unavailable(ctx, ref).Code != "" || m.Held(ref) {
+	// t is an index row, which already says what its file does: only the
+	// library is left to ask, without another query.
+	off := false
+	if _, builtin := m.builtin[ref.Library]; !builtin {
+		_, reason := m.libraryReason(ref.Library)
+		off = reason.Code != ""
+	}
+	if (t.Unavailable != "" || off) && !m.hasCopy(ref) || m.Held(ref) {
 		return false
 	}
 	m.mu.RLock()
 	bad, suspect := m.badCopy[ref], m.suspect[ref.Library]
+	h := m.copyHolds[ref.Library]
+	away := suspect || h != nil && time.Now().Before(h.until)
 	m.mu.RUnlock()
-	return !bad && (!suspect || m.hasCopy(ref))
+	return !bad && (!away || m.hasCopy(ref))
 }
 
 // Copies are the other libraries' versions of a song that can play now, the
@@ -139,10 +149,9 @@ func (m *Manager) Copies(ctx context.Context, t source.Track) ([]Copy, error) {
 	if len(keys) == 0 {
 		return nil, nil
 	}
-	rows, err := m.store.queryTracks(ctx, `t.match_key IN (SELECT value FROM json_each(?1)) AND +t.library_id <> ?2
-		AND +t.library_id IN (SELECT id FROM libraries WHERE enabled = 1) ORDER BY t.library_id, t.id`, jsonIDs(keys), t.Library)
+	rows, err := m.matching(ctx, keys, t.Library)
 	if err != nil {
-		return nil, fmt.Errorf("copies: %w", err)
+		return nil, err
 	}
 	song := match.Parse(t)
 	var out []Copy
@@ -164,6 +173,17 @@ func (m *Manager) Copies(ctx context.Context, t source.Track) ([]Copy, error) {
 		out = append(out, c)
 	}
 	return out, nil
+}
+
+// matching are the tracks of the enabled libraries but not filed under any of
+// keys.
+func (m *Manager) matching(ctx context.Context, keys []string, not string) ([]source.Track, error) {
+	rows, err := m.store.queryTracks(ctx, `t.match_key IN (SELECT value FROM json_each(?1)) AND +t.library_id <> ?2
+		AND +t.library_id IN (SELECT id FROM libraries WHERE enabled = 1) ORDER BY t.library_id, t.id`, jsonIDs(keys), not)
+	if err != nil {
+		return nil, fmt.Errorf("copies: %w", err)
+	}
+	return rows, nil
 }
 
 // ownPlays says whether a song can play from its own library, as far as is
@@ -196,18 +216,8 @@ func (m *Manager) StandsIn(t source.Track) bool {
 	if m.ownPlays(ctx, ref) {
 		return false
 	}
-	stamp := m.changes.Load()
-	if off := m.offline.Load(); off != nil {
-		stamp += (*off).Changes() // both only grow
-	}
-	c := &m.standIns
-	c.mu.Lock()
-	if c.has == nil || c.stamp != stamp || len(c.has) >= maxCopies {
-		c.stamp, c.has = stamp, map[source.Ref]bool{}
-	}
-	has, known := c.has[ref]
-	c.mu.Unlock()
-	if known {
+	stamp := m.standInStamp()
+	if has, known := m.standIns.get(stamp, ref); known {
 		return has
 	}
 	copies, err := m.Copies(ctx, t)
@@ -215,12 +225,76 @@ func (m *Manager) StandsIn(t source.Track) bool {
 		log.Warnf("%v", err)
 		return false
 	}
-	c.mu.Lock()
-	if c.stamp == stamp {
-		c.has[ref] = len(copies) > 0
-	}
-	c.mu.Unlock()
+	m.standIns.put(stamp, ref, len(copies) > 0)
 	return len(copies) > 0
+}
+
+// StandInsAhead implements player.CopyBatcher: one query for all of them.
+func (m *Manager) StandInsAhead(tracks []source.Track) {
+	ctx := context.Background()
+	stamp := m.standInStamp()
+	var ask []source.Track
+	var keys []string
+	for _, t := range tracks {
+		if _, known := m.standIns.get(stamp, t.Ref()); !known && !m.ownPlays(ctx, t.Ref()) {
+			ask = append(ask, t)
+			keys = append(keys, lookupKeys(t)...)
+		}
+	}
+	if len(ask) == 0 {
+		return
+	}
+	rows, err := m.matching(ctx, keys, "")
+	if err != nil {
+		log.Warnf("%v", err)
+		return
+	}
+	filed := map[string][]source.Track{}
+	for _, row := range rows {
+		for _, key := range lookupKeys(row) {
+			filed[key] = append(filed[key], row)
+		}
+	}
+	for _, t := range ask {
+		song := match.Parse(t)
+		stands := func(row source.Track) bool {
+			if row.Library == t.Library || song.Compare(match.Parse(row)) != match.Same {
+				return false
+			}
+			_, built := m.tier(row.Ref())
+			return built && m.canOpen(ctx, row)
+		}
+		has := slices.ContainsFunc(lookupKeys(t), func(key string) bool { return slices.ContainsFunc(filed[key], stands) })
+		m.standIns.put(stamp, t.Ref(), has)
+	}
+}
+
+// standInStamp changes whenever what can play does.
+func (m *Manager) standInStamp() uint64 {
+	stamp := m.changes.Load()
+	if off := m.offline.Load(); off != nil {
+		stamp += (*off).Changes() // both only grow
+	}
+	return stamp
+}
+
+func (c *standIns) get(stamp uint64, ref source.Ref) (has, known bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.has == nil || c.stamp != stamp || len(c.has) >= maxCopies {
+		c.stamp, c.has = stamp, map[source.Ref]bool{}
+	}
+	has, known = c.has[ref]
+	return has, known
+}
+
+// put keeps an answer unless what can play changed since it was asked for.
+func (c *standIns) put(stamp uint64, ref source.Ref, has bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.stamp == stamp {
+		c.has[ref] = has
+	}
 }
 
 // Versions is the entry and its copies, the one that plays marked; the entry
@@ -297,6 +371,7 @@ func (m *Manager) PickCopy(ctx context.Context, entry source.Track, library stri
 	}
 	m.mu.Lock()
 	delete(m.badCopy, all[i].Ref())
+	delete(m.copyHolds, all[i].Library)
 	m.mu.Unlock()
 	m.changes.Add(1)
 	return m.store.SetPicks(ctx, refs, all[i].Ref())
@@ -308,8 +383,41 @@ func (m *Manager) ForgetPicks(ctx context.Context) error {
 	return err
 }
 
-// CopyFailed implements player.CopyTeller: the copy can't be opened, and is
-// left alone until the daemon restarts.
+// copyHold is how long a library's copies are left out, longer each time one
+// breaks again soon after.
+type copyHold struct {
+	until time.Time
+	wait  time.Duration
+}
+
+const (
+	minCopyHold = time.Minute
+	maxCopyHold = 15 * time.Minute
+)
+
+// CopyBroke implements player.CopyTeller.
+func (m *Manager) CopyBroke(ref source.Ref) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := time.Now()
+	h := m.copyHolds[ref.Library]
+	switch {
+	case h == nil || now.Sub(h.until) > maxCopyHold:
+		h = &copyHold{wait: minCopyHold}
+		m.copyHolds[ref.Library] = h
+	case now.Before(h.until):
+		return
+	default:
+		h.wait = min(2*h.wait, maxCopyHold)
+	}
+	h.until = now.Add(h.wait)
+	log.Warnf("library %s: a copy didn't arrive, its copies are left out for %s", ref.Library, h.wait)
+	time.AfterFunc(h.wait, func() { m.changes.Add(1) })
+	m.changes.Add(1)
+}
+
+// CopyFailed implements player.CopyTeller: the copy is gone or can't be
+// decoded, and is left alone until the daemon restarts.
 func (m *Manager) CopyFailed(ref source.Ref) {
 	log.Warnf("library %s: a copy couldn't be opened, not used again", ref.Library)
 	m.mu.Lock()

@@ -87,7 +87,11 @@ func (b *bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header()[k] = v
 	}
 	w.WriteHeader(resp.StatusCode)
-	_, _ = io.Copy(w, resp.Body)
+	// Ending the handler normally would end the reply as if it were complete.
+	if _, err := io.Copy(w, resp.Body); err != nil {
+		_ = http.NewResponseController(w).Flush() // what did arrive still counts
+		panic(http.ErrAbortHandler)
+	}
 }
 
 func (b *bridge) tunnel(w http.ResponseWriter, r *http.Request) {

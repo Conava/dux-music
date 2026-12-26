@@ -35,7 +35,7 @@ func TestHeartsReachListenBrainz(t *testing.T) {
 		{"the switch is off", func(t *testing.T, s *Service) { require.NoError(t, s.SetHearts(false)) }, nil},
 		{"the library sends nothing to accounts", func(t *testing.T, s *Service) { require.NoError(t, s.SetLibraryAccounts("lib", false)) }, nil},
 		{"signed out", func(t *testing.T, s *Service) { require.NoError(t, s.Disconnect(ListenBrainz)) }, nil},
-		{"scrobbling off leaves hearts on", func(t *testing.T, s *Service) { require.NoError(t, s.SetEnabled(ListenBrainz, false)) }, []string{"mbid-a 1", "mbid-a 0"}},
+		{"the account is off", func(t *testing.T, s *Service) { require.NoError(t, s.SetEnabled(ListenBrainz, false)) }, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _, f := heartRig(t)
@@ -70,6 +70,23 @@ func TestHeartsAreRetriedInOrder(t *testing.T) {
 	assert.Equal(t, []string{"mbid-c 1"}, f.takeHearts())
 	s.Flush()
 	assert.Empty(t, f.takeHearts())
+}
+
+func TestQueuedHeartsWaitWhileTheAccountIsOff(t *testing.T) {
+	s, _, f := heartRig(t)
+	f.setOffline(true)
+	s.Heart("lib", "a", true)
+	s.Heart("lib", "b", true)
+	s.Flush()
+	require.NoError(t, s.SetEnabled(ListenBrainz, false))
+	f.setOffline(false)
+	// Taken back while off: the waiting heart must not have the last word.
+	s.Heart("lib", "a", false)
+	s.Flush()
+	assert.Empty(t, f.takeHearts())
+	require.NoError(t, s.SetEnabled(ListenBrainz, true))
+	s.Flush()
+	assert.Equal(t, []string{"mbid-a 1", "mbid-b 1", "mbid-a 0"}, f.takeHearts())
 }
 
 func TestQueuedHeartsOfARemovedLibraryAreDropped(t *testing.T) {

@@ -117,7 +117,7 @@ type posStamp struct {
 
 func (p *Player) queueSnapshot() QueueSnapshot {
 	return QueueSnapshot{Index: p.queue.Index(), Items: p.queue.Items(), Origin: p.queue.Origin(),
-		Shuffle: p.queue.Shuffle(), Repeat: p.queue.Repeat()}
+		Shuffle: p.queue.Shuffle(), Repeat: p.queue.Repeat(), Blocked: p.queue.blocked}
 }
 
 func (p *Player) publishStatus() {
@@ -160,8 +160,12 @@ func (p *Player) publishQueue() {
 		p.endListen(EndRemoved)
 	}
 	p.noteSession()
-	if snap := p.queueSnapshot(); !reflect.DeepEqual(snap, p.publishedQueue) {
-		p.publishedQueue = snap
+	snap := p.queueSnapshot()
+	// A func never compares equal, so it stays out of the comparison.
+	same := snap
+	same.Blocked = nil
+	if !reflect.DeepEqual(same, p.publishedQueue) {
+		p.publishedQueue = same
 		p.cfg.Publish(TopicQueue, snap)
 	}
 	p.markDirty()

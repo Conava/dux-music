@@ -154,3 +154,80 @@ func TestCopyStandsInAfterARestartButNotForBlocked(t *testing.T) {
 		}, testenv.Wait, 20*time.Millisecond)
 	})
 }
+
+// batchFinder notes which songs a queue asked about that it hadn't named ahead.
+type batchFinder struct {
+	named  map[string]bool
+	single *[]string
+}
+
+func (batchFinder) Stream(context.Context, source.Ref) (Stream, error) { return Stream{}, nil }
+func (f batchFinder) StandsIn(t source.Track) bool {
+	if !f.named[t.ID] {
+		*f.single = append(*f.single, t.ID)
+	}
+	return false
+}
+func (f batchFinder) StandInsAhead(tracks []source.Track) {
+	for _, t := range tracks {
+		f.named[t.ID] = true
+	}
+}
+func (batchFinder) Skip(ref source.Ref) bool  { return ref.ID != "a" }
+func (batchFinder) Failed(source.Ref, func()) {}
+
+func TestAQueueSearchNamesTheComingSongsAtOnce(t *testing.T) {
+	for name, tt := range map[string]struct {
+		start  int
+		search func(*Queue)
+		single []string
+	}{
+		"onward": {0, func(q *Queue) { q.Peek() }, []string{"b"}},
+		"back":   {4, func(q *Queue) { q.Back() }, []string{"d"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var single []string
+			q := newQueue(batchFinder{map[string]bool{}, &single})
+			q.Replace(tracks("a", "b", "c", "d", "e"), tt.start, Origin{})
+			tt.search(q)
+			assert.Equal(t, tt.single, single)
+		})
+	}
+}
+
+// awayCopies plays every song from url on another library until told it failed.
+type awayCopies struct {
+	url, file     string
+	broke, failed *atomic.Int32
+}
+
+func (r awayCopies) Stream(_ context.Context, ref source.Ref) (Stream, error) {
+	if r.broke.Load()+r.failed.Load() > 0 {
+		return Stream{URL: r.file}, nil
+	}
+	return Stream{URL: r.url, Copy: &source.Track{Library: "srv", ID: ref.ID, Duration: 60}}, nil
+}
+func (r awayCopies) CopyFailed(source.Ref) { r.failed.Add(1) }
+func (r awayCopies) CopyBroke(source.Ref)  { r.broke.Add(1) }
+
+func TestACopyThatFailsIsBannedOnlyWhenItIsGone(t *testing.T) {
+	for name, tt := range map[string]struct {
+		url           string
+		broke, failed int32
+	}{
+		"a server that is away": {"http://127.0.0.1:1/song", 1, 0},
+		"a file that is gone":   {"/nonexistent/song.wav", 0, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := awayCopies{url: tt.url, file: wavs(t, 30, "a")["a"], broke: new(atomic.Int32), failed: new(atomic.Int32)}
+			p, ctx := startBuiltinPlayer(t, res)
+			require.NoError(t, p.Play(ctx, tracks("a", "b"), 0, Origin{}))
+			require.Eventually(t, func() bool {
+				st, err := p.Status(ctx)
+				return err == nil && st.State == StatePlaying && st.Position > 0.1
+			}, testenv.Wait, 10*time.Millisecond, "the song plays from its own stream")
+			assert.Equal(t, tt.broke, res.broke.Load())
+			assert.Equal(t, tt.failed, res.failed.Load())
+		})
+	}
+}

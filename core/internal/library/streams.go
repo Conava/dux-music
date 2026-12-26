@@ -36,6 +36,8 @@ func (m *Manager) Stream(ctx context.Context, ref source.Ref) (player.Stream, er
 		// Anything else, like a rate limit or no connection, may pass.
 		if err == nil && !openable(st) || errors.Is(err, source.ErrNotFound) || errors.Is(err, fs.ErrNotExist) {
 			m.CopyFailed(c.Ref())
+		} else if errors.Is(err, source.ErrNoConnection) || source.ConnectionRefused(err) {
+			m.CopyBroke(c.Ref())
 		}
 		if m.ownPlays(ctx, ref) {
 			break

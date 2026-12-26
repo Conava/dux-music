@@ -54,6 +54,8 @@ SettingsPage {
             unavailableReason: root.signInFirst
             text: I18n.tr("Send hearts to ListenBrainz", "scrobbling setting")
             keywords: "love favorite feedback"
+            enabled: root.listenbrainz.enabled === true
+            description: enabled ? "" : (OnlineServices.off ? I18n.tr("Turn on online services first.", "why a setting of an online service is disabled") : I18n.tr("Turn on an account on the Scrobbling page first.", "why a library's scrobbling setting is unavailable"))
             checked: PlayerService.scrobble.listenbrainzHearts === true
             onToggled: value => PlayerService.setScrobbleHearts(value)
         }

@@ -513,12 +513,17 @@ type folderSource struct {
 	scans *atomic.Int32
 	// during runs inside the next scan.
 	during *atomic.Pointer[func()]
+	// fail makes the running scan end with an error.
+	fail *atomic.Bool
 }
 
 func (s folderSource) Scan(context.Context, func(done, total int)) (source.ScanStats, error) {
 	s.scans.Add(1)
 	if f := s.during.Swap(nil); f != nil {
 		(*f)()
+	}
+	if s.fail.Swap(false) {
+		return source.ScanStats{}, errors.New("cut off")
 	}
 	return source.ScanStats{Seen: 1}, nil
 }
@@ -536,10 +541,11 @@ func TestAChangedIndexConfigScansAgain(t *testing.T) {
 	require.NoError(s, store.AddLibrary(ctx, source.Library{ID: "dir", Kind: "folder", Name: "Dir", Enabled: true, Config: map[string]any{"folder": "a"}}))
 	var scans atomic.Int32
 	var during atomic.Pointer[func()]
+	var fail atomic.Bool
 	ping := make(chan struct{})
 	close(ping)
 	m := NewManager(store, source.Registry{"folder": func(l source.Library, _ source.Env) (source.Source, error) {
-		return &folderSource{fakeServer{lib: l, down: &atomic.Bool{}, ping: ping}, &scans, &during}, nil
+		return &folderSource{fakeServer{lib: l, down: &atomic.Bool{}, ping: ping}, &scans, &during, &fail}, nil
 	}}, source.Env{Secrets: sinkSecrets{}})
 	t.Cleanup(m.Close)
 	require.NoError(s, m.Load(ctx))
@@ -577,6 +583,22 @@ func TestAChangedIndexConfigScansAgain(t *testing.T) {
 	_, err = m.Scan(ctx, "dir", nil)
 	require.NoError(s, err)
 	require.Eventually(s, func() bool { return rescans.Load() == 2 && scans.Load() == before+2 && scanned() }, testenv.Wait, time.Millisecond)
+
+	s.Step("a rename that cuts a scan off scans again, a plain failure doesn't")
+	rename := func() {
+		_, err := m.Update(ctx, "dir", "Renamed", nil, nil)
+		require.NoError(s, err)
+		fail.Store(true)
+	}
+	during.Store(&rename)
+	before = scans.Load()
+	_, err = m.Scan(ctx, "dir", nil)
+	require.Error(s, err)
+	require.Eventually(s, func() bool { return rescans.Load() == 3 && scans.Load() == before+2 }, testenv.Wait, time.Millisecond)
+	fail.Store(true)
+	_, err = m.Scan(ctx, "dir", nil)
+	require.Error(s, err)
+	assert.Never(s, func() bool { return scans.Load() != before+3 }, 50*time.Millisecond, time.Millisecond)
 
 	s.Step("what the daemon asks of a library without a gate")
 	assert.True(s, m.Answers(ctx, "dir"))

@@ -91,6 +91,8 @@ type Queue struct {
 	held func(Item) bool
 	// blocked, when set, says which items never come up by themselves.
 	blocked func(Item) bool
+	// ahead, when set, hears which tracks a search is about to ask about.
+	ahead func([]source.Track)
 	// version changes with the queue, stamp with what skip and held answer.
 	version uint64
 	stamp   func() uint64
@@ -116,6 +118,9 @@ func newQueue(r Resolver) *Queue {
 	stands := func(source.Track) bool { return false }
 	if c, ok := r.(CopyFinder); ok {
 		stands = c.StandsIn
+	}
+	if b, ok := r.(CopyBatcher); ok {
+		q.ahead = b.StandInsAhead
 	}
 	// The copy is asked first: Skip tells the user what it passes over.
 	if a, ok := r.(Availability); ok {
@@ -603,11 +608,36 @@ func (q *Queue) find(reachable bool) int {
 			}
 			j %= len(q.items)
 		}
+		q.tellAhead(i, j, 1)
 		if !q.passed(j, reachable) {
 			return j
 		}
 	}
 	return -1
+}
+
+// aheadBatch is how many tracks a search names at once.
+const aheadBatch = 500
+
+// tellAhead names the next batch once a search has passed over its first item:
+// i counts the items looked at, j is the one looked at now.
+func (q *Queue) tellAhead(i, j, step int) {
+	if q.ahead == nil || i < 2 || (i-2)%aheadBatch != 0 {
+		return
+	}
+	n := len(q.items)
+	tracks := make([]source.Track, 0, min(aheadBatch, n))
+	for k := range min(aheadBatch, n) {
+		at := j + k*step
+		if q.repeat == RepeatAll && step > 0 {
+			at %= n
+		}
+		if at < 0 || at >= n {
+			break
+		}
+		tracks = append(tracks, q.items[at].Track)
+	}
+	q.ahead(tracks)
 }
 
 func (q *Queue) passed(j int, reachable bool) bool {
@@ -662,6 +692,7 @@ func (q *Queue) Back() bool {
 	q.version++
 	for _, reachable := range []bool{true, false} {
 		for j := q.cur - 1; j >= 0; j-- {
+			q.tellAhead(q.cur-j, j, -1)
 			if !q.passed(j, reachable) {
 				q.cur = j
 				return true

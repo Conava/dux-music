@@ -241,7 +241,8 @@ func (p *Player) onEndFile(m message) {
 	}
 	it, cur := p.queue.Current()
 	if st := p.streams[it.UID]; cur && st.Copy != nil && (m.Reason == "error" || m.Reason == "eof" && p.cutShort(st)) {
-		p.leaveCopy(context.Background(), it, st)
+		undecodable := m.FileError == "unrecognized file format" || m.FileError == engine.NeedsMPV
+		p.leaveCopy(context.Background(), it, st, undecodable)
 		return
 	}
 	switch m.Reason {

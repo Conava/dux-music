@@ -111,9 +111,18 @@ func (s Stream) track(own source.Track) source.Track {
 }
 
 // CopyTeller is optional on a Resolver: it hears of a copy that couldn't be
-// played. It must not block.
+// played. Neither method may block.
 type CopyTeller interface {
+	// CopyFailed: it is gone or can't be decoded.
 	CopyFailed(ref source.Ref)
+	// CopyBroke: its server didn't deliver it, which may pass.
+	CopyBroke(ref source.Ref)
+}
+
+// CopyBatcher is optional on a CopyFinder: it finds the answers for many songs
+// at once, so a search through a long queue doesn't ask for each.
+type CopyBatcher interface {
+	StandInsAhead(tracks []source.Track)
 }
 
 // ErrNoCopy is a stream lookup of a song whose own library can't play it and
@@ -353,16 +362,18 @@ type QueueSnapshot struct {
 	Origin  Origin `json:"origin"`
 	Shuffle bool   `json:"shuffle"`
 	Repeat  string `json:"repeat"`
+	// Blocked, when set, says which items never come up by themselves.
+	Blocked func(Item) bool `json:"-"`
 }
 
-// Upcoming lists the n tracks that play after the one at index, in play
-// order.
+// Upcoming lists the next n tracks that play after the one at index, in play
+// order, without the blocked ones.
 func (q QueueSnapshot) Upcoming(index, n int) []source.Track {
 	if index < 0 || index >= len(q.Items) || q.Repeat == RepeatOne {
 		return nil
 	}
 	var out []source.Track
-	for i := 1; i <= n; i++ {
+	for i := 1; i < len(q.Items) && len(out) < n; i++ {
 		j := index + i
 		if j >= len(q.Items) {
 			if q.Repeat != RepeatAll {
@@ -370,8 +381,8 @@ func (q QueueSnapshot) Upcoming(index, n int) []source.Track {
 			}
 			j %= len(q.Items)
 		}
-		if j == index {
-			break
+		if q.Blocked != nil && q.Blocked(q.Items[j]) {
+			continue
 		}
 		out = append(out, q.Items[j].Track)
 	}

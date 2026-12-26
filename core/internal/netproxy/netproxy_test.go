@@ -236,4 +236,28 @@ func TestBridge(t *testing.T) {
 	}
 }
 
+// A stream that breaks off must not end like a complete one.
+func TestBridgeBrokenAnswer(t *testing.T) {
+	clearEnv(t)
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("half"))
+		w.(http.Flusher).Flush()
+		panic(http.ErrAbortHandler)
+	}))
+	t.Cleanup(proxy.Close)
+	p := New()
+	require.NoError(t, p.Listen())
+	t.Cleanup(p.Close)
+	p.Set(Config{URL: proxy.URL})
+	bridge, err := url.Parse(p.ChildURL())
+	require.NoError(t, err)
+
+	client := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(bridge)}}
+	resp, err := client.Get("http://music.example.com/song")
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	_, err = io.ReadAll(resp.Body)
+	assert.ErrorIs(t, err, io.ErrUnexpectedEOF)
+}
+
 func itoa(n uint16) string { return strconv.Itoa(int(n)) }

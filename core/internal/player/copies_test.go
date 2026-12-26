@@ -42,6 +42,8 @@ func (r otherCopies) CopyFailed(ref source.Ref) {
 	*r.failed = append(*r.failed, ref)
 }
 
+func (r otherCopies) CopyBroke(ref source.Ref) { r.CopyFailed(ref) }
+
 func (r otherCopies) use(path string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

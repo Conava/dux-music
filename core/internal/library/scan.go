@@ -61,6 +61,18 @@ func (m *Manager) NeverSyncs(id string) bool {
 	return remote && !scannable(src)
 }
 
+// rebuiltUnder says that a folder scan's source was replaced by another one. A
+// catalog walk is stopped on purpose, so it doesn't count.
+func (m *Manager) rebuiltUnder(id string, src source.Source) bool {
+	if _, walk := src.(source.CatalogSync); walk {
+		return false
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	cur, ok := m.sources[id]
+	return ok && cur != src
+}
+
 func scannable(src source.Source) bool {
 	_, scanner := src.(source.Scanner)
 	_, catalog := src.(source.CatalogSync)
@@ -100,6 +112,7 @@ func (m *Manager) scan(ctx context.Context, id string, mode scanMode, told Clear
 		return source.ScanStats{}, fmt.Errorf("library %s: libraries are closing", id)
 	}
 	defer done()
+	caller := ctx
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	defer context.AfterFunc(m.ctx, cancel)()
@@ -127,6 +140,9 @@ func (m *Manager) scan(ctx context.Context, id string, mode scanMode, told Clear
 		// A plain failure doesn't, so it doesn't loop.
 		if m.indexMoved(id, gen) {
 			_ = m.store.ClearScanned(context.WithoutCancel(ctx), id)
+			m.kick(id)
+		} else if err != nil && caller.Err() == nil && m.rebuiltUnder(id, src) {
+			// A rename or retry closed the source and cut the scan off.
 			m.kick(id)
 		}
 	}()

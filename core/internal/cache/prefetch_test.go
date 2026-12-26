@@ -46,19 +46,23 @@ func TestUpcoming(t *testing.T) {
 		index  int
 		n      int
 		want   []string
+		block  string
 	}{
-		{"next in order", player.RepeatOff, []string{"a", "b", "c", "d"}, 0, 2, []string{"b", "c"}},
-		{"stops at the end", player.RepeatOff, []string{"a", "b", "c"}, 1, 3, []string{"c"}},
-		{"last track", player.RepeatOff, []string{"a", "b"}, 1, 1, []string{}},
-		{"repeat all wraps", player.RepeatAll, []string{"a", "b", "c"}, 2, 2, []string{"a", "b"}},
-		{"repeat all never reaches the current", player.RepeatAll, []string{"a", "b"}, 0, 3, []string{"b"}},
-		{"repeat one plays the same file", player.RepeatOne, []string{"a", "b"}, 0, 1, []string{}},
-		{"off", player.RepeatOff, []string{"a", "b"}, 0, 0, []string{}},
-		{"index past the queue", player.RepeatOff, []string{"a"}, 3, 1, []string{}},
+		{"next in order", player.RepeatOff, []string{"a", "b", "c", "d"}, 0, 2, []string{"b", "c"}, ""},
+		{"stops at the end", player.RepeatOff, []string{"a", "b", "c"}, 1, 3, []string{"c"}, ""},
+		{"last track", player.RepeatOff, []string{"a", "b"}, 1, 1, []string{}, ""},
+		{"repeat all wraps", player.RepeatAll, []string{"a", "b", "c"}, 2, 2, []string{"a", "b"}, ""},
+		{"repeat all never reaches the current", player.RepeatAll, []string{"a", "b"}, 0, 3, []string{"b"}, ""},
+		{"repeat one plays the same file", player.RepeatOne, []string{"a", "b"}, 0, 1, []string{}, ""},
+		{"off", player.RepeatOff, []string{"a", "b"}, 0, 0, []string{}, ""},
+		{"index past the queue", player.RepeatOff, []string{"a"}, 3, 1, []string{}, ""},
+		{"passes over blocked tracks and still counts n", player.RepeatAll, []string{"a", "x", "x", "b", "c"}, 0, 2, []string{"b", "c"}, "x"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, ids(queueOf("L", tt.repeat, tt.queue...).Upcoming(tt.index, tt.n)))
+			q := queueOf("L", tt.repeat, tt.queue...)
+			q.Blocked = func(it player.Item) bool { return it.Track.ID == tt.block }
+			assert.Equal(t, tt.want, ids(q.Upcoming(tt.index, tt.n)))
 		})
 	}
 }

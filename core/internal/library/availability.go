@@ -261,6 +261,9 @@ func (m *Manager) recheck(ctx context.Context, network bool) {
 		return
 	}
 	if network {
+		m.mu.Lock()
+		clear(m.copyHolds) // another network may reach the server
+		m.mu.Unlock()
 		for _, lib := range libs {
 			m.forgetAddresses(lib.ID)
 		}

@@ -6,6 +6,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/testenv"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -71,4 +72,21 @@ func TestAMarkReachesTheQueueAndTheSavedState(t *testing.T) {
 	require.NoError(s, p.MarkMany(ctx, "l", []string{"a", "c"}, true))
 	require.NoError(s, p.MarkMany(ctx, "other", []string{"b"}, true))
 	assert.Equal(s, before+1, published())
+}
+
+func TestAnUnchangedQueueIsPublishedOnce(t *testing.T) {
+	var queues atomic.Int32
+	p, ctx := castPlayer(t, Config{Blocked: func(Item) bool { return false }, Publish: func(topic string, _ any) {
+		if topic == TopicQueue {
+			queues.Add(1)
+		}
+	}})
+	require.NoError(t, p.Play(ctx, tracks("a", "b"), 0, Origin{}))
+	_, err := p.Status(ctx)
+	require.NoError(t, err)
+	was := queues.Load()
+	require.NoError(t, p.SetRepeat(ctx, RepeatOff))
+	_, err = p.Status(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, was, queues.Load())
 }

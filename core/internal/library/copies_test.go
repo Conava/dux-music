@@ -12,6 +12,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // copySource is a library whose streams are the URLs it is given.
@@ -67,10 +68,10 @@ func newCopyRig(t *testing.T) *copyRig {
 			return copySource{lib: l, urls: rig.files}, nil
 		},
 		"home": func(l source.Library, _ source.Env) (source.Source, error) {
-			return copyServer{copySource{l, rig.urls, rig.errs}}, nil
+			return &copyServer{copySource{l, rig.urls, rig.errs}}, nil
 		},
 		"yt": func(l source.Library, _ source.Env) (source.Source, error) {
-			return copyStream{copyServer{copySource{l, nil, rig.errs}}}, nil
+			return &copyStream{copyServer{copySource{l, nil, rig.errs}}}, nil
 		},
 	}, source.Env{})
 	t.Cleanup(rig.m.Close)
@@ -309,8 +310,38 @@ func TestACopyThatCantPlay(t *testing.T) {
 					}
 					assert.Equal(t, tt.want, got)
 					assert.Equal(t, tt.banned, rig.m.badCopy[source.Ref{Library: "home", ID: "home1"}])
+					assert.Equal(t, tt.err == source.ErrNoConnection, rig.m.copyHolds["home"] != nil, "left out for a while")
 				})
 			}
+		}},
+		// A server that didn't deliver is left out for a while, not for good.
+		{"a server that was away", func(t *testing.T) {
+			rig := newCopyRig(t)
+			rig.add("home", heard("home1", "FLAC", 900))
+			home := source.Ref{Library: "home", ID: "home1"}
+			entry := streamed()
+			hold := func() *copyHold { return rig.m.copyHolds["home"] }
+			over := func(since time.Duration) {
+				rig.m.mu.Lock()
+				hold().until = time.Now().Add(-since)
+				rig.m.mu.Unlock()
+				rig.m.changes.Add(1)
+			}
+			require.Equal(t, "home", rig.plays(entry))
+			for _, want := range []time.Duration{1, 2, 4, 8, 15, 15} {
+				rig.m.CopyBroke(home)
+				rig.m.CopyBroke(home) // another song of the same outage
+				assert.Equal(t, want*time.Minute, hold().wait)
+				assert.Equal(t, "yt", rig.plays(entry))
+				over(0)
+				assert.Equal(t, "home", rig.plays(entry))
+			}
+			over(time.Hour)
+			rig.m.CopyBroke(home)
+			assert.Equal(t, time.Minute, hold().wait, "a later outage starts short again")
+			rig.m.RecheckNetwork(context.Background())
+			assert.Equal(t, "home", rig.plays(entry))
+			assert.Empty(t, rig.m.badCopy)
 		}},
 		// With neither its own library nor a copy to open, the song is passed over.
 		{"no copy to open", func(t *testing.T) {
@@ -330,4 +361,26 @@ func TestACopyThatCantPlay(t *testing.T) {
 			tt.run(t)
 		})
 	}
+}
+
+// A search through a long queue asks the index once, not for every song.
+func TestStandInsAheadAnswersWithoutAnotherQuery(t *testing.T) {
+	rig := newCopyRig(t)
+	rig.add("disk", heard("disk1", "FLAC", 900))
+	entry := streamed()
+	other := entry
+	other.ID, other.Title = "v2", "Ash Meadow"
+	rig.m.mu.Lock()
+	rig.m.down["yt"] = true
+	rig.m.mu.Unlock()
+
+	known := func(ref source.Ref, want bool) bool {
+		has, ok := rig.m.standIns.get(rig.m.standInStamp(), ref)
+		return ok && has == want
+	}
+	// What the library does at startup may throw the answers away once.
+	require.Eventually(t, func() bool {
+		rig.m.StandInsAhead([]source.Track{entry, other})
+		return known(entry.Ref(), true) && known(other.Ref(), false)
+	}, testenv.Wait, time.Millisecond)
 }

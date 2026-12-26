@@ -209,7 +209,7 @@ func (p *Player) tellDue(items ...Item) {
 	}
 	refs := make([]source.Ref, len(items))
 	for i, it := range items {
-		refs[i] = it.Track.Ref()
+		refs[i] = p.streams[it.UID].track(it.Track).Ref() // a copy's, once known
 	}
 	t.StreamsDue(refs)
 }
@@ -262,6 +262,11 @@ func (p *Player) lookup(it Item, urgency source.Urgency) {
 				p.streamWorked(it)
 			}
 			p.keepStream(it, st)
+			if st.Copy != nil && p.dueNext == it.UID {
+				cur, _ := p.queue.Current()
+				p.tellDue(cur, it)
+				p.dueNext = it.UID
+			}
 			p.syncNext(ctx)
 			return nil
 		})

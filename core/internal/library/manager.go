@@ -130,6 +130,9 @@ type Manager struct {
 	preferred atomic.Pointer[string]
 	// badCopy are the copies that couldn't be opened.
 	badCopy map[source.Ref]bool
+	// copyHolds keeps out, for a while, the copies of a library that didn't
+	// deliver one.
+	copyHolds map[string]*copyHold
 	// pacers space out the downloads of each library.
 	pacers map[string]*holdoff.Pacer
 	// held are the libraries whose service gives no streams for now.
@@ -196,35 +199,36 @@ type Manager struct {
 
 func NewManager(store *Store, registry source.Registry, env source.Env, builtin ...source.Source) *Manager {
 	m := &Manager{
-		store:    store,
-		registry: registry,
-		env:      env,
-		builtin:  make(map[string]source.Source),
-		sources:  make(map[string]source.Source),
-		errs:     make(map[string]error),
-		scanning: make(map[string]bool),
-		indexGen: make(map[string]int),
-		down:     make(map[string]bool),
-		why:      make(map[string]Reason),
-		refused:  make(map[string]bool),
-		queueOff: make(map[string]bool),
-		suspect:  make(map[string]bool),
-		held:     make(map[string]*streamHold),
-		badCopy:  make(map[source.Ref]bool),
-		pacers:   make(map[string]*holdoff.Pacer),
-		tried:    make(map[string]time.Time),
-		checking: make(map[string]bool),
-		reported: make(map[string]string),
-		noticed:  make(map[string]bool),
-		servers:  make(map[string]source.ServerInfo),
-		starting: make(map[string]chan struct{}),
-		walks:    make(map[string]walkRun),
-		nextWalk: make(map[string]time.Time),
-		checks:   make(map[string]bool),
-		checked:  make(map[string]time.Time),
-		syncOff:  make(map[string]bool),
-		accounts: make(map[string]int),
-		guards:   make(map[string]*writeGuard),
+		store:     store,
+		registry:  registry,
+		env:       env,
+		builtin:   make(map[string]source.Source),
+		sources:   make(map[string]source.Source),
+		errs:      make(map[string]error),
+		scanning:  make(map[string]bool),
+		indexGen:  make(map[string]int),
+		down:      make(map[string]bool),
+		why:       make(map[string]Reason),
+		refused:   make(map[string]bool),
+		queueOff:  make(map[string]bool),
+		suspect:   make(map[string]bool),
+		held:      make(map[string]*streamHold),
+		badCopy:   make(map[source.Ref]bool),
+		copyHolds: make(map[string]*copyHold),
+		pacers:    make(map[string]*holdoff.Pacer),
+		tried:     make(map[string]time.Time),
+		checking:  make(map[string]bool),
+		reported:  make(map[string]string),
+		noticed:   make(map[string]bool),
+		servers:   make(map[string]source.ServerInfo),
+		starting:  make(map[string]chan struct{}),
+		walks:     make(map[string]walkRun),
+		nextWalk:  make(map[string]time.Time),
+		checks:    make(map[string]bool),
+		checked:   make(map[string]time.Time),
+		syncOff:   make(map[string]bool),
+		accounts:  make(map[string]int),
+		guards:    make(map[string]*writeGuard),
 
 		forgetting: make(map[string]bool),
 

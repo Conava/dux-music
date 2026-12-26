@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -201,10 +202,18 @@ func (p *Player) Repick(ctx context.Context, refs []source.Ref, now bool) error 
 
 // leaveCopy goes back to the entry's own stream, at the position, after the
 // copy it played from failed.
-func (p *Player) leaveCopy(ctx context.Context, it Item, st Stream) {
+func (p *Player) leaveCopy(ctx context.Context, it Item, st Stream, undecodable bool) {
 	log.Warnf("playback: the copy of %q can't be played, using its own stream", it.Track.Title)
 	if t, ok := p.cfg.Resolver.(CopyTeller); ok {
-		t.CopyFailed(st.Copy.Ref())
+		if undecodable || filepath.IsAbs(st.URL) {
+			t.CopyFailed(st.Copy.Ref())
+		} else {
+			t.CopyBroke(st.Copy.Ref())
+			// Songs already looked up on that server would run into it too.
+			maps.DeleteFunc(p.streams, func(_ uint64, s Stream) bool {
+				return s.Copy != nil && s.Copy.Library == st.Copy.Library && !filepath.IsAbs(s.URL)
+			})
+		}
 	}
 	delete(p.streams, it.UID)
 	p.pick()
@@ -425,6 +434,9 @@ func (p *Player) finishLoad(ctx context.Context, l *load, it Item, st Stream, er
 			p.streamWorked(it)
 		}
 		p.keepStream(it, st)
+		if st.Copy != nil {
+			p.tellDue(it) // the copy that plays is what's due
+		}
 		err = p.open(ctx, it, st, l.start, l.play)
 	} else if cueing {
 		p.cueing = false

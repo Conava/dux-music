@@ -138,7 +138,7 @@ var entries = [
     {"page": "lyrics", "title": ["Providers", "lyrics settings section label"]},
     {"page": "scrobble", "title": ["ListenBrainz", ""], "keywords": "account token"},
     {"page": "scrobble", "title": ["Scrobble to ListenBrainz", "scrobbling setting"], "section": ["ListenBrainz", ""]},
-    {"page": "scrobble", "title": ["Send hearts to ListenBrainz", "scrobbling setting"], "section": ["ListenBrainz", ""], "keywords": "love favorite feedback"},
+    {"page": "scrobble", "title": ["Send hearts to ListenBrainz", "scrobbling setting"], "section": ["ListenBrainz", ""], "text": [["Turn on online services first.", "why a setting of an online service is disabled"], ["Turn on an account on the Scrobbling page first.", "why a library's scrobbling setting is unavailable"]], "keywords": "love favorite feedback"},
     {"page": "scrobble", "title": ["Account", "scrobbling settings row"], "section": ["ListenBrainz", ""], "text": [["Test", "scrobbling account action"], ["Sign out", "scrobbling account action"]]},
     {"page": "scrobble", "title": ["User token", "ListenBrainz sign-in field"], "section": ["ListenBrainz", ""], "text": [["Stored in the system keyring.", "ListenBrainz sign-in hint"]]},
     {"page": "scrobble", "title": ["Last.fm", ""], "keywords": "lastfm account"},
