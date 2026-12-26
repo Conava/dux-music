@@ -280,6 +280,20 @@ func TestPreviousLeavesATrackWhoseIntroWasSkipped(t *testing.T) {
 	})
 }
 
+func TestPreviousRestartsATrackSoughtBackIntoItsSkippedIntro(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		g := newCutRig(t, true, Span{Start: 0, End: 10})
+		require.NoError(t, g.p.Play(g.ctx, []source.Track{{Library: "l", ID: "b", Title: "b", Duration: 40}, {Library: "l", ID: "a", Title: "a", Duration: 40}}, 1, Origin{Kind: "adhoc"}))
+		g.after(t, time.Second)
+		g.startedAt(t, 10)
+		require.NoError(t, g.p.Seek(g.ctx, 5, false))
+		g.after(t, time.Second)
+
+		require.NoError(t, g.p.Previous(g.ctx))
+		assert.Equal(t, 1, g.after(t, time.Second).Index)
+	})
+}
+
 // A restart lands after the intro, not at 0, and is a new listen all the same.
 func TestARestartPastTheIntroOfACountedTrackIsANewListen(t *testing.T) {
 	for name, startAt := range map[string]float64{"from the top": 0, "faded in after the intro": 10} {

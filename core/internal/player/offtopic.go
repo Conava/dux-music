@@ -189,7 +189,12 @@ func (p *Player) musicStart() float64 {
 		return 0
 	}
 	if cuts := p.cuts(); len(cuts) > 0 {
-		if s := cuts[0]; s.Start <= p.startAt+minSpan && s.Start != p.offtopic.kept && s.End < p.dur-spanTail {
+		s := cuts[0]
+		// An intro that was sought into plays, so the track counts from the top.
+		if s.Start == p.offtopic.kept {
+			return 0
+		}
+		if s.Start <= p.startAt+minSpan && s.End < p.dur-spanTail {
 			return max(p.startAt, s.End)
 		}
 	}
