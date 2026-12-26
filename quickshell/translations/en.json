@@ -110,8 +110,8 @@
   {
     "term": "%1 and %2",
     "context": "%1 and %2",
-    "reference": "Common/Phrases.qml:123",
-    "comment": "two counts joined"
+    "reference": "Common/Phrases.qml:123, Modules/Settings/OnlineSettings.qml:19",
+    "comment": "the last two names of a list, %1 is the names before | two counts joined"
   },
   {
     "term": "%1 artists",
@@ -548,19 +548,19 @@
   {
     "term": "AI label check",
     "context": "AI label check",
-    "reference": "Modules/Settings/OnlineSettings.qml:216",
+    "reference": "Modules/Settings/OnlineSettings.qml:219",
     "comment": "online services setting: looks up which online songs are AI-generated"
   },
   {
     "term": "API key",
     "context": "API key",
-    "reference": "Modules/Settings/OnlineSettings.qml:153, Modules/Settings/ScrobbleSettings.qml:176",
+    "reference": "Modules/Settings/OnlineSettings.qml:156, Modules/Settings/ScrobbleSettings.qml:176",
     "comment": "API key field"
   },
   {
     "term": "API keys",
     "context": "API keys",
-    "reference": "Modules/Settings/OnlineSettings.qml:125",
+    "reference": "Modules/Settings/OnlineSettings.qml:128",
     "comment": "general setting: keys for online artist info services"
   },
   {
@@ -620,7 +620,7 @@
   {
     "term": "Add a YouTube Music library first.",
     "context": "Add a YouTube Music library first.",
-    "reference": "Modules/Settings/OnlineSettings.qml:18, Services/PlaylistService.qml:449",
+    "reference": "Modules/Settings/OnlineSettings.qml:21, Services/PlaylistService.qml:449",
     "comment": "why a playlist or backup with YouTube songs can't be imported | why a setting of the online service is hidden"
   },
   {
@@ -1106,7 +1106,7 @@
   {
     "term": "Artist",
     "context": "Artist",
-    "reference": "Common/Phrases.qml:224, Common/UiConfig.qml:518, Common/UiLabels.qml:70, Common/UiLabels.qml:278, Modules/ArtistPage.qml:465, Modules/DetailsDialog.qml:68, Modules/ItemMenu.qml:132, Modules/SearchPage.qml:206, Modules/Settings/DownloadsSettings.qml:492, Modules/Settings/SaveRuleDialog.qml:108, Modules/StatisticsPage.qml:258",
+    "reference": "Common/Phrases.qml:224, Common/UiConfig.qml:518, Common/UiLabels.qml:70, Common/UiLabels.qml:278, Modules/ArtistPage.qml:465, Modules/DetailsDialog.qml:68, Modules/ItemMenu.qml:134, Modules/SearchPage.qml:206, Modules/Settings/DownloadsSettings.qml:492, Modules/Settings/SaveRuleDialog.qml:108, Modules/StatisticsPage.qml:258",
     "comment": "kind of the top search result | track list column"
   },
   {
@@ -1166,19 +1166,19 @@
   {
     "term": "Asks YouTube Music about followed artists daily.",
     "context": "Asks YouTube Music about followed artists daily.",
-    "reference": "Modules/Settings/OnlineSettings.qml:205",
+    "reference": "Modules/Settings/OnlineSettings.qml:208",
     "comment": "new releases setting description"
   },
   {
     "term": "Asks YouTube Music about shown songs and GitHub for a blocklist.",
     "context": "Asks YouTube Music about shown songs and GitHub for a blocklist.",
-    "reference": "Modules/Settings/OnlineSettings.qml:218",
+    "reference": "Modules/Settings/OnlineSettings.qml:221",
     "comment": "AI label check description"
   },
   {
     "term": "Asks a service",
     "context": "Asks a service",
-    "reference": "Modules/Settings/OnlineSettings.qml:96",
+    "reference": "Modules/Settings/OnlineSettings.qml:99",
     "comment": "online services settings section: what the app looks up"
   },
   {
@@ -1652,7 +1652,7 @@
   {
     "term": "Check for new releases",
     "context": "Check for new releases",
-    "reference": "Modules/Settings/OnlineSettings.qml:203",
+    "reference": "Modules/Settings/OnlineSettings.qml:206",
     "comment": "setting: look at followed artists' pages once a day"
   },
   {
@@ -2822,7 +2822,7 @@
   {
     "term": "Discord Rich Presence",
     "context": "Discord Rich Presence",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:35, Modules/Settings/IntegrationsSettings.qml:47, Modules/Settings/OnlineSettings.qml:244",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:35, Modules/Settings/IntegrationsSettings.qml:47, Modules/Settings/OnlineSettings.qml:247",
     "comment": "integrations setting"
   },
   {
@@ -2864,7 +2864,7 @@
   {
     "term": "Done",
     "context": "Done",
-    "reference": "Modules/AddToPlaylistDialog.qml:236, Modules/OnlineNotice.qml:32, Modules/PageHeader.qml:223, Modules/Settings/LibraryDialog.qml:605",
+    "reference": "Modules/AddToPlaylistDialog.qml:236, Modules/OnlineNotice.qml:28, Modules/PageHeader.qml:223, Modules/Settings/LibraryDialog.qml:605",
     "comment": "add pages step, adds the pages switched on | edit mode finish button"
   },
   {
@@ -3626,7 +3626,7 @@
   {
     "term": "Hid %1 from suggestions",
     "context": "Hid %1 from suggestions",
-    "reference": "Modules/ItemMenu.qml:140",
+    "reference": "Modules/ItemMenu.qml:142",
     "comment": "toast, %1 is an artist"
   },
   {
@@ -3638,7 +3638,7 @@
   {
     "term": "Hidden artists",
     "context": "Hidden artists",
-    "reference": "Modules/Settings/OnlineSettings.qml:253",
+    "reference": "Modules/Settings/OnlineSettings.qml:256",
     "comment": "online services settings section: artists never suggested"
   },
   {
@@ -3654,9 +3654,15 @@
     "comment": "eye button on an editor row | home edit mode: hide a shelf | track menu action that keeps an online song out of recommendations and searches"
   },
   {
+    "term": "Hide %1",
+    "context": "Hide %1",
+    "reference": "Modules/ItemMenu.qml:119",
+    "comment": "menu action: never suggest this artist, %1 is the artist"
+  },
+  {
     "term": "Hide artist",
     "context": "Hide artist",
-    "reference": "Modules/ItemMenu.qml:117",
+    "reference": "Modules/ItemMenu.qml:119",
     "comment": "menu action: never suggest this artist"
   },
   {
@@ -3980,13 +3986,13 @@
   {
     "term": "Kept on this device",
     "context": "Kept on this device",
-    "reference": "Modules/Settings/OnlineSettings.qml:67",
+    "reference": "Modules/Settings/OnlineSettings.qml:70",
     "comment": "online services settings section: what is recorded locally"
   },
   {
     "term": "Key stored in the system keyring",
     "context": "Key stored in the system keyring",
-    "reference": "Modules/Settings/OnlineSettings.qml:150",
+    "reference": "Modules/Settings/OnlineSettings.qml:153",
     "comment": "artist info API key state"
   },
   {
@@ -4088,7 +4094,7 @@
   {
     "term": "Libraries still connect to their servers.",
     "context": "Libraries still connect to their servers.",
-    "reference": "Modules/Settings/OnlineSettings.qml:60",
+    "reference": "Modules/Settings/OnlineSettings.qml:63",
     "comment": "description of the switch for all online services"
   },
   {
@@ -4196,7 +4202,7 @@
   {
     "term": "Listening history",
     "context": "Listening history",
-    "reference": "Modules/Settings/OnlineChoices.qml:47, Modules/Settings/OnlineSettings.qml:74",
+    "reference": "Modules/Settings/OnlineChoices.qml:47, Modules/Settings/OnlineSettings.qml:77",
     "comment": "setting: record plays and skips on this device"
   },
   {
@@ -4268,7 +4274,7 @@
   {
     "term": "Look up artist info online",
     "context": "Look up artist info online",
-    "reference": "Modules/Settings/OnlineSettings.qml:112",
+    "reference": "Modules/Settings/OnlineSettings.qml:115",
     "comment": "general setting"
   },
   {
@@ -4766,13 +4772,13 @@
   {
     "term": "No hidden artists",
     "context": "No hidden artists",
-    "reference": "Modules/Settings/OnlineSettings.qml:280",
+    "reference": "Modules/Settings/OnlineSettings.qml:283",
     "comment": "empty list of the artists never suggested"
   },
   {
     "term": "No key set",
     "context": "No key set",
-    "reference": "Modules/Settings/OnlineSettings.qml:150",
+    "reference": "Modules/Settings/OnlineSettings.qml:153",
     "comment": "artist info API key state"
   },
   {
@@ -5198,7 +5204,7 @@
   {
     "term": "Online lyrics",
     "context": "Online lyrics",
-    "reference": "Modules/Settings/OnlineSettings.qml:103",
+    "reference": "Modules/Settings/OnlineSettings.qml:106",
     "comment": "setting: ask the lyrics providers"
   },
   {
@@ -5690,7 +5696,7 @@
   {
     "term": "Plays and skips, for History, Statistics and suggestions.",
     "context": "Plays and skips, for History, Statistics and suggestions.",
-    "reference": "Modules/Settings/OnlineSettings.qml:76",
+    "reference": "Modules/Settings/OnlineSettings.qml:79",
     "comment": "listening history setting description"
   },
   {
@@ -6032,7 +6038,7 @@
   {
     "term": "Remove key",
     "context": "Remove key",
-    "reference": "Modules/Settings/OnlineSettings.qml:165",
+    "reference": "Modules/Settings/OnlineSettings.qml:168",
     "comment": "artist info API key action"
   },
   {
@@ -6200,7 +6206,7 @@
   {
     "term": "Required by some services.",
     "context": "Required by some services.",
-    "reference": "Modules/Settings/OnlineSettings.qml:127",
+    "reference": "Modules/Settings/OnlineSettings.qml:130",
     "comment": "general setting description"
   },
   {
@@ -6464,7 +6470,7 @@
   {
     "term": "Scrobbling",
     "context": "Scrobbling",
-    "reference": "Modules/Settings/LibraryPage.qml:456, Modules/Settings/OnlineSettings.qml:233, Modules/Settings/SettingsTabs.qml:78, Services/CatalogService.qml:238",
+    "reference": "Modules/Settings/LibraryPage.qml:456, Modules/Settings/OnlineSettings.qml:236, Modules/Settings/SettingsTabs.qml:78, Services/CatalogService.qml:238",
     "comment": "scrobbling: feature and settings tab"
   },
   {
@@ -6650,31 +6656,31 @@
   {
     "term": "Sends artist names to %1.",
     "context": "Sends artist names to %1.",
-    "reference": "Modules/Settings/OnlineSettings.qml:114",
+    "reference": "Modules/Settings/OnlineSettings.qml:117",
     "comment": "artist info setting description, %1 lists online services"
   },
   {
     "term": "Sends artist names to ListenBrainz and MusicBrainz.",
     "context": "Sends artist names to ListenBrainz and MusicBrainz.",
-    "reference": "Modules/Settings/OnlineChoices.qml:37, Modules/Settings/OnlineSettings.qml:180",
+    "reference": "Modules/Settings/OnlineChoices.qml:37, Modules/Settings/OnlineSettings.qml:183",
     "comment": "similar artists setting description"
   },
   {
     "term": "Sends played tracks to ListenBrainz and Last.fm.",
     "context": "Sends played tracks to ListenBrainz and Last.fm.",
-    "reference": "Modules/Settings/OnlineSettings.qml:234",
+    "reference": "Modules/Settings/OnlineSettings.qml:237",
     "comment": "scrobbling switch description"
   },
   {
     "term": "Sends search words to YouTube Music.",
     "context": "Sends search words to YouTube Music.",
-    "reference": "Modules/Settings/OnlineChoices.qml:26, Modules/Settings/OnlineSettings.qml:192",
+    "reference": "Modules/Settings/OnlineChoices.qml:26, Modules/Settings/OnlineSettings.qml:195",
     "comment": "online search setting description"
   },
   {
     "term": "Sends title, artist, album and length to lyrics providers.",
     "context": "Sends title, artist, album and length to lyrics providers.",
-    "reference": "Modules/Settings/OnlineSettings.qml:104",
+    "reference": "Modules/Settings/OnlineSettings.qml:107",
     "comment": "online lyrics setting description"
   },
   {
@@ -6848,7 +6854,7 @@
   {
     "term": "Shows the playing track on the Discord profile.",
     "context": "Shows the playing track on the Discord profile.",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:36, Modules/Settings/OnlineSettings.qml:245",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:36, Modules/Settings/OnlineSettings.qml:248",
     "comment": "discord presence description"
   },
   {
@@ -6914,7 +6920,7 @@
   {
     "term": "Sign in on the Scrobbling page first.",
     "context": "Sign in on the Scrobbling page first.",
-    "reference": "Modules/Settings/LibraryPage.qml:470, Modules/Settings/OnlineSettings.qml:234",
+    "reference": "Modules/Settings/LibraryPage.qml:470, Modules/Settings/OnlineSettings.qml:237",
     "comment": "why a library's scrobbling setting is unavailable"
   },
   {
@@ -6992,7 +6998,7 @@
   {
     "term": "Similar artists",
     "context": "Similar artists",
-    "reference": "Modules/ArtistPage.qml:684, Modules/ArtistPage.qml:690, Modules/Settings/OnlineChoices.qml:36, Modules/Settings/OnlineSettings.qml:178",
+    "reference": "Modules/ArtistPage.qml:684, Modules/ArtistPage.qml:690, Modules/Settings/OnlineChoices.qml:36, Modules/Settings/OnlineSettings.qml:181",
     "comment": "artist page section | setting: ask ListenBrainz for artists similar to those played"
   },
   {
@@ -7332,9 +7338,15 @@
     "comment": "library kind option"
   },
   {
+    "term": "Suggest less of %1",
+    "context": "Suggest less of %1",
+    "reference": "Modules/ItemMenu.qml:125",
+    "comment": "menu action, %1 is an artist"
+  },
+  {
     "term": "Suggest less of this artist",
     "context": "Suggest less of this artist",
-    "reference": "Modules/ItemMenu.qml:123",
+    "reference": "Modules/ItemMenu.qml:125",
     "comment": "menu action"
   },
   {
@@ -7346,13 +7358,13 @@
   {
     "term": "Suggesting less of %1",
     "context": "Suggesting less of %1",
-    "reference": "Modules/ItemMenu.qml:136",
+    "reference": "Modules/ItemMenu.qml:138",
     "comment": "toast, %1 is an artist"
   },
   {
     "term": "Suggestion activity",
     "context": "Suggestion activity",
-    "reference": "Modules/Settings/OnlineSettings.qml:87",
+    "reference": "Modules/Settings/OnlineSettings.qml:90",
     "comment": "setting: record what became of suggestions"
   },
   {
@@ -7448,7 +7460,7 @@
   {
     "term": "Tells a service",
     "context": "Tells a service",
-    "reference": "Modules/Settings/OnlineSettings.qml:227",
+    "reference": "Modules/Settings/OnlineSettings.qml:230",
     "comment": "online services settings section: where plays are reported"
   },
   {
@@ -7920,6 +7932,12 @@
     "comment": "why a library's scrobbling setting is unavailable"
   },
   {
+    "term": "Turn on online services first.",
+    "context": "Turn on online services first.",
+    "reference": "Modules/Settings/OnlineSettings.qml:20",
+    "comment": "why a setting of an online service is disabled"
+  },
+  {
     "term": "Turn on word and syllable sync in the lyrics settings",
     "context": "Turn on word and syllable sync in the lyrics settings",
     "reference": "Modules/Settings/ElementOptionsDialog.qml:60",
@@ -7958,13 +7976,19 @@
   {
     "term": "Unhide",
     "context": "Unhide",
-    "reference": "Modules/Settings/LibraryPage.qml:445, Modules/Settings/OnlineSettings.qml:270",
+    "reference": "Modules/Settings/LibraryPage.qml:445, Modules/Settings/OnlineSettings.qml:273",
     "comment": "button that shows a hidden song again"
+  },
+  {
+    "term": "Unhide %1",
+    "context": "Unhide %1",
+    "reference": "Modules/ItemMenu.qml:113",
+    "comment": "menu action: suggest a hidden artist again, %1 is the artist"
   },
   {
     "term": "Unhide artist",
     "context": "Unhide artist",
-    "reference": "Modules/ItemMenu.qml:111",
+    "reference": "Modules/ItemMenu.qml:113",
     "comment": "menu action: suggest a hidden artist again"
   },
   {
@@ -8006,7 +8030,7 @@
   {
     "term": "Use online services",
     "context": "Use online services",
-    "reference": "Modules/Settings/OnlineSettings.qml:58",
+    "reference": "Modules/Settings/OnlineSettings.qml:61",
     "comment": "setting: one switch for everything that goes to services other than the libraries"
   },
   {
@@ -8198,7 +8222,7 @@
   {
     "term": "Which suggestions are shown, opened, played or skipped.",
     "context": "Which suggestions are shown, opened, played or skipped.",
-    "reference": "Modules/Settings/OnlineSettings.qml:89",
+    "reference": "Modules/Settings/OnlineSettings.qml:92",
     "comment": "suggestion activity setting description"
   },
   {
@@ -8312,7 +8336,7 @@
   {
     "term": "YouTube Music in search",
     "context": "YouTube Music in search",
-    "reference": "Modules/Settings/OnlineChoices.qml:25, Modules/Settings/OnlineSettings.qml:191",
+    "reference": "Modules/Settings/OnlineChoices.qml:25, Modules/Settings/OnlineSettings.qml:194",
     "comment": "setting: show the online catalog's results in search"
   },
   {

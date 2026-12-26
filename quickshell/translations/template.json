@@ -128,7 +128,7 @@
   {
     "term": "%1 and %2",
     "translation": "",
-    "context": "two counts joined",
+    "context": "the last two names of a list, %1 is the names before | two counts joined",
     "reference": "",
     "comment": ""
   },
@@ -4259,6 +4259,13 @@
     "term": "Hide",
     "translation": "",
     "context": "eye button on an editor row | home edit mode: hide a shelf | track menu action that keeps an online song out of recommendations and searches",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Hide %1",
+    "translation": "",
+    "context": "menu action: never suggest this artist, %1 is the artist",
     "reference": "",
     "comment": ""
   },
@@ -8554,6 +8561,13 @@
     "comment": ""
   },
   {
+    "term": "Suggest less of %1",
+    "translation": "",
+    "context": "menu action, %1 is an artist",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Suggest less of this artist",
     "translation": "",
     "context": "menu action",
@@ -9240,6 +9254,13 @@
     "comment": ""
   },
   {
+    "term": "Turn on online services first.",
+    "translation": "",
+    "context": "why a setting of an online service is disabled",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Turn on word and syllable sync in the lyrics settings",
     "translation": "",
     "context": "why the smooth highlight option is unavailable",
@@ -9285,6 +9306,13 @@
     "term": "Unhide",
     "translation": "",
     "context": "button that shows a hidden song again",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Unhide %1",
+    "translation": "",
+    "context": "menu action: suggest a hidden artist again, %1 is the artist",
     "reference": "",
     "comment": ""
   },
