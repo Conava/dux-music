@@ -3,12 +3,10 @@ package local
 import (
 	"context"
 	"errors"
-	"io"
 	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -98,8 +96,8 @@ func (s *Source) watch(present []string, answers <-chan rootState) {
 		timer.Reset(min(debounce, maxDelay-time.Since(first)))
 	}
 	// A folder that was gone in an earlier run and is back now: read it, as
-	// files may have been removed from it meanwhile. After such a first read a
-	// drive mounted below it can still be away, see stillAway.
+	// files may have been removed from it meanwhile. A drive mounted below it can
+	// still be away, see stillAway.
 	startRead := map[string]bool{}
 	for _, root := range present {
 		if s.store.AllMissing(s.ctx, s.lib.ID, root) {
@@ -403,54 +401,29 @@ func (s *Source) apply(ctx context.Context, w *fsnotify.Watcher, dirs, pending, 
 	}
 }
 
-// stillAway returns the folders below root whose unfound tracks must be kept,
-// as a drive mounted there may not be back: a top folder with no file found in
-// it, or an empty folder like a mount point.
+// stillAway returns the unfound tracks below root to keep as missing, as a
+// drive mounted anywhere above them may not be back. A track is only dropped
+// when another known file of its folder was found.
 func (s *Source) stillAway(ctx context.Context, root string, found []string) []string {
 	stamps, err := s.store.FileStampsUnder(ctx, s.lib.ID, root)
 	if err != nil {
 		log.Warnf("library %s: check %s: %v", s.lib.Name, root, err)
 		return []string{root}
 	}
-	top := func(p string) string {
-		rel := strings.TrimPrefix(p, root+string(filepath.Separator))
-		if i := strings.IndexByte(rel, filepath.Separator); i >= 0 {
-			return filepath.Join(root, rel[:i])
-		}
-		return ""
-	}
-	here := map[string]bool{}
+	here, dirs := map[string]bool{}, map[string]bool{}
 	for _, f := range found {
 		here[f] = true
-		here[top(f)] = true
+		if _, known := stamps[f]; known {
+			dirs[filepath.Dir(f)] = true
+		}
 	}
-	keep := map[string]bool{}
+	var keep []string
 	for p := range stamps {
-		t := top(p)
-		if here[p] || t == "" {
-			continue
-		}
-		if !here[t] {
-			keep[t] = true
-			continue
-		}
-		for dir := filepath.Dir(p); len(dir) > len(t); dir = filepath.Dir(dir) {
-			if emptyDir(dir) {
-				keep[dir] = true
-			}
+		if !here[p] && !dirs[filepath.Dir(p)] {
+			keep = append(keep, p)
 		}
 	}
-	return slices.Collect(maps.Keys(keep))
-}
-
-func emptyDir(dir string) bool {
-	f, err := os.Open(dir)
-	if err != nil {
-		return false
-	}
-	defer f.Close()
-	_, err = f.Readdirnames(1)
-	return errors.Is(err, io.EOF)
+	return keep
 }
 
 // checkRoots updates which library folders are gone, marks the tracks of

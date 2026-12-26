@@ -308,13 +308,13 @@ func TestPolledRootOffersAnUnreadableFileOnce(t *testing.T) {
 	assert.Equal(s, map[string][2]int64{broken: {9, 9}}, left)
 }
 
-// A folder removed on a drive while it was away is dropped at the first start
+// A file removed on a drive while it was away is dropped at the first start
 // that finds the drive back.
 func TestAStartWithTheDriveBackDropsWhatWasRemovedFromIt(t *testing.T) {
 	ctx := context.Background()
 	root := filepath.Join(t.TempDir(), "drive")
 	writeWAV(t, filepath.Join(root, "A/a.wav"), tags("A1", "Ann", "Ex", "1"))
-	writeWAV(t, filepath.Join(root, "A/C/c.wav"), tags("C1", "Cid", "Sea", "1"))
+	writeWAV(t, filepath.Join(root, "A/c.wav"), tags("C1", "Cid", "Sea", "1"))
 	s, store := newLibrary(t, root, nil)
 	_, err := s.Scan(ctx, nil)
 	require.NoError(t, err)
@@ -330,7 +330,7 @@ func TestAStartWithTheDriveBackDropsWhatWasRemovedFromIt(t *testing.T) {
 	away := root + ".away"
 	require.NoError(t, os.Rename(root, away))
 	require.NoError(t, start().Close())
-	require.NoError(t, os.RemoveAll(filepath.Join(away, "A/C")))
+	require.NoError(t, os.RemoveAll(filepath.Join(away, "A/c.wav")))
 	require.NoError(t, os.Rename(away, root))
 
 	back := start()

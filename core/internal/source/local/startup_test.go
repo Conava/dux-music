@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -23,26 +24,31 @@ func TestAStartNeverDropsTheTracksOfADriveThatIsStillAway(t *testing.T) {
 	all := map[string]string{"usb/A/one.wav": gone, "usb/A/two.wav": gone, "usb/B/three.wav": gone}
 	withNew := map[string]string{"new.wav": "", "usb/A/one.wav": gone, "usb/A/two.wav": gone, "usb/B/three.wav": gone}
 	for name, tc := range map[string]struct {
+		add   []string // indexed besides files
 		away  []string // removed while the app was off
 		empty []string // left as empty folders, like a mount point
 		new   bool     // a file beside the drive, so the read is seen to finish
 		slow  bool     // the folder answers only after Start gave up waiting
 		want  map[string]string
 	}{
-		"the library folder is gone":   {away: []string{"."}, want: all},
-		"the library folder is empty":  {away: []string{"usb"}, empty: []string{"."}, want: all},
-		"a drive below it is gone":     {away: []string{"usb"}, new: true, want: withNew},
-		"a drive below it is empty":    {away: []string{"usb"}, empty: []string{"usb"}, new: true, want: withNew},
-		"a drive below a slow mount":   {away: []string{"usb"}, empty: []string{"usb"}, new: true, slow: true, want: withNew},
-		"back with a file deleted":     {away: []string{"usb/A/two.wav"}, want: map[string]string{"usb/A/one.wav": "", "usb/B/three.wav": ""}},
-		"back with an album deleted":   {away: []string{"usb/B"}, want: map[string]string{"usb/A/one.wav": "", "usb/A/two.wav": "", "usb/B/three.wav": ""}},
+		"the library folder is gone":  {away: []string{"."}, want: all},
+		"the library folder is empty": {away: []string{"usb"}, empty: []string{"."}, want: all},
+		"a drive below it is gone":    {away: []string{"usb"}, new: true, want: withNew},
+		"a drive below it is empty":   {away: []string{"usb"}, empty: []string{"usb"}, new: true, want: withNew},
+		"a drive below a slow mount":  {away: []string{"usb"}, empty: []string{"usb"}, new: true, slow: true, want: withNew},
+		"back with a file deleted":    {away: []string{"usb/A/two.wav"}, want: map[string]string{"usb/A/one.wav": "", "usb/B/three.wav": ""}},
+		"back with an album deleted":  {away: []string{"usb/B"}, want: map[string]string{"usb/A/one.wav": "", "usb/A/two.wav": "", "usb/B/three.wav": gone}},
+		"a mount point two deep is gone": {add: []string{"mnt/local.wav", "mnt/usb/far.wav"}, away: []string{"usb", "mnt/usb"}, new: true,
+			want: map[string]string{"new.wav": "", "mnt/local.wav": "", "mnt/usb/far.wav": gone, "usb/A/one.wav": gone, "usb/A/two.wav": gone, "usb/B/three.wav": gone}},
+		"a mount point three deep is gone": {add: []string{"a/b/local.wav", "a/b/usb/far.wav"}, away: []string{"usb", "a/b/usb"}, new: true,
+			want: map[string]string{"new.wav": "", "a/b/local.wav": "", "a/b/usb/far.wav": gone, "usb/A/one.wav": gone, "usb/A/two.wav": gone, "usb/B/three.wav": gone}},
 		"back slowly, a file deleted":  {away: []string{"usb/A/two.wav"}, slow: true, want: map[string]string{"usb/A/one.wav": "", "usb/B/three.wav": ""}},
 		"a whole top folder is absent": {away: []string{"usb"}, new: true, want: withNew},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
 			root := filepath.Join(t.TempDir(), "music")
-			for i, f := range files {
+			for i, f := range append(slices.Clone(files), tc.add...) {
 				writeWAV(t, filepath.Join(root, f), tags(f, "Ann", "Ex", string(rune('1'+i))))
 			}
 			first, store := newLibrary(t, root, nil)
@@ -59,10 +65,6 @@ func TestAStartNeverDropsTheTracksOfADriveThatIsStillAway(t *testing.T) {
 			}
 			if tc.new {
 				writeWAV(t, filepath.Join(root, "new.wav"), tags("new.wav", "Bo", "New", "1"))
-			}
-			if name == "back with an album deleted" {
-				// The album's parent holds other tracks, so it is evidently back.
-				tc.want = map[string]string{"usb/A/one.wav": "", "usb/A/two.wav": ""}
 			}
 
 			src, err := Factory(store)(first.lib, source.Env{CacheDir: t.TempDir()})
