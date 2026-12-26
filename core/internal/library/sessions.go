@@ -67,19 +67,3 @@ func (m *Manager) SessionKinds() []string {
 	})
 	return slices.Clone(m.sessionKinds)
 }
-
-// sessionAccepted tells a library that the user signed in, when secrets hold
-// the session that came of it: only one the service accepted gets this far.
-func (m *Manager) sessionAccepted(id string, secrets map[string]string) {
-	if secrets[source.SecretCookies] == "" {
-		return
-	}
-	m.mu.RLock()
-	src, refused := m.sources[id], m.refused[id]
-	m.mu.RUnlock()
-	if s, ok := src.(source.SessionAccepter); ok && !refused {
-		m.endHold(id, nil)
-		s.SessionAccepted()
-		m.emit(TopicLibraries, map[string]any{"type": "signedIn", "library": id})
-	}
-}

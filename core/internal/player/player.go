@@ -158,6 +158,9 @@ type Config struct {
 	// the session's tracks, newest last. Tracks in queued are already in the
 	// queue and should not come back. It also says why it chose each of them.
 	Continue func(ctx context.Context, mode string, seeds []source.Track, queued map[source.Ref]bool) ([]source.Track, map[source.Ref]Why, error)
+	// Offtopic returns the parts of a track without music, none for what is no
+	// music video. It may wait on a server and is called off the loop.
+	Offtopic func(ctx context.Context, t source.Track) []Span
 	// Refeed rebuilds the feed of a restored queue that was a shuffle over
 	// whole libraries (PlayFeed), from its origin.
 	Refeed func(ctx context.Context, origin Origin) (Feed, error)
@@ -192,6 +195,8 @@ type Options struct {
 	// SkipSilence plays a track from the end of its leading silence up to
 	// the start of its trailing silence.
 	SkipSilence bool
+	// SkipOfftopic leaves out the parts of a music video without music.
+	SkipOfftopic bool
 	// FadePause fades out before pausing and in after resuming.
 	FadePause bool
 	// HTTPProxy is the proxy mpv fetches streams through; "" leaves it to the
@@ -428,6 +433,7 @@ type Player struct {
 	sysMuted   bool
 	sleep      Sleep
 	sleepTimer <-chan time.Time
+	offtopic   offtopic
 	// heard is how much of the current track was listened to; counted is
 	// set once it made a play (TopicPlayed).
 	heard     float64

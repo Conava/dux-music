@@ -88,7 +88,7 @@ func (c *Cache) run(ctx context.Context) {
 				c.missed(j.track, err)
 			}
 		}
-		if source.GivenUp(err) || source.NeedsAccount(err) {
+		if source.AgeBlocked(err) {
 			c.giveUp(ctx, j.track.Ref())
 		}
 		c.mu.Lock()
@@ -274,7 +274,7 @@ func (c *Cache) fetch(ctx context.Context, j job) error {
 		}
 		size, err = c.download(ctx, src, ref.ID, file, 0)
 		if paced {
-			c.cfg.Libraries.Pacer(ref.Library).Done(c.pause, err)
+			c.cfg.Libraries.Pacer(ref.Library).Done(c.pause)
 		}
 		if err != nil {
 			return err

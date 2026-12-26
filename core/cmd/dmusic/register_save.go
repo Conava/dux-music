@@ -37,8 +37,6 @@ func init() {
 				case lib == "":
 				case ev["type"] == "scanDone", ev["type"] == "accountChanged":
 					opened.LibraryScanned(lib)
-				case ev["type"] == "signedIn":
-					opened.SignedIn(lib)
 				case ev["type"] == "removed":
 					if err := opened.DropLibrary(d.Ctx, lib); err != nil {
 						log.Warnf("save: dropping the rules of removed library %s: %v", lib, err)

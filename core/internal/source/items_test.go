@@ -7,7 +7,6 @@ import (
 	"slices"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -153,16 +152,10 @@ func TestAServerThatIsAwayOrBusyCountsAsUnreachable(t *testing.T) {
 	assert.NoError(t, Unreachable(nil))
 }
 
-type waits struct{ error }
-
-func (waits) HeldFor() (d time.Duration) { return 1 }
-func (w waits) Unwrap() error            { return w.error }
-
-func TestOnlyATrackOutOfReachNeedsAnAccount(t *testing.T) {
-	assert.True(t, NeedsAccount(fmt.Errorf("gate: %w", ErrAgeRestricted)))
-	assert.False(t, NeedsAccount(waits{ErrAgeRestricted}), "its turn hasn't come")
-	assert.False(t, NeedsAccount(fmt.Errorf("%w (%w)", ErrNeedsYtDlp, ErrAgeRestricted)), "a tool is missing")
-	assert.False(t, NeedsAccount(ErrTrackUnavailable))
+func TestOnlyAnAgeCheckBlocksATrackForGood(t *testing.T) {
+	assert.True(t, AgeBlocked(fmt.Errorf("gate: %w", ErrAgeRestricted)))
+	assert.False(t, AgeBlocked(fmt.Errorf("%w (%w)", ErrNeedsYtDlp, ErrAgeRestricted)), "a tool is missing")
+	assert.False(t, AgeBlocked(ErrTrackUnavailable))
 }
 
 // wholeSpy notes whether each catalog read of an artist asked for the whole list.

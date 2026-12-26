@@ -1,7 +1,9 @@
 // Package stream turns a YouTube video id into audio a player can read.
 //
 // The Resolver asks the player endpoint as yt-dlp's visionos client does (no
-// player script, no PO token) and falls back to a yt-dlp binary. The Proxy
+// player script, no PO token), as a second client when that is refused, and
+// falls back to a yt-dlp binary. Every request is anonymous: none of them, and
+// not yt-dlp, gets the library's login. The Proxy
 // serves a resolved file on loopback with plain Range semantics, because
 // googlevideo refuses a Range header and wants the range in the query. The
 // extraction follows Prune's prune-resolve crate (MIT).
@@ -55,14 +57,10 @@ const (
 	youtubeOrigin = "https://www.youtube.com"
 	playerPath    = "/youtubei/v1/player?prettyPrint=false"
 
-	// The visionos client of yt-dlp.
-	clientName      = "VISIONOS"
-	clientVersion   = "1.02"
-	clientID        = "101"
 	clientUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
 
 	playerTimeout = 15 * time.Second
-	// resolveTimeout leaves room for yt-dlp without and then with the session.
+	// resolveTimeout leaves room for both built-in clients and then yt-dlp.
 	resolveTimeout = 150 * time.Second
 	maxPlayerBody  = 8 << 20
 	maxCacheItems  = 256
@@ -88,7 +86,6 @@ type Format struct {
 	LoudnessDB *float64 // above YouTube's target, -14 LUFS
 	Expires    time.Time
 	UserAgent  string // the upstream wants the client's own
-	signed     bool   // made with the library's session
 }
 
 // Options configure a Resolver.
@@ -99,48 +96,18 @@ type Options struct {
 	Conn *Conn
 	// YtDlp is the path of a yt-dlp binary, empty when none is installed.
 	YtDlp string
-	// JSRuntime is the path of a deno binary, empty when none is installed.
-	// yt-dlp needs one to play with a signed-in session.
-	JSRuntime string
-	// Session returns the library's YouTube cookies as a Cookie header, or ""
-	// when the library is anonymous. It is asked only for a track the player
-	// refuses for its age, and while the service refuses the connection, and
-	// only for one that is due to play. The cookies go to yt-dlp alone.
-	Session func() string
-	// Rotated gets session cookies that a yt-dlp run got new values for, as a Cookie header.
-	Rotated func(header string)
-}
-
-// lane separates what may be made with the session: such a URL and such an
-// extraction stay with the callers they were made for.
-type lane int
-
-const (
-	shared   lane = iota // made without the session, for everyone
-	playing              // for tracks that are due
-	download             // for age-restricted tracks wanted as files
-)
-
-// laneOf is the lane of a caller's own extractions.
-func laneOf(u source.Urgency) lane {
-	switch u {
-	case source.Due:
-		return playing
-	case source.Download:
-		return download
-	}
-	return shared
 }
 
 type cacheKey struct {
 	id     string
 	prefer Prefer
-	lane   lane
 }
 
 // flight is an extraction its callers share. It is cancelled once the last
 // of them has left.
 type flight struct {
+	// urgency is that of the caller who started it.
+	urgency source.Urgency
 	done    chan struct{}
 	f       Format
 	err     error
@@ -160,10 +127,8 @@ type Resolver struct {
 	conn    *Conn
 	http    *http.Client
 	ytdlp   string
-	deno    string
-	session func() string
-	rotated func(header string)
 	visitor visitorStore
+	order   clientOrder
 
 	// recovery is held while one extraction tries the ways around a fresh
 	// refusal; the others wait for what it finds.
@@ -178,20 +143,7 @@ type Resolver struct {
 	mu      sync.Mutex
 	cache   map[cacheKey]cachedFormat
 	flights map[cacheKey]*flight
-	// gated are videos known to be age-restricted, so that a download whose
-	// turn hasn't come asks the player once only.
-	gated map[string]*gatedVideo
 }
-
-type gatedVideo struct {
-	gate error
-	// failures counts the signed runs for a download that failed for a reason
-	// other than the connection.
-	failures int
-}
-
-// maxDownloadFailures is when a download is given up.
-const maxDownloadFailures = 2
 
 // New builds a Resolver.
 func New(o Options) *Resolver {
@@ -199,20 +151,16 @@ func New(o Options) *Resolver {
 	r := &Resolver{
 		origin:       youtubeOrigin,
 		ytdlp:        o.YtDlp,
-		deno:         o.JSRuntime,
-		session:      o.Session,
-		rotated:      o.Rotated,
 		ytdlpTimeout: ytdlpTimeout,
 		probeMin:     probeMinLength,
 		cache:        map[cacheKey]cachedFormat{},
 		flights:      map[cacheKey]*flight{},
-		gated:        map[string]*gatedVideo{},
 		recovery:     make(chan struct{}, 1),
 		conn:         o.Conn,
 	}
 	r.work = lifecycle.New()
 	if r.conn == nil {
-		r.conn = NewConn(link.New(), "")
+		r.conn = NewConn(link.New())
 	}
 	r.http = &http.Client{Transport: r.conn.Link, CheckRedirect: r.checkRedirect}
 	if o.Base != "" {
@@ -266,8 +214,8 @@ func (r *Resolver) checkRedirect(req *http.Request, via []*http.Request) error {
 // closeWait bounds Close. A run that is cancelled takes ytdlpWaitDelay at most.
 const closeWait = ytdlpWaitDelay + 2*time.Second
 
-// Close cancels the extractions and waits for them, so that no yt-dlp run and
-// no cookie file outlives it.
+// Close cancels the extractions and waits for them, so that no yt-dlp run
+// outlives it.
 func (r *Resolver) Close() {
 	// Under mu, so no extraction starts between resolve's check and its start.
 	r.mu.Lock()
@@ -283,8 +231,7 @@ var errClosed = errors.New("the stream resolver is closed")
 // Resolve returns a playable format of the video. Concurrent calls for the
 // same video share one extraction and the result is reused until shortly
 // before it expires. While the service refuses the connection only a call
-// marked source.Due is worked on. An extraction that may use the session, and
-// the URL it made with it, are for the calls of its own lane alone.
+// marked source.Due is worked on.
 func (r *Resolver) Resolve(ctx context.Context, videoID string, prefer Prefer) (Format, error) {
 	if !videoIDPattern.MatchString(videoID) {
 		return Format{}, errors.New("not a video id")
@@ -298,20 +245,10 @@ func (r *Resolver) Resolve(ctx context.Context, videoID string, prefer Prefer) (
 }
 
 // cachedLocked is the URL a caller may have from an earlier extraction.
-func (r *Resolver) cachedLocked(id string, prefer Prefer, urgency source.Urgency) (Format, bool) {
-	lanes := []lane{shared}
-	switch urgency {
-	case source.Due, source.Queued:
-		lanes = append(lanes, playing)
-	case source.Download:
-		lanes = append(lanes, download)
-	}
-	network := r.conn.current()
-	for _, l := range lanes {
-		c, ok := r.cache[cacheKey{id, prefer, l}]
-		if ok && c.network == network && c.f.Expires.Sub(r.conn.now()) > expiryMargin {
-			return c.f, true
-		}
+func (r *Resolver) cachedLocked(id string, prefer Prefer) (Format, bool) {
+	c, ok := r.cache[cacheKey{id, prefer}]
+	if ok && c.network == r.conn.current() && c.f.Expires.Sub(r.conn.now()) > expiryMargin {
+		return c.f, true
 	}
 	return Format{}, false
 }
@@ -321,13 +258,12 @@ func (r *Resolver) cachedLocked(id string, prefer Prefer, urgency source.Urgency
 func (r *Resolver) resolve(ctx context.Context, id string, prefer Prefer) (f Format, again bool, err error) {
 	r.conn.Link.Check()
 	urgency := source.UrgencyOf(ctx)
-	own := laneOf(urgency)
 	r.mu.Lock()
 	if r.work.Context().Err() != nil {
 		r.mu.Unlock()
 		return Format{}, false, errClosed
 	}
-	if f, ok := r.cachedLocked(id, prefer, urgency); ok {
+	if f, ok := r.cachedLocked(id, prefer); ok {
 		r.mu.Unlock()
 		return f, false, nil
 	}
@@ -335,23 +271,8 @@ func (r *Resolver) resolve(ctx context.Context, id string, prefer Prefer) (f For
 		r.mu.Unlock()
 		return Format{}, false, err
 	}
-	if fl, ok := r.flights[cacheKey{id, prefer, playing}]; ok && own != playing {
-		// It may leave a URL for everyone. Waiting doesn't keep it going.
-		r.mu.Unlock()
-		select {
-		case <-fl.done:
-			return Format{}, true, nil
-		case <-ctx.Done():
-			return Format{}, false, ctx.Err()
-		}
-	}
-	key := cacheKey{id, prefer, own}
+	key := cacheKey{id, prefer}
 	fl, ok := r.flights[key]
-	if !ok && own != shared {
-		if common, running := r.flights[cacheKey{id, prefer, shared}]; running {
-			key.lane, fl, ok = shared, common, true
-		}
-	}
 	if !ok {
 		fl = r.startLocked(key, urgency)
 	}
@@ -359,8 +280,8 @@ func (r *Resolver) resolve(ctx context.Context, id string, prefer Prefer) (f For
 	r.mu.Unlock()
 	select {
 	case <-fl.done:
-		// The shared one stops where its own may go on.
-		if key.lane != own && (source.ConnectionRefused(fl.err) || isHeld(fl.err) || errors.Is(fl.err, source.ErrAgeRestricted)) {
+		// A less urgent one gives up where this caller may still ask.
+		if fl.urgency < urgency && (source.ConnectionRefused(fl.err) || isHeld(fl.err)) {
 			return Format{}, true, nil
 		}
 		return fl.f, false, fl.err
@@ -379,7 +300,7 @@ func (r *Resolver) resolve(ctx context.Context, id string, prefer Prefer) (f For
 
 func (r *Resolver) startLocked(key cacheKey, urgency source.Urgency) *flight {
 	ctx, stop := context.WithTimeout(source.WithUrgency(r.work.Context(), urgency), resolveTimeout)
-	fl := &flight{done: make(chan struct{})}
+	fl := &flight{urgency: urgency, done: make(chan struct{})}
 	ctx, fl.cancel = context.WithCancelCause(ctx)
 	r.flights[key] = fl
 	r.work.Go(func() {
@@ -389,54 +310,14 @@ func (r *Resolver) startLocked(key cacheKey, urgency source.Urgency) *flight {
 	return fl
 }
 
-// maxGated bounds what is remembered of age-restricted videos.
-const maxGated = 5000
-
-func (r *Resolver) noteGate(id string, gate error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if len(r.gated) >= maxGated {
-		clear(r.gated)
-	}
-	if r.gated[id] == nil {
-		r.gated[id] = &gatedVideo{gate: gate}
-	}
-}
-
-func (r *Resolver) knownGate(id string) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if v := r.gated[id]; v != nil {
-		return v.gate
-	}
-	return nil
-}
-
-// giveUp counts a failed download run and says whether it was one too many.
-func (r *Resolver) giveUp(id string) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	v := r.gated[id]
-	if v == nil {
-		return false
-	}
-	if v.failures++; v.failures < maxDownloadFailures {
-		return false
-	}
-	v.failures = 0
-	return true
-}
-
 // Loudness is the loudness YouTube reported for a video already resolved,
 // in dB above its target; it asks nothing upstream.
 func (r *Resolver) Loudness(videoID string) (float64, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, p := range []Prefer{PreferOpus, PreferAAC} {
-		for _, l := range []lane{shared, playing} {
-			if c, ok := r.cache[cacheKey{videoID, p, l}]; ok && c.f.LoudnessDB != nil {
-				return *c.f.LoudnessDB, true
-			}
+		if c, ok := r.cache[cacheKey{videoID, p}]; ok && c.f.LoudnessDB != nil {
+			return *c.f.LoudnessDB, true
 		}
 	}
 	return 0, false
@@ -446,10 +327,8 @@ func (r *Resolver) Loudness(videoID string) (float64, bool) {
 func (r *Resolver) forget(videoID string, prefer Prefer, stale string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for _, l := range []lane{shared, playing, download} {
-		if key := (cacheKey{videoID, prefer, l}); r.cache[key].f.URL == stale {
-			delete(r.cache, key)
-		}
+	if key := (cacheKey{videoID, prefer}); r.cache[key].f.URL == stale {
+		delete(r.cache, key)
 	}
 }
 
@@ -487,9 +366,6 @@ func (r *Resolver) extract(ctx context.Context, key cacheKey, fl *flight) {
 		if len(r.cache) >= maxCacheItems {
 			r.evictLocked()
 		}
-		if !f.signed {
-			key.lane = shared
-		}
 		r.cache[key] = cachedFormat{f, network}
 	}
 	fl.f, fl.err = f, err
@@ -515,28 +391,30 @@ func (r *Resolver) extractFormat(ctx context.Context, id string, prefer Prefer) 
 	if why := r.conn.refusal.current(); why != nil {
 		return r.duringRefusal(ctx, id, prefer, why)
 	}
-	if source.UrgencyOf(ctx) == source.Download {
-		if gate := r.knownGate(id); gate != nil {
-			return r.ageGated(ctx, id, prefer, gate)
-		}
-	}
-	f, vd, err := r.native(ctx, id, prefer, 2)
-	done := func() {}
+	first := r.order.pick(r.conn.current(), r.conn.now())
+	f, vd, err := r.native(ctx, clients[first], id, prefer, 2)
 	if source.ConnectionRefused(err) && !isHeld(err) {
 		select {
 		case r.recovery <- struct{}{}:
-			done = sync.OnceFunc(func() { <-r.recovery })
-			defer done()
 		case <-ctx.Done():
 			return Format{}, ctx.Err()
 		}
+		release := sync.OnceFunc(func() { <-r.recovery })
+		defer release()
 		if why := r.conn.refusal.current(); why != nil {
-			done()
+			release()
 			return r.duringRefusal(ctx, id, prefer, why)
 		}
 		// A 429 counts requests, whoever sends them.
 		if vd != "" && errors.Is(err, source.ErrBotCheck) {
-			f, _, err = r.native(ctx, id, prefer, 1)
+			f, _, err = r.native(ctx, clients[first], id, prefer, 1)
+		}
+	}
+	if err == nil {
+		r.order.worked(first, first, r.conn.now())
+	} else if anotherMayPlay(err) && ctx.Err() == nil {
+		if other, ok := r.otherClient(ctx, id, prefer, first); ok {
+			return other, nil
 		}
 	}
 	var netErr *networkError
@@ -545,10 +423,8 @@ func (r *Resolver) extractFormat(ctx context.Context, id string, prefer Prefer) 
 		return f, nil
 	case ctx.Err() != nil:
 		return Format{}, ctx.Err()
-	case errors.Is(err, source.ErrAgeRestricted):
-		r.noteGate(id, err)
-		return r.ageGated(ctx, id, prefer, err)
-	case errors.Is(err, ErrUnavailable), errors.As(err, &netErr):
+	// No anonymous client gets past an age gate, yt-dlp included.
+	case errors.Is(err, source.ErrAgeRestricted), errors.Is(err, ErrUnavailable), errors.As(err, &netErr):
 		return Format{}, err
 	}
 	var yerr error
@@ -578,22 +454,18 @@ func (r *Resolver) extractFormat(ctx context.Context, id string, prefer Prefer) 
 		return Format{}, ctx.Err()
 	}
 	log.Warnf("youtube music: only the playing track asks for a while: %v", why)
-	done()
-	if source.UrgencyOf(ctx) != source.Due {
-		return Format{}, why
-	}
-	return r.aroundRefusal(ctx, id, prefer, why)
+	return Format{}, why
 }
 
 // duringRefusal resolves a due track while the connection is refused: one
 // request to the player now and then, so a service that answers again is
-// noticed, and otherwise the session.
+// noticed.
 func (r *Resolver) duringRefusal(ctx context.Context, id string, prefer Prefer, why error) (Format, error) {
 	if source.UrgencyOf(ctx) != source.Due {
 		return Format{}, why
 	}
 	if r.conn.refusal.mayAsk() {
-		f, _, err := r.native(ctx, id, prefer, 1)
+		f, _, err := r.native(ctx, clients[r.order.pick(r.conn.current(), r.conn.now())], id, prefer, 1)
 		var netErr *networkError
 		switch {
 		case err == nil:
@@ -601,15 +473,11 @@ func (r *Resolver) duringRefusal(ctx context.Context, id string, prefer Prefer, 
 			return f, nil
 		case ctx.Err() != nil:
 			return Format{}, ctx.Err()
-		case errors.Is(err, ErrUnavailable), errors.As(err, &netErr):
+		case errors.Is(err, source.ErrAgeRestricted), errors.Is(err, ErrUnavailable), errors.As(err, &netErr):
 			return Format{}, err
-		case errors.Is(err, source.ErrAgeRestricted):
-			if _, missing := r.signedSetup(); errors.Is(missing, errNoSession) {
-				return Format{}, err
-			}
 		}
 	}
-	return r.aroundRefusal(ctx, id, prefer, why)
+	return Format{}, why
 }
 
 // isHeld is a request that wasn't sent because of an earlier 429.
@@ -657,7 +525,7 @@ var (
 // It makes up to attempts tries, each with a new visitor session, unless the
 // service refuses the connection: then the visitor is dropped and not replaced,
 // and the one used is returned.
-func (r *Resolver) native(ctx context.Context, id string, prefer Prefer, attempts int) (Format, string, error) {
+func (r *Resolver) native(ctx context.Context, c client, id string, prefer Prefer, attempts int) (Format, string, error) {
 	var last error
 	var vd string
 	for range attempts {
@@ -665,7 +533,7 @@ func (r *Resolver) native(ctx context.Context, id string, prefer Prefer, attempt
 		if vd, err = r.visitor.get(ctx, r); err != nil {
 			return Format{}, "", err
 		}
-		f, err := r.nativeOnce(ctx, id, prefer, vd)
+		f, err := r.nativeOnce(ctx, c, id, prefer, vd)
 		if err == nil {
 			return f, vd, nil
 		}
@@ -682,8 +550,8 @@ func (r *Resolver) native(ctx context.Context, id string, prefer Prefer, attempt
 	return Format{}, vd, last
 }
 
-func (r *Resolver) nativeOnce(ctx context.Context, id string, prefer Prefer, visitor string) (Format, error) {
-	body, err := r.playerRequest(ctx, id, visitor)
+func (r *Resolver) nativeOnce(ctx context.Context, c client, id string, prefer Prefer, visitor string) (Format, error) {
+	body, err := r.playerRequest(ctx, c, id, visitor)
 	if err != nil {
 		return Format{}, err
 	}
@@ -696,6 +564,7 @@ func (r *Resolver) nativeOnce(ctx context.Context, id string, prefer Prefer, vis
 		return Format{}, err
 	}
 	f := af.format()
+	f.UserAgent = c.userAgent
 	if !r.allowedUpstream(f.URL) {
 		return Format{}, errors.New("the media URL points to an unexpected host")
 	}
@@ -705,20 +574,20 @@ func (r *Resolver) nativeOnce(ctx context.Context, id string, prefer Prefer, vis
 	return f, nil
 }
 
-func (r *Resolver) playerRequest(ctx context.Context, id, visitor string) ([]byte, error) {
+func (r *Resolver) playerRequest(ctx context.Context, c client, id, visitor string) ([]byte, error) {
+	app := map[string]any{
+		"clientName":       c.name,
+		"clientVersion":    c.version,
+		"userAgent":        c.userAgent,
+		"hl":               "en",
+		"timeZone":         "UTC",
+		"utcOffsetMinutes": 0,
+	}
+	for k, v := range c.device {
+		app[k] = v
+	}
 	payload, err := json.Marshal(map[string]any{
-		"context": map[string]any{"client": map[string]any{
-			"clientName":       clientName,
-			"clientVersion":    clientVersion,
-			"deviceMake":       "Apple",
-			"deviceModel":      "RealityDevice17,1",
-			"userAgent":        clientUserAgent,
-			"osName":           "visionOS",
-			"osVersion":        "26.5.23O471",
-			"hl":               "en",
-			"timeZone":         "UTC",
-			"utcOffsetMinutes": 0,
-		}},
+		"context":         map[string]any{"client": app},
 		"videoId":         id,
 		"playbackContext": map[string]any{"contentPlaybackContext": map[string]any{"html5Preference": "HTML5_PREF_WANTS"}},
 		"contentCheckOk":  true,
@@ -735,10 +604,10 @@ func (r *Resolver) playerRequest(ctx context.Context, id, visitor string) ([]byt
 	}
 	for k, v := range map[string]string{
 		"Content-Type":             "application/json",
-		"X-YouTube-Client-Name":    clientID,
-		"X-YouTube-Client-Version": clientVersion,
+		"X-YouTube-Client-Name":    c.id,
+		"X-YouTube-Client-Version": c.version,
 		"Origin":                   youtubeOrigin,
-		"User-Agent":               clientUserAgent,
+		"User-Agent":               c.userAgent,
 	} {
 		req.Header.Set(k, v)
 	}

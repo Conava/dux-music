@@ -133,12 +133,12 @@ func (r *Runner) parked(lib string) bool {
 	return err != nil
 }
 
-// fail counts a failure and reports the first few. A track that needs an
-// account is left out and no failure.
+// fail counts a failure and reports the first few. An age-blocked track is
+// left out and no failure.
 func (r *Runner) fail(t source.Track, err error) {
 	code := errCode(err)
 	r.mu.Lock()
-	if source.NeedsAccount(err) {
+	if source.AgeBlocked(err) {
 		r.skipped++
 		r.mu.Unlock()
 		return

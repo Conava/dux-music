@@ -155,6 +155,7 @@ set_hide true
 ui settings "libraries/$lib"
 settle 2
 fact "the row is on the library page" "$([ "$(ask shown "Hide known AI songs")" -ge 1 ] && echo yes || echo no)" yes
+fact "the row to prefer songs is on it, and on" "$(ask shown "Prefer songs over videos") $(libfield 'l.get("preferSongs")')" "1 True"
 settle 1
 shot ai-library-dark
 ui pref themeMode '"light"'

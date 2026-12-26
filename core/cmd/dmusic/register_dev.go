@@ -2,13 +2,16 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os/exec"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/source/ytmusic/stream"
 )
 
 var devCmd = &cobra.Command{
@@ -57,13 +60,47 @@ var accountShapeCmd = &cobra.Command{
 	},
 }
 
+var streamsCmd = &cobra.Command{
+	Use:   "streams <video id>",
+	Short: "Try each way to a YouTube stream once and print which worked",
+	Long: `Asks YouTube for one video with each built-in client and with yt-dlp when it is installed, anonymously.
+It needs no running player, and no media address is printed.`,
+	Args:   cobra.ExactArgs(1),
+	Hidden: true,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		ytdlp, _ := exec.LookPath("yt-dlp")
+		r := stream.New(stream.Options{YtDlp: ytdlp})
+		defer r.Close()
+		tried := r.Check(cmd.Context(), args[0])
+		fmt.Print(streamReport(tried))
+		for _, t := range tried {
+			if t.Err == nil {
+				return nil
+			}
+		}
+		return errors.New("no way worked")
+	},
+}
+
+func streamReport(tried []stream.Tried) string {
+	var b strings.Builder
+	for _, t := range tried {
+		if t.Err != nil {
+			fmt.Fprintf(&b, "%-13s failed: %v\n", t.Way, t.Err)
+			continue
+		}
+		fmt.Fprintf(&b, "%-13s works: %s, %d kbit/s\n", t.Way, t.Format.Codec, t.Format.Bitrate/1000)
+	}
+	return b.String()
+}
+
 // Diagnostics that exist only in a dev build (no version set at build time).
 func isDevBuild() bool { return Version == "dev" }
 
 // Developer diagnostics that read a service's pages through the daemon's own
 // signed-in session; the account shape only in a dev build.
 func init() {
-	devCmd.AddCommand(pageShapeCmd)
+	devCmd.AddCommand(pageShapeCmd, streamsCmd)
 	rootCmd.AddCommand(devCmd)
 	addFeature(feature{
 		register: func(r *ipc.Registry, d *daemon) { ipc.RegisterDev(r, &d.Deps) },

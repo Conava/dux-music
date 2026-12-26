@@ -2,16 +2,10 @@ package stream
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"os"
 	"sync"
 	"time"
 
-	"github.com/duxlabs-dev/dux-go/log"
-
-	"github.com/Conava/dux-music/core/internal/atomicfile"
-	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/source/ytmusic/link"
 )
 
@@ -21,11 +15,7 @@ import (
 type Conn struct {
 	Link    *link.Link
 	refusal refusal
-	signed  signedRuns
 	now     func() time.Time
-	// state is the file of the pauses; saving orders its writes.
-	state  string
-	saving sync.Mutex
 
 	mu sync.Mutex
 	// network ends when the network changes, and the URLs and visitor
@@ -36,13 +26,11 @@ type Conn struct {
 
 var errLeft = errors.New("the network changed")
 
-// NewConn returns the connection that l carries. Its pauses outlast a restart
-// in the file state, unless that is "".
-func NewConn(l *link.Link, state string) *Conn {
-	c := &Conn{Link: l, now: time.Now, state: state, signed: signedRuns{slot: make(chan struct{}, 1), gap: signedGap, sleep: sleepCtx}}
+// NewConn returns the connection that l carries.
+func NewConn(l *link.Link) *Conn {
+	c := &Conn{Link: l, now: time.Now}
 	c.refusal.now = func() time.Time { return c.now() }
 	c.network, c.leave = context.WithCancelCause(context.Background())
-	c.load()
 	l.OnChange(c.moved)
 	return c
 }
@@ -55,87 +43,7 @@ func (c *Conn) moved() {
 	c.network, c.leave = context.WithCancelCause(context.Background())
 	c.mu.Unlock()
 	leave(errLeft)
-	c.refusal.reset()
-	c.save()
-}
-
-// pauses is the content of the state file. It names no track and no account.
-type pauses struct {
-	// DownloadStarted is when the last signed run for a download did.
-	DownloadStarted time.Time  `json:"downloadStarted,omitzero"`
-	Playback        savedPause `json:"playback,omitzero"`
-	Downloads       savedPause `json:"downloads,omitzero"`
-}
-
-type savedPause struct {
-	Until time.Time `json:"until"`
-	// Code says why when it was the connection, else "".
-	Code string `json:"code,omitempty"`
-}
-
-func (c *Conn) load() {
-	if c.state == "" {
-		return
-	}
-	data, err := os.ReadFile(c.state)
-	var p pauses
-	if err != nil || json.Unmarshal(data, &p) != nil {
-		return
-	}
-	now := c.now()
-	restore := func(s savedPause) pause {
-		if !now.Before(s.Until) {
-			return pause{}
-		}
-		out := pause{err: errors.New("yt-dlp failed"), until: s.Until}
-		// The clock may have been set back since.
-		if latest := now.Add(refusalPeriod); s.Until.After(latest) {
-			out.until = latest
-		}
-		for _, code := range []source.CodeError{source.ErrBotCheck, source.ErrTooManyRequests} {
-			if s.Code == code.Code {
-				out.err = &refused{code: code, reason: code.Message}
-			}
-		}
-		return out
-	}
-	c.refusal.play, c.refusal.load = restore(p.Playback), restore(p.Downloads)
-	if c.signed.lastDownload = p.DownloadStarted; c.signed.lastDownload.After(now) {
-		c.signed.lastDownload = now
-	}
-}
-
-func (c *Conn) save() {
-	if c.state == "" {
-		return
-	}
-	c.saving.Lock()
-	defer c.saving.Unlock()
-	store := func(p pause) savedPause {
-		if !c.now().Before(p.until) {
-			return savedPause{}
-		}
-		s := savedPause{Until: p.until}
-		var said *refused
-		if errors.As(p.err, &said) {
-			s.Code = said.code.Code
-		}
-		return s
-	}
-	var out pauses
-	c.refusal.mu.Lock()
-	out.Playback, out.Downloads = store(c.refusal.play), store(c.refusal.load)
-	c.refusal.mu.Unlock()
-	c.signed.mu.Lock()
-	out.DownloadStarted = c.signed.lastDownload
-	c.signed.mu.Unlock()
-	data, err := json.Marshal(out)
-	if err == nil {
-		err = atomicfile.WriteFile(c.state, data, 0o600)
-	}
-	if err != nil {
-		log.Warnf("youtube music: the pauses aren't kept for the next start")
-	}
+	c.refusal.end()
 }
 
 func (c *Conn) current() context.Context {

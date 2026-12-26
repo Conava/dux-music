@@ -41,6 +41,7 @@ func (p *Player) Configure(ctx context.Context, o Options) error {
 		if regain {
 			p.regain(ctx)
 		}
+		p.askOfftopic(p.playUID)
 		p.syncNext(ctx)
 		switch {
 		case wasOff && p.continueMode() != "" && p.ended:

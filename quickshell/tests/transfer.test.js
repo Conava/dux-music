@@ -92,7 +92,7 @@ test("skipped tracks are counted", () => {
 });
 
 test("a failure with a code of a skipped track is not told twice", () => {
-    for (const code of ["ageRestricted", "ageNotConfirmed", "trackUnavailable", "needsYtDlp", "needsJsRuntime", "saveFailed", "keepFailed"])
+    for (const code of ["ageRestricted", "trackUnavailable", "needsYtDlp", "saveFailed", "keepFailed"])
         assert.strictEqual(T.isSkipCode(code), true, code);
     for (const code of ["notFound", "saveFolderGone", ""])
         assert.strictEqual(T.isSkipCode(code), false, code);

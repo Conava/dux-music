@@ -1050,6 +1050,13 @@
     "comment": ""
   },
   {
+    "term": "Age-restricted tracks can't be played or downloaded.",
+    "translation": "",
+    "context": "why a track can't play or be downloaded",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Album",
     "translation": "",
     "context": "an album: page label, list column, ReplayGain mode | kind of item, in an accessible name | kind of the top search result",
@@ -1417,6 +1424,13 @@
     "term": "Ask every time",
     "translation": "",
     "context": "Download location option",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Asks SponsorBlock about played music videos.",
+    "translation": "",
+    "context": "skip parts without music setting description",
     "reference": "",
     "comment": ""
   },
@@ -2922,13 +2936,6 @@
     "term": "Couldn't play the test tone",
     "translation": "",
     "context": "toast when the multi-output test tone fails",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Couldn't play this age-restricted track. Installing Deno may help.",
-    "translation": "",
-    "context": "why a track can't play",
     "reference": "",
     "comment": ""
   },
@@ -4809,6 +4816,13 @@
     "comment": ""
   },
   {
+    "term": "In radios and autoplay.",
+    "translation": "",
+    "context": "where songs are preferred over videos",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Include Ctrl, Alt or Super",
     "translation": "",
     "context": "why a keyboard shortcut can't be used",
@@ -5323,13 +5337,6 @@
     "term": "Log in to %1 first.",
     "translation": "",
     "context": "why an online service's setting is disabled, %1 is the service",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Log in to play age-restricted tracks.",
-    "translation": "",
-    "context": "why a track can't play",
     "reference": "",
     "comment": ""
   },
@@ -6678,6 +6685,13 @@
     "comment": ""
   },
   {
+    "term": "Parts without music in videos (CC BY-NC-SA 4.0)",
+    "translation": "",
+    "context": "about page credit",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Password",
     "translation": "",
     "context": "add server dialog field",
@@ -7115,6 +7129,13 @@
     "term": "Power",
     "translation": "",
     "context": "playback settings section label",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Prefer songs over videos",
+    "translation": "",
+    "context": "setting: radios play the song in place of its music video",
     "reference": "",
     "comment": ""
   },
@@ -8862,6 +8883,13 @@
     "comment": ""
   },
   {
+    "term": "Skip parts without music",
+    "translation": "",
+    "context": "setting: jump over the parts of music videos without music",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Skip proxy at home",
     "translation": "",
     "context": "general setting: reach the home network directly",
@@ -10542,30 +10570,9 @@
     "comment": ""
   },
   {
-    "term": "YouTube hasn't confirmed this account's age",
-    "translation": "",
-    "context": "why an age-restricted track can't play or be downloaded",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "YouTube refused this connection",
     "translation": "",
     "context": "why downloads are paused",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "YouTube refused this connection. Installing Deno may help.",
-    "translation": "",
-    "context": "why a track can't play",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "YouTube refused this connection. Installing yt-dlp may help.",
-    "translation": "",
-    "context": "why a track can't play",
     "reference": "",
     "comment": ""
   },

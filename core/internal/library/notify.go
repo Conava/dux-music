@@ -87,13 +87,17 @@ func (m *Manager) PublishChanges(ctx context.Context) {
 		if info.SyncQueue != nil {
 			queue = fmt.Sprint(*info.SyncQueue)
 		}
+		songs := ""
+		if info.PreferSongs != nil {
+			songs = fmt.Sprint(*info.PreferSongs)
+		}
 		var cert source.Certificate
 		if info.Certificate != nil {
 			cert = *info.Certificate
 		}
 		connection := fmt.Sprint(cert, info.Config[source.ConfigSecondURL], info.Config[source.ConfigClientCert],
 			info.Config[source.ConfigHeaders], info.Config[source.ConfigTrust])
-		now[info.ID] = fmt.Sprint(info.Enabled, info.Available, info.Error, info.Capabilities, info.Notices, info.Synced, fav, hide, queue, connection)
+		now[info.ID] = fmt.Sprint(info.Enabled, info.Available, info.Error, info.Capabilities, info.Notices, info.Synced, fav, hide, queue, songs, connection)
 	}
 	m.mu.Lock()
 	changed := len(now) != len(m.reported)

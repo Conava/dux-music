@@ -53,6 +53,9 @@ type Settings struct {
 	// SkipSilence skips a track's leading and trailing silence; measuring it
 	// needs ffmpeg.
 	SkipSilence bool `json:"skipSilence"`
+	// SkipNonMusic skips the parts of a music video without music, as
+	// SponsorBlock marks them.
+	SkipNonMusic bool `json:"skipNonMusic"`
 	// Lyrics turns lookups on; off, no lyrics provider is contacted.
 	Lyrics bool `json:"lyrics"`
 	// LyricsAudioTiming fits word timing to the audio of tracks on this device.
@@ -210,6 +213,7 @@ func (s Settings) PlayerOptions() player.Options {
 	o.IdleExit = time.Duration(s.MpvIdleExit) * time.Minute
 	o.VolumeTarget = s.VolumeTarget
 	o.SkipSilence = s.SkipSilence
+	o.SkipOfftopic = s.SkipNonMusic
 	o.FadePause = s.FadeOnPause
 	return o
 }
@@ -449,6 +453,8 @@ func apply(s Settings, key string, v any) (Settings, error) {
 		s.ShowTrayIcon, err = toBool(key, v)
 	case "skipSilence":
 		s.SkipSilence, err = toBool(key, v)
+	case "skipNonMusic":
+		s.SkipNonMusic, err = toBool(key, v)
 	case "startAtLogin":
 		s.StartAtLogin, err = toBool(key, v)
 	case "backupFolder":

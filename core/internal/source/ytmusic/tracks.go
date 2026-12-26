@@ -97,3 +97,9 @@ func (s *Source) Track(ctx context.Context, id string) (source.Track, error) {
 	}
 	return source.Track{}, fmt.Errorf("track %s: %w", id, source.ErrNotFound)
 }
+
+// MusicVideo says whether the id is a music video rather than the song.
+func (s *Source) MusicVideo(ctx context.Context, id string) bool {
+	t, err := s.Track(ctx, id)
+	return err == nil && t.Video
+}

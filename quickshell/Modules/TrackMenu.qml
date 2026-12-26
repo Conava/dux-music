@@ -67,7 +67,7 @@ ItemMenu {
     readonly property int currentRating: rates ? (CatalogService.withMarks(first).rating ?? 0) : 0
 
     function blockerOf(state) {
-        if (state?.state === "skipped" && ["ageRestricted", "ageNotConfirmed", "trackUnavailable"].indexOf(state.code) >= 0)
+        if (state?.state === "skipped" && ["ageRestricted", "trackUnavailable"].indexOf(state.code) >= 0)
             return Phrases.reason(state.code, "");
         return "";
     }

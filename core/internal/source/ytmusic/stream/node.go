@@ -44,11 +44,9 @@ func otherNode(f Format, skip []string) (next Format, from string, ok bool) {
 func (r *Resolver) rehost(videoID string, prefer Prefer, stale, fresh string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for _, l := range []lane{shared, playing, download} {
-		key := cacheKey{videoID, prefer, l}
-		if c, ok := r.cache[key]; ok && c.f.URL == stale {
-			c.f.URL = fresh
-			r.cache[key] = c
-		}
+	key := cacheKey{videoID, prefer}
+	if c, ok := r.cache[key]; ok && c.f.URL == stale {
+		c.f.URL = fresh
+		r.cache[key] = c
 	}
 }

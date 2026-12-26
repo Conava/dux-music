@@ -226,15 +226,12 @@ func TestAHeldBackRotationIsReportedLater(t *testing.T) {
 	for name, tc := range map[string]struct {
 		wait    time.Duration // left of the minute at the second reply
 		flush   bool
-		absorb  string
 		reports []string
 	}{
 		"when the minute is up": {wait: 20 * time.Millisecond,
 			reports: []string{"SID=s; SAPISID=abc; __Secure-1PSIDTS=v1", "SID=s; SAPISID=abc; __Secure-1PSIDTS=v2"}},
 		"at flush": {wait: time.Hour, flush: true,
 			reports: []string{"SID=s; SAPISID=abc; __Secure-1PSIDTS=v1", "SID=s; SAPISID=abc; __Secure-1PSIDTS=v2"}},
-		"absorbed from a helper": {wait: time.Hour, flush: true, absorb: "__Secure-1PSIDTS=v9; SID=s; NEW=x",
-			reports: []string{"SID=s; SAPISID=abc; __Secure-1PSIDTS=v1", "SID=s; SAPISID=abc; __Secure-1PSIDTS=v9"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var n atomic.Int32
@@ -253,9 +250,6 @@ func TestAHeldBackRotationIsReportedLater(t *testing.T) {
 			c.now = func() time.Time { return start.Add(cookieNotifyEvery - tc.wait) }
 			_, err = c.Post(context.Background(), "browse", nil, AuthRequired)
 			require.NoError(t, err)
-			if tc.absorb != "" {
-				c.Absorb(tc.absorb)
-			}
 			if tc.flush {
 				assert.Len(t, got(), 1, "held back")
 				c.Flush()
@@ -329,19 +323,4 @@ func TestBaseFromEnvAcceptsLoopbackOnly(t *testing.T) {
 		t.Setenv("DMUSIC_YTMUSIC_BASE", in)
 		assert.Equal(t, want, BaseFromEnv(), in)
 	}
-}
-
-func TestCookieHeaderFollowsRotationAndIsEmptyWhenAnonymous(t *testing.T) {
-	c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.SetCookie(w, &http.Cookie{Name: "__Secure-1PSIDTS", Value: "rotated", Domain: ".youtube.com"})
-		_, _ = w.Write([]byte(loggedIn))
-	}), Options{})
-	assert.Equal(t, "SID=s; SAPISID=abc", c.CookieHeader())
-	_, err := c.Post(context.Background(), "browse", nil, AuthRequired)
-	require.NoError(t, err)
-	assert.Equal(t, "SID=s; SAPISID=abc; __Secure-1PSIDTS=rotated", c.CookieHeader())
-
-	anon, err := New(Options{})
-	require.NoError(t, err)
-	assert.Equal(t, "", anon.CookieHeader())
 }

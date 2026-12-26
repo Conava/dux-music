@@ -147,7 +147,7 @@ func TestSyncFavoritesSwitchSendsTheAppsHearts(t *testing.T) {
 		want   string
 	}{
 		"not a bool": {map[string]any{"library": "srv", "syncFavorites": "maybe"}, "syncFavorites must be true or false"},
-		"missing":    {map[string]any{"library": "srv"}, "syncFavorites, hideAI or syncQueue is required"},
+		"missing":    {map[string]any{"library": "srv"}, "syncFavorites, hideAI, syncQueue or preferSongs is required"},
 	} {
 		a, b := net.Pipe()
 		t.Cleanup(func() { a.Close(); b.Close() })

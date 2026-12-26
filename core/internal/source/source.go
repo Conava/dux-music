@@ -94,6 +94,9 @@ type Track struct {
 	// Plays is the service's own play count of the track, apart from
 	// PlayCount; 0 when the service doesn't say.
 	Plays int64 `json:"plays,omitempty"`
+	// Video marks a music video, as opposed to the song, where the service
+	// says which it is.
+	Video bool `json:"video,omitempty"`
 }
 
 // ReplayGain values in dB; nil when unknown.
@@ -635,13 +638,7 @@ func (e CodeError) ErrorCode() string { return e.Code }
 var (
 	ErrStreamRefused = CodeError{"streamRefused", "the service refused the stream"}
 	ErrNeedsYtDlp    = CodeError{"needsYtDlp", "the service refused the stream; installing yt-dlp may help"}
-	ErrAgeRestricted = CodeError{"ageRestricted", "the track is age-restricted; sign in to play it"}
-	// ErrAgeNotConfirmed is an age-restricted track the service keeps from the
-	// signed-in account too.
-	ErrAgeNotConfirmed = CodeError{"ageNotConfirmed", "the account's age isn't confirmed with the service"}
-	// ErrNeedsJSRuntime is an age-restricted track that yt-dlp could play with
-	// the signed-in session if a JavaScript runtime (deno) were installed.
-	ErrNeedsJSRuntime = CodeError{"needsJsRuntime", "the track is age-restricted; installing deno may help"}
+	ErrAgeRestricted = CodeError{"ageRestricted", "the track is age-restricted and can't be fetched without an age check"}
 
 	// The next two refuse a stream for the connection and not for the track.
 	ErrBotCheck        = CodeError{"botCheck", "the service refused this connection as a bot"}
@@ -649,10 +646,6 @@ var (
 	// ErrRateLimited is any other request the service limits, or one held back
 	// because it did (see HeldFor).
 	ErrRateLimited = CodeError{"rateLimited", "the service is limiting requests, try again later"}
-	// A refused connection whose signed-in way around it lacks a tool. They
-	// wrap ErrBotCheck or ErrTooManyRequests.
-	ErrRefusedNeedsYtDlp     = CodeError{"refusedNeedsYtDlp", "the service refused this connection; installing yt-dlp may help"}
-	ErrRefusedNeedsJSRuntime = CodeError{"refusedNeedsJsRuntime", "the service refused this connection; installing deno may help"}
 
 	ErrTrackUnavailable = CodeError{"trackUnavailable", "the track is unavailable"}
 	ErrNoConnection     = CodeError{"noConnection", "couldn't reach the service"}
@@ -666,8 +659,7 @@ func ConnectionRefused(err error) bool {
 }
 
 // HeldFor says that err is a lookup that has to be made again later, because
-// the service asked to wait or its turn hasn't come, and how long that is. One
-// that is also ErrAgeRestricted is about that track alone.
+// the service asked to wait, and how long that is.
 func HeldFor(err error) (time.Duration, bool) {
 	var held interface{ HeldFor() time.Duration }
 	if !errors.As(err, &held) {
@@ -676,26 +668,17 @@ func HeldFor(err error) (time.Duration, bool) {
 	return held.HeldFor(), true
 }
 
-// GivenUp says that err ends the attempts to download a track: the next ones
-// would end the same until the user signs in anew or asks for it by hand.
-func GivenUp(err error) bool {
-	var g interface{ GivenUp() bool }
-	return errors.As(err, &g) && g.GivenUp()
-}
-
-// SessionAccepter is a SessionSignIn that hears when the user has signed in
-// and the service accepted the session. A start of the app or an edit that
-// keeps the session doesn't count.
-type SessionAccepter interface {
-	SessionAccepted()
+// MusicVideos is a source whose service tells music videos from songs.
+type MusicVideos interface {
+	// MusicVideo may ask the service about a track it hasn't seen.
+	MusicVideo(ctx context.Context, id string) bool
 }
 
 // StreamGate is a source whose service can refuse streams for a while.
 type StreamGate interface {
 	// StreamsWait is how long downloads have to wait before one may ask again,
-	// 0 when it may now; ageRestricted is for tracks that need the session.
-	// It asks nothing of the service.
-	StreamsWait(ageRestricted bool) time.Duration
+	// 0 when it may now. It asks nothing of the service.
+	StreamsWait() time.Duration
 }
 
 // DueStreams is a source that does more for the streams about to play than
@@ -879,6 +862,16 @@ const ConfigSyncFavorites = "syncFavorites"
 // ConfigHideAI is the library config key (bool, true when absent) that hides
 // AI-generated music from what the service suggests or finds.
 const ConfigHideAI = "hideAI"
+
+// ConfigPreferSongs is the library config key (bool, true when absent) that
+// plays the song in place of a music video in radios.
+const ConfigPreferSongs = "preferSongs"
+
+// SongRadio is a source whose service links a music video to its song.
+type SongRadio interface {
+	// SetPreferSongs takes effect with the next radio and never blocks.
+	SetPreferSongs(on bool)
+}
 
 // AIFilter is a source whose service labels AI-generated music, or that
 // knows where it comes from. While hiding is on, what the service suggests or

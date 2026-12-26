@@ -232,7 +232,7 @@ func TestResolveWithoutYtDlpAsksForIt(t *testing.T) {
 	_, err := New(Options{Base: f.URL}).Resolve(t.Context(), testVideoID, PreferOpus)
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, source.ErrNeedsYtDlp), err.Error())
-	assert.Equal(t, 2, f.get(func(f *fakeYT) int { return f.playerHits }), "one retry with a new session")
+	assert.Equal(t, 3, f.get(func(f *fakeYT) int { return f.playerHits }), "one retry with a new session, then the second client")
 }
 
 func TestResolveFallsBackToYtDlpWithArgvOnly(t *testing.T) {
@@ -252,10 +252,7 @@ EOF`, args, f.mediaURL(251), len(f.data)))
 	raw, err := os.ReadFile(args)
 	require.NoError(t, err)
 	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
-	assert.Contains(t, lines, "--ignore-config")
-	assert.NotContains(t, lines, "--cookies")
-	assert.Equal(t, "--", lines[len(lines)-2])
-	assert.Equal(t, "https://music.youtube.com/watch?v="+testVideoID, lines[len(lines)-1])
+	assert.Equal(t, []string{"--ignore-config", "-J", "--no-warnings", "--no-playlist", "-f", "bestaudio[acodec=opus]/bestaudio", "--", "https://music.youtube.com/watch?v=" + testVideoID}, lines, "no cookies and nothing else of an account")
 }
 
 func TestResolveYtDlpFailuresAreCodedAndBounded(t *testing.T) {

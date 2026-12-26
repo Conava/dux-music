@@ -231,9 +231,6 @@ func TestATrackOutOfReachIsSkippedWithItsReason(t *testing.T) {
 	e.cat.set(func(c *catalog) { c.later = nil })
 	e.c.Sync(ctx, lib, all)
 	e.eventually(t, transfer.Item{Ref: it.Ref, Name: it.Name, State: transfer.Done, Done: 2, Total: 3, Skipped: []transfer.Skip{{Code: "ageRestricted", Count: 1}}})
-	e.c.SignedIn(ctx, lib)
-	e.c.Sync(ctx, lib, all)
-	e.eventually(t, transfer.Item{Ref: it.Ref, Name: it.Name, State: transfer.Done, Done: 3, Total: 3})
 }
 
 func TestStateFollowsTheQueue(t *testing.T) {

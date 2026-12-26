@@ -1,0 +1,178 @@
+package player
+
+import (
+	"cmp"
+	"context"
+	"math"
+	"slices"
+	"time"
+
+	"github.com/duxlabs-dev/dux-go/log"
+
+	"github.com/Conava/dux-music/core/internal/source"
+)
+
+// Span is a part of a track without music, in seconds. VideoDuration is how
+// long the track was when the part was marked, 0 when unknown.
+type Span struct {
+	Start, End, VideoDuration float64
+}
+
+const (
+	offtopicTimeout = 15 * time.Second
+	// minSpan is the shortest part worth a jump, and how close to the end one
+	// has to reach to end the track there.
+	minSpan  = 1.0
+	spanTail = 1.5
+	// durationSlack is how far apart the lengths may be for parts marked on
+	// one to fit the other.
+	durationSlack = 3.0
+)
+
+// offtopic is what is known about the parts to leave out of one queue item.
+type offtopic struct {
+	uid   uint64
+	spans []Span
+	// kept is the start of a part the user sought into, which plays; -1: none.
+	kept float64
+}
+
+// usable is what may be cut from a track of dur seconds: in order, merged,
+// and nothing at all when it adds up to more than half of the track.
+func usable(spans []Span, dur float64) []Span {
+	if dur <= 0 {
+		return nil
+	}
+	sorted := slices.SortedFunc(slices.Values(spans), func(a, b Span) int { return cmp.Compare(a.Start, b.Start) })
+	var out []Span
+	total := 0.0
+	for _, s := range sorted {
+		if s.VideoDuration > 0 && math.Abs(s.VideoDuration-dur) > durationSlack {
+			continue
+		}
+		s.End = min(s.End, dur)
+		if s.Start < 0 || s.End-s.Start < minSpan {
+			continue
+		}
+		if n := len(out); n > 0 && s.Start <= out[n-1].End {
+			total += max(s.End-out[n-1].End, 0)
+			out[n-1].End = max(out[n-1].End, s.End)
+			continue
+		}
+		total += s.End - s.Start
+		out = append(out, s)
+	}
+	if total > dur/2 {
+		return nil
+	}
+	return out
+}
+
+// askOfftopic asks, off the loop, for the parts to leave out of the current
+// item.
+func (p *Player) askOfftopic(uid uint64) {
+	if !p.opts.SkipOfftopic || p.cfg.Offtopic == nil || p.offtopic.uid == uid {
+		return
+	}
+	it, ok := p.queue.Current()
+	if !ok || it.UID != uid {
+		return
+	}
+	p.offtopic = offtopic{uid: uid, kept: -1}
+	p.lookUpOfftopic(it.Track, func(ctx context.Context, spans []Span) {
+		if p.offtopic.uid != uid {
+			return
+		}
+		p.offtopic.spans = spans
+		p.applyEnd(ctx)
+		if p.loaded && p.pendingSeek < 0 {
+			p.skipOfftopic(ctx)
+		}
+	})
+}
+
+// warmOfftopic asks about the next track early, so its intro can be left out
+// from the start.
+func (p *Player) warmOfftopic(t source.Track) {
+	if p.opts.SkipOfftopic && p.cfg.Offtopic != nil && p.remote == nil {
+		p.lookUpOfftopic(t, nil)
+	}
+}
+
+func (p *Player) lookUpOfftopic(t source.Track, then func(context.Context, []Span)) {
+	parent := p.runCtx
+	go func() {
+		ctx, cancel := context.WithTimeout(parent, offtopicTimeout)
+		defer cancel()
+		spans := p.cfg.Offtopic(ctx, t)
+		if then == nil || len(spans) == 0 {
+			return
+		}
+		_ = p.do(parent, func(ctx context.Context) error { then(ctx, spans); return nil })
+	}()
+}
+
+// cuts are the parts of the current item that get left out now.
+func (p *Player) cuts() []Span {
+	it, ok := p.queue.Current()
+	if !ok || it.UID != p.offtopic.uid || !p.opts.SkipOfftopic || p.remote != nil || p.noSeek {
+		return nil
+	}
+	return usable(p.offtopic.spans, p.dur)
+}
+
+// outro is where the current track ends early because nothing with music
+// follows; 0 when it doesn't.
+func (p *Player) outro() float64 {
+	spans := p.cuts()
+	if len(spans) == 0 {
+		return 0
+	}
+	last := spans[len(spans)-1]
+	if last.End < p.dur-spanTail || last.Start <= 0 || last.Start == p.offtopic.kept {
+		return 0
+	}
+	// An end behind the position would stop the track on the spot.
+	if p.pos >= last.Start && p.endAt != last.Start {
+		return 0
+	}
+	return last.Start
+}
+
+// skipOfftopic jumps to the end of the part playback is in.
+func (p *Player) skipOfftopic(ctx context.Context) {
+	if p.paused || !p.active {
+		return
+	}
+	for _, s := range p.cuts() {
+		if s.Start == p.offtopic.kept || p.pos < s.Start || p.pos >= s.End-minSpan/2 || s.End >= p.dur-spanTail {
+			continue
+		}
+		// The jump is not listening.
+		p.heardPos = s.End
+		if err := p.seek(ctx, s.End, false); err != nil {
+			log.Warnf("skip a part without music: %v", err)
+		}
+		return
+	}
+}
+
+// keepSought lets a part play that the user seeks into, until a seek to
+// somewhere else.
+func (p *Player) keepSought(ctx context.Context, to float64) {
+	p.offtopic.kept = -1
+	for _, s := range p.cuts() {
+		if to >= s.Start && to < s.End {
+			p.offtopic.kept = s.Start
+		}
+	}
+	p.applyEnd(ctx)
+}
+
+// cutLength is how much of the current track gets left out.
+func (p *Player) cutLength() (total float64) {
+	for _, s := range p.cuts() {
+		total += s.End - s.Start
+	}
+	return total
+}

@@ -124,7 +124,7 @@ func (f *fake) FormatStreamURL(ctx context.Context, id, format string) (string, 
 	container := map[string]string{source.FormatOpus: "webm", source.FormatAAC: "mp4"}[format]
 	return f.cat.url + "/" + format + "/" + id, container, nil
 }
-func (f *fake) StreamsWait(bool) time.Duration {
+func (f *fake) StreamsWait() time.Duration {
 	f.cat.mu.Lock()
 	defer f.cat.mu.Unlock()
 	f.cat.gates++
@@ -593,7 +593,6 @@ func TestASaveWaitsOutARefusal(t *testing.T) {
 	}{
 		"the connection": {source.ErrBotCheck, time.Hour, "botCheck"},
 		"a hold":         {heldError{source.ErrRateLimited}, 0, ""},
-		"its turn":       {heldError{source.ErrAgeRestricted}, 0, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := setup(t)
@@ -837,7 +836,7 @@ func TestTracksAreSpacedOutByThePause(t *testing.T) {
 	e.r.pause = 300 * time.Millisecond
 	start = time.Now()
 	// what the offline cache does
-	e.r.cfg.Libraries.Pacer(e.lib).Done(e.r.pause, nil)
+	e.r.cfg.Libraries.Pacer(e.lib).Done(e.r.pause)
 	_, err = e.r.SaveTracks(context.Background(), []source.Ref{{Library: e.lib, ID: "a"}}, t.TempDir())
 	require.NoError(s, err)
 	e.idle(s.T)
@@ -989,47 +988,13 @@ func TestAnUnreadableRulesFileIsNotOverwritten(t *testing.T) {
 	assert.Equal(t, "{broken", string(data))
 }
 
-type gaveUp struct{ source.CodeError }
-
-func (gaveUp) GivenUp() bool { return true }
-
-// Every lookup is followed by the pause, also when the track only has to wait
-// for its turn, and no album is asked for then. A track behind such ones is
-// still reached soon.
-func TestTracksThatWaitTheirTurnAreAskedForAtThePaceOfOthers(t *testing.T) {
-	e := setup(t)
-	e.r.pause = 40 * time.Millisecond
-	refs := e.more(9)
-	e.cat.mu.Lock()
-	for id, tr := range e.cat.tracks {
-		tr.Year = 0 // so that its album is wanted
-		e.cat.tracks[id] = tr
-	}
-	e.cat.mu.Unlock()
-	e.refuse(heldError{source.ErrAgeRestricted}, time.Hour)
-	start := time.Now()
-	_, err := e.r.SaveTracks(context.Background(), refs, e.folder)
-	require.NoError(t, err)
-	require.Eventually(t, func() bool { return e.asked() == 4 }, testenv.Wait, time.Millisecond)
-	// 1 + 2 + 4 pauses lie between four lookups
-	assert.GreaterOrEqual(t, time.Since(start), 7*e.r.pause)
-	e.cat.mu.Lock()
-	assert.Zero(t, e.cat.albumAsks)
-	e.cat.refuseAll, e.cat.wait = nil, time.Hour
-	e.cat.mu.Unlock()
-	require.Eventually(t, func() bool { return len(e.files(t)) == 5 }, testenv.Wait, time.Millisecond, "the others go on while the gate is shut")
-	e.refuse(nil, 0)
-	e.idle(t)
-	assert.Len(t, e.files(t), 9)
-}
-
 func TestAWaitingQueueAsksItsGateOnceALook(t *testing.T) {
 	e := setup(t)
 	e.r.poll = time.Hour
-	e.refuse(heldError{source.ErrAgeRestricted}, time.Hour)
+	e.refuse(source.ErrBotCheck, time.Hour)
 	_, err := e.r.SaveTracks(context.Background(), e.more(9), e.folder)
 	require.NoError(t, err)
-	require.Eventually(t, func() bool { return e.asked() == 9 }, testenv.Wait, time.Millisecond)
+	require.Eventually(t, func() bool { return e.asked() == 1 }, testenv.Wait, time.Millisecond)
 	time.Sleep(30 * time.Millisecond)
 	gates := func() int { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return e.cat.gates }
 	before := gates()
@@ -1037,17 +1002,14 @@ func TestAWaitingQueueAsksItsGateOnceALook(t *testing.T) {
 	assert.Equal(t, 1, gates()-before)
 }
 
-func TestRulesLeaveGivenUpTracksAlone(t *testing.T) {
+func TestRulesLeaveAgeBlockedTracksAlone(t *testing.T) {
 	ctx := context.Background()
 	e := setup(t)
-	e.refuse(gaveUp{source.ErrAgeNotConfirmed}, 0)
+	e.refuse(source.ErrAgeRestricted, 0)
 	_, err := e.r.AddRule(ctx, Rule{Library: e.lib, Kind: KindFavorites, Folder: e.folder})
 	require.NoError(t, err)
 	e.idle(t)
 	require.Equal(t, 2, e.asked())
-	e.mu.Lock()
-	assert.Equal(t, "ageNotConfirmed", e.events[len(e.events)-3]["code"], "the reason is told")
-	e.mu.Unlock()
 	e.refuse(nil, 0)
 	e.r.LibraryScanned(e.lib)
 	e.idle(t)
@@ -1060,10 +1022,6 @@ func TestRulesLeaveGivenUpTracksAlone(t *testing.T) {
 	require.NoError(t, err)
 	e.idle(t)
 	assert.Len(t, e.files(t), 1, "by hand")
-	e.r.SignedIn(e.lib)
-	e.r.LibraryScanned(e.lib)
-	e.idle(t)
-	assert.Len(t, e.files(t), 2, "after a new sign-in")
 }
 
 func TestRulesWaitWhileTheConnectionIsMetered(t *testing.T) {

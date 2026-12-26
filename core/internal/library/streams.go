@@ -132,18 +132,18 @@ func (m *Manager) Turn(ctx context.Context, id string, every time.Duration, ask 
 		return err
 	}
 	err := ask()
-	p.Done(every, err)
+	p.Done(every)
 	return err
 }
 
 // StreamsWait is how long downloads from a library have to wait; see
 // source.StreamGate.
-func (m *Manager) StreamsWait(id string, ageRestricted bool) time.Duration {
+func (m *Manager) StreamsWait(id string) time.Duration {
 	m.mu.RLock()
 	src := m.sources[id]
 	m.mu.RUnlock()
 	if g, ok := src.(source.StreamGate); ok {
-		return g.StreamsWait(ageRestricted)
+		return g.StreamsWait()
 	}
 	return 0
 }
@@ -200,14 +200,12 @@ func (m *Manager) StreamFailed(ref source.Ref, err error) bool {
 	wait, isHeld := source.HeldFor(err)
 	refused := source.ConnectionRefused(err)
 	switch {
-	case errors.Is(err, source.ErrAgeRestricted):
-		return false // its own way was refused; other tracks go another one
 	case !refused && !isHeld && !errors.Is(err, source.ErrRateLimited) && !errors.Is(err, source.ErrNoConnection):
 		return false
 	}
 	now := time.Now()
 	h := &streamHold{until: now.Add(max(wait, holdFor)), looked: now}
-	h.gated = refused && m.StreamsWait(ref.Library, false) > 0
+	h.gated = refused && m.StreamsWait(ref.Library) > 0
 	m.mu.Lock()
 	m.held[ref.Library] = h
 	m.mu.Unlock()
@@ -259,7 +257,7 @@ func (m *Manager) holds(id string) bool {
 	over := !h.gated && !now.Before(h.until)
 	m.mu.Unlock()
 	if ask {
-		over = m.StreamsWait(id, false) <= 0
+		over = m.StreamsWait(id) <= 0
 	}
 	if over {
 		m.endHold(id, h)
@@ -280,4 +278,15 @@ func (m *Manager) Stamp() uint64 {
 		n += (*off).Changes() // both only grow
 	}
 	return n
+}
+
+// MusicVideo says whether the track is a music video, as far as its library
+// knows.
+func (m *Manager) MusicVideo(ctx context.Context, t source.Track) bool {
+	src, err := m.Get(t.Library)
+	if err != nil {
+		return false
+	}
+	v, ok := src.(source.MusicVideos)
+	return ok && (t.Video || v.MusicVideo(ctx, t.ID))
 }

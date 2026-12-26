@@ -879,7 +879,8 @@ function library(l, old) {
         // only a server that keeps a play queue reports it
         "syncQueue": l.syncQueue,
         // only a source that can filter reports it
-        "hideAI": l.hideAI
+        "hideAI": l.hideAI,
+        "preferSongs": l.preferSongs
     });
 }
 

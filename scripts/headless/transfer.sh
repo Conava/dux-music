@@ -99,7 +99,7 @@ transfer_journey() {
     wait_until "$name: the copies" 90 eq "$kept" keep
     shot "transfer-$id-kept"
     if [ "$left" -gt 0 ]; then
-        fact "$name: left-out tracks are marked" "$(ask props TransferMark text | grep -c 'age-restricted')" "$left"
+        fact "$name: left-out tracks are marked" "$(ask props TransferMark text | grep -ci 'age-restricted')" "$left"
     fi
     click $(point "$kept")
     settle 1.5

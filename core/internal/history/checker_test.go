@@ -487,7 +487,7 @@ type gatedFeed struct {
 	wait atomic.Int64
 }
 
-func (g *gatedFeed) StreamsWait(bool) time.Duration { return time.Duration(g.wait.Load()) }
+func (g *gatedFeed) StreamsWait() time.Duration { return time.Duration(g.wait.Load()) }
 
 func TestARefusedConnectionIsNotAsked(t *testing.T) {
 	inBubble(t, func(t *testing.T, path string) {

@@ -47,20 +47,3 @@ func (c *Cache) tryAgain(ctx context.Context, refs []source.Ref) error {
 	}
 	return nil
 }
-
-// SignedIn lets rules try the tracks again that were out of the old session's
-// reach.
-func (c *Cache) SignedIn(ctx context.Context, lib string) {
-	c.mu.Lock()
-	for ref := range c.givenUp {
-		if ref.Library == lib {
-			delete(c.givenUp, ref)
-		}
-	}
-	c.mu.Unlock()
-	for _, table := range []string{"given_up", "skipped"} {
-		if _, err := c.db.ExecContext(ctx, "DELETE FROM "+table+" WHERE library_id = ?", lib); err != nil {
-			log.Warnf("cache: %v", err)
-		}
-	}
-}

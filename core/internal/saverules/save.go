@@ -59,7 +59,7 @@ func (r *Runner) write(j job) {
 	} else {
 		r.touch(ref)
 	}
-	if source.GivenUp(err) || source.NeedsAccount(err) {
+	if source.AgeBlocked(err) {
 		r.exec("INSERT OR IGNORE INTO given_up (library, track) VALUES (?, ?)", ref.Library, ref.ID)
 	}
 	if became != later {
@@ -153,7 +153,7 @@ func (r *Runner) waitFor(j job, err error) bool {
 		return false
 	}
 	// A refusal can also meet a download on its way.
-	if wait := r.cfg.Libraries.StreamsWait(ref.Library, false); wait > 0 {
+	if wait := r.cfg.Libraries.StreamsWait(ref.Library); wait > 0 {
 		r.board.Later(ref, source.ErrBotCheck)
 		return true
 	}

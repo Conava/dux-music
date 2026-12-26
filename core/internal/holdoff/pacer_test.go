@@ -24,7 +24,7 @@ func TestQueuesShareAPacer(t *testing.T) {
 				mu.Lock()
 				asked = append(asked, time.Now())
 				mu.Unlock()
-				p.Done(every, nil)
+				p.Done(every)
 			}
 		})
 	}

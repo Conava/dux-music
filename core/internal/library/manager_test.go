@@ -342,45 +342,6 @@ func TestLibrariesHearWhichOfTheirTracksAreDue(t *testing.T) {
 	assert.Empty(t, *heard["one"])
 }
 
-type sessionServer struct {
-	fakeServer
-	accepted *atomic.Int32
-}
-
-func (s sessionServer) SessionAccepted() { s.accepted.Add(1) }
-
-// Only a sign-in tells the library about a new session: not a new name, and
-// not a session the service refused.
-func TestALibraryHearsOfAnAcceptedSignIn(t *testing.T) {
-	ctx := context.Background()
-	store, err := Open(ctx, dbPath(t))
-	require.NoError(t, err)
-	t.Cleanup(func() { store.Close() })
-	lib := source.Library{ID: "srv", Kind: "fake", Name: "Server", Enabled: true}
-	require.NoError(t, store.AddLibrary(ctx, lib))
-	var down atomic.Bool
-	var accepted atomic.Int32
-	ping := make(chan struct{})
-	close(ping)
-	m := NewManager(store, source.Registry{"fake": func(l source.Library, _ source.Env) (source.Source, error) {
-		return &sessionServer{fakeServer{lib: l, down: &down, ping: ping, failure: source.ErrSignInNeeded}, &accepted}, nil
-	}}, source.Env{Secrets: sinkSecrets{}})
-	t.Cleanup(m.Close)
-	require.NoError(t, m.Load(ctx))
-	m.awaitAll(ctx)
-	_, err = m.Update(ctx, "srv", "Renamed", nil, nil)
-	require.NoError(t, err)
-	assert.Zero(t, accepted.Load())
-	cookies := map[string]string{source.SecretCookies: "SAPISID=x"}
-	_, err = m.Update(ctx, "srv", "", nil, cookies)
-	require.NoError(t, err)
-	assert.EqualValues(t, 1, accepted.Load())
-	down.Store(true)
-	_, err = m.Update(ctx, "srv", "", nil, cookies)
-	require.NoError(t, err)
-	assert.EqualValues(t, 1, accepted.Load())
-}
-
 type sinkSecrets struct{}
 
 func (sinkSecrets) Get(string, string) (string, error) { return "", source.ErrNoSecret }
@@ -393,7 +354,7 @@ type gatedServer struct {
 	asked *atomic.Int32
 }
 
-func (s gatedServer) StreamsWait(bool) time.Duration {
+func (s gatedServer) StreamsWait() time.Duration {
 	s.asked.Add(1)
 	return time.Duration(s.wait.Load())
 }
@@ -694,9 +655,8 @@ func TestALibraryIsHeldUntilItsServiceGivesStreamsAgain(t *testing.T) {
 	age(time.Minute)
 	assert.False(s, m.Held(other))
 
-	s.Step("only the refusals of the whole library count")
-	assert.False(s, m.StreamFailed(ref, fmt.Errorf("%w (%w)", source.ErrBotCheck, source.ErrAgeRestricted)),
-		"only its own way to the stream was refused")
+	s.Step("a track of its own holds no library")
+	assert.False(s, m.StreamFailed(ref, source.ErrAgeRestricted))
 	require.True(s, m.StreamFailed(ref, source.ErrNoConnection))
 	assert.True(s, m.Held(other))
 	age(holdFor)

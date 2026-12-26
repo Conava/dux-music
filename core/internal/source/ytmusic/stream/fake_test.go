@@ -31,10 +31,13 @@ type fakeYT struct {
 	fail403     int  // answer this many next media requests with 403
 	hop         bool // redirect each media request once, to the same host
 	capped      bool
-	playerBody  string // served instead of the fixture when set
+	playerBody  string            // served instead of the fixture when set
+	bodies      map[string]string // the same, for one client by its X-YouTube-Client-Name
+	clients     []string          // the client of each player request
 	visitorSeen []string
 	limited     string // Retry-After of a 429 from the player, "-" for none
 	address     string // media URLs work only from the address they were asked for
+	visitorGate func() // called before the visitor request is answered, when set
 }
 
 func newFakeYT(t *testing.T, size int) *fakeYT {
@@ -47,7 +50,11 @@ func newFakeYT(t *testing.T, size int) *fakeYT {
 	mux.HandleFunc("/sw.js_data", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.visitorHits++
+		gate := f.visitorGate
 		f.mu.Unlock()
+		if gate != nil {
+			gate()
+		}
 		fmt.Fprint(w, ")]}'\n[[\"yt.sw.adr\",null,[[[\"en\",\"US\",null,\"1.2.3.4\",null,null,null,null,null,null,null,\"\",\"\",\"CgtuTERhbWhxeElkWSizjPHYBjIKCgJVUxIEGgAgbEgB%3D%3D\",null]]]]]")
 	})
 	mux.HandleFunc("/youtubei/v1/player", f.player)
@@ -71,7 +78,12 @@ func (f *fakeYT) player(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	f.playerHits++
 	f.visitorSeen = append(f.visitorSeen, r.Header.Get("X-Goog-Visitor-Id"))
+	client := r.Header.Get("X-YouTube-Client-Name")
+	f.clients = append(f.clients, client)
 	override, limited := f.playerBody, f.limited
+	if b, ok := f.bodies[client]; ok {
+		override = b
+	}
 	f.mu.Unlock()
 	if limited != "" {
 		w.Header().Set("Retry-After", limited)

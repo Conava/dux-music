@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -51,6 +52,8 @@ type discovery struct {
 	library string
 	// work runs what outlives the request that started it; Source.Close ends it.
 	work *lifecycle.Group
+	// keepVideos leaves music videos in radios; unset, their songs play.
+	keepVideos atomic.Bool
 
 	now   func() time.Time
 	mu    sync.Mutex
@@ -284,6 +287,22 @@ func (d *discovery) fresh(key string) (any, bool) {
 	return e.val, ok && d.now().Sub(e.at) < discoveryTTL
 }
 
+// SetPreferSongs implements source.SongRadio.
+func (d *discovery) SetPreferSongs(on bool) { d.keepVideos.Store(!on) }
+
+// songFor is the song to play for a radio row that is a music video, when
+// the service names one that can be played.
+func (d *discovery) songFor(el innertube.Node, lt innertube.ListTrack) innertube.ListTrack {
+	if d.keepVideos.Load() {
+		return lt
+	}
+	song, ok := innertube.SongCounterpart(el)
+	if !ok || !checkVideoID(song.Track.ID) || !d.validTrack(d.track(song), song.Greyed) {
+		return lt
+	}
+	return song
+}
+
 // Radio returns the radio of a track, the seed first, up to n tracks
 // (default 50, at most source.MaxRadioTracks).
 func (d *discovery) Radio(ctx context.Context, seedID string, n int) ([]source.Track, error) {
@@ -316,6 +335,10 @@ func (d *discovery) radio(ctx context.Context, seedID string, n int, keep func([
 			lt, ok := innertube.TrackFromPlaylistPanel(el)
 			if !ok || isPodcastRow(el) {
 				continue
+			}
+			// The seed is what was asked for.
+			if lt.Track.ID != seedID {
+				lt = d.songFor(el, lt)
 			}
 			if t := d.track(lt); d.validTrack(t, lt.Greyed) && !seen[t.ID] {
 				seen[t.ID] = true

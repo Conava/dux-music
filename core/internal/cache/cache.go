@@ -108,7 +108,7 @@ var migrations = []string{
 		name       TEXT NOT NULL,
 		PRIMARY KEY (library_id, rule)
 	);`,
-	// Tracks no rule tries again; see source.GivenUp.
+	// Tracks no rule tries again; see source.AgeBlocked.
 	`CREATE TABLE given_up (
 		library_id TEXT NOT NULL,
 		id         TEXT NOT NULL,

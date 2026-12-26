@@ -76,7 +76,6 @@ func (m *Manager) AddWithID(ctx context.Context, id, kind, name string, config m
 	}
 	m.noteOptions(lib)
 	m.build(lib)
-	m.sessionAccepted(id, secrets)
 	m.startCatalogCheck(lib)
 	return lib, nil
 }

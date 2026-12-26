@@ -45,7 +45,7 @@ var migrations = []string{
 		track   TEXT NOT NULL,
 		format  TEXT NOT NULL
 	);`,
-	// Tracks no rule tries again; see source.GivenUp.
+	// Tracks no rule tries again; see source.AgeBlocked.
 	`CREATE TABLE given_up (
 		library TEXT NOT NULL,
 		track   TEXT NOT NULL,

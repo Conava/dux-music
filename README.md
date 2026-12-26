@@ -64,8 +64,8 @@ Dux Music is a music player for Linux in the look and feel of [Dux Shell](https:
 - **Shared playlists.** Make your own YouTube Music playlists public or unlisted, and send a link that lets friends add to them.
 - **Download to folder.** Albums, playlists and artists from a server or YouTube Music become tagged Opus, AAC or original files with covers, filed as `Artist/Album/NN Title`.
 - **Synced lyrics.** By word or syllable, in the full view, as large karaoke text or as one line in the player, from lyrics files, the music files themselves or several providers, with the timing matched to the audio and, if wanted, a reading in Latin letters for Korean, Chinese, Cyrillic and Greek.
-- **Sound.** Gapless playback, crossfade, loudness normalization, an equalizer and several outputs at once.
-- **Discovery.** When the queue ends it goes on with similar tracks. Mixes, Discover, Explore, and moods and genres come from YouTube Music.
+- **Sound.** Gapless playback, crossfade, loudness normalization, an equalizer and several outputs at once. Intros and talking in music videos can be skipped, as marked by SponsorBlock.
+- **Discovery.** When the queue ends it goes on with similar tracks. Mixes, Discover, Explore, and moods and genres come from YouTube Music, whose radios play the song rather than its music video.
 - **Yours to arrange.** Home shelves, page columns, custom pages, the navigation and the player, with text lines from a template, all change to fit how you listen.
 - **Backup.** Settings, libraries, playlists, favorites and history go into one file, by hand or on a schedule, and come back whole or in parts, with undo. Logins stay out.
 - **Connected.** Chromecast, ListenBrainz and Last.fm scrobbling, hearts to ListenBrainz, Discord Rich Presence, MPRIS, an HTTP or SOCKS5 proxy and a `dmusic` command for every action.
@@ -173,7 +173,7 @@ Optional, picked up when installed:
 | PipeWire with WirePlumber | Several outputs, the equalizer, system volume |
 | ffmpeg | Loudness and silence measurement, lyrics timing |
 | yt-dlp | YouTube Music tracks YouTube won't stream directly |
-| Deno | YouTube Music tracks that need the sign-in, through yt-dlp |
+| Deno | Lets yt-dlp read YouTube's player |
 | [dux-cast](https://github.com/Conava/dux-cast)'s `cast-helper` 0.2.0 or newer | Casting to a Chromecast |
 | Discord desktop client | Rich Presence |
 | A CJK font such as Noto Sans CJK | Chinese, Japanese and Korean titles |

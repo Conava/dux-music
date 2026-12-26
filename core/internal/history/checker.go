@@ -201,7 +201,7 @@ func (c *Checker) step(ctx context.Context) (at time.Time) {
 		}
 		if g, ok := l.src.(source.StreamGate); ok {
 			// A connection the service refuses is left alone altogether.
-			if wait := g.StreamsWait(false); wait > 0 {
+			if wait := g.StreamsWait(); wait > 0 {
 				at = soonest(at, now.Add(min(wait, refusedMost)))
 				continue
 			}

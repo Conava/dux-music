@@ -210,6 +210,19 @@ SettingsPage {
             onToggled: value => SettingsService.setSetting("checkNewReleases", value)
         }
 
+        SettingsToggleRow {
+            objectName: "skipNonMusicRow"
+            enabled: root.online
+            visible: OnlineServices.searchable && SettingsService.has("skipNonMusic")
+            unavailableReason: root.serviceFirst
+            iconName: "fast_forward"
+            text: I18n.tr("Skip parts without music", "setting: jump over the parts of music videos without music")
+            keywords: "sponsorblock intro outro music video"
+            description: root.online ? I18n.tr("Asks SponsorBlock about played music videos.", "skip parts without music setting description") : root.onlineFirst
+            checked: root.settings.skipNonMusic === true
+            onToggled: value => SettingsService.setSetting("skipNonMusic", value)
+        }
+
         // part of the online library, so the switch above doesn't stop it
         SettingsRow {
             objectName: "aiCheckRow"

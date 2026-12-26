@@ -53,7 +53,7 @@ func RegisterLibraries(r *Registry, d *Deps) {
 		MethodSpec{Name: "libraries.ping", Desc: "Check a remote library's server", Params: []ParamSpec{Req("library", "")}, Read: true},
 		MethodSpec{Name: "libraries.update", Desc: "Rename a library or change its folders, server, password or browser session", Params: []ParamSpec{Req("library", ""), Opt("name", ""), Opt("folders", "local: absolute folders, replacing the old ones"), Opt("subfolders", "local: true|false, read folders below each folder"), Opt("url", ""), Opt("username", ""), Opt("password", "stored in the keyring"), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey"), Opt("session", "browser sign-in again: a ticket from libraries.importSession; also signs in a library added without an account"), Opt("fingerprint", fingerprintDesc)}},
 		MethodSpec{Name: "libraries.setEnabled", Desc: "Turn a library on or off", Params: []ParamSpec{Req("library", ""), Req("enabled", "true|false")}},
-		MethodSpec{Name: "libraries.setOptions", Desc: "Change a library's options; answers the library", Params: []ParamSpec{Req("library", ""), Opt("syncFavorites", "true|false: take the service's likes and send hearts to it; off keeps hearts in the app"), Opt("hideAI", "true|false: hide AI-generated music from what the service suggests or finds (YouTube Music); default true"), Opt("syncQueue", "true|false: keep the play queue on the server for other devices ((Open)Subsonic); default true")}},
+		MethodSpec{Name: "libraries.setOptions", Desc: "Change a library's options; answers the library", Params: []ParamSpec{Req("library", ""), Opt("syncFavorites", "true|false: take the service's likes and send hearts to it; off keeps hearts in the app"), Opt("hideAI", "true|false: hide AI-generated music from what the service suggests or finds (YouTube Music); default true"), Opt("syncQueue", "true|false: keep the play queue on the server for other devices ((Open)Subsonic); default true"), Opt("preferSongs", "true|false: play the song in place of a music video in radios and autoplay (YouTube Music); default true")}},
 		MethodSpec{Name: "libraries.retry", Desc: "Check an unavailable library again now", Params: []ParamSpec{Req("library", "")}},
 		MethodSpec{Name: "libraries.quickConnect", Desc: "Request a Quick Connect code for a new library (kind, url, name) or to sign in again to one (library); the library is added or updated once the code is approved, reported by a quickConnect event", Params: []ParamSpec{Opt("library", "sign in again to this library"), Opt("kind", "a server kind from libraries.kinds"), Opt("url", ""), Opt("name", ""), Opt("fingerprint", fingerprintDesc), Opt("clientCert", "full path of a PKCS #12 file (.p12, .pfx)"), Opt("clientCertPassword", "stored in the keyring"), Opt("headers", headersDesc)}},
 		MethodSpec{Name: "libraries.quickConnectCancel", Desc: "Stop waiting for a Quick Connect approval", Params: []ParamSpec{Req("session", "from libraries.quickConnect")}},
@@ -260,13 +260,13 @@ func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 	}
 }
 
-// setOptions changes the options a library has: Sync favorites, and hiding
-// AI-generated music. Switching Sync favorites on queues the hearts set while
+// setOptions changes the options a library has: Sync favorites, hiding
+// AI-generated music and preferring songs. Switching Sync favorites on queues the hearts set while
 // it was off, sends them, and then reads the service's likes.
 func setOptions(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 	lib := Str(req.Params, "library")
 	var o library.Options
-	for key, dst := range map[string]**bool{"syncFavorites": &o.SyncFavorites, "hideAI": &o.HideAI, "syncQueue": &o.SyncQueue} {
+	for key, dst := range map[string]**bool{"syncFavorites": &o.SyncFavorites, "hideAI": &o.HideAI, "syncQueue": &o.SyncQueue, "preferSongs": &o.PreferSongs} {
 		if _, given := req.Params[key]; !given {
 			continue
 		}
@@ -277,8 +277,8 @@ func setOptions(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 		}
 		*dst = &v
 	}
-	if o.SyncFavorites == nil && o.HideAI == nil && o.SyncQueue == nil {
-		w.RespondError(req.ID, "syncFavorites, hideAI or syncQueue is required")
+	if o.SyncFavorites == nil && o.HideAI == nil && o.SyncQueue == nil && o.PreferSongs == nil {
+		w.RespondError(req.ID, "syncFavorites, hideAI, syncQueue or preferSongs is required")
 		return
 	}
 	send, err := deps.Libraries.SetOptions(ctx, lib, o)

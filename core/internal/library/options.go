@@ -20,6 +20,8 @@ type Options struct {
 	HideAI *bool
 	// SyncQueue keeps the play queue on the server for other devices.
 	SyncQueue *bool
+	// PreferSongs plays the song in place of a music video in radios.
+	PreferSongs *bool
 }
 
 var (
@@ -28,12 +30,13 @@ var (
 	errUnavailable  = errors.New("library isn't available")
 	errNoAIFilter   = errors.New("this library can't hide AI-generated music")
 	errNoQueue      = errors.New("this library's server keeps no play queue")
+	errNoSongs      = errors.New("this library can't prefer songs over videos")
 )
 
-// configHideAI reads the key; anything but false is on, so no library needs
-// a migration.
-func configHideAI(config map[string]any) bool {
-	v, ok := config[source.ConfigHideAI].(bool)
+// configOn reads a switch that is on by default: anything but false is on, so
+// no library needs a migration.
+func configOn(config map[string]any, key string) bool {
+	v, ok := config[key].(bool)
 	return !ok || v
 }
 
@@ -91,7 +94,7 @@ func hasServerFavorites(src source.Source) bool {
 // while it was off, for the caller to send. The service's likes come with
 // RefreshFavorites. Every option asked for is checked before one is applied.
 func (m *Manager) SetOptions(ctx context.Context, id string, o Options) (send []MarkRef, err error) {
-	if o.SyncFavorites == nil && o.HideAI == nil && o.SyncQueue == nil {
+	if o.SyncFavorites == nil && o.HideAI == nil && o.SyncQueue == nil && o.PreferSongs == nil {
 		return nil, errNoOptions
 	}
 	m.await(ctx, id)
@@ -109,6 +112,10 @@ func (m *Manager) SetOptions(ctx context.Context, id string, o Options) (send []
 	if o.HideAI != nil && !canFilter {
 		return nil, errNoAIFilter
 	}
+	songs, canPrefer := src.(source.SongRadio)
+	if o.PreferSongs != nil && !canPrefer {
+		return nil, errNoSongs
+	}
 	if o.SyncQueue != nil && !slices.Contains(source.Capabilities(src), source.CapPlayQueue) {
 		return nil, errNoQueue
 	}
@@ -118,7 +125,12 @@ func (m *Manager) SetOptions(ctx context.Context, id string, o Options) (send []
 		}
 	}
 	if o.HideAI != nil {
-		if err := m.setHideAI(ctx, id, filter, *o.HideAI); err != nil {
+		if err := m.setSwitch(ctx, id, source.ConfigHideAI, *o.HideAI, filter.SetHideAI); err != nil {
+			return nil, err
+		}
+	}
+	if o.PreferSongs != nil {
+		if err := m.setSwitch(ctx, id, source.ConfigPreferSongs, *o.PreferSongs, songs.SetPreferSongs); err != nil {
 			return nil, err
 		}
 	}
@@ -143,20 +155,20 @@ func (m *Manager) setSyncQueue(ctx context.Context, id string, on bool) error {
 	return nil
 }
 
-// setHideAI stores the option and tells the built source.
-func (m *Manager) setHideAI(ctx context.Context, id string, filter source.AIFilter, on bool) error {
+// setSwitch stores a switch of the library's config and tells the built source.
+func (m *Manager) setSwitch(ctx context.Context, id, key string, on bool, tell func(bool)) error {
 	m.optMu.Lock()
 	defer m.optMu.Unlock()
 	lib, err := m.library(ctx, id)
 	if err != nil {
 		return err
 	}
-	if configHideAI(lib.Config) != on || lib.Config[source.ConfigHideAI] == nil {
-		if err := m.SetConfig(ctx, id, source.ConfigHideAI, on); err != nil {
+	if configOn(lib.Config, key) != on || lib.Config[key] == nil {
+		if err := m.SetConfig(ctx, id, key, on); err != nil {
 			return err
 		}
 	}
-	filter.SetHideAI(on)
+	tell(on)
 	m.PublishChanges(ctx)
 	return nil
 }

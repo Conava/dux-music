@@ -67,6 +67,17 @@ SettingsPage {
             checked: root.settings.skipSilence
             onToggled: value => PlayerService.setSetting("skipSilence", value)
         }
+
+        SettingsToggleRow {
+            visible: OnlineServices.searchable && SettingsService.has("skipNonMusic")
+            unavailableReason: I18n.tr("Add a YouTube Music library first.", "why a setting of the online service is hidden")
+            enabled: !OnlineServices.off
+            text: I18n.tr("Skip parts without music", "setting: jump over the parts of music videos without music")
+            keywords: "sponsorblock intro outro music video"
+            description: OnlineServices.off ? I18n.tr("Turn on online services first.", "why a setting of an online service is disabled") : I18n.tr("Asks SponsorBlock about played music videos.", "skip parts without music setting description")
+            checked: root.settings.skipNonMusic === true
+            onToggled: value => PlayerService.setSetting("skipNonMusic", value)
+        }
     }
 
     SettingsCard {

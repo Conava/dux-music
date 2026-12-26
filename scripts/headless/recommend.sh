@@ -84,6 +84,14 @@ wait_until "the rows of the YouTube Music library" 20 shown onlineSearchRow
 settle 1
 shot settings-dark
 expect "the check for new releases starts on" "$(checked checkReleasesRow)" true
+expect "skipping parts without music starts off" "$(checked skipNonMusicRow)" false
+read -r x y w h _ <<<"$(ask rect allOnlineRow)"
+read -r wx wy <<<"$(winat)"
+pointer "$(printf 'm %s %s\nw 30' "$((wx + x + w / 2))" "$((wy + y + h / 2))")"
+settle 1
+shot settings-end
+pointer "w -30"
+settle 1
 providers=$(providers_on)
 clickrect allOnlineRow
 wait_until "everything online to go off" 10 setting_is similarArtistsOnline False

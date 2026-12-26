@@ -293,9 +293,6 @@ func Unreachable(err error) error {
 	return fmt.Errorf("%w (%w)", ErrNoConnection, err)
 }
 
-// NeedsAccount says that err is a track only a signed-in library gets. One
-// whose turn hasn't come isn't, nor one that lacks a tool.
-func NeedsAccount(err error) bool {
-	_, held := HeldFor(err)
-	return !held && CodeOf(err, "") == ErrAgeRestricted.Code
-}
+// AgeBlocked says that err is a track the service keeps behind its age check,
+// which no way of asking gets past. One that lacks a tool isn't.
+func AgeBlocked(err error) bool { return CodeOf(err, "") == ErrAgeRestricted.Code }

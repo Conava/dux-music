@@ -118,7 +118,7 @@ function fraction(item) {
 }
 
 // the codes of tracks that were left out; a failure event with one of them shows on the track and in the summary
-const skipCodes = ["ageRestricted", "ageNotConfirmed", "trackUnavailable", "needsYtDlp", "needsJsRuntime", "saveFailed", "keepFailed"];
+const skipCodes = ["ageRestricted", "trackUnavailable", "needsYtDlp", "saveFailed", "keepFailed"];
 
 function isSkipCode(code) {
     return skipCodes.indexOf(code) >= 0;

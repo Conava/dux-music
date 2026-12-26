@@ -44,6 +44,7 @@ Singleton {
             "artistInfoOnline": true,
             "showTrayIcon": true,
             "skipSilence": false,
+            "skipNonMusic": false,
             "prefetchOnMetered": false,
             "lyrics": true,
             "lyricsAudioTiming": true,
@@ -57,7 +58,7 @@ Singleton {
             "backupInterval": "off"
         })
     // switches an older daemon doesn't report: they are in settings only once this one has
-    readonly property var laterSwitches: ["recordHistory", "recordSuggestions", "similarArtistsOnline", "onlineSearch", "checkNewReleases"]
+    readonly property var laterSwitches: ["recordHistory", "recordSuggestions", "similarArtistsOnline", "onlineSearch", "checkNewReleases", "skipNonMusic"]
     // the notice about online services was seen; true until the daemon says otherwise
     property bool servicesSeen: true
 
@@ -181,6 +182,7 @@ Singleton {
         case "artistInfoOnline":
         case "showTrayIcon":
         case "skipSilence":
+        case "skipNonMusic":
         case "prefetchOnMetered":
         case "lyrics":
         case "lyricsAudioTiming":

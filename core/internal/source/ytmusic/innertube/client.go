@@ -188,17 +188,6 @@ func (c *Client) SignedIn() bool {
 	return c.signed
 }
 
-// CookieHeader is the current session as a Cookie header, rotations
-// included; "" when the client is anonymous.
-func (c *Client) CookieHeader() string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if !c.signed {
-		return ""
-	}
-	return c.jar.Header()
-}
-
 // BrowseBody is the request body of Browse, for callers that need Post with AuthRequired.
 func BrowseBody(browseID, params string) map[string]any {
 	b := map[string]any{"browseId": browseID}
@@ -507,23 +496,6 @@ func (c *Client) absorbCookies(resp *http.Response) {
 			continue
 		}
 		if c.jar.set(ck.Name, ck.Value) == nil {
-			c.dirty = true
-		}
-	}
-	header, gen := c.dueReportLocked()
-	c.mu.Unlock()
-	c.report(header, gen)
-}
-
-// Absorb takes new values of session cookies a helper (yt-dlp) rotated, as a Cookie header.
-func (c *Client) Absorb(rotated string) {
-	var got Cookies
-	if len(rotated) > maxCookieInput || got.parseHeader(rotated) != nil {
-		return
-	}
-	c.mu.Lock()
-	for _, p := range got.pairs {
-		if old := c.jar.get(p[0]); c.signed && old != "" && p[1] != "" && old != p[1] && c.jar.set(p[0], p[1]) == nil {
 			c.dirty = true
 		}
 	}

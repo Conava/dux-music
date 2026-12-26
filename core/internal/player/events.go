@@ -95,6 +95,10 @@ func (p *Player) onProperty(name string, data json.RawMessage) {
 		p.pos = pos
 		p.timePos = posStamp{pos: pos, at: time.Now()}
 		p.countPlay(pos)
+		p.skipOfftopic(context.Background())
+		if p.pendingSeek >= 0 {
+			return
+		}
 		if math.Abs(pos-p.lastPos) >= 1 {
 			p.publishPosition()
 		}

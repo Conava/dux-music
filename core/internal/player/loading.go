@@ -373,7 +373,7 @@ func (p *Player) finishLoad(ctx context.Context, l *load, it Item, st Stream, er
 // can't play; the others of its library can. Every track gets one try until
 // something plays, so a queue of such tracks ends, also when it repeats.
 func (p *Player) passRestricted(ctx context.Context, it Item, err error, play bool) bool {
-	if !errors.Is(err, source.ErrAgeRestricted) && !errors.Is(err, source.ErrAgeNotConfirmed) || p.stopsAtEnd() {
+	if !errors.Is(err, source.ErrAgeRestricted) || p.stopsAtEnd() {
 		return false
 	}
 	p.passed[it.UID] = true

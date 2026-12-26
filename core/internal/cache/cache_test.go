@@ -125,7 +125,7 @@ func (s *server) StreamURL(_ context.Context, id string) (string, error) {
 	s.lookups++
 	return s.url + "/" + id, cmp.Or(s.refuse, s.later[id])
 }
-func (s *server) StreamsWait(bool) time.Duration {
+func (s *server) StreamsWait() time.Duration {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.wait
@@ -889,12 +889,6 @@ func TestARefusalHoldsDownloadsUpAndLosesNone(t *testing.T) {
 			time.Sleep(50 * time.Millisecond)
 			e.cat.set(func(c *catalog) { assert.Equal(t, 1, c.lookups, "one track is asked for, not every one") })
 		}},
-		{"an age-restricted track", func(c *catalog) {
-			c.wait = time.Hour
-			c.later = map[string]error{"a": heldError{source.ErrAgeRestricted}}
-		}, func(t *testing.T, e *env) {
-			require.Eventually(t, func() bool { return len(cached(t, e.c)) == 2 }, testenv.Wait, 10*time.Millisecond, "the others pass")
-		}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			e := setup(t, "", nil, nil)
@@ -911,37 +905,27 @@ func TestARefusalHoldsDownloadsUpAndLosesNone(t *testing.T) {
 	}
 }
 
-// A rule over many age-restricted tracks asks the service at a steady pace,
-// and each one given up isn't asked for again.
+// A rule over many age-restricted tracks asks the service at a steady pace.
 func TestDownloadsFromAServiceWithAGateAreSpacedOut(t *testing.T) {
 	e := setup(t, "", nil, nil)
 	e.c.pause, e.c.poll = 60*time.Millisecond, 5*time.Millisecond
 	e.setRules(t, album("A1"), album("A2"))
-	e.cat.set(func(c *catalog) { c.refuse, c.wait = heldError{source.ErrAgeRestricted}, time.Hour })
+	e.cat.set(func(c *catalog) { c.refuse = source.ErrAgeRestricted })
 	start := time.Now()
 	e.c.Start()
 	e.c.Sync(context.Background(), e.lib, all)
 	require.Eventually(t, func() bool { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return e.cat.lookups == 3 }, testenv.Wait, time.Millisecond)
-	assert.GreaterOrEqual(t, time.Since(start), 3*e.c.pause)
+	assert.GreaterOrEqual(t, time.Since(start), 2*e.c.pause)
 	short, cancel := context.WithTimeout(context.Background(), time.Millisecond)
 	defer cancel()
 	assert.Error(t, e.m.Pacer(e.lib).Wait(short, 0), "other downloads from it wait too")
-
-	e.setRules(t)
-	e.c.Sync(context.Background(), e.lib, none)
-	_, waits := e.c.board.Waits(source.Ref{Library: e.lib, ID: "a"})
-	assert.False(t, waits, "what waited for the rules is forgotten")
 }
 
-type gaveUp struct{ source.CodeError }
-
-func (gaveUp) GivenUp() bool { return true }
-
-func TestRulesLeaveGivenUpTracksAlone(t *testing.T) {
+func TestRulesLeaveAgeBlockedTracksAlone(t *testing.T) {
 	ctx := context.Background()
 	e := setup(t, "", nil, nil)
 	e.setRules(t, album("A1"))
-	e.cat.set(func(c *catalog) { c.later = map[string]error{"a": gaveUp{source.ErrAgeNotConfirmed}} })
+	e.cat.set(func(c *catalog) { c.later = map[string]error{"a": source.ErrAgeRestricted} })
 	e.c.Start()
 	lookups := func() int { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return e.cat.lookups }
 	idle := func() {
@@ -967,7 +951,4 @@ func TestRulesLeaveGivenUpTracksAlone(t *testing.T) {
 	require.NoError(t, e.c.Keep(ctx, []source.Ref{ref}, true))
 	idle()
 	assert.Equal(t, asked+1, lookups(), "by hand")
-	e.c.giveUp(ctx, ref)
-	e.c.SignedIn(ctx, e.lib)
-	assert.Empty(t, e.c.givenUp)
 }

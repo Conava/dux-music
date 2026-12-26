@@ -33,10 +33,10 @@ const (
 
 // Gate says how long the service of a library refuses streams still; see
 // source.StreamGate.
-type Gate func(library string, ageRestricted bool) time.Duration
+type Gate func(library string) time.Duration
 
-// Board holds what waits: whole libraries, and single tracks that need the
-// session. It is safe for concurrent use.
+// Board holds what waits: whole libraries, and single tracks. It is safe for
+// concurrent use.
 type Board struct {
 	// Plain is the wait when nothing says how long.
 	Plain time.Duration
@@ -48,12 +48,7 @@ type Board struct {
 	libraries map[string]entry
 	tracks    map[source.Ref]entry
 	// open are the gates that let downloads through at the last Look.
-	open map[gateKey]bool
-}
-
-type gateKey struct {
-	library       string
-	ageRestricted bool
+	open map[string]bool
 }
 
 type entry struct {
@@ -66,7 +61,7 @@ type entry struct {
 
 // New returns an empty Board.
 func New(gate Gate) *Board {
-	return &Board{Plain: plainWait, gate: gate, now: time.Now, libraries: map[string]entry{}, tracks: map[source.Ref]entry{}, open: map[gateKey]bool{}}
+	return &Board{Plain: plainWait, gate: gate, now: time.Now, libraries: map[string]entry{}, tracks: map[source.Ref]entry{}, open: map[string]bool{}}
 }
 
 // Later notes that ref failed with err, and says whether it can still be
@@ -75,26 +70,18 @@ func (b *Board) Later(ref source.Ref, err error) bool {
 	held, isHeld := source.HeldFor(err)
 	refused := source.ConnectionRefused(err)
 	var gate time.Duration
-	restricted := isHeld && errors.Is(err, source.ErrAgeRestricted)
-	if restricted || refused {
-		gate = b.gate(ref.Library, restricted)
+	if refused {
+		gate = b.gate(ref.Library)
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	now := b.now()
 	switch {
-	case restricted:
-		e := entry{until: now.Add(max(held, minWait)), gated: gate > 0}
-		delete(b.open, gateKey{ref.Library, true})
-		if refused {
-			e.code = refusedCode(err)
-		}
-		b.tracks[ref] = e
 	case refused:
 		e := entry{code: refusedCode(err), until: now.Add(b.Plain)}
 		if gate > 0 {
 			e.until, e.gated = now.Add(gate), true
-			delete(b.open, gateKey{ref.Library, false})
+			delete(b.open, ref.Library)
 		}
 		b.libraries[ref.Library] = e
 	case isHeld:
@@ -145,20 +132,15 @@ func (b *Board) HoldTrack(ref source.Ref, code string, d time.Duration) {
 // for the calls of Waits that follow.
 func (b *Board) Look() {
 	b.mu.Lock()
-	ask := map[gateKey]bool{}
+	ask := map[string]bool{}
 	for lib, e := range b.libraries {
 		if e.gated {
-			ask[gateKey{lib, false}] = true
-		}
-	}
-	for ref, e := range b.tracks {
-		if e.gated {
-			ask[gateKey{ref.Library, true}] = true
+			ask[lib] = true
 		}
 	}
 	b.mu.Unlock()
-	for k := range ask {
-		ask[k] = b.gate(k.library, k.ageRestricted) <= 0
+	for lib := range ask {
+		ask[lib] = b.gate(lib) <= 0
 	}
 	b.mu.Lock()
 	b.open = ask
@@ -178,20 +160,20 @@ func (b *Board) Waits(ref source.Ref) (code string, waits bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if e, ok := b.libraries[ref.Library]; ok {
-		if b.holds(e, gateKey{ref.Library, false}) {
+		if b.holds(e, ref.Library) {
 			return e.code, true
 		}
 		delete(b.libraries, ref.Library)
 	}
-	if e, ok := b.tracks[ref]; ok && b.holds(e, gateKey{ref.Library, true}) {
+	if e, ok := b.tracks[ref]; ok && b.holds(e, ref.Library) {
 		return e.code, true
 	}
 	return "", false
 }
 
-func (b *Board) holds(e entry, k gateKey) bool {
+func (b *Board) holds(e entry, library string) bool {
 	if e.gated {
-		return !b.open[k]
+		return !b.open[library]
 	}
 	return b.now().Before(e.until)
 }

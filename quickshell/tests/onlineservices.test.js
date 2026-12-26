@@ -98,4 +98,15 @@ function apply(s, c) {
     }
 }
 
+// skipping parts without music asks SponsorBlock: the switch for all turns it off and back, a fresh start leaves it off
+{
+    const before = state();
+    before.settings.skipNonMusic = true;
+    const off = O.changes(before, false, null);
+    assert.strictEqual(off.settings.skipNonMusic, false);
+    const quiet = apply(before, off);
+    assert.strictEqual(O.changes(quiet, true, off.memory).settings.skipNonMusic, true);
+    assert.strictEqual("skipNonMusic" in O.changes(quiet, true, null).settings, false);
+}
+
 console.log("onlineservices.test.js: ok");

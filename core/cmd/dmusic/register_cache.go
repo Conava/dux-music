@@ -113,10 +113,6 @@ func cacheFeature() (feature, func() *cache.Cache) {
 							c.Spawn(func() { c.LibrariesChanged(d.Ctx) })
 						default:
 						}
-					case "signedIn":
-						if lib, _ := ev["library"].(string); lib != "" {
-							c.SignedIn(d.Ctx, lib)
-						}
 					case "scanDone", "accountChanged":
 						// A walk takes favorites in without a marks event, and
 						// another account has other favorites.

@@ -178,7 +178,6 @@ slow_off() { rm -f "$W/ytm/hold"; }
 stall_on() { echo 4000 >"$W/ytm/slowmedia"; }
 stall_off() { rm -f "$W/ytm/slowmedia"; }
 transfer_journey album "$album" 2 1
-rm -f "$W/ytm/aged"
 
 # 5c. marks in one list: a kept track, one that is only being saved, which has none, and one left out
 rpc cache.keep "{\"tracks\":[\"$lib:headless401\",\"$lib:headless403\"],\"keep\":true}" >/dev/null
@@ -194,7 +193,8 @@ shot anon-marks
 marks=$(ask props TransferMark text)
 fact "a kept track is marked" "$(echo "$marks" | grep -o '"Cached"' | wc -l)" 1
 fact "a track being saved to a folder is not" "$(echo "$marks" | grep -o '"[^"]\+"' | wc -l)" 2
-fact "a left-out track says why" "$(echo "$marks" | grep -c 'age-restricted')" 1
+fact "a left-out track says why" "$(echo "$marks" | grep -ci 'age-restricted')" 1
+rm -f "$W/ytm/aged"
 stall_off
 wait_until "the second file" 60 eq 1 files "$W/marks"
 

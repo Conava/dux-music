@@ -399,18 +399,10 @@ Singleton {
         case "needsYtDlp":
             return I18n.tr("Couldn't play this track. Installing yt-dlp may help.", "why a track can't play");
         case "ageRestricted":
-            return I18n.tr("Log in to play age-restricted tracks.", "why a track can't play");
-        case "ageNotConfirmed":
-            return I18n.tr("YouTube hasn't confirmed this account's age", "why an age-restricted track can't play or be downloaded");
-        case "needsJsRuntime":
-            return I18n.tr("Couldn't play this age-restricted track. Installing Deno may help.", "why a track can't play");
+            return I18n.tr("Age-restricted tracks can't be played or downloaded.", "why a track can't play or be downloaded");
         case "botCheck":
         case "tooManyRequests":
             return I18n.tr("YouTube refused this connection. Try again later or without a VPN.", "why a track can't play");
-        case "refusedNeedsYtDlp":
-            return I18n.tr("YouTube refused this connection. Installing yt-dlp may help.", "why a track can't play");
-        case "refusedNeedsJsRuntime":
-            return I18n.tr("YouTube refused this connection. Installing Deno may help.", "why a track can't play");
         case "trackUnavailable":
             return I18n.tr("This track is unavailable", "why a track can't play");
         case "noConnection":

@@ -53,6 +53,9 @@ type Info struct {
 	// SyncQueue is the Sync play queue option, set only for a server that
 	// keeps one.
 	SyncQueue *bool `json:"syncQueue,omitempty"`
+	// PreferSongs is the option to play songs in place of music videos, set
+	// only for a source that knows which is which.
+	PreferSongs *bool `json:"preferSongs,omitempty"`
 }
 
 const (
@@ -332,7 +335,10 @@ func (m *Manager) build(lib source.Library) {
 		src, err = m.registry.Build(lib, m.env)
 	}
 	if f, ok := src.(source.AIFilter); ok && err == nil {
-		f.SetHideAI(configHideAI(lib.Config))
+		f.SetHideAI(configOn(lib.Config, source.ConfigHideAI))
+	}
+	if r, ok := src.(source.SongRadio); ok && err == nil {
+		r.SetPreferSongs(configOn(lib.Config, source.ConfigPreferSongs))
 	}
 	if s, ok := src.(Starter); ok && err == nil {
 		s.Start()
@@ -431,12 +437,16 @@ func (m *Manager) List(ctx context.Context) ([]Info, error) {
 			info.SyncFavorites = &on
 		}
 		if _, ok := src.(source.AIFilter); built && ok {
-			on := configHideAI(lib.Config)
+			on := configOn(lib.Config, source.ConfigHideAI)
 			info.HideAI = &on
 		}
 		if built && slices.Contains(info.Capabilities, source.CapPlayQueue) {
 			on := configSyncQueue(lib.Config)
 			info.SyncQueue = &on
+		}
+		if _, ok := src.(source.SongRadio); built && ok {
+			on := configOn(lib.Config, source.ConfigPreferSongs)
+			info.PreferSongs = &on
 		}
 		out = append(out, info)
 	}

@@ -9,7 +9,20 @@ import (
 )
 
 func (p *Player) Seek(ctx context.Context, pos float64, relative bool) error {
-	return p.do(ctx, func(ctx context.Context) error { return p.seek(ctx, pos, relative) })
+	return p.do(ctx, func(ctx context.Context) error {
+		to := pos
+		if relative {
+			to += p.pos
+		}
+		if p.active && p.loaded {
+			// Before the seek: an end set at an outro would act on it.
+			p.keepSought(ctx, max(to, 0))
+		}
+		err := p.seek(ctx, pos, relative)
+		// Again from the new position: back before an outro, it ends there.
+		p.applyEnd(ctx)
+		return err
+	})
 }
 
 func (p *Player) seek(ctx context.Context, pos float64, relative bool) error {

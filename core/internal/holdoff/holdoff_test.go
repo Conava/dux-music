@@ -21,7 +21,7 @@ func (h held) Unwrap() error          { return h.error }
 
 // A gate that is open already must not let a refused queue run hot.
 func TestARefusalWithoutAGateWaitsAllTheSame(t *testing.T) {
-	board := New(func(string, bool) time.Duration { return 0 })
+	board := New(func(string) time.Duration { return 0 })
 	ref := source.Ref{Library: "yt", ID: "a"}
 	assert.True(t, board.Later(ref, source.ErrBotCheck))
 	_, waits := board.Waits(ref)
@@ -44,9 +44,7 @@ func TestBoard(t *testing.T) {
 		{"too many requests", source.ErrTooManyRequests, true, 15 * time.Minute, "tooManyRequests", true, true},
 		{"held back", held{source.ErrRateLimited, 30 * time.Second}, true, 30 * time.Second, "rateLimited", true, false},
 		{"offline", source.ErrNoConnection, true, plainWait, "noConnection", true, false},
-		{"its turn hasn't come", held{age, time.Minute}, true, time.Minute, "", false, true},
-		{"signed runs pause", held{fmt.Errorf("%w %w", age, source.ErrBotCheck), time.Minute}, true, time.Minute, "botCheck", false, true},
-		{"age-restricted without a session", age, false, 0, "", false, false},
+		{"age-restricted", age, false, 0, "", false, false},
 		{"unavailable", source.ErrTrackUnavailable, false, 0, "", false, false},
 		{"anything else", errors.New("no"), false, 0, "", false, false},
 	}
@@ -54,7 +52,7 @@ func TestBoard(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			now := time.Unix(1_800_000_000, 0)
 			gate := 15 * time.Minute
-			board := New(func(string, bool) time.Duration { return gate })
+			board := New(func(string) time.Duration { return gate })
 			board.now = func() time.Time { return now }
 			waits := func(ref source.Ref) bool { board.Look(); _, w := board.Waits(ref); return w }
 			assert.Equal(t, tt.later, board.Later(a, tt.err))
@@ -70,7 +68,7 @@ func TestBoard(t *testing.T) {
 			assert.True(t, waits(a))
 			if tt.opensEarlier {
 				now = now.Add(time.Hour)
-				assert.True(t, waits(a), "another track had the turn")
+				assert.True(t, waits(a), "the gate is still shut")
 			}
 			gate = 0
 			assert.Equal(t, !tt.opensEarlier, waits(a))
@@ -83,11 +81,8 @@ func TestBoard(t *testing.T) {
 // A queue of a thousand waiting tracks asks its service's gate once a look.
 func TestALookAsksEachGateOnce(t *testing.T) {
 	asked := 0
-	board := New(func(string, bool) time.Duration { asked++; return time.Hour })
-	age := held{source.ErrAgeRestricted, time.Minute}
-	for i := range 1000 {
-		board.Later(source.Ref{Library: "yt", ID: fmt.Sprint(i)}, age)
-	}
+	board := New(func(string) time.Duration { asked++; return time.Hour })
+	board.Later(source.Ref{Library: "yt", ID: "0"}, source.ErrBotCheck)
 	asked = 0
 	board.Look()
 	for i := range 1000 {
@@ -97,11 +92,15 @@ func TestALookAsksEachGateOnce(t *testing.T) {
 	assert.Equal(t, 1, asked)
 
 	// Forgotten ones leave nothing behind.
+	for i := range 1000 {
+		board.HoldTrack(source.Ref{Library: "yt", ID: fmt.Sprint(i)}, "", time.Minute)
+	}
 	for i := range 999 {
 		board.Forget(source.Ref{Library: "yt", ID: fmt.Sprint(i)})
 	}
 	assert.Len(t, board.tracks, 1)
 	board.Drop("yt")
+	assert.Empty(t, board.tracks)
 	asked = 0
 	board.Look()
 	assert.Zero(t, asked)
@@ -119,7 +118,7 @@ func TestAwayCountsOnlyAServerThatCannotBeReached(t *testing.T) {
 		"behind a gate":   {source.ErrNoConnection, true, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			b := New(func(string, bool) time.Duration { return 0 })
+			b := New(func(string) time.Duration { return 0 })
 			v, ok := b.Away(&Tally{}, "srv", ref, tt.err, tt.gated, func() bool { return true })
 			assert.Equal(t, tt.want, ok)
 			_, waits := b.Waits(ref)

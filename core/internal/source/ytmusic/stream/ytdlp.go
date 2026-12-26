@@ -2,7 +2,6 @@ package stream
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -48,65 +47,12 @@ type ytdlpInfo struct {
 	} `json:"requested_formats"`
 }
 
+var errNoYtDlp = errors.New("no yt-dlp")
+
 // viaYtDlp asks yt-dlp, anonymously and without its user configuration, for
 // the audio of the video. Its URL gets the same checks as the native one.
 func (r *Resolver) viaYtDlp(ctx context.Context, id string, prefer Prefer) (Format, error) {
-	return r.ytdlpFormat(ctx, id, prefer, nil)
-}
-
-// What a signed run can lack.
-var (
-	errNoSession  = errors.New("no session")
-	errNoYtDlp    = errors.New("no yt-dlp")
-	errBadSession = errors.New("the session can't be passed to yt-dlp")
-)
-
-// signedSetup gathers what a signed run needs, or names what is missing.
-func (r *Resolver) signedSetup() (*signedRun, error) {
-	var header string
-	if r.session != nil {
-		header = r.session()
-	}
-	if header == "" {
-		return nil, errNoSession
-	}
-	cookies, ok := netscapeCookies(header, time.Now())
-	switch {
-	case !ok:
-		return nil, errBadSession
-	case r.ytdlp == "":
-		return nil, errNoYtDlp
-	case r.deno == "":
-		return nil, errNoRuntime
-	}
-	return &signedRun{cookies: cookies, runtime: r.deno, by: accountOf(header)}, nil
-}
-
-var errNoRuntime = errors.New("no JavaScript runtime for yt-dlp")
-
-// signedRun is what a yt-dlp run with a session needs besides the video.
-type signedRun struct {
-	cookies string // Netscape cookies.txt text
-	runtime string // path of deno
-	by      account
-}
-
-// account tells one sign-in from another without keeping anything of it.
-type account [sha256.Size]byte
-
-// accountOf digests the cookie that stays the same for as long as a sign-in
-// lasts, while others next to it rotate.
-func accountOf(header string) account {
-	for _, part := range strings.Split(header, ";") {
-		if v, ok := strings.CutPrefix(strings.TrimSpace(part), "SAPISID="); ok {
-			return sha256.Sum256([]byte(v))
-		}
-	}
-	return account{}
-}
-
-func (r *Resolver) ytdlpFormat(ctx context.Context, id string, prefer Prefer, signed *signedRun) (Format, error) {
-	out, err := r.runYtDlp(ctx, id, prefer, signed)
+	out, err := r.runYtDlp(ctx, id, prefer)
 	if err != nil {
 		return Format{}, err
 	}
@@ -175,24 +121,14 @@ func ytdlpSelector(prefer Prefer) string {
 	return "bestaudio[acodec=opus]/bestaudio"
 }
 
-// runYtDlp runs the binary with argv only, a deadline and capped output. A
-// session reaches it as a cookies file in a private directory that is gone
-// when the run ends; yt-dlp's rotations go to Rotated first.
-func (r *Resolver) runYtDlp(ctx context.Context, id string, prefer Prefer, signed *signedRun) ([]byte, error) {
+// runYtDlp runs the binary with argv only, a deadline and capped output. It is
+// given no cookies, and its user configuration, which could name some, is
+// ignored.
+func (r *Resolver) runYtDlp(ctx context.Context, id string, prefer Prefer) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, r.ytdlpTimeout)
 	defer cancel()
-	args := []string{"--ignore-config", "-J", "--no-warnings", "--no-playlist", "-f", ytdlpSelector(prefer)}
-	var cookieFile string
-	if signed != nil {
-		file, remove, err := writeCookieFile(signed.cookies)
-		if err != nil {
-			return nil, err
-		}
-		defer remove()
-		cookieFile = file
-		args = append(args, "--cookies", file, "--js-runtimes", "deno:"+signed.runtime)
-	}
-	cmd := exec.CommandContext(ctx, r.ytdlp, append(args, "--", "https://music.youtube.com/watch?v="+id)...)
+	cmd := exec.CommandContext(ctx, r.ytdlp, "--ignore-config", "-J", "--no-warnings", "--no-playlist",
+		"-f", ytdlpSelector(prefer), "--", "https://music.youtube.com/watch?v="+id)
 	cmd.Env = append(os.Environ(), netproxy.Default.ChildEnv()...)
 	cmd.WaitDelay = ytdlpWaitDelay
 	// Its own process group, so that the runtime it starts, or the program a
@@ -218,12 +154,6 @@ func (r *Resolver) runYtDlp(ctx context.Context, id string, prefer Prefer, signe
 	awaitExit(cmd.Process.Pid)
 	_ = killGroup(cmd.Process.Pid)
 	waitErr := cmd.Wait()
-	// Only a run that ended by itself finished writing the file.
-	if cookieFile != "" && r.rotated != nil && !tooBig && ctx.Err() == nil && cmd.ProcessState != nil && cmd.ProcessState.Exited() {
-		if h := rotatedCookies(signed.cookies, cookieFile); h != "" {
-			r.rotated(h)
-		}
-	}
 	switch {
 	case tooBig:
 		return nil, fmt.Errorf("yt-dlp printed more than %d MiB", ytdlpMaxOutput>>20)
@@ -235,7 +165,7 @@ func (r *Resolver) runYtDlp(ctx context.Context, id string, prefer Prefer, signe
 	case readErr != nil:
 		return nil, readErr
 	case waitErr != nil:
-		return nil, ytdlpFailure(stderr.String(), signed != nil)
+		return nil, ytdlpFailure(stderr.String())
 	}
 	return out, nil
 }
@@ -261,14 +191,9 @@ func awaitExit(pid int) {
 // or "yt-dlp: error: <reason>" for its arguments.
 var ytdlpError = regexp.MustCompile(`(?m)^(?:ERROR|[^\s:/]+: error): (?:\[[^\]\n]*\] (?:[^\s:]+: )?)?(.+)$`)
 
-// ytdlpFailure turns what a failed run printed into an error. The reason of a
-// signed run is left out unless it is one of those known here, as it may
-// speak of the account.
-func ytdlpFailure(stderr string, signed bool) error {
+// ytdlpFailure turns what a failed run printed into an error.
+func ytdlpFailure(stderr string) error {
 	msg := strings.ToLower(stderr)
-	if signed && strings.Contains(msg, "confirm your age") {
-		return source.ErrAgeNotConfirmed
-	}
 	for _, w := range unavailableWords {
 		if strings.Contains(msg, "video "+w) || strings.Contains(msg, w+" video") {
 			return fmt.Errorf("%w: yt-dlp says so", ErrUnavailable)
@@ -288,7 +213,7 @@ func ytdlpFailure(stderr string, signed bool) error {
 	// The first sentence says what happened, the rest how to report it.
 	reason, _, _ = strings.Cut(reason, ". ")
 	reason, _, _ = strings.Cut(reason, ";")
-	if reason = shorten(reason); signed || reason == "" {
+	if reason = shorten(reason); reason == "" {
 		return errors.New("yt-dlp failed")
 	}
 	return errors.New(reason)

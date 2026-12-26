@@ -40,6 +40,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/source/local"
 	"github.com/Conava/dux-music/core/internal/source/subsonic"
 	"github.com/Conava/dux-music/core/internal/source/ytmusic"
+	"github.com/Conava/dux-music/core/internal/sponsorblock"
 	"github.com/Conava/dux-music/core/internal/sysvol"
 	"github.com/Conava/dux-music/core/internal/window"
 )
@@ -207,6 +208,7 @@ func runDaemon() (*relaunch, error) {
 			return sh.Feed, err
 		},
 		StatePath: filepath.Join(stateDir, "player-state.json"),
+		Offtopic:  offtopicSpans(libs.MusicVideo, sponsorblock.New(sponsorblock.Service, filepath.Join(cacheDir, "sponsorblock"), "dmusic/"+Version)),
 		Options:   proxies.playerOptions(prefs.Get()),
 		System:    system,
 	})

@@ -59,6 +59,9 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 	if _, ok := config[source.ConfigHideAI]; ok {
 		return source.Library{}, errors.New("hiding AI-generated music is changed with the library's options")
 	}
+	if _, ok := config[source.ConfigPreferSongs]; ok {
+		return source.Library{}, errors.New("preferring songs is changed with the library's options")
+	}
 	m.await(ctx, id)
 	lib, err := m.library(ctx, id)
 	if err != nil {
@@ -242,7 +245,6 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 		_ = m.forgetAccount(ctx, lib)
 	}
 	m.check(ctx, lib)
-	m.sessionAccepted(id, secrets)
 	m.PublishChanges(ctx)
 	return lib, nil
 }

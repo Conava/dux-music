@@ -184,13 +184,6 @@ func (r *Runner) CancelPending(ctx context.Context, folder string) (int, error) 
 	return int(n), err
 }
 
-// SignedIn lets rules try the tracks again that were out of the old session's
-// reach.
-func (r *Runner) SignedIn(lib string) {
-	r.exec("DELETE FROM given_up WHERE library = ?", lib)
-	r.exec("DELETE FROM skipped WHERE library = ?", lib)
-}
-
 // without is list less id, as a new one: the worker reads the old one.
 func without(list []string, id string) []string {
 	return slices.DeleteFunc(slices.Clone(list), func(x string) bool { return x == id })

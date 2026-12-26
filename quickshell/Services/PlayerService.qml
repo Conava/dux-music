@@ -143,7 +143,7 @@ Singleton {
         }, true);
     }
 
-    readonly property var _namedFailures: ["ageRestricted", "ageNotConfirmed", "needsJsRuntime", "needsYtDlp", "botCheck", "tooManyRequests", "refusedNeedsYtDlp", "refusedNeedsJsRuntime", "trackUnavailable", "noConnection", "timedOut"]
+    readonly property var _namedFailures: ["ageRestricted", "needsYtDlp", "botCheck", "tooManyRequests", "trackUnavailable", "noConnection", "timedOut"]
     function _namedFailure(code) {
         return _namedFailures.indexOf(code) >= 0;
     }

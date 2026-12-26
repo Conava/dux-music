@@ -306,7 +306,7 @@ func TestATrackThatNeedsAnAccountIsSkipped(t *testing.T) {
 	assert.Equal(t, map[string]any{"type": "done", "saved": 2, "failed": 0, "skipped": 1}, e.last())
 	assert.NotContains(t, e.eventTypes(), "failed")
 
-	// A rule leaves it alone until the user signs in.
+	// A rule leaves it alone.
 	_, err = e.r.AddRule(t.Context(), Rule{Library: lib, Kind: KindAlbum, ItemID: "A1", Folder: e.folder})
 	require.NoError(t, err)
 	e.idle(t)
@@ -314,12 +314,6 @@ func TestATrackThatNeedsAnAccountIsSkipped(t *testing.T) {
 	e.r.LibraryScanned(lib)
 	e.idle(t)
 	assert.Equal(t, asked, e.asked())
-	e.cat.set(func() { e.cat.refused = nil })
-	e.r.SignedIn(lib)
-	e.r.LibraryScanned(lib)
-	e.idle(t)
-	assert.Equal(t, transfer.Done, e.track(t, lib, "a").State)
-	assert.Equal(t, 3, e.state(t, ref).Done)
 }
 
 func TestSavingByHandBringsADeletedFileBackAndARuleDoesNot(t *testing.T) {

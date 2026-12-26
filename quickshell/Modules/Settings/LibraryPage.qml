@@ -188,6 +188,20 @@ Column {
     }
 
     property var pendingHideAI: null
+    property var pendingPreferSongs: null
+
+    function setPreferSongs(value) {
+        const id = libraryId;
+        pendingPreferSongs = value;
+        CatalogService.setLibraryOptions(id, {
+            "preferSongs": value
+        }, reply => {
+            if (root?.libraryId === id)
+                root.pendingPreferSongs = null;
+            if (reply.error)
+                DaemonBridge.notice(I18n.tr("Couldn't change the library", "toast when turning a library on or off fails"));
+        });
+    }
 
     function setHideAI(value) {
         const id = libraryId;
@@ -208,6 +222,7 @@ Column {
         pendingQueue = null;
         pendingSubfolders = null;
         pendingHideAI = null;
+        pendingPreferSongs = null;
     }
     // the settings search's section for this page's rows: the page header shows the name
     readonly property string searchSection: library?.name ?? ""
@@ -323,6 +338,18 @@ Column {
             toggling: root.pendingHideAI !== null
             checked: root.pendingHideAI ?? root.library?.hideAI ?? true
             onToggled: value => root.setHideAI(value)
+        }
+
+        SettingsToggleRow {
+            objectName: "preferSongsRow"
+            // the daemon reports the option only for a source that tells songs from videos
+            visible: root.library?.preferSongs !== undefined
+            enabled: root.pendingPreferSongs === null
+            text: I18n.tr("Prefer songs over videos", "setting: radios play the song in place of its music video")
+            keywords: "music video radio autoplay"
+            description: I18n.tr("In radios and autoplay.", "where songs are preferred over videos")
+            checked: root.pendingPreferSongs ?? root.library?.preferSongs ?? true
+            onToggled: value => root.setPreferSongs(value)
         }
 
         Repeater {

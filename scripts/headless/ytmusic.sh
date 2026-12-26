@@ -230,7 +230,7 @@ settle 0.5
 shot ytm-refused
 fact "one notice for one refused play" "$(ask notices | grep -c "YouTube refused this connection")" 1
 fact "a refused play stops on its track" "$(rpc player.status '{}' | jsonq '(d["state"], d["index"])')" "('stopped', 0)"
-fact "the code without yt-dlp" "$(play_code)" refusedNeedsYtDlp
+fact "the code" "$(play_code)" botCheck
 for _ in 1 2 3 4 5 6; do play_code >/dev/null; done
 asked=$(($(player_calls) - calls_before))
 fact "8 refused plays ask the player 5 times at most" "$([ "$asked" -le 5 ] && echo yes || echo "$asked")" yes
@@ -320,7 +320,7 @@ pointer w 60
 settle 1
 shot ytm-save-waits
 fact "nothing is written while it waits" "$(find "$W/once" -type f | wc -l)" 0
-fact "three waiting tracks ask the player once" "$(($(player_calls) - calls_before))" 1
+fact "three waiting tracks ask for one of them alone, once per client" "$(($(player_calls) - calls_before))" 2
 # the rows say they wait, and a kept album's button too
 rpc cache.addRule "{\"library\":\"$lib\",\"kind\":\"album\",\"id\":\"$album\"}" >/dev/null
 TJ_KIND=album TJ_ID=$album

@@ -153,6 +153,12 @@ SettingsPage {
         }
 
         SettingsLinkRow {
+            title: "SponsorBlock"
+            subtitle: I18n.tr("Parts without music in videos (CC BY-NC-SA 4.0)", "about page credit")
+            url: "https://sponsor.ajay.app"
+        }
+
+        SettingsLinkRow {
             title: "MusicBrainz"
             subtitle: I18n.tr("Artist identification", "about page credit")
             url: "https://musicbrainz.org"

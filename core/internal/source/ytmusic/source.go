@@ -74,8 +74,7 @@ type streamer interface {
 type formatResolver interface {
 	Resolve(ctx context.Context, videoID string, prefer stream.Prefer) (stream.Format, error)
 	Loudness(videoID string) (float64, bool)
-	SessionAccepted()
-	StreamsWait(ageRestricted bool) time.Duration
+	StreamsWait() time.Duration
 }
 
 // Source is one signed-in YouTube Music account. A library used without an
@@ -136,8 +135,6 @@ var (
 	_ source.DueStreams     = (*Source)(nil)
 	_ source.StreamGate     = (*Source)(nil)
 
-	_ source.SessionAccepter = (*Source)(nil)
-
 	_ source.OnlineCatalog     = (*Source)(nil)
 	_ source.Recommendations   = (*Source)(nil)
 	_ source.Explorer          = (*Source)(nil)
@@ -154,6 +151,7 @@ var (
 	_ source.TrackBatch        = (*Source)(nil)
 	_ source.CapabilityFilter  = (*Source)(nil)
 	_ source.AIFilter          = (*Source)(nil)
+	_ source.SongRadio         = (*Source)(nil)
 )
 
 // Factory builds a library. It needs neither config nor secrets, so the
@@ -181,7 +179,7 @@ func build(lib source.Library, env source.Env, base string) (*Source, error) {
 		}
 		cookies = v
 	}
-	conn := connTo(base, env.StateDir)
+	conn := connTo(base)
 	opts := innertube.Options{Cookies: cookies, Lang: source.SystemLanguage(), Identity: identityOf(lib.Config), Base: base, Transport: conn.Link, Rate: clientRate}
 	if env.Secrets != nil && !anonymous {
 		// The client never overlaps these calls, so kept needs no lock.
@@ -229,12 +227,11 @@ func build(lib source.Library, env source.Env, base string) (*Source, error) {
 	}
 	s.covers = &http.Client{Transport: conn.Link, Timeout: source.CallTimeout, CheckRedirect: s.coverRedirect}
 	// A harness base replaces YouTube, so a real yt-dlp must stay out of it.
-	var ytdlp, deno string
+	var ytdlp string
 	if base == "" {
 		ytdlp, _ = exec.LookPath("yt-dlp")
-		deno, _ = exec.LookPath("deno")
 	}
-	resolver := stream.New(stream.Options{Base: base, Conn: conn, YtDlp: ytdlp, JSRuntime: deno, Session: client.CookieHeader, Rotated: client.Absorb})
+	resolver := stream.New(stream.Options{Base: base, Conn: conn, YtDlp: ytdlp})
 	s.streams, s.formats = stream.NewProxy(resolver), resolver
 	s.writer = newWriter(client)
 	s.writer.library = lib.ID
@@ -261,27 +258,18 @@ var conns sync.Map
 
 // connTo is the connection to the service at base. Every Source shares it, as
 // saving a library builds a new one on the same network.
-func connTo(base, stateDir string) *stream.Conn {
+func connTo(base string) *stream.Conn {
 	if c, ok := conns.Load(base); ok {
 		return c.(*stream.Conn)
 	}
-	var state string
-	if stateDir != "" {
-		state = filepath.Join(stateDir, "youtube-music-pauses.json")
-	}
-	c, _ := conns.LoadOrStore(base, stream.NewConn(link.New(), state))
+	c, _ := conns.LoadOrStore(base, stream.NewConn(link.New()))
 	return c.(*stream.Conn)
 }
 
 func (s *Source) Library() source.Library { return s.lib }
 
-// SessionAccepted implements source.SessionAccepter.
-func (s *Source) SessionAccepted() { s.formats.SessionAccepted() }
-
 // StreamsWait implements source.StreamGate.
-func (s *Source) StreamsWait(ageRestricted bool) time.Duration {
-	return s.formats.StreamsWait(ageRestricted)
-}
+func (s *Source) StreamsWait() time.Duration { return s.formats.StreamsWait() }
 
 // StreamsDue implements source.DueStreams.
 func (s *Source) StreamsDue(ids []string) { s.streams.SetDue(ids) }
@@ -290,8 +278,8 @@ func (s *Source) StreamsDue(ids []string) { s.streams.SetDue(ids) }
 func (s *Source) StreamFailure(id string) error { return s.streams.Failure(id) }
 
 // Close ends the reads running detached, stops the stream proxy and the
-// lookups in progress, a yt-dlp run with the session included, flushes a
-// held-back rotation and gives up the AI filter.
+// lookups in progress, a yt-dlp run included, flushes a held-back rotation and
+// gives up the AI filter.
 func (s *Source) Close() (err error) {
 	s.closing.Do(func() {
 		if !s.work.Close(closeWait) {

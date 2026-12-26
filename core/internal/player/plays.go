@@ -20,6 +20,7 @@ func (p *Player) resetPlay(pos float64) {
 // same listen and must not count twice.
 func (p *Player) beginPlay(uid uint64, start, at float64) {
 	p.notePlayed(uid)
+	p.askOfftopic(uid)
 	reload := p.reloading == uid
 	p.reloading = 0
 	if uid == p.playUID && (start > 0 || reload) {
@@ -101,7 +102,7 @@ func (p *Player) countPlay(pos float64) {
 	}
 	need := maxNeeded
 	if p.dur > 0 {
-		need = min(p.dur/2, maxNeeded)
+		need = min((p.dur-p.cutLength())/2, maxNeeded)
 	}
 	if p.heard < need {
 		return

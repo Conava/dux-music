@@ -101,7 +101,35 @@ func TrackFromListItem(r Node) (ListTrack, bool) {
 		r.Get("menu").First("setVideoId").Str(),
 	)
 	lt.LikeStatus = likeStatus(r.Get("menu").First("likeStatus").Str())
+	lt.Track.Video = isVideo(firstNonEmpty(
+		firstNav.First("musicVideoType").Str(),
+		r.Get("overlay").First("musicVideoType").Str(),
+	))
 	return lt, true
+}
+
+// The kinds the service gives a music video; a song is MUSIC_VIDEO_TYPE_ATV.
+const videoSong = "MUSIC_VIDEO_TYPE_ATV"
+
+func isVideo(kind string) bool {
+	return kind == "MUSIC_VIDEO_TYPE_OMV" || kind == "MUSIC_VIDEO_TYPE_UGC"
+}
+
+// SongCounterpart is the song the service links to a queue row that is a
+// music video.
+func SongCounterpart(n Node) (ListTrack, bool) {
+	w := n.Get("playlistPanelVideoWrapperRenderer")
+	primary := w.Get("primaryRenderer", "playlistPanelVideoRenderer", "navigationEndpoint")
+	if !isVideo(primary.First("musicVideoType").Str()) {
+		return ListTrack{}, false
+	}
+	for _, c := range w.Get("counterpart").Arr() {
+		other := c.Get("counterpartRenderer")
+		if other.Get("playlistPanelVideoRenderer", "navigationEndpoint").First("musicVideoType").Str() == videoSong {
+			return TrackFromPlaylistPanel(other)
+		}
+	}
+	return ListTrack{}, false
 }
 
 // TrackFromPlaylistPanel parses a playlistPanelVideoRenderer (up next and
@@ -125,6 +153,7 @@ func TrackFromPlaylistPanel(n Node) (ListTrack, bool) {
 	lt.Explicit = hasExplicit(r.Get("badges"))
 	lt.LikeStatus = likeStatus(r.Get("menu").First("likeStatus").Str())
 	lt.SetVideoID = r.Get("playlistSetVideoId").Str()
+	lt.Track.Video = isVideo(r.Get("navigationEndpoint").First("musicVideoType").Str())
 	return lt, true
 }
 
@@ -139,6 +168,7 @@ func ItemFromTwoRow(r Node) (Item, bool) {
 		b.nameUnlinkedArtists()
 		lt := b.track(vid, title, thumb)
 		lt.Explicit = hasExplicit(r.Get("subtitleBadges"))
+		lt.Track.Video = isVideo(nav.First("musicVideoType").Str())
 		return Item{Kind: ItemTrack, Track: lt}, true
 	}
 	return browseItem(nav, title, r.Get("subtitle", "runs").Arr(), thumb)
@@ -154,7 +184,9 @@ func TrackFromCard(card Node) (ListTrack, bool) {
 	}
 	b := parseByline(card.Get("subtitle", "runs").Arr())
 	b.nameUnlinkedArtists()
-	return b.track(videoID, title.Runs(), Thumbnail(card.Get("thumbnail"))), true
+	lt := b.track(videoID, title.Runs(), Thumbnail(card.Get("thumbnail")))
+	lt.Track.Video = isVideo(title.Get("runs", 0, "navigationEndpoint").First("musicVideoType").Str())
+	return lt, true
 }
 
 // ItemFromListRow parses a musicResponsiveListItemRenderer that is either a

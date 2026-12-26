@@ -27,8 +27,9 @@ const (
 )
 
 var (
-	_ source.AIFilter = (*discovery)(nil)
-	_ source.AIMarker = (*discovery)(nil)
+	_ source.AIFilter  = (*discovery)(nil)
+	_ source.SongRadio = (*discovery)(nil)
+	_ source.AIMarker  = (*discovery)(nil)
 
 	// filters are the open blocklists and label checkers by cache directory and
 	// base address; saving a library builds a new Source on the same ones.

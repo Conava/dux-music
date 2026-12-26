@@ -444,7 +444,7 @@ func (c *Cache) nextPrefetch(ctx context.Context) (next *buffered, bctx context.
 		lib := c.cfg.Libraries
 		switch {
 		case !lib.Gated(ref.Library):
-		case lib.StreamsWait(ref.Library, false) > 0:
+		case lib.StreamsWait(ref.Library) > 0:
 			held[ref.Library] = c.poll
 		default:
 			held[ref.Library] = lib.Pacer(ref.Library).In()
@@ -515,7 +515,7 @@ func (c *Cache) prefetchDownload(ctx context.Context, src source.Source, b *buff
 		}
 	}
 	size, err := c.download(ctx, src, ref.ID, b.file, 0)
-	pacer.Done(c.pause, err)
+	pacer.Done(c.pause)
 	return size, err
 }
 

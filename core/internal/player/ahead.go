@@ -129,6 +129,9 @@ func (p *Player) trimEnd() float64 {
 	}
 	next, more := p.queue.Peek()
 	_, end := trimmed(p.opts, p.streams[cur.UID].Silence, false, more && joins(cur, next))
+	if at := p.outro(); at > 0 && (end == 0 || at < end) {
+		end = at
+	}
 	return end
 }
 
@@ -161,6 +164,7 @@ func (p *Player) lastCall() {
 	if p.dueNext != next.UID {
 		p.tellDue(cur, next)
 		p.dueNext = next.UID
+		p.warmOfftopic(next.Track)
 		if p.remote != nil {
 			p.remote.NextDue(next.UID)
 		}
