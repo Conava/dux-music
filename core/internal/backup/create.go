@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
@@ -36,6 +37,10 @@ func restorable(ctx context.Context, work string) func(string) error {
 		}
 		defer os.RemoveAll(dir)
 		_, err = open(ctx, path, filepath.Join(dir, "in"), filepath.Join(dir, "check"))
+		var failed *inPart
+		if errors.As(err, &failed) && !unavailable(err) {
+			return unreadable(failed.part, err)
+		}
 		return err
 	}
 }
@@ -68,6 +73,10 @@ func collect(ctx context.Context, d Dirs, dir, version string, parts []string, t
 		n, err := collectPart(ctx, d, dir, work, part, &m.LeftOut)
 		if err != nil {
 			if tolerate == nil || !tolerate(part, err) {
+				// A value of the wrong type fails in the scan.
+				if Corrupt(err) || strings.Contains(err.Error(), "sql: Scan error") {
+					return m, unreadable(part, err)
+				}
 				return m, fmt.Errorf("%s: %w", part, err)
 			}
 			log.Warnf("backup: %s is left out: %v", part, err)

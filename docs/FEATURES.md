@@ -178,12 +178,14 @@ mpv 0.38 or newer is recommended. Without it a built-in player plays FLAC, MP3, 
 - A second address and accepted server certificates are restored only if this device already has them. A login is dropped when its library moves to another server or from https to http, or wasn't on this device, and when an undo removes the library. Such a restore needs a running, unlocked keyring and is refused without one.
 - A library that now points at another server or account loses its index and what was waiting to be sent for it, and is read again.
 - A restore lists the parts with their counts and replaces them or adds to what is there. Settings and download rules can only be replaced. Adding history adds plays and favorites, not reactions or suggestion counts. Unsent scrobbles start unticked, since they may have been sent meanwhile. The player restarts to apply it, so a restore is all or nothing.
-- The last three restores can be undone, the latest first. An undo keeps what it replaced as `before-undo.dmbackup` in the app's data folder (`~/.local/share/dmusic`), until the next undo. It restores like any backup.
-- Delete local data also removes the undo copies, `before-undo.dmbackup` and the `.unreadable` files.
+- The last three restores can be undone, the latest first. An undo keeps what it replaced as `before-undo.dmbackup` in the app's data folder (`~/.local/share/dmusic`), and the two before it as `before-undo-2` and `-3`. They restore like any backup.
+- Delete local data also removes the undo copies, the `before-undo` backups and a damaged history kept aside. Other `.unreadable` files stay.
 - A file the app can't read is left out and named, and a restore keeps this device's one. A damaged file on this device is kept beside the new one as `.unreadable`, then `.unreadable-2` and so on.
-- A damaged database on this device is only replaced when every part kept in it is restored with Replace: libraries with favorites, listening history with hidden songs and artists, and playlists. Otherwise nothing changes.
-- A restore checks the free space first: about twice the unpacked backup plus three times the size of this device's databases.
-- Automatic backups go daily or weekly into a chosen folder when something changed. An emptied folder is filled again, and an unmounted drive's empty mount point is left alone until the drive is back. Each device keeps its newest five and leaves those of other devices alone. A restore keeps this device's folder and schedule.
+- A damaged database on this device is only replaced when every part kept in it is restored with Replace: libraries with favorites, listening history with hidden songs and artists, and playlists. Otherwise nothing changes, and an undo of a restore that held only some of them needs a full backup first. Waiting favorite changes and hidden songs are kept aside with their damaged database.
+- If the playlists file can't be opened, the player starts without playlists, leaves the file as it is and says what is wrong. Restoring the playlists from a backup replaces a damaged file.
+- A restore checks the free space first: about twice the unpacked backup plus three times the size of the databases being restored.
+- Automatic backups go daily or weekly into a chosen folder when something changed. An emptied folder is filled again, and an unmounted drive's empty mount point is left alone until the drive is back, also behind a link. Each device keeps its newest five and leaves those of other devices alone. A restore keeps this device's folder and schedule.
+- The first setup step has Restore backup while no library is added, so a backup can be brought to a new device without going through the setup.
 - `dmusic backup <file>` and `dmusic restore <file>` do the same. `--only playlists,favorites` picks parts, `--add` adds instead of replacing, `dmusic restore --undo` takes the latest restore back. Unsent scrobbles are restored only when named.
 
 ## Integrations

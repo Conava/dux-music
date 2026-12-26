@@ -648,10 +648,10 @@ func TestADamagedFileNeverOverwritesAnEarlierOne(t *testing.T) {
 	}
 	assert.Equal(t, `{"first`, read(t, path+".unreadable"))
 	assert.Equal(t, `{"second`, read(t, path+".unreadable-2"))
+	// Deleting the history leaves them: they may be the only copy.
 	require.NoError(t, DropUndo(b))
-	assert.NoFileExists(t, path+".unreadable")
-	assert.NoFileExists(t, path+".unreadable-2")
-	assert.FileExists(t, path)
+	assert.FileExists(t, path+".unreadable")
+	assert.FileExists(t, path+".unreadable-2")
 }
 
 type brokenWriter struct{ err error }

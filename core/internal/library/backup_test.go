@@ -24,6 +24,9 @@ func TestOtherData(t *testing.T) {
 		"another index":            {yt(map[string]any{}), yt(map[string]any{"accountIndex": 1.0}), true},
 		"slash at the end":         {server("https://m.example", "me"), server("https://m.example/", "me"), false},
 		"another user":             {server("https://m.example", "me"), server("https://m.example", "her"), true},
+		"a key, then a user":       {server("https://m.example", ""), server("https://m.example", "her"), true},
+		"a user, then a key":       {server("https://m.example", "her"), server("https://m.example", ""), true},
+		"a key on both":            {server("https://m.example", ""), server("https://m.example", ""), false},
 		"another server":           {server("https://m.example", "me"), server("https://n.example", "me"), true},
 	} {
 		t.Run(name, func(t *testing.T) { assert.Equal(t, c.other, OtherData(c.a, c.b)) })

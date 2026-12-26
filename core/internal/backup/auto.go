@@ -169,6 +169,10 @@ func writeAuto(ctx context.Context, d Dirs, folder, version string, now time.Tim
 
 // isMount says whether dir is on another file system than the folder it is in.
 var isMount = func(dir string) bool {
+	// A link's target is what has to be mounted.
+	if target, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = target
+	}
 	device := func(path string) (uint64, bool) {
 		st, err := os.Stat(path)
 		if err != nil {

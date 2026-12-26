@@ -23,6 +23,9 @@ import (
 // reads kept playlists through it.
 var localPlaylists atomic.Pointer[playlists.Service]
 
+// playlistsProblem says why the daemon runs without local playlists.
+var playlistsProblem atomic.Pointer[string]
+
 // importPause is the wait between two requests of an import's background work.
 const importPause = time.Second
 
@@ -31,12 +34,22 @@ var errNeedsYouTube = source.CodeError{Code: "needsYouTubeMusic", Message: "add 
 func init() {
 	addFeature(feature{
 		register: func(r *ipc.Registry, d *daemon) {
-			playlists.Register(r, func() *playlists.Service { return localPlaylists.Load() })
+			playlists.Register(r, func() *playlists.Service { return localPlaylists.Load() }, func() string {
+				if why := playlistsProblem.Load(); why != nil {
+					return *why
+				}
+				return ""
+			})
 		},
 		start: func(d *daemon) error {
-			store, err := playlists.Open(d.Ctx, filepath.Join(d.DataDir, "playlists.db"))
+			path := filepath.Join(d.DataDir, "playlists.db")
+			store, err := playlists.Open(d.Ctx, path)
 			if err != nil {
-				return err
+				// The file stays as it is, and a backup can still be restored.
+				log.Warnf("local playlists unavailable: %v", err)
+				why := openProblem("playlists", path, err)
+				playlistsProblem.Store(&why)
+				return nil
 			}
 			go func() {
 				<-d.Ctx.Done()

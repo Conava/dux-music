@@ -41,6 +41,9 @@ func (s *secrets) Check() error { return s.down }
 
 func (s *secrets) Delete(id string) error { s.deleted = append(s.deleted, id); return nil }
 
+// Restores sync every file, which on a disk takes minutes where many tests run.
+func TestMain(m *testing.M) { testenv.Main(m) }
+
 func newDirs(t *testing.T) Dirs {
 	t.Helper()
 	root := t.TempDir()

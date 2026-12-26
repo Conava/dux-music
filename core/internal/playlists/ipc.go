@@ -8,14 +8,19 @@ import (
 )
 
 // Register adds the localPlaylists methods (server playlists stay in the
-// playlists group); svc is nil outside the daemon.
-func Register(r *ipc.Registry, svc func() *Service) {
+// playlists group); svc is nil outside the daemon, and in one that couldn't
+// open the database, where why then says what is wrong with it.
+func Register(r *ipc.Registry, svc func() *Service, why func() string) {
 	id := ipc.Req("id", "local playlist id")
 	r.Topics(Topic)
 	r.Group("localPlaylists", func(ctx context.Context, w *ipc.ConnWriter, req ipc.Request) {
 		s := svc()
 		if s == nil {
-			w.RespondError(req.ID, "local playlists are not available")
+			reason := why()
+			if reason == "" {
+				reason = "local playlists are not available"
+			}
+			w.RespondError(req.ID, reason)
 			return
 		}
 		handle(ctx, w, req, s)

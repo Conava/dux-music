@@ -886,6 +886,13 @@ Singleton {
             notify(I18n.tr("Couldn't read settings", "toast when the settings file is invalid and a copy was kept"));
     }
 
+    // the list can be refused before this window exists
+    readonly property string _playlistsUnavailable: PlaylistService.unavailable
+    on_PlaylistsUnavailableChanged: {
+        if (_playlistsUnavailable !== "")
+            notify(_playlistsUnavailable);
+    }
+
     readonly property Connections _serviceNotices: Connections {
         target: PlayerService
         function onNotice(text) {

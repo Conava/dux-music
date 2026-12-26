@@ -859,18 +859,45 @@ Singleton {
         DaemonBridge.notice(I18n.tr("Some tracks couldn't be loaded", "toast when a playlist of an online library loaded only in part"));
     }
 
+    // what to tell once when the daemon runs without local playlists
+    property string unavailable: ""
+
+    // why the daemon runs without local playlists, from its reply
+    function _unavailableText(error) {
+        if (/is damaged/.test(error))
+            return I18n.tr("Playlists are damaged. Restore a backup to get them back.", "toast when the playlists file can't be read");
+        if (/newer version/.test(error))
+            return I18n.tr("Playlists need a newer version of the app.", "toast when the playlists file is from a newer version");
+        if (/locked/.test(error))
+            return I18n.tr("Another program has locked the playlists file.", "toast when the playlists can't be opened");
+        if (/permission/.test(error))
+            return I18n.tr("No permission to read the playlists file.", "toast when the playlists can't be opened");
+        if (/reached/.test(error))
+            return I18n.tr("The playlists file can't be reached.", "toast when the drive or folder of the playlists is missing");
+        return I18n.tr("Couldn't open the playlists file.", "toast when the playlists can't be opened");
+    }
+
+    function _listedLocal() {
+        listedLibraries = Object.assign({}, listedLibraries, {
+            "": true
+        });
+    }
+
     // changedId: the local playlist an edit touched, reloaded when it is open
     function _refreshLocal(changedId) {
         DaemonBridge.request("localPlaylists.list", null, null, list => {
             const local = list.map(p => Catalog.localPlaylist(p, root.playlist(":" + p.id)));
             root.playlists = root.playlists.filter(p => p.kind !== "local").concat(local);
-            root.listedLibraries = Object.assign({}, root.listedLibraries, {
-                "": true
-            });
+            root._listedLocal();
+            root.unavailable = "";
             for (const p of local) {
                 if (p.loaded && (changedId === undefined || p.id === ":" + changedId))
                     root.loadPlaylist(p.id);
             }
+        }, error => {
+            // nothing more is coming, so no page waits for it
+            root._listedLocal();
+            root.unavailable = root._unavailableText(error);
         });
     }
 

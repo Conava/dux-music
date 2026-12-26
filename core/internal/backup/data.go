@@ -202,8 +202,8 @@ func sqliteCode(err error) int {
 	return 0
 }
 
-// corrupt says a database file itself is damaged, so no copy of it can be had.
-func corrupt(err error) bool {
+// Corrupt says a database file itself is damaged, so no copy of it can be had.
+func Corrupt(err error) bool {
 	c := sqliteCode(err)
 	return c == sqlite3.SQLITE_CORRUPT || c == sqlite3.SQLITE_NOTADB
 }

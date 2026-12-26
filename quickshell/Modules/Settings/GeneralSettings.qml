@@ -324,7 +324,7 @@ SettingsPage {
                     return I18n.tr("No folder chosen", "backup folder state");
                 const last = root.backupStatus.auto ?? {};
                 if (root.backupInterval !== "off" && last.error)
-                    return I18n.tr("Couldn't write to %1", "backup folder state after a failed automatic backup, %1 is the folder").arg(root.backupFolder);
+                    return BackupService.failedText(last.error, I18n.tr("Couldn't write to %1", "backup folder state after a failed automatic backup, %1 is the folder").arg(root.backupFolder));
                 if (!last.written)
                     return root.backupFolder;
                 const done = Phrases.join(root.backupFolder, I18n.tr("Last backup %1", "time of the last automatic backup, %1 is date and time").arg(Phrases.shortDateTime(new Date(last.written * 1000))));

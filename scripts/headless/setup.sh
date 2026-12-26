@@ -15,6 +15,7 @@
 # once every library is gone, YouTube Music added without an account there, ending in Open advanced settings; every
 # step fitting the window's default size without a scroll bar while the Interface lists scroll under a fixed title
 # and miniature; no QML warning and no cookie in any log. Needs YTM=1; run it with both backends
+# Last, Restore backup on the first step: the narrow window and both themes, the file, the dialog and the restored app.
 # (DMUSIC_BACKEND=builtin). With YouTube Music as the only library the welcome covers show its art, signed out the tiles still draw, with plates where no cover came.
 failed=0
 fact() { # fact NAME ACTUAL WANTED
@@ -930,10 +931,64 @@ shot welcome-ytm-only
 clickrect welcomeStart
 wait_until "the setup to be gone" 20 gone ask rect setupView
 
+# Restore backup: the first step offers it, for someone who has been here before. With a backup of a folder library and
+# the signed-in one, the restore replaces everything, the setup stays away and the account asks to sign in again.
+sock() { ls "$socket_dir"/dmusic-*.sock 2>/dev/null | head -1; }
+rpc libraries.add "{\"kind\":\"local\",\"name\":\"Shelf\",\"folders\":[\"$W/music\"]}" >/dev/null
+wait_until "two libraries" 30 is 2 library_count
+rpc backup.create "{\"path\":\"$HOME/x.dmbackup\"}" >/dev/null
+wait_until "the backup file" 20 test -s "$HOME/x.dmbackup"
+for id in $(libraries '" ".join(l["id"] for l in d)'); do
+    rpc libraries.remove "{\"library\":\"$id\"}" >/dev/null
+done
+wait_until "no library" 15 is 0 library_count
+restart_window
+wait_until "the setup again" 30 has ask rect setupRestore
+resize_window 480 "$(ask defaultSize | cut -d' ' -f2)"
+for mode in light dark; do
+    ui pref themeMode "\"$mode\""
+    settle 1
+    shot "setup-restore-narrow-$mode"
+done
+read -r x _ w _ < <(ask rect setupRestore)
+fact "Restore backup is inside a narrow window" "$([ "$x" -ge 0 ] && [ $((x + w)) -le 480 ] && echo yes || echo "no $x+$w")" yes
+resize_window $(ask defaultSize)
+ui pref themeMode '"light"'
+settle 1
+shot setup-restore-light
+ui pref themeMode '"dark"'
+settle 1
+shot setup-restore-dark
+clickrect setupRestore
+# the picker is its own window: the file's row, then Open
+settle 2
+shot setup-restore-picker
+click 1192 575
+settle 0.5
+click 1655 991
+wait_until "the restore dialog" 20 main_has "Restore backup?"
+settle 1
+shot setup-restore-dialog
+fact "the parts are preset to Replace and ticked" "$(checked restore-libraries | tr -d '\n') $(checked restore-favorites | tr -d '\n')" "true true"
+old=$(sock)
+# the first "Restore" is the title bar's
+clicknamed Restore 2
+restarted() { [ -n "$(sock)" ] && [ "$(sock)" != "$old" ] && ask route; }
+wait_until "the player to come back" 90 restarted
+size_window
+settle 3
+shot setup-restored
+fact "the restored libraries" "$(libraries '" ".join(sorted(l["kind"] for l in d))')" "local ytmusic"
+fact "the setup stays away" "$(yes_no shown setupView)" no
+ui settings libraries
+settle 3
+shot setup-restored-libraries
+ui closeSettings
+
 # 15. no QML warning, no cookie in a log
 save_ui_log
 # the portal has no color scheme in this session; a removed library may still be asked for its albums once
-# and a window that closes lets its color bindings go one by one
-fact "no QML warning" "$(sed -e 's/\x1b\[[0-9;]*m//g' -e '/Exiting due to IPC request/,/Launching config/d' "$W/out/ui.log" | grep -E 'WARN|ERROR' | grep -v -e "the desktop portal didn't report" -e 'browse.albums library .*: not found' | cut -c1-160)" ""
+# and a window that closes lets its color bindings go one by one; the restored account has no login, so Home says so
+fact "no QML warning" "$(sed -e 's/\x1b\[[0-9;]*m//g' -e '/Exiting due to IPC request/,/Launching config/d' "$W/out/ui.log" | grep -E 'WARN|ERROR' | grep -v -e "the desktop portal didn't report" -e 'browse.albums library .*: not found' -e 'catalog.homeShelf sign in again' | cut -c1-160)" ""
 fact "no log holds the session cookie" "$(grep -rIl --exclude='*.png' -e SAPISID -e "$sid" "$W/out" "$XDG_STATE_HOME" 2>/dev/null | wc -l)" 0
 [ "$failed" = 0 ]

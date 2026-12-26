@@ -49,7 +49,8 @@ type Result struct {
 	// Error is why nothing was changed, empty when the restore is done.
 	Error string `json:"error,omitempty"`
 	// Reason names the kind of Error the window has words for: damaged,
-	// keyring, logins or space. Tick are the parts to replace as well.
+	// keyring, logins, space or unreadable. Tick are the parts to replace as
+	// well, or those that can't be read.
 	Reason string   `json:"reason,omitempty"`
 	Tick   []string `json:"tick,omitempty"`
 	Parts  []string `json:"parts,omitempty"`
@@ -149,7 +150,7 @@ func open(ctx context.Context, file, dir, scratch string) (Manifest, error) {
 		path := filepath.Join(dir, name)
 		if slices.Contains(dbNames, name) {
 			if err := checkDB(ctx, name, path, scratch); err != nil {
-				return m, err
+				return m, &inPart{partOf(name), err}
 			}
 			continue
 		}
@@ -163,7 +164,7 @@ func open(ctx context.Context, file, dir, scratch string) (Manifest, error) {
 			}
 		}
 		if !shape(name, data) {
-			return m, damaged(name)
+			return m, &inPart{partOf(name), damaged(name)}
 		}
 	}
 	for part := range m.Parts {
@@ -234,7 +235,7 @@ func stage(ctx context.Context, d Dirs, file string, modes map[string]string) (e
 			err = errors.Join(full(err), d.discard())
 		}
 	}()
-	if err := roomFor(d, file); err != nil {
+	if err := roomFor(d, file, modes); err != nil {
 		return err
 	}
 	check := filepath.Join(d.restoreDir(), "check")
@@ -405,6 +406,10 @@ func finish(d Dirs, secrets Secrets) (*Result, error) {
 				return drop(noKeyring(err))
 			}
 		}
+		// A keyring locked meanwhile hides entries and reports them removed.
+		if err := secrets.Check(); err != nil {
+			return drop(&refusal{reason: reasonLogins, err: fmt.Errorf("the keyring was locked while logins were removed, nothing else changed: %w", err)})
+		}
 		c.Forgotten = true
 		if err := writeJSON(d.commitPath(), c); err != nil {
 			return nil, fmt.Errorf("finish the restore: %w", err)
@@ -435,7 +440,7 @@ func finish(d Dirs, secrets Secrets) (*Result, error) {
 		if path, ok := d.target(op.Name); ok && op.Aside != "" {
 			res.Aside = append(res.Aside, path+op.Aside)
 		}
-		if op.Name == keptName && !op.Delete {
+		if op.Name == keptNames[0] && !op.Delete {
 			res.Kept = d.keptPath()
 		}
 	}
@@ -529,7 +534,9 @@ func (d Dirs) targets() map[string]string {
 	for i, name := range slotNames {
 		t[name] = d.slot(i)
 	}
-	t[keptName] = d.keptPath()
+	for i, name := range keptNames {
+		t[name] = d.kept(i)
+	}
 	return t
 }
 

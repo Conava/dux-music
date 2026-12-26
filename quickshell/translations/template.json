@@ -1330,6 +1330,13 @@
     "comment": ""
   },
   {
+    "term": "Another program has locked the playlists file.",
+    "translation": "",
+    "context": "toast when the playlists can't be opened",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Another server answers at this address",
     "translation": "",
     "context": "why a server library can't be used",
@@ -2569,6 +2576,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't back up. %1 can't be read.",
+    "translation": "",
+    "context": "why a backup failed, %1 is a part of the backup",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't back up. The disk is full.",
     "translation": "",
     "context": "status after a backup failed",
@@ -2975,6 +2989,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't open the playlists file.",
+    "translation": "",
+    "context": "toast when the playlists can't be opened",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't play the test tone",
     "translation": "",
     "context": "toast when the multi-output test tone fails",
@@ -3146,6 +3167,13 @@
     "term": "Couldn't restore the queue order",
     "translation": "",
     "context": "toast when undoing a queue removal can't put a track back in place",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't restore. %1 can't be read.",
+    "translation": "",
+    "context": "why a restore was refused, %1 is a part of the data on this device",
     "reference": "",
     "comment": ""
   },
@@ -3545,6 +3573,13 @@
     "term": "Data here is damaged. Also restore %1 with Replace.",
     "translation": "",
     "context": "why a restore was refused, %1 is a list of parts",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Data here is damaged. Restore a full backup first.",
+    "translation": "",
+    "context": "why undoing a restore was refused",
     "reference": "",
     "comment": ""
   },
@@ -6160,6 +6195,13 @@
     "comment": ""
   },
   {
+    "term": "No permission to read the playlists file.",
+    "translation": "",
+    "context": "toast when the playlists can't be opened",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "No play/pause button. Media keys and the CLI still work.",
     "translation": "",
     "context": "customization warning",
@@ -7182,6 +7224,20 @@
     "comment": ""
   },
   {
+    "term": "Playlists are damaged. Restore a backup to get them back.",
+    "translation": "",
+    "context": "toast when the playlists file can't be read",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Playlists need a newer version of the app.",
+    "translation": "",
+    "context": "toast when the playlists file is from a newer version",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Playlists only partly imported: %1. Import again later.",
     "translation": "",
     "context": "snackbar after a backup import, %1 is a count",
@@ -8164,7 +8220,7 @@
   {
     "term": "Restore backup",
     "translation": "",
-    "context": "file picker title",
+    "context": "button on the first setup step, brings back the data of a backup file | file picker title",
     "reference": "",
     "comment": ""
   },
@@ -9859,6 +9915,13 @@
     "term": "The player restarts. Undo doesn't bring back logins or offline copies.",
     "translation": "",
     "context": "restore confirmation",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "The playlists file can't be reached.",
+    "translation": "",
+    "context": "toast when the drive or folder of the playlists is missing",
     "reference": "",
     "comment": ""
   },

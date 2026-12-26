@@ -3,7 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const assert = require("assert");
 
-const B = new Function(fs.readFileSync(path.join(__dirname, "../Services/Backup.js"), "utf8").replace(".pragma library", "") + "; return { preselected, modes, fileNames };")();
+const B = new Function(fs.readFileSync(path.join(__dirname, "../Services/Backup.js"), "utf8").replace(".pragma library", "") + "; return { preselected, modes, fileNames, unreadablePart };")();
 
 const parts = [
     { "id": "settings", "count": 3, "current": 3, "addable": false },
@@ -28,5 +28,10 @@ assert.deepStrictEqual(B.modes(parts, { "settings": true, "playlists": true }, f
 assert.deepStrictEqual(B.modes(parts, { "settings": true, "history": true }, true), { "history": "add" });
 
 assert.deepStrictEqual(B.modes(parts, {}, false), {});
+
+// which part of this device's data a refused backup names
+assert.strictEqual(B.unreadablePart("playlists on this device can't be read: damaged data/playlists.db"), "playlists");
+assert.strictEqual(B.unreadablePart("history on this device can't be read: copy history.db: malformed"), "history");
+assert.strictEqual(B.unreadablePart("the disk is full"), "");
 
 console.log("backup.test.js ok");

@@ -166,6 +166,17 @@ expect "refused: reason" "$(status 'd["result"].get("reason", "")')" damaged
 damage() { python3 -I -c 'import sqlite3, sys
 print(sqlite3.connect(sys.argv[1]).execute("PRAGMA integrity_check(1)").fetchone()[0] != "ok")' "$db" 2>/dev/null || echo True; }
 expect "refused: the damaged file stays" "$(damage) $([ -e "$db.unreadable" ] && echo moved)" "True "
+
+# and a backup of it is refused with the part named
+mkdir -p "$HOME/auto-unreadable"
+rpc settings.set "{\"backupFolder\":\"$HOME/auto-unreadable\"}" >/dev/null
+rpc settings.set '{"backupInterval":"daily"}' >/dev/null
+unreadable() { status 'd["auto"].get("error", "")' | grep -q "^playlists on this device can't be read"; }
+wait_until "the automatic backup to be refused" 20 unreadable
+card backupFolder
+shot card-auto-unreadable
+expect "unreadable: the card names the part" "$(ask shown "Couldn't back up. Playlists can't be read." | tr -d '\n')" 1
+rpc settings.set '{"backupInterval":"off"}' >/dev/null
 rm -f "$db-wal" "$db-shm"
 mv "$W/playlists.good" "$db"
 
@@ -183,10 +194,30 @@ shot card-auto-failed
 expect "a missing folder is reported" "$(status 'd["auto"].get("error", "")')" "the backup folder doesn't exist"
 [ -e "$HOME/gone" ] && fail "the missing folder was made" || fact "ok   the missing folder stays missing"
 
+# an unreadable playlists file: the player starts without playlists, leaves the file alone and takes a restore
+ui closeSettings
+old=$(sock)
+dmusic-dev quit >/dev/null 2>&1
+gone() { [ -z "$(sock)" ]; }
+wait_until "the daemon to quit" 20 gone
+db="$XDG_DATA_HOME/dmusic/playlists.db"
+rm -f "$db-wal" "$db-shm"
+printf 'not a database %.0s' $(seq 100) >"$db"
+sum=$(sha256sum <"$db")
+dmusic-dev show -c "$W/tree" >"$W/out/cli-damaged.log" 2>&1
+expect "damaged playlists: the player starts" "$?" 0
+told() { [ "$(ask notices | grep -c "Playlists are damaged. Restore a backup to get them back.")" = 1 ]; }
+wait_until "the window to say the playlists are damaged" 30 told
+settle 0.5
+shot playlists-damaged
+expect "damaged playlists: the file is left alone" "$(sha256sum <"$db")" "$sum"
+dmusic-dev restore "$file" --only playlists >>"$W/out/cli-damaged.log" 2>&1
+expect "damaged playlists: CLI restore" "$?" 0
+expect "damaged playlists: brought back" "$(playlists)" Roadtrip
+
 # a new machine: empty folders, then the CLI
 ui closeSettings
 dmusic-dev quit >/dev/null 2>&1
-gone() { [ -z "$(sock)" ]; }
 wait_until "the daemon to quit" 20 gone
 for dir in "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME"; do
     mv "$dir/dmusic" "$dir/dmusic.old"

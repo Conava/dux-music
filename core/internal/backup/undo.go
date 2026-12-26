@@ -29,10 +29,19 @@ func (d Dirs) slot(i int) string {
 	return filepath.Join(d.Data, name+Ext)
 }
 
-// keptName is the backup of what the last undo replaced.
-const keptName = "data/before-undo"
+// keptNames are the backups of what the last undos replaced, the newest first.
+var keptNames = []string{"data/before-undo", "data/before-undo-2", "data/before-undo-3"}
 
-func (d Dirs) keptPath() string { return filepath.Join(d.Data, "before-undo"+Ext) }
+// kept is the path of the i-th of them.
+func (d Dirs) kept(i int) string {
+	name := "before-undo"
+	if i > 0 {
+		name = fmt.Sprintf("%s-%d", name, i+1)
+	}
+	return filepath.Join(d.Data, name+Ext)
+}
+
+func (d Dirs) keptPath() string { return d.kept(0) }
 
 // CanUndo says whether a copy from before a restore is there.
 func CanUndo(d Dirs) bool { return exists(d.slot(0)) }
@@ -45,26 +54,31 @@ func UndoFrom(d Dirs) int64 {
 		return 0
 	}
 	defer z.Close()
-	for _, f := range z.File {
-		if f.Name != manifestName {
-			continue
-		}
-		var m Manifest
-		data, err := readEntry(f, maxJSON)
-		if err != nil || json.Unmarshal(data, &m) != nil {
-			return 0
-		}
-		t, err := time.Parse(time.RFC3339, m.Created)
-		if err != nil {
-			return 0
-		}
-		return t.Unix()
+	m, ok := manifestOf(&z.Reader)
+	if !ok {
+		return 0
 	}
-	return 0
+	t, err := time.Parse(time.RFC3339, m.Created)
+	if err != nil {
+		return 0
+	}
+	return t.Unix()
 }
 
-// DropUndo deletes the copies kept of replaced data, which hold the history:
-// those for Undo, what the last undo replaced and the damaged files.
+// manifestOf reads a backup's manifest without checking the backup.
+func manifestOf(z *zip.Reader) (Manifest, bool) {
+	var m Manifest
+	for _, f := range z.File {
+		if f.Name == manifestName {
+			data, err := readEntry(f, maxJSON)
+			return m, err == nil && json.Unmarshal(data, &m) == nil
+		}
+	}
+	return m, false
+}
+
+// DropUndo deletes what holds replaced history: the copies for Undo, what
+// the last undos replaced and a damaged history. Other damaged files stay.
 func DropUndo(d Dirs) error {
 	var errs []error
 	remove := func(path string) {
@@ -75,16 +89,16 @@ func DropUndo(d Dirs) error {
 	for i := range slotNames {
 		remove(d.slot(i))
 	}
-	remove(d.keptPath())
-	for _, path := range d.targets() {
-		entries, err := os.ReadDir(filepath.Dir(path))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			errs = append(errs, err)
-		}
-		for _, e := range entries {
-			if strings.HasPrefix(e.Name(), filepath.Base(path)+".unreadable") {
-				remove(filepath.Join(filepath.Dir(path), e.Name()))
-			}
+	for i := range keptNames {
+		remove(d.kept(i))
+	}
+	entries, err := os.ReadDir(d.Data)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		errs = append(errs, err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), filepath.Base(d.historyDB())+".unreadable") {
+			remove(filepath.Join(d.Data, e.Name()))
 		}
 	}
 	return errors.Join(errs...)

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quickshell
 import qs.Common
 import qs.Services
 import qs.Modules
@@ -24,6 +25,29 @@ SetupStep {
     LibraryKindCards {
         id: cards
         onChosen: choice => dialog.add(choice.kind)
+    }
+
+    // for someone who has been here before, while there is nothing to replace
+    DButton {
+        objectName: "setupRestore"
+        anchors.horizontalCenter: parent.horizontalCenter
+        visible: PlayerService.libraries.length === 0
+        enabled: !BackupService.busy
+        text: I18n.tr("Restore backup", "button on the first setup step, brings back the data of a backup file")
+        backgroundColor: "transparent"
+        textColor: Theme.primary
+        onClicked: opener.open()
+    }
+
+    // the Settings card shows a file that can't be read; here nothing else would
+    StyledText {
+        width: parent.width
+        visible: BackupService.failed && BackupService.message !== ""
+        text: BackupService.message
+        font.pixelSize: Theme.fontSizeSmall
+        color: Theme.error
+        wrapMode: Text.WordWrap
+        horizontalAlignment: Text.AlignHCenter
     }
 
     SettingsGroup {
@@ -83,6 +107,23 @@ SetupStep {
                     onClicked: root.remove(row.modelData)
                 }
             }
+        }
+    }
+
+    PathPicker {
+        id: opener
+        parentModal: root.QsWindow.window
+        browserTitle: I18n.tr("Restore backup", "file picker title")
+        bucket: "backup"
+        filters: ["*.dmbackup"]
+        onFileSelected: path => BackupService.inspect(path, info => (restoreDialog.get() as RestoreDialog).ask(path, info.parts))
+    }
+
+    OnDemand {
+        id: restoreDialog
+
+        RestoreDialog {
+            host: root
         }
     }
 

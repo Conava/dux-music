@@ -46,8 +46,9 @@ type builder struct {
 	aside map[string]bool
 	// forget are libraries whose stored login belongs to another server than
 	// the one the backup names, stale those gone or reading other data, moved
-	// the latter without the removed ones. had are the libraries here before.
-	forget, stale, moved, had []string
+	// the latter without the removed ones. had are the libraries here before,
+	// restored those there will be.
+	forget, stale, moved, had, restored []string
 }
 
 // dbsOf are the databases a part is read from.
@@ -55,6 +56,10 @@ var dbsOf = map[string]func(Dirs) string{
 	"libraries": Dirs.libraryDB, "favorites": Dirs.libraryDB, "playlists": Dirs.playlistsDB,
 	"history": Dirs.historyDB, "hidden": Dirs.historyDB,
 }
+
+// besides are the files of a part that lie next to its database. No copy holds
+// the part when the database is damaged, so they are kept like it.
+var besides = map[string]func(Dirs) string{"favorites": Dirs.pendingPath, "hidden": Dirs.uiState}
 
 // prepare makes the copy for Undo and every new file, and lists what finishes
 // the restore.
@@ -91,7 +96,7 @@ func prepare(ctx context.Context, d Dirs, req request, secrets Secrets, version 
 	damaged := map[string]bool{}
 	m, err := collect(ctx, d, undo, version, before, func(part string, err error) bool {
 		db := dbsOf[part]
-		if db == nil || !corrupt(err) {
+		if db == nil || !Corrupt(err) {
 			return false
 		}
 		damaged[db(d)] = true
@@ -138,17 +143,23 @@ func prepare(ctx context.Context, d Dirs, req request, secrets Secrets, version 
 	case err != nil:
 	case req.Undo:
 		if err = b.pop(); err == nil {
-			err = b.put(keptName, archive)
+			err = b.push(keptNames, archive)
 		}
 	default:
-		err = b.push(archive)
+		err = b.push(slotNames, archive)
 	}
 	if err != nil {
 		return c, fmt.Errorf("copy the current data: %w", err)
 	}
 	c.Ops, c.Forget, c.Stale = b.ops, b.forget, b.stale
+	keep := maps.Clone(b.aside)
+	for part, path := range besides {
+		if damaged[dbsOf[part](d)] {
+			keep[path(d)] = true
+		}
+	}
 	for i, op := range c.Ops {
-		if path, _ := d.target(op.Name); b.aside[path] && exists(path) {
+		if path, _ := d.target(op.Name); keep[path] && exists(path) {
 			c.Ops[i].Aside = strings.TrimPrefix(atomicfile.Aside(path), path)
 		}
 	}
@@ -181,22 +192,38 @@ func intact(dir string, req request) error {
 // wholly refuses to replace a damaged database unless every part kept in it is
 // replaced: the rest of it would be lost.
 func wholly(d Dirs, req request, damaged map[string]bool) error {
-	for db := range damaged {
-		var parts, missing []string
+	var names, tick []string
+	short := false
+	for _, db := range []string{d.libraryDB(), d.playlistsDB(), d.historyDB()} {
+		if !damaged[db] {
+			continue
+		}
+		var parts []string
+		replaced := true
 		for _, p := range Parts {
-			if at := dbsOf[p]; at == nil || at(d) != db || !hasPart(req.Manifest, p) {
+			if at := dbsOf[p]; at == nil || at(d) != db {
+				continue
+			}
+			if !hasPart(req.Manifest, p) {
+				short, replaced = true, false
 				continue
 			}
 			parts = append(parts, p)
-			if req.Modes[p] != Replace {
-				missing = append(missing, p)
-			}
+			replaced = replaced && req.Modes[p] == Replace
 		}
-		if len(missing) > 0 {
-			return &refusal{reason: reasonDamaged, tick: parts, err: fmt.Errorf("%s is damaged; restore %s with replace", filepath.Base(db), strings.Join(parts, " and "))}
+		if !replaced {
+			names = append(names, filepath.Base(db))
+			tick = append(tick, parts...)
 		}
 	}
-	return nil
+	switch {
+	case len(names) == 0:
+		return nil
+	case short:
+		return &refusal{reason: reasonDamaged, err: fmt.Errorf("damaged: %s; restore a full backup first", strings.Join(names, " and "))}
+	}
+	slices.SortFunc(tick, func(a, b string) int { return slices.Index(Parts, a) - slices.Index(Parts, b) })
+	return &refusal{reason: reasonDamaged, tick: tick, err: fmt.Errorf("damaged: %s; restore %s with replace", strings.Join(names, " and "), strings.Join(tick, " and "))}
 }
 
 // there says a current database can be read.
@@ -245,19 +272,19 @@ func (b *builder) archive(dir string, m Manifest) (string, error) {
 	})
 }
 
-// push keeps the archive as the newest copy for Undo and drops the oldest.
-func (b *builder) push(archive string) error {
-	for i := len(slotNames) - 1; i > 0; i-- {
-		if src := b.d.slot(i - 1); exists(src) {
-			if err := b.put(slotNames[i], src); err != nil {
+// push keeps the archive as the newest of the named files and drops the oldest.
+func (b *builder) push(names []string, archive string) error {
+	for i := len(names) - 1; i > 0; i-- {
+		if src, _ := b.d.target(names[i-1]); exists(src) {
+			if err := b.put(names[i], src); err != nil {
 				return err
 			}
 		}
 	}
-	return b.put(slotNames[0], archive)
+	return b.put(names[0], archive)
 }
 
-// pop drops the newest copy, which is being restored.
+// pop drops the newest copy for Undo, which is being restored.
 func (b *builder) pop() error {
 	for i, name := range slotNames {
 		if i+1 < len(slotNames) && exists(b.d.slot(i+1)) {
@@ -535,6 +562,17 @@ func (b *builder) library() error {
 			return err
 		}
 	}
+	restored, err := s.Libraries(b.ctx)
+	if err != nil {
+		return err
+	}
+	for _, l := range restored {
+		b.restored = append(b.restored, l.ID)
+	}
+	// Without a change of the libraries, those there will be are those here.
+	if libMode == "" {
+		b.had = b.restored
+	}
 	if err := s.Close(); err != nil {
 		return err
 	}
@@ -667,13 +705,9 @@ func (b *builder) pending() error {
 		}
 	}
 	if len(theirs.Items) > 0 {
-		libs, err := b.restoredLibraries()
-		if err != nil {
-			return err
-		}
 		for _, c := range theirs.Items {
 			same := func(x pendingmarks.Change) bool { return x.Library == c.Library && x.Kind == c.Kind && x.ID == c.ID }
-			if slices.Contains(libs, c.Library) && (b.undo || !slices.Contains(b.had, c.Library)) && !slices.ContainsFunc(items, same) {
+			if slices.Contains(b.restored, c.Library) && (b.undo || !slices.Contains(b.had, c.Library)) && !slices.ContainsFunc(items, same) {
 				items = append(items, c)
 			}
 		}
@@ -685,32 +719,6 @@ func (b *builder) pending() error {
 		return nil
 	}
 	return b.writeJSON(name, pending{Version: 1, Items: items})
-}
-
-// restoredLibraries are the ids of the libraries there will be, and notes
-// those that were here if library() didn't look.
-func (b *builder) restoredLibraries() ([]string, error) {
-	path := filepath.Join(b.work, "library.db")
-	if !exists(path) {
-		var err error
-		if path, err = b.workCopy(b.d.libraryDB()); err != nil || !exists(path) {
-			return nil, err
-		}
-	}
-	s, err := library.Open(b.ctx, path)
-	if err != nil {
-		return nil, err
-	}
-	defer s.Close()
-	libs, err := s.Libraries(b.ctx)
-	var ids []string
-	for _, l := range libs {
-		ids = append(ids, l.ID)
-	}
-	if b.modes["libraries"] == "" {
-		b.had = ids
-	}
-	return ids, err
 }
 
 func (b *builder) playlists() error {

@@ -82,7 +82,10 @@ func OtherData(a, b source.Library) bool {
 	if ka, kb := text(a, "accountKey"), text(b, "accountKey"); ka != "" && kb != "" {
 		return ka != kb
 	}
-	if ua, ub := text(a, "username"), text(b, "username"); ua != "" && ub != "" && !strings.EqualFold(ua, ub) {
+	// A server account without a name signs in with a key, so a name on one
+	// side only is another account. YouTube Music learns its name later.
+	ua, ub := text(a, "username"), text(b, "username")
+	if !strings.EqualFold(ua, ub) && (a.Kind != "ytmusic" || ua != "" && ub != "") {
 		return true
 	}
 	// No stored index is the first account.

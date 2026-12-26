@@ -4,7 +4,9 @@ import (
 	"archive/zip"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"syscall"
 
 	sqlite3 "modernc.org/sqlite/lib"
@@ -16,7 +18,23 @@ const (
 	reasonKeyring = "keyring"
 	reasonLogins  = "logins"
 	reasonSpace   = "space"
+	// reasonUnreadable is data on this device that can't go into a backup.
+	reasonUnreadable = "unreadable"
 )
+
+// inPart is a failed check of one part's file.
+type inPart struct {
+	part string
+	err  error
+}
+
+func (e *inPart) Error() string { return e.err.Error() }
+func (e *inPart) Unwrap() error { return e.err }
+
+// unreadable says which data on this device can't be backed up.
+func unreadable(part string, err error) error {
+	return &refusal{reason: reasonUnreadable, tick: []string{part}, err: fmt.Errorf("%s on this device can't be read: %w", part, err)}
+}
 
 type refusal struct {
 	reason string
@@ -52,7 +70,7 @@ const spaceMargin = 16 << 20
 // roomFor refuses a restore that would run out of disk halfway: the unpacked
 // backup and its check, and of this device's data a copy, its archive and the
 // check of that.
-func roomFor(d Dirs, file string) error {
+func roomFor(d Dirs, file string, modes map[string]string) error {
 	z, err := zip.OpenReader(file)
 	if err != nil {
 		// unpack says what is wrong with it.
@@ -63,7 +81,20 @@ func roomFor(d Dirs, file string) error {
 	for _, f := range z.File {
 		theirs += min(f.UncompressedSize64, maxDB)
 	}
-	for _, db := range []string{d.libraryDB(), d.historyDB(), d.playlistsDB()} {
+	parts := slices.Collect(maps.Keys(modes))
+	if modes == nil {
+		// An undo restores what its copy holds.
+		if m, ok := manifestOf(&z.Reader); ok {
+			parts = slices.Collect(maps.Keys(m.Parts))
+		}
+	}
+	dbs := map[string]bool{}
+	for _, p := range parts {
+		if at := dbsOf[p]; at != nil {
+			dbs[at(d)] = true
+		}
+	}
+	for db := range dbs {
 		if st, err := os.Stat(db); err == nil {
 			mine += uint64(st.Size())
 		}

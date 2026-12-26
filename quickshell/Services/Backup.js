@@ -26,3 +26,8 @@ function modes(parts, ticked, add) {
 function fileNames(leftOut) {
     return (leftOut ?? []).map(n => n.slice(n.lastIndexOf("/") + 1)).join(", ");
 }
+
+// the part whose data on this device a refused backup names, "" for another error
+function unreadablePart(error) {
+    return /^(\w+) on this device can't be read/.exec(error ?? "")?.[1] ?? "";
+}

@@ -38,9 +38,19 @@ Singleton {
         }, error => {
             root.busy = false;
             root.failed = true;
-            root.message = /disk is full/.test(error) ? I18n.tr("Couldn't back up. The disk is full.", "status after a backup failed") : I18n.tr("Couldn't back up to %1", "status after a backup failed, %1 is the file").arg(path);
+            root.message = root.failedText(error, I18n.tr("Couldn't back up to %1", "status after a backup failed, %1 is the file").arg(path));
             root.log.warn("backup.create", error);
         }, _timeout);
+    }
+
+    // why a backup was not written; fallback is for a failure to write it
+    function failedText(error, fallback) {
+        const part = Backup.unreadablePart(error);
+        if (part !== "")
+            return I18n.tr("Couldn't back up. %1 can't be read.", "why a backup failed, %1 is a part of the backup").arg(partName(part));
+        if (/disk is full/.test(error))
+            return I18n.tr("Couldn't back up. The disk is full.", "status after a backup failed");
+        return fallback;
     }
 
     function partName(id) {
@@ -71,7 +81,11 @@ Singleton {
     function refusedText(reason, tick) {
         switch (reason) {
         case "damaged":
+            if ((tick ?? []).length === 0)
+                return I18n.tr("Data here is damaged. Restore a full backup first.", "why undoing a restore was refused");
             return I18n.tr("Data here is damaged. Also restore %1 with Replace.", "why a restore was refused, %1 is a list of parts").arg((tick ?? []).map(partName).join(", "));
+        case "unreadable":
+            return I18n.tr("Couldn't restore. %1 can't be read.", "why a restore was refused, %1 is a part of the data on this device").arg((tick ?? []).map(partName).join(", "));
         case "keyring":
             return I18n.tr("Couldn't restore. Unlock or start the keyring first.", "why a restore was refused");
         case "logins":
