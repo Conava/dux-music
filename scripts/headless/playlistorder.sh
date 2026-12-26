@@ -211,7 +211,7 @@ rclick "$((wx + x + w / 2))" "$((wy + y + h / 2))"
 settle 1
 fact "right-click menu: $(ask menuEntries | python3 -I -c 'import json, sys; print([e["text"] for e in json.load(sys.stdin)])')"
 shot select-menu
-expect "Select sits right above the entry that removes" "$(ask menuEntries | python3 -I -c 'import json, sys; ids = [e["id"] for e in json.load(sys.stdin)]; print(ids[ids.index("select") + 1] if "select" in ids else "none")')" removeFromPlaylist
+expect "Select sits right above the entries that take the track away" "$(ask menuEntries | python3 -I -c 'import json, sys; ids = [e["id"] for e in json.load(sys.stdin)]; print(*ids[ids.index("select") + 1:][:2] if "select" in ids else ["none"])')" "hide removeFromPlaylist"
 expect "the right-click menu offers Select" "$(ask menuEntries | python3 -I -c 'import json, sys; print(any(e["text"] == "Select" for e in json.load(sys.stdin)))')" True
 ask menuTrigger Select >/dev/null
 settle 1

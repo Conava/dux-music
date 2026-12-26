@@ -110,6 +110,9 @@
   "%1 files written, %2 failed": {
     "%1 files written, %2 failed": "%1 Dateien geschrieben, %2 fehlgeschlagen"
   },
+  "%1 folders": {
+    "%1 folders": "%1 Ordner"
+  },
   "%1 genres": {
     "%1 genres": "%1 Genres"
   },
@@ -250,6 +253,9 @@
   },
   "1 favorite": {
     "1 favorite": "1 Favorit"
+  },
+  "1 folder": {
+    "1 folder": "1 Ordner"
   },
   "1 genre": {
     "1 genre": "1 Genre"
@@ -1091,6 +1097,9 @@
   "Compact": {
     "Compact": "Kompakt"
   },
+  "Compilations": {
+    "Compilations": "Kompilationen"
+  },
   "Composer": {
     "Composer": "Komponist"
   },
@@ -1306,6 +1315,9 @@
   },
   "Couldn't load the artist": {
     "Couldn't load the artist": "Künstler konnte nicht geladen werden"
+  },
+  "Couldn't load the folder": {
+    "Couldn't load the folder": "Ordner konnte nicht geladen werden"
   },
   "Couldn't load the history": {
     "Couldn't load the history": "Verlauf konnte nicht geladen werden"
@@ -1574,6 +1586,9 @@
   "Crossfade duration": {
     "Crossfade duration": "Dauer der Überblendung"
   },
+  "Current folder": {
+    "Current folder": "Aktueller Ordner"
+  },
   "Custom": {
     "Custom": "Benutzerdefiniert"
   },
@@ -1685,6 +1700,9 @@
   "Disc %1": {
     "Disc %1": "CD %1"
   },
+  "Disc %1: %2": {
+    "Disc %1: %2": "CD %1: %2"
+  },
   "Disc number": {
     "Disc number": "CD-Nummer"
   },
@@ -1795,6 +1813,9 @@
   },
   "Dux Shell theme file with light and dark palettes.": {
     "Dux Shell theme file with light and dark palettes.": "Designdatei von Dux Shell mit heller und dunkler Palette."
+  },
+  "EPs and singles": {
+    "EPs and singles": "EPs und Singles"
   },
   "Each output keeps its own sound.": {
     "Each output keeps its own sound.": "Jedes Ausgabegerät behält seinen eigenen Klang."
@@ -2450,6 +2471,9 @@
   "Listening to %1": {
     "Listening to %1": "Hört %1"
   },
+  "Live albums": {
+    "Live albums": "Livealben"
+  },
   "Loading": {
     "Loading": "Wird geladen"
   },
@@ -2726,6 +2750,9 @@
   "No": {
     "No": "Nein"
   },
+  "No EPs or singles": {
+    "No EPs or singles": "Keine EPs oder Singles"
+  },
   "No actions": {
     "No actions": "Keine Aktionen"
   },
@@ -2818,9 +2845,6 @@
   },
   "No signed-in session found": {
     "No signed-in session found": "Keine angemeldete Sitzung gefunden"
-  },
-  "No singles": {
-    "No singles": "Keine Singles"
   },
   "No songs in the file": {
     "No songs in the file": "Keine Titel in der Datei"
@@ -3079,6 +3103,9 @@
   },
   "Orange": {
     "Orange": "Orange"
+  },
+  "Original year": {
+    "Original year": "Ursprüngliches Jahr"
   },
   "Other": {
     "Other": "Sonstige"
@@ -3833,6 +3860,9 @@
   "Search in %1": {
     "Search in %1": "In %1 suchen"
   },
+  "Search in folder": {
+    "Search in folder": "In Ordner suchen"
+  },
   "Search playlists": {
     "Search playlists": "Playlists suchen"
   },
@@ -4108,9 +4138,6 @@
   },
   "Single": {
     "Single": "Single"
-  },
-  "Singles": {
-    "Singles": "Singles"
   },
   "Size": {
     "Size": "Größe"
@@ -4675,6 +4702,9 @@
   },
   "UI components and theming": {
     "UI components and theming": "Bedienelemente und Design"
+  },
+  "Unavailable": {
+    "Unavailable": "Nicht verfügbar"
   },
   "Unblock": {
     "Unblock": "Entsperren"

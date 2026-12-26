@@ -186,6 +186,8 @@ Item {
             infoDone = playlistsDone = true;
             return;
         }
+        // catalogArtist can follow the new id only after this function, so both places below ask, once
+        let playlistsAsked = false;
         CatalogService.artistInfo(id, a => {
             if (root?.artistId !== id)
                 return;
@@ -200,8 +202,10 @@ Item {
                 if (root?.artistId === id)
                     root.imageUrl = url;
             });
-            if (!root.catalogArtist)
+            if (!playlistsAsked) {
+                playlistsAsked = true;
                 root.loadPlaylists(who);
+            }
         });
         CatalogService.artistAlbumList(id, list => {
             if (root?.artistId === id && list.length > 0)
@@ -212,8 +216,10 @@ Item {
                 root.artistTracks = list;
         });
         // the slowest answer: asked on its own, the section shows when it comes
-        if (catalogArtist)
+        if (catalogArtist?.id === id && !playlistsAsked) {
+            playlistsAsked = true;
             loadPlaylists(catalogArtist);
+        }
     }
 
     // the id whose live answer was asked for
