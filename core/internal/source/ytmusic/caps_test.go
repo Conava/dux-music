@@ -19,7 +19,7 @@ func TestABuiltSourceListsEveryCapabilityOfItsParts(t *testing.T) {
 	st.Step("a signed-in library reports every capability")
 	assert.ElementsMatch(st, []string{
 		source.CapBrowse, source.CapCover, source.CapScan, source.CapPing,
-		source.CapPlaylists, source.CapPlaylistEdit, source.CapPlaylistReorder, source.CapPlaylistDelete,
+		source.CapPlaylists, source.CapPlaylistEdit, source.CapPlaylistReorder, source.CapPlaylistDelete, source.CapPlaylistVisible, source.CapPlaylistInvite,
 		source.CapFavorites, source.CapDetails, source.CapLyrics,
 		source.CapOnlineCatalog, source.CapRecommendations, source.CapExplore, source.CapRadio,
 		source.CapSaveFiles, source.CapSaveFormat, source.CapArtistReleases, source.CapCatalogPages, source.CapHomeShelves,

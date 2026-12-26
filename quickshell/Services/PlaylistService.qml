@@ -22,6 +22,16 @@ Singleton {
     property var listFailures: ({})
     // id -> true while a delete waits for its undo time; such a playlist is gone everywhere but here
     property var hiddenIds: ({})
+    // {name, title, doubled, count} of the add waiting on answerDuplicates, else null
+    property var duplicateQuestion: null
+    // {name, library, rawId} of the playlist whose sharing is open, else null
+    property var sharing: null
+    // "private" | "unlisted" | "public", "" until read
+    property string sharingVisibility: ""
+    property bool sharingUnread: false
+    property bool sharingBusy: false
+    // a secret: only here while the sharing is open, never logged or stored
+    property string inviteLink: ""
 
     function playlist(id) {
         return hiddenIds[id] ? null : _find(id);
@@ -140,24 +150,167 @@ Singleton {
         if (!target)
             return 0;
         const parts = CatalogService.partition("playlistAdd", refs.map(r => CatalogService.track(r) ?? r), target);
-        if (parts.ok.length > 0) {
-            const undo = _show(id, (target.items ?? []).concat(parts.ok));
-            const revert = () => {
-                undo();
-                failed?.();
-            };
-            if (target.kind === "local")
-                _editLocal(target, "localPlaylists.add", {
-                    "tracks": Catalog.refsOf(parts.ok),
-                    "reason": reason ?? ""
-                }, revert);
-            else
-                _updatePlaylist(target, {
-                    "add": parts.ok.map(t => t.id),
-                    "reason": reason ?? ""
-                }, revert);
-        }
+        if (parts.ok.length > 0)
+            _addAsking(id, parts.ok, failed, reason);
         return parts.skipped;
+    }
+
+    // Asks first about tracks the playlist has already, so one that isn't loaded is read before anything is sent.
+    function _addAsking(id, tracks, failed, reason) {
+        const check = () => {
+            const p = root.playlist(id);
+            if (!p) {
+                failed?.();
+                return;
+            }
+            const rest = Catalog.notHeld(p.items ?? [], tracks);
+            if (rest.length === tracks.length) {
+                root._add(p, tracks, failed, reason);
+                return;
+            }
+            root.answerDuplicates("");
+            root.duplicateQuestion = {
+                "name": p.name,
+                // the playlist's own row: a dropped reference may not name the track
+                "title": tracks.length === 1 ? p.items[Catalog.trackPositions(p.items, tracks)[0]].title : "",
+                "doubled": tracks.length - rest.length,
+                "count": tracks.length,
+                "answer": choice => {
+                    const picked = choice === "add" ? tracks : choice === "skip" ? rest : [];
+                    const now = root.playlist(id);
+                    if (now && picked.length > 0)
+                        root._add(now, picked, failed, reason);
+                    else
+                        failed?.();
+                }
+            };
+        };
+        if (Catalog.holdsWhole(playlist(id)))
+            check();
+        else
+            loadPlaylist(id, check, failed);
+    }
+
+    // choice: "add" (all of them), "skip" (only the new ones) or "" (nothing)
+    function answerDuplicates(choice) {
+        const question = duplicateQuestion;
+        if (!question)
+            return;
+        duplicateQuestion = null;
+        question.answer(choice);
+    }
+
+    // Opens the sharing of an own playlist of a server that has it.
+    function share(id) {
+        const p = playlist(id);
+        if (!p)
+            return;
+        stopSharing();
+        sharing = {
+            "name": p.name,
+            "library": p.library,
+            "rawId": p.rawId
+        };
+        _readSharing();
+    }
+
+    function stopSharing() {
+        sharing = null;
+        sharingVisibility = "";
+        sharingUnread = false;
+        sharingBusy = false;
+        inviteLink = "";
+    }
+
+    function setVisibility(visibility) {
+        if (visibility === sharingVisibility)
+            return;
+        _changeSharing("playlists.setVisibility", {
+            "visibility": visibility
+        }, I18n.tr("Couldn't change who can see it", "toast when changing a playlist between private, unlisted and public fails"));
+    }
+
+    function createInvite() {
+        // the dialog says that the link makes a private playlist unlisted
+        _changeSharing("playlists.createInvite", {
+            "unlist": sharingVisibility === "private"
+        }, I18n.tr("Couldn't create the link", "toast when making a playlist's invite link fails"), result => {
+            root.inviteLink = result.link;
+        });
+    }
+
+    function withdrawInvite() {
+        _changeSharing("playlists.withdrawInvite", {}, I18n.tr("Couldn't withdraw the link", "toast when stopping a playlist's invite link fails"), () => {
+            root.inviteLink = "";
+            DaemonBridge.notice(I18n.tr("Link withdrawn", "toast after a playlist's invite link was stopped"));
+        });
+    }
+
+    function copyInvite() {
+        Quickshell.clipboardText = inviteLink;
+        DaemonBridge.notice(I18n.tr("Link copied", "toast after a link was copied to the clipboard"));
+    }
+
+    // A reply for a sharing that is closed by now changes nothing. What came of a change is read back, failed or not.
+    function _changeSharing(method, params, failText, then) {
+        const at = sharing;
+        if (!at || sharingBusy)
+            return;
+        sharingBusy = true;
+        DaemonBridge.request(method, Object.assign({
+            "library": at.library,
+            "id": at.rawId
+        }, params), failText, result => {
+            if (root.sharing !== at)
+                return;
+            then?.(result);
+            root._readSharing();
+        }, () => {
+            if (root.sharing === at)
+                root._readSharing();
+        }, 60000);
+    }
+
+    function _readSharing() {
+        const at = sharing;
+        sharingBusy = true;
+        DaemonBridge.request("playlists.sharing", {
+            "library": at.library,
+            "id": at.rawId
+        }, null, result => {
+            if (root.sharing !== at)
+                return;
+            root.sharingVisibility = result.visibility;
+            root.sharingUnread = false;
+            root.sharingBusy = false;
+        }, () => {
+            if (root.sharing !== at)
+                return;
+            root.sharingVisibility = "";
+            root.sharingUnread = true;
+            root.sharingBusy = false;
+        });
+    }
+
+    // The daemon would refuse tracks the playlist has; by now the question is settled, hence duplicates: "add".
+    function _add(p, tracks, failed, reason) {
+        const undo = _show(p.id, (p.items ?? []).concat(tracks));
+        const revert = () => {
+            undo();
+            failed?.();
+        };
+        if (p.kind === "local")
+            _editLocal(p, "localPlaylists.add", {
+                "tracks": Catalog.refsOf(tracks),
+                "reason": reason ?? "",
+                "duplicates": "add"
+            }, revert);
+        else
+            _updatePlaylist(p, {
+                "add": tracks.map(t => t.id),
+                "reason": reason ?? "",
+                "duplicates": "add"
+            }, revert);
     }
 
     function renamePlaylist(id, name) {

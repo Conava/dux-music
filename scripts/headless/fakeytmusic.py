@@ -665,7 +665,7 @@ def playlist_page(pid):
     if p["own"]:
         inner = header(p["name"], [{"text": "Playlist"}, BULLET, {"text": ACCOUNT}], p.get("key", "pl-" + pid), second=second)
         head = {"musicEditablePlaylistDetailHeaderRenderer": {
-            "header": inner, "editHeader": {"musicPlaylistEditHeaderRenderer": {"playlistId": pid}}}}
+            "header": inner, "editHeader": {"musicPlaylistEditHeaderRenderer": {"playlistId": pid, "privacy": p.get("privacy", "PRIVATE")}}}}
     else:
         head = header(p["name"], [{"text": "Playlist"}], "pl-" + pid, strapline=[{"text": p["owner"]}], second=second)
     if size:
@@ -1176,33 +1176,45 @@ def like_album(audio, on):
 def edit_playlist(body):
     p = state["playlists"].get(body.get("playlistId", ""))
     if p is None or not p["own"]:
-        return False
+        return None
+    reply = {"status": "STATUS_SUCCEEDED"}
     for act in body.get("actions", []):
         kind = act.get("action")
         if kind == "ACTION_SET_PLAYLIST_NAME":
             p["name"] = act["playlistName"]
         elif kind == "ACTION_ADD_VIDEO":
             vid = act["addedVideoId"]
-            if vid not in tracks:
-                return False
-            if not any(v == vid for _, v in p["tracks"]):
-                p["tracks"].append([new_set_id(), vid])
+            # without dedupeOption the service refuses a track the playlist has
+            if vid not in tracks or act.get("dedupeOption") != "DEDUPE_OPTION_SKIP" and any(v == vid for _, v in p["tracks"]):
+                return None
+            p["tracks"].append([new_set_id(), vid])
         elif kind == "ACTION_REMOVE_VIDEO":
             before = len(p["tracks"])
             p["tracks"] = [e for e in p["tracks"] if e[0] != act["setVideoId"]]
             if len(p["tracks"]) == before:
-                return False
+                return None
         elif kind == "ACTION_MOVE_VIDEO_BEFORE":
             moved = next((e for e in p["tracks"] if e[0] == act["setVideoId"]), None)
             if moved is None:
-                return False
+                return None
             p["tracks"].remove(moved)
             succ = act.get("movedSetVideoIdSuccessor")
             at = next((i for i, e in enumerate(p["tracks"]) if e[0] == succ), len(p["tracks"]))
             p["tracks"].insert(at, moved)
+        elif kind == "ACTION_SET_PLAYLIST_PRIVACY":
+            p["privacy"] = act["playlistPrivacy"]
+        elif kind == "ACTION_CREATE_COLLABORATION_INVITE_LINK":
+            if p.get("privacy", "PRIVATE") == "PRIVATE":
+                return None
+            p["invite"] = True
+            reply["collaborationInviteLink"] = f"{ORIGIN}/playlist?list={body['playlistId']}&jct=headlessInviteToken"
+        elif kind == "ACTION_SET_CLOSED_TO_CONTRIBUTIONS":
+            # the service forbids it where nobody was ever invited
+            if not p.get("invite"):
+                return None
         else:
-            return False
-    return True
+            return None
+    return reply
 
 
 def write(endpoint_name, body):
@@ -1227,7 +1239,7 @@ def write(endpoint_name, body):
                 subs.remove(cid)
         return {}
     if endpoint_name == "browse/edit_playlist":
-        return {"status": "STATUS_SUCCEEDED"} if edit_playlist(body) else None
+        return edit_playlist(body)
     if endpoint_name == "playlist/create":
         name = str(body.get("title", "")).strip()
         if not name:

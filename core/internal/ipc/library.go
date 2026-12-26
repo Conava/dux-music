@@ -73,9 +73,13 @@ func RegisterLibraries(r *Registry, d *Deps) {
 		MethodSpec{Name: "playlists.list", Desc: "Server playlists of a library", Params: []ParamSpec{Req("library", "")}, Read: true},
 		MethodSpec{Name: "playlists.get", Desc: "A server playlist with its tracks", Params: []ParamSpec{Req("library", ""), Req("id", ""), Opt("first", firstDesc)}, Read: true},
 		MethodSpec{Name: "playlists.create", Desc: "Create a server playlist", Params: []ParamSpec{Req("library", ""), Req("name", ""), Opt("tracks", "track ids in that library"), Opt("reason", EditReasonDesc)}},
-		MethodSpec{Name: "playlists.update", Desc: "Rename or edit a server playlist", Params: []ParamSpec{Req("library", ""), Req("id", ""), Opt("name", ""), Opt("add", "track ids to append"), Opt("remove", "positions to remove"), Opt("expect", expectDesc), Opt("reason", EditReasonDesc)}},
+		MethodSpec{Name: "playlists.update", Desc: "Rename or edit a server playlist", Params: []ParamSpec{Req("library", ""), Req("id", ""), Opt("name", ""), Opt("add", "track ids to append"), Opt("remove", "positions to remove"), Opt("expect", expectDesc), Opt("reason", EditReasonDesc), Opt("duplicates", DuplicatesDesc)}},
 		MethodSpec{Name: "playlists.move", Desc: "Move a track within a server playlist", Params: []ParamSpec{Req("library", ""), Req("id", ""), Req("from", "position"), Req("to", "position"), Opt("expect", expectDesc)}},
 		MethodSpec{Name: "playlists.delete", Desc: "Delete a server playlist", Params: []ParamSpec{Req("library", ""), Req("id", "")}},
+		MethodSpec{Name: "playlists.sharing", Desc: "Who can see an own server playlist", Params: []ParamSpec{Req("library", ""), Req("id", "")}, Read: true},
+		MethodSpec{Name: "playlists.setVisibility", Desc: "Change who can see an own server playlist", Params: []ParamSpec{Req("library", ""), Req("id", ""), Req("visibility", "private|unlisted|public")}},
+		MethodSpec{Name: "playlists.createInvite", Desc: "Create a link that lets others add to a server playlist", Params: []ParamSpec{Req("library", ""), Req("id", ""), Opt("unlist", "true: make a private playlist unlisted, which a link needs")}},
+		MethodSpec{Name: "playlists.withdrawInvite", Desc: "Stop a server playlist's invite link", Params: []ParamSpec{Req("library", ""), Req("id", "")}},
 	)
 }
 
@@ -724,6 +728,14 @@ func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 			w.RespondError(req.ID, err.Error())
 			return
 		}
+		if edit.Add, err = unheldOnServer(ctx, deps, lib, Str(p, "id"), edit, Str(p, "duplicates"), Str(p, "reason")); err != nil {
+			replyServer(w, req.ID)(nil, err)
+			return
+		}
+		if len(edit.Add) == 0 && edit.Name == nil && removes == 0 {
+			done(nil)
+			return
+		}
 		gone := removedRows(ctx, deps, lib, Str(p, "id"), edit)
 		err = ed.UpdatePlaylist(ctx, Str(p, "id"), edit)
 		if err == nil {
@@ -752,7 +764,61 @@ func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 			return
 		}
 		done(del.DeletePlaylist(ctx, Str(p, "id")))
+	case "playlists.sharing", "playlists.setVisibility":
+		vis, err := Capability[source.PlaylistVisibility](deps.Libraries, lib, "sharing playlists")
+		if err != nil {
+			w.RespondError(req.ID, err.Error())
+			return
+		}
+		if req.Method == "playlists.setVisibility" {
+			done(vis.SetPlaylistVisibility(ctx, Str(p, "id"), Str(p, "visibility")))
+			return
+		}
+		v, err := vis.PlaylistVisibility(ctx, Str(p, "id"))
+		replyServer(w, req.ID)(map[string]string{"visibility": v}, err)
+	case "playlists.createInvite", "playlists.withdrawInvite":
+		inv, err := Capability[source.PlaylistInviter](deps.Libraries, lib, "playlist links")
+		if err != nil {
+			w.RespondError(req.ID, err.Error())
+			return
+		}
+		if req.Method == "playlists.withdrawInvite" {
+			done(inv.WithdrawPlaylistInvite(ctx, Str(p, "id")))
+			return
+		}
+		unlist, _ := Bool(p, "unlist")
+		link, err := inv.CreatePlaylistInvite(ctx, Str(p, "id"), unlist)
+		replyServer(w, req.ID)(map[string]string{"link": link}, err)
 	}
+}
+
+// unheldOnServer is what of edit.Add goes to the server playlist. It reads the
+// playlist, from a kept copy where the source has one.
+func unheldOnServer(ctx context.Context, deps Deps, lib, id string, edit source.PlaylistEdit, choice, reason string) ([]string, error) {
+	check, err := CheckDuplicates(choice, reason)
+	if err != nil || !check || len(edit.Add) == 0 {
+		return edit.Add, err
+	}
+	pls, err := Capability[source.Playlists](deps.Libraries, lib, "server playlists")
+	if err != nil {
+		return nil, err
+	}
+	var pl source.Playlist
+	if pg, ok := pls.(source.PlaylistPager); ok {
+		pl, err = pg.ReadPlaylist(ctx, id, false)
+	} else {
+		pl, err = pls.Playlist(ctx, id)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("couldn't check the playlist for duplicates: %w", err)
+	}
+	var held []string
+	for i, t := range pl.Tracks {
+		if !slices.Contains(edit.RemoveIndexes, i) {
+			held = append(held, t.ID)
+		}
+	}
+	return Unheld(edit.Add, func(id string) string { return id }, held, choice)
 }
 
 // playlistEdited tells of tracks the user put into or took out of a server

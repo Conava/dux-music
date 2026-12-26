@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Catalog.js"), "utf8").replace(".pragma library", "");
-const C = new Function(source + "; return { trackPositions, sortBy, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries };")();
+const C = new Function(source + "; return { trackPositions, notHeld, sortBy, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries };")();
 
 function apply(list, edit) {
     const out = list.slice();
@@ -139,6 +139,13 @@ assert.deepStrictEqual(C.trackPositions([
     { "library": "a", "id": "2" },
     { "library": "a", "id": "1" }
 ], [{ "library": "a", "id": "1" }]), [0, 3]);
+
+// notHeld: what an add would bring new, in the order given; the same id in another library is another track
+const held = [{ "library": "a", "id": "1" }, { "library": "a", "id": "2" }];
+assert.deepStrictEqual(C.notHeld(held, [{ "library": "a", "id": "3" }, { "library": "a", "id": "2" }, { "library": "b", "id": "1" }]),
+    [{ "library": "a", "id": "3" }, { "library": "b", "id": "1" }]);
+assert.deepStrictEqual(C.notHeld(held, [{ "library": "a", "id": "1" }]), []);
+assert.deepStrictEqual(C.notHeld([], held), held);
 
 console.log("catalog.test.js: ok");
 

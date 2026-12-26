@@ -91,16 +91,16 @@ func TestEditsOfAServerPlaylistByHandAreReactions(t *testing.T) {
 		want         []PlaylistChange
 		reads        int
 	}{
-		{name: "tracks added", method: "playlists.update", params: map[string]any{"add": []any{"a", "b"}}, want: []PlaylistChange{added("a", "b")}},
+		{name: "tracks added", method: "playlists.update", params: map[string]any{"add": []any{"a", "b"}}, want: []PlaylistChange{added("a", "b")}, reads: 1},
 		{name: "a new playlist with tracks", method: "playlists.create", params: map[string]any{"name": "n", "tracks": []any{"a"}}, want: []PlaylistChange{added("a")}},
 		{name: "removed rows the window named", method: "playlists.update", params: map[string]any{"remove": []any{0.0, 2.0}, "expect": []any{"0:a", "2:c"}}, want: []PlaylistChange{removed("a", "c")}},
 		{name: "removed rows without names are read first", method: "playlists.update", params: map[string]any{"remove": []any{1.0, 9.0}}, want: []PlaylistChange{removed("y")}, reads: 1},
 		{name: "the queue saved as a playlist", method: "playlists.create", params: map[string]any{"name": "n", "tracks": []any{"a"}, "reason": "queue"}},
-		{name: "the queue added to a playlist", method: "playlists.update", params: map[string]any{"add": []any{"a"}, "reason": "queue"}},
+		{name: "the queue added to a playlist", method: "playlists.update", params: map[string]any{"add": []any{"a"}, "reason": "queue"}, reads: 1},
 		{name: "a removal taken back", method: "playlists.update", params: map[string]any{"add": []any{"a"}, "reason": "undo"}, want: []PlaylistChange{{Added: true, Undo: true, Tracks: refs("a")}}},
 		{name: "a rename", method: "playlists.update", params: map[string]any{"name": "n"}},
 		{name: "a move", method: "playlists.move", params: map[string]any{"from": 0.0, "to": 1.0}},
-		{name: "a failed edit", method: "playlists.update", params: map[string]any{"add": []any{"a"}}, fail: source.ErrPlaylistChanged},
+		{name: "a failed edit", method: "playlists.update", params: map[string]any{"add": []any{"a"}}, fail: source.ErrPlaylistChanged, reads: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, src, _, bus := newEditRigBus(t)

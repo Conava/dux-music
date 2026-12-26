@@ -27,6 +27,14 @@ function trackPositions(items, tracks) {
     return out;
 }
 
+// the tracks items doesn't hold, in their order
+function notHeld(items, tracks) {
+    const held = {};
+    for (const t of items)
+        held[t.library + "\n" + t.id] = true;
+    return tracks.filter(t => !held[t.library + "\n" + t.id]);
+}
+
 function shuffled(list) {
     const out = list.slice();
     for (let i = out.length - 1; i > 0; i--) {

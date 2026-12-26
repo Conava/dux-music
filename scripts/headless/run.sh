@@ -2189,6 +2189,13 @@ cat >>"$W/tree/shell.qml" <<'Q'
         function playlistId(name: string): string {
             return PlaylistService.playlists.find(p => p.name === name)?.id ?? "";
         }
+        // an add by hand, as a drop on the playlist makes it; tracks: ids of the library, joined by commas
+        function addToPlaylist(id: string, library: string, tracks: string): void {
+            PlayerService.addToPlaylist(id, tracks.split(",").map(t => ({
+                        "library": library,
+                        "id": t
+                    })));
+        }
         function playPlaylist(id: string): void {
             PlayerService.playPlaylist(id, false);
         }

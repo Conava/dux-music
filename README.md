@@ -60,6 +60,7 @@ Dux Music is a music player for Linux in the look and feel of [Dux Shell](https:
 
 - **Every source, one search.** Search ignores case and accents and asks YouTube Music for what the library lacks. Results from every source land in one list, best match first.
 - **Links both ways.** Paste a YouTube Music link into search, or run `dmusic open <link>`, and copy the link of any song, album, artist or playlist back out.
+- **Shared playlists.** Make your own YouTube Music playlists public or unlisted, and send a link that lets friends add to them.
 - **Download to folder.** Albums, playlists and artists from a server or YouTube Music become tagged Opus, AAC or original files with covers, filed as `Artist/Album/NN Title`.
 - **Synced lyrics.** By word or syllable, in the full view, as large karaoke text or as one line in the player, from lyrics files, the music files themselves or several providers, with the timing matched to the audio and, if wanted, a reading in Latin letters for Korean, Chinese, Cyrillic and Greek.
 - **Sound.** Gapless playback, crossfade, loudness normalization, an equalizer and several outputs at once.

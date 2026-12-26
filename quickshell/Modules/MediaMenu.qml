@@ -122,12 +122,17 @@ ItemMenu {
         return ref && CatalogService.hasCapability(ref.library, "shareLinks") ? ref : null;
     }
 
-    // Entries for what a library offers (links, saving files): not in the page editor, always after the configured ones
+    // an own playlist of a server that can say who sees it
+    readonly property bool shareable: touched && server && item?.readOnly !== true && CatalogService.hasCapability(item?.library ?? "", "playlistVisibility")
+
+    // Entries for what a library offers (sharing, links, saving files): not in the page editor, always after the configured ones
     function sourceEntries() {
         if (preview)
             return [];
         const link = linkRef ? [entry("copyLink", I18n.tr("Copy link", "menu action that copies the web link of an item"), "link")] : [];
-        return saves && saver ? link.concat(saver.entries()) : link;
+        const share = shareable ? [entry("share", I18n.tr("Sharing…", "menu action on an own online playlist: who can see it, invite link"), "group_add")] : [];
+        const all = share.concat(link);
+        return saves && saver ? all.concat(saver.entries()) : all;
     }
 
     // who a suggestion is by; hiding also applies on an artist's own page
@@ -177,6 +182,9 @@ ItemMenu {
             }
         }
         switch (id) {
+        case "share":
+            PlaylistService.share(it.id);
+            return;
         case "copyLink":
             SearchService.copyLink(linkRef.kind, linkRef.library, linkRef.id);
             return;

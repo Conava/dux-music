@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -213,6 +214,127 @@ func (w *writer) readRows(ctx context.Context, id string, n int, expect source.P
 		return nil, w.changed()
 	}
 	return out, nil
+}
+
+// The service's privacy values by the names the app uses.
+var privacyValues = map[string]string{
+	source.VisibilityPrivate:  "PRIVATE",
+	source.VisibilityUnlisted: "UNLISTED",
+	source.VisibilityPublic:   "PUBLIC",
+}
+
+// PlaylistVisibility says who can see an own playlist. Only the edit header of
+// an own playlist tells.
+func (w *writer) PlaylistVisibility(ctx context.Context, id string) (string, error) {
+	id = innertube.PlaylistID(strings.TrimSpace(id))
+	if id == "" {
+		return "", errors.New("no playlist given")
+	}
+	n, err := w.c.Post(ctx, "browse", innertube.BrowseBody("VL"+id, ""), innertube.AuthRequired)
+	if err != nil {
+		return "", err
+	}
+	got := n.First("musicPlaylistEditHeaderRenderer").Get("privacy").Str()
+	for name, value := range privacyValues {
+		if value == got {
+			return name, nil
+		}
+	}
+	return "", errors.New("couldn't read who can see the playlist")
+}
+
+// SetPlaylistVisibility changes who can see an own playlist.
+func (w *writer) SetPlaylistVisibility(ctx context.Context, id, visibility string) error {
+	value, ok := privacyValues[visibility]
+	if !ok {
+		return errors.New("visibility must be private, unlisted or public")
+	}
+	now, err := w.PlaylistVisibility(ctx, id)
+	if err != nil || now == visibility {
+		return err
+	}
+	_, err = w.shareEdit(ctx, id, "change who can see the playlist", privacyAction(value))
+	return err
+}
+
+// CreatePlaylistInvite returns a link that lets others add to the playlist.
+// A private playlist can't have collaborators: unlist agrees to make it
+// unlisted. The link is a secret and never goes into a log or an error.
+func (w *writer) CreatePlaylistInvite(ctx context.Context, id string, unlist bool) (string, error) {
+	now, err := w.PlaylistVisibility(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	var actions []map[string]any
+	private := now == source.VisibilityPrivate
+	if private {
+		if !unlist {
+			return "", source.CodeError{Code: "playlistPrivate", Message: "the playlist is private; a link makes it unlisted (unlist=true)"}
+		}
+		actions = append(actions, privacyAction(privacyValues[source.VisibilityUnlisted]))
+	}
+	actions = append(actions, map[string]any{"action": "ACTION_CREATE_COLLABORATION_INVITE_LINK"})
+	n, err := w.shareEdit(ctx, id, "create the link", actions...)
+	link := ""
+	if err == nil {
+		if link = inviteLink(n.First("collaborationInviteLink").Str()); link == "" {
+			err = errors.New("couldn't create the link: YouTube Music sent no link")
+		}
+	}
+	if err == nil {
+		return link, nil
+	}
+	if private {
+		// the request may have reached the service even when its reply didn't arrive
+		if _, undo := w.shareEdit(context.WithoutCancel(ctx), id, "make the playlist private again", privacyAction(privacyValues[source.VisibilityPrivate])); undo != nil {
+			return "", fmt.Errorf("%w; the playlist may be unlisted now", err)
+		}
+	}
+	return "", err
+}
+
+// WithdrawPlaylistInvite closes the playlist to contributions. The service
+// refuses when collaboration was never turned on.
+func (w *writer) WithdrawPlaylistInvite(ctx context.Context, id string) error {
+	// the read proves the session and that the playlist is an own one
+	if _, err := w.PlaylistVisibility(ctx, id); err != nil {
+		return err
+	}
+	_, err := w.shareEdit(ctx, id, "withdraw the link", map[string]any{"action": "ACTION_SET_CLOSED_TO_CONTRIBUTIONS", "closedToContributions": true})
+	return err
+}
+
+func privacyAction(value string) map[string]any {
+	return map[string]any{"action": "ACTION_SET_PLAYLIST_PRIVACY", "playlistPrivacy": value}
+}
+
+// inviteLink is s if it is a link to YouTube, else "".
+func inviteLink(s string) string {
+	u, err := url.Parse(s)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Host != "music.youtube.com" && u.Host != "www.youtube.com" {
+		return ""
+	}
+	return s
+}
+
+// shareEdit is an edit that follows a read of the playlist, so a 403 means the
+// service refuses the edit and not that the session is gone.
+func (w *writer) shareEdit(ctx context.Context, id, what string, actions ...map[string]any) (innertube.Node, error) {
+	defer w.edited()
+	body := map[string]any{"playlistId": innertube.PlaylistID(strings.TrimSpace(id)), "actions": actions}
+	n, err := w.c.Post(ctx, "browse/edit_playlist", body, innertube.AuthOptional)
+	var he innertube.HTTPError
+	switch {
+	case errors.As(err, &he) && he.Status == http.StatusUnauthorized:
+		return innertube.Node{}, innertube.ErrSignedOut
+	case errors.As(err, &he) && he.Status == http.StatusForbidden:
+		return innertube.Node{}, fmt.Errorf("couldn't %s: YouTube Music refused it", what)
+	case err != nil:
+		return innertube.Node{}, err
+	case n.Get("status").Str() != statusSucceeded:
+		return innertube.Node{}, fmt.Errorf("couldn't %s: YouTube Music refused it", what)
+	}
+	return n, nil
 }
 
 // SetFavorite likes a track, likes an album (through its audio playlist) or

@@ -343,6 +343,13 @@
     "comment": ""
   },
   {
+    "term": "%1 of %2 tracks are already in the playlist.",
+    "translation": "",
+    "context": "%1 and %2 are counts of tracks",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "%1 playlists",
     "translation": "",
     "context": "playlist count, plural",
@@ -770,6 +777,13 @@
     "comment": ""
   },
   {
+    "term": "Add anyway",
+    "translation": "",
+    "context": "add a track to a playlist although it has it already",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Add artist",
     "translation": "",
     "context": "offline rule picker title",
@@ -913,6 +927,13 @@
     "term": "Add to queue",
     "translation": "",
     "context": "track row action",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Add to “%1”?",
+    "translation": "",
+    "context": "title of the question before adding tracks a playlist already has, %1 is the playlist",
     "reference": "",
     "comment": ""
   },
@@ -2408,6 +2429,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't change who can see it",
+    "translation": "",
+    "context": "toast when changing a playlist between private, unlisted and public fails",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't check the dependencies",
     "translation": "",
     "context": "setup step, when the list of installed programs can't be read",
@@ -2446,6 +2474,13 @@
     "term": "Couldn't copy the link",
     "translation": "",
     "context": "toast when an item has no web link",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't create the link",
+    "translation": "",
+    "context": "toast when making a playlist's invite link fails",
     "reference": "",
     "comment": ""
   },
@@ -2751,6 +2786,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't read the sharing settings",
+    "translation": "",
+    "context": "playlist sharing dialog",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't read the theme file",
     "translation": "",
     "context": "custom theme import failed",
@@ -2989,6 +3031,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't withdraw the link",
+    "translation": "",
+    "context": "toast when stopping a playlist's invite link fails",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't write the file",
     "translation": "",
     "context": "why ratings weren't written to a file",
@@ -3041,6 +3090,20 @@
     "term": "Create an API account at last.fm/api. The key and secret are stored in the system keyring.",
     "translation": "",
     "context": "Last.fm sign-in hint",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Create link",
+    "translation": "",
+    "context": "button that makes a playlist's invite link",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Creating a link makes the playlist unlisted.",
+    "translation": "",
+    "context": "playlist sharing dialog",
     "reference": "",
     "comment": ""
   },
@@ -4846,7 +4909,14 @@
   {
     "term": "Link copied",
     "translation": "",
-    "context": "toast after copying an item's web link",
+    "context": "toast after a link was copied to the clipboard | toast after copying an item's web link",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Link withdrawn",
+    "translation": "",
+    "context": "toast after a playlist's invite link was stopped",
     "reference": "",
     "comment": ""
   },
@@ -6314,6 +6384,13 @@
     "comment": ""
   },
   {
+    "term": "People with the link can add tracks.",
+    "translation": "",
+    "context": "playlist sharing dialog",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Pin to navigation",
     "translation": "",
     "context": "pin button",
@@ -6755,6 +6832,13 @@
     "comment": ""
   },
   {
+    "term": "Private",
+    "translation": "",
+    "context": "who can see a playlist: only its owner",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Profile status",
     "translation": "",
     "context": "discord presence setting: the text after the icon on the profile",
@@ -6786,6 +6870,13 @@
     "term": "Proxy password",
     "translation": "",
     "context": "general setting",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Public",
+    "translation": "",
+    "context": "who can see a playlist: everyone",
     "reference": "",
     "comment": ""
   },
@@ -7938,6 +8029,20 @@
     "comment": ""
   },
   {
+    "term": "Sharing of “%1”",
+    "translation": "",
+    "context": "dialog title, %1 is a playlist",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Sharing…",
+    "translation": "",
+    "context": "menu action on an own online playlist: who can see it, invite link",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Shelves",
     "translation": "",
     "context": "home zone",
@@ -8274,6 +8379,13 @@
     "comment": ""
   },
   {
+    "term": "Skip it",
+    "translation": "",
+    "context": "leave out the one track the playlist has already",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Skip proxy at home",
     "translation": "",
     "context": "general setting: reach the home network directly",
@@ -8284,6 +8396,13 @@
     "term": "Skip silence",
     "translation": "",
     "context": "playback setting",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Skip them",
+    "translation": "",
+    "context": "leave out the tracks the playlist has already",
     "reference": "",
     "comment": ""
   },
@@ -9415,6 +9534,13 @@
     "comment": ""
   },
   {
+    "term": "Unlisted",
+    "translation": "",
+    "context": "who can see a playlist: anyone with its address",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Unnamed",
     "translation": "",
     "context": "custom theme without a name",
@@ -9688,6 +9814,13 @@
     "comment": ""
   },
   {
+    "term": "Who can see the playlist",
+    "translation": "",
+    "context": "label of the choice private, unlisted, public",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Whole app",
     "translation": "",
     "context": "cover color option: album art colors everywhere",
@@ -9719,6 +9852,13 @@
     "term": "Windows",
     "translation": "",
     "context": "general settings section label",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Withdraw link",
+    "translation": "",
+    "context": "button that stops a playlist's invite link",
     "reference": "",
     "comment": ""
   },
@@ -9908,6 +10048,13 @@
     "term": "~/Music",
     "translation": "",
     "context": "example folder path in the library dialog",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "“%1” is already in the playlist.",
+    "translation": "",
+    "context": "%1 is a track title",
     "reference": "",
     "comment": ""
   },

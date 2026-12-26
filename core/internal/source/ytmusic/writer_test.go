@@ -37,6 +37,8 @@ type fakeYT struct {
 	reply map[string]string
 	// page answers browse requests by browseId or continuation token.
 	page map[string]string
+	// status answers an endpoint with an HTTP error instead.
+	status map[string]int
 }
 
 func (f *fakeYT) writes() []call {
@@ -80,6 +82,10 @@ func (f *fakeYT) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			data = strings.Replace(data, "{"+loggedIn+",}", "{"+loggedIn+"}", 1)
 		}
 		_, _ = w.Write([]byte(data))
+		return
+	}
+	if code := f.status[endpoint]; code != 0 {
+		http.Error(w, "refused", code)
 		return
 	}
 	tail, ok := f.reply[endpoint]

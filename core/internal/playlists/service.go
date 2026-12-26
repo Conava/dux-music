@@ -109,10 +109,30 @@ func (s *Service) SaveQueue(ctx context.Context, name string) (Playlist, error) 
 	return p, err
 }
 
-func (s *Service) Add(ctx context.Context, id string, refs []source.Ref, at int, reason string) error {
+// duplicates is one of the ipc.Duplicates choices, empty to refuse an add of
+// a track the playlist has.
+func (s *Service) Add(ctx context.Context, id string, refs []source.Ref, at int, reason, duplicates string) error {
+	check, err := ipc.CheckDuplicates(duplicates, reason)
+	if err != nil {
+		return err
+	}
 	tracks, err := s.Libraries.Tracks(ctx, refs)
 	if err != nil {
 		return err
+	}
+	if check {
+		p, err := s.Store.Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		held := make([]source.Ref, len(p.Tracks))
+		for i, t := range p.Tracks {
+			held[i] = t.Ref()
+		}
+		tracks, err = ipc.Unheld(tracks, source.Track.Ref, held, duplicates)
+		if err != nil || len(tracks) == 0 {
+			return err
+		}
 	}
 	err = s.done(id, s.Store.Add(ctx, id, tracks, at))
 	if err == nil {

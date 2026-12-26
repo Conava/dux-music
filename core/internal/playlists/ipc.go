@@ -27,7 +27,7 @@ func Register(r *ipc.Registry, svc func() *Service) {
 		ipc.MethodSpec{Name: "localPlaylists.rename", Desc: "Rename a local playlist", Params: []ipc.ParamSpec{id, ipc.Req("name", "")}},
 		ipc.MethodSpec{Name: "localPlaylists.delete", Desc: "Delete a local playlist", Params: []ipc.ParamSpec{id}},
 		ipc.MethodSpec{Name: "localPlaylists.duplicate", Desc: "Copy a local or server playlist into a new local one", Params: []ipc.ParamSpec{ipc.Req("id", "playlist id"), ipc.Opt("library", "set for a server playlist"), ipc.Opt("name", "default: the original's")}},
-		ipc.MethodSpec{Name: "localPlaylists.add", Desc: "Add tracks to a local playlist", Params: []ipc.ParamSpec{id, ipc.Req("tracks", "track refs from any library"), ipc.Opt("at", "position; default: the end"), ipc.Opt("reason", ipc.EditReasonDesc)}},
+		ipc.MethodSpec{Name: "localPlaylists.add", Desc: "Add tracks to a local playlist", Params: []ipc.ParamSpec{id, ipc.Req("tracks", "track refs from any library"), ipc.Opt("at", "position; default: the end"), ipc.Opt("reason", ipc.EditReasonDesc), ipc.Opt("duplicates", ipc.DuplicatesDesc)}},
 		ipc.MethodSpec{Name: "localPlaylists.remove", Desc: "Remove tracks from a local playlist", Params: []ipc.ParamSpec{id, ipc.Req("positions", "positions to remove")}},
 		ipc.MethodSpec{Name: "localPlaylists.move", Desc: "Move a track within a local playlist", Params: []ipc.ParamSpec{id, ipc.Req("from", "position"), ipc.Req("to", "position")}},
 		ipc.MethodSpec{Name: "localPlaylists.setCover", Desc: "Set a local playlist's cover", Params: []ipc.ParamSpec{id, ipc.Req("cover", `{type: auto} | {type: art, library, id} | {type: shape, accent: red|orange|yellow|green|teal|blue|purple|pink, shape}`)}},
@@ -68,7 +68,7 @@ func handle(ctx context.Context, w *ipc.ConnWriter, req ipc.Request, svc *Servic
 			w.RespondError(req.ID, err.Error())
 			return
 		}
-		ok(svc.Add(ctx, id, refs, at, ipc.Str(p, "reason")))
+		ok(svc.Add(ctx, id, refs, at, ipc.Str(p, "reason"), ipc.Str(p, "duplicates")))
 	case "localPlaylists.remove":
 		pos, err := ipc.Ints(p, "positions")
 		if err != nil {

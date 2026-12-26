@@ -380,6 +380,28 @@ type PlaylistReorderer interface {
 	MovePlaylistTrack(ctx context.Context, id string, from, to int, expect PlaylistRows) error
 }
 
+// Who can see a playlist.
+const (
+	VisibilityPrivate  = "private"
+	VisibilityUnlisted = "unlisted"
+	VisibilityPublic   = "public"
+)
+
+// PlaylistVisibility reads and changes who can see one of the account's own
+// playlists.
+type PlaylistVisibility interface {
+	PlaylistVisibility(ctx context.Context, id string) (string, error)
+	SetPlaylistVisibility(ctx context.Context, id, visibility string) error
+}
+
+// PlaylistInviter shares an own playlist for others to add to. The link is a
+// secret. A private playlist is only given one with unlist, which makes it
+// unlisted; a public one stays public.
+type PlaylistInviter interface {
+	CreatePlaylistInvite(ctx context.Context, id string, unlist bool) (string, error)
+	WithdrawPlaylistInvite(ctx context.Context, id string) error
+}
+
 // RandomTracks feeds a shuffle over the whole library. TrackCount weighs
 // the library against others; RandomTracks returns up to n random tracks
 // (possibly fewer, and later calls may repeat earlier tracks).
@@ -1087,35 +1109,37 @@ type SessionSignIn interface {
 // when its flag is listed. Names are part of the IPC protocol: never rename
 // one, only add.
 const (
-	CapBrowse          = "browse"          // Browser: artists, albums, search
-	CapCover           = "cover"           // CoverArt
-	CapScan            = "scan"            // Scanner or CatalogSync
-	CapPing            = "ping"            // Pinger
-	CapPlaylists       = "playlists"       // Playlists: read server playlists
-	CapPlaylistEdit    = "playlistEdit"    // PlaylistEditor: create, rename, add, remove
-	CapPlaylistReorder = "playlistReorder" // PlaylistReorderer
-	CapPlaylistDelete  = "playlistDelete"  // PlaylistDeleter
-	CapPlaylistCovers  = "playlistCovers"  // server playlists carry their own coverId
-	CapRandomTracks    = "randomTracks"    // RandomTracks: track count + random batches for shuffle
-	CapFavorites       = "favorites"       // Favorites: set and list hearts
-	CapRatings         = "ratings"         // Ratings: 1–5 stars
-	CapScrobble        = "scrobble"        // Scrobbler: plays reported to the server
-	CapDetails         = "details"         // Detailer: file, format and tag facts for browse.details
-	CapQuickConnect    = "quickConnect"    // QuickConnect: sign in with a code approved on another device
-	CapWriteMarks      = "writeMarks"      // ratings and favorites can be written to the files (tagwrite.Files)
-	CapLyrics          = "lyrics"          // ServerLyrics: the server serves lyrics for its tracks
-	CapOnlineCatalog   = "onlineCatalog"   // OnlineCatalog: search and open items that aren't saved
-	CapRecommendations = "recommendations" // Recommendations: suggested shelves
-	CapExplore         = "explore"         // Explorer: charts, new releases, moods, genres
-	CapRadio           = "radio"           // Radio: a mix from a seed track
-	CapSaveFiles       = "saveFiles"       // FormatStream or OriginalFile: tracks can be saved as files
-	CapSaveFormat      = "saveFormat"      // FormatStream: the format of saved files can be chosen
-	CapCatalogPages    = "catalogPages"    // CatalogPager: paged catalog search per kind
-	CapArtistReleases  = "artistReleases"  // ArtistReleases: all albums, singles and EPs of an artist
-	CapHomeShelves     = "homeShelves"     // HomeShelves: Home shelves built one by one
-	CapArtistSongs     = "artistSongs"     // ArtistSongs: all songs of an artist, paged
-	CapSubscribe       = "subscribe"       // an artist's heart follows it on the service's account
-	CapShareLinks      = "shareLinks"      // ShareLinks: items have public web addresses
+	CapBrowse          = "browse"             // Browser: artists, albums, search
+	CapCover           = "cover"              // CoverArt
+	CapScan            = "scan"               // Scanner or CatalogSync
+	CapPing            = "ping"               // Pinger
+	CapPlaylists       = "playlists"          // Playlists: read server playlists
+	CapPlaylistEdit    = "playlistEdit"       // PlaylistEditor: create, rename, add, remove
+	CapPlaylistReorder = "playlistReorder"    // PlaylistReorderer
+	CapPlaylistDelete  = "playlistDelete"     // PlaylistDeleter
+	CapPlaylistCovers  = "playlistCovers"     // server playlists carry their own coverId
+	CapPlaylistVisible = "playlistVisibility" // PlaylistVisibility
+	CapPlaylistInvite  = "playlistInvite"     // PlaylistInviter
+	CapRandomTracks    = "randomTracks"       // RandomTracks: track count + random batches for shuffle
+	CapFavorites       = "favorites"          // Favorites: set and list hearts
+	CapRatings         = "ratings"            // Ratings: 1–5 stars
+	CapScrobble        = "scrobble"           // Scrobbler: plays reported to the server
+	CapDetails         = "details"            // Detailer: file, format and tag facts for browse.details
+	CapQuickConnect    = "quickConnect"       // QuickConnect: sign in with a code approved on another device
+	CapWriteMarks      = "writeMarks"         // ratings and favorites can be written to the files (tagwrite.Files)
+	CapLyrics          = "lyrics"             // ServerLyrics: the server serves lyrics for its tracks
+	CapOnlineCatalog   = "onlineCatalog"      // OnlineCatalog: search and open items that aren't saved
+	CapRecommendations = "recommendations"    // Recommendations: suggested shelves
+	CapExplore         = "explore"            // Explorer: charts, new releases, moods, genres
+	CapRadio           = "radio"              // Radio: a mix from a seed track
+	CapSaveFiles       = "saveFiles"          // FormatStream or OriginalFile: tracks can be saved as files
+	CapSaveFormat      = "saveFormat"         // FormatStream: the format of saved files can be chosen
+	CapCatalogPages    = "catalogPages"       // CatalogPager: paged catalog search per kind
+	CapArtistReleases  = "artistReleases"     // ArtistReleases: all albums, singles and EPs of an artist
+	CapHomeShelves     = "homeShelves"        // HomeShelves: Home shelves built one by one
+	CapArtistSongs     = "artistSongs"        // ArtistSongs: all songs of an artist, paged
+	CapSubscribe       = "subscribe"          // an artist's heart follows it on the service's account
+	CapShareLinks      = "shareLinks"         // ShareLinks: items have public web addresses
 )
 
 // Capabilities names what src can do: the optional interfaces it
@@ -1133,6 +1157,8 @@ func Capabilities(src Source) []string {
 		{CapPlaylistEdit, is[PlaylistEditor](src)},
 		{CapPlaylistReorder, is[PlaylistReorderer](src)},
 		{CapPlaylistDelete, is[PlaylistDeleter](src)},
+		{CapPlaylistVisible, is[PlaylistVisibility](src)},
+		{CapPlaylistInvite, is[PlaylistInviter](src)},
 		{CapRandomTracks, is[RandomTracks](src)},
 		{CapFavorites, is[Favorites](src)},
 		{CapRatings, is[Ratings](src)},

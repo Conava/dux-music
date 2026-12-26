@@ -821,6 +821,12 @@ DFloatingWindow {
 
         AddToPlaylistDialog {}
 
+        DuplicatesDialog {
+            z: Theme.zPrompt
+        }
+
+        PlaylistSharingDialog {}
+
         DevicePickerDialog {}
 
         SleepTimerDialog {}

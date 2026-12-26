@@ -69,7 +69,7 @@ func TestOnlyEditsByHandAreReactions(t *testing.T) {
 	p, err := svc.Create(ctx, "new", refs("x", "y"), "")
 	require.NoError(t, err)
 	told(ipc.PlaylistChange{Added: true, Tracks: refs("x", "y")})
-	require.NoError(t, svc.Add(ctx, p.ID, refs("z"), 0, ""))
+	require.NoError(t, svc.Add(ctx, p.ID, refs("z"), 0, "", ""))
 	told(ipc.PlaylistChange{Added: true, Tracks: refs("z")})
 	require.NoError(t, svc.Remove(ctx, p.ID, []int{0, 2}))
 	told(ipc.PlaylistChange{Tracks: refs("z", "y")})
@@ -115,7 +115,8 @@ func TestTheWindowSaysWhatIsNoEditByHand(t *testing.T) {
 	all, err := svc.Store.List(ctx)
 	require.NoError(t, err)
 	id := all[0].ID
-	call("localPlaylists.add", map[string]any{"id": id, "tracks": track, "reason": "queue"})
+	// the queue saved into a playlist that has the track: the person chose to add it
+	call("localPlaylists.add", map[string]any{"id": id, "tracks": track, "reason": "queue", "duplicates": "add"})
 	assert.Empty(t, got)
 	call("localPlaylists.remove", map[string]any{"id": id, "positions": []any{0.0}})
 	call("localPlaylists.add", map[string]any{"id": id, "tracks": track, "reason": "undo"})

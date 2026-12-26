@@ -137,7 +137,7 @@ WindowDialog {
                         return;
                     }
                     root.setPending(id, "all");
-                    const skipped = PlayerService.addToPlaylist(id, missing, free, Router.playlistPickReason);
+                    const skipped = PlayerService.addToPlaylist(id, root.tracks, free, Router.playlistPickReason);
                     PlayerService.reportSkipped(skipped);
                     // part of the selection can't go here, so the row won't reach "all"
                     if (skipped > 0)

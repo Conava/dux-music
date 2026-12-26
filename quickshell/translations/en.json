@@ -68,7 +68,7 @@
   {
     "term": "%1 (copy)",
     "context": "%1 (copy)",
-    "reference": "Modules/BrowsePage.qml:217, Services/PlaylistService.qml:240",
+    "reference": "Modules/BrowsePage.qml:217, Services/PlaylistService.qml:393",
     "comment": "name of a duplicated custom page | name of a duplicated playlist"
   },
   {
@@ -292,6 +292,12 @@
     "context": "%1 of %2 stars",
     "reference": "Modules/NowPlayingZone.qml:468, Widgets/DRatingBar.qml:26, Widgets/DRatingBar.qml:47",
     "comment": "Value of a star rating control"
+  },
+  {
+    "term": "%1 of %2 tracks are already in the playlist.",
+    "context": "%1 of %2 tracks are already in the playlist.",
+    "reference": "Modules/DuplicatesDialog.qml:30",
+    "comment": "%1 and %2 are counts of tracks"
   },
   {
     "term": "%1 playlists",
@@ -620,7 +626,7 @@
   {
     "term": "Add a YouTube Music library first.",
     "context": "Add a YouTube Music library first.",
-    "reference": "Modules/Settings/OnlineSettings.qml:21, Services/PlaylistService.qml:449",
+    "reference": "Modules/Settings/OnlineSettings.qml:21, Services/PlaylistService.qml:602",
     "comment": "why a playlist or backup with YouTube songs can't be imported | why a setting of the online service is hidden"
   },
   {
@@ -658,6 +664,12 @@
     "context": "Add album",
     "reference": "Modules/Settings/OfflineItemPicker.qml:46",
     "comment": "offline rule picker title"
+  },
+  {
+    "term": "Add anyway",
+    "context": "Add anyway",
+    "reference": "Modules/DuplicatesDialog.qml:37",
+    "comment": "add a track to a playlist although it has it already"
   },
   {
     "term": "Add artist",
@@ -786,6 +798,12 @@
     "comment": "track row action"
   },
   {
+    "term": "Add to “%1”?",
+    "context": "Add to “%1”?",
+    "reference": "Modules/DuplicatesDialog.qml:24",
+    "comment": "title of the question before adding tracks a playlist already has, %1 is the playlist"
+  },
+  {
     "term": "Add tracks from the track menu or drag them here.",
     "context": "Add tracks from the track menu or drag them here.",
     "reference": "Modules/PlaylistPage.qml:284",
@@ -818,7 +836,7 @@
   {
     "term": "Adding likes and follows: %1.",
     "context": "Adding likes and follows: %1.",
-    "reference": "Services/PlaylistService.qml:466",
+    "reference": "Services/PlaylistService.qml:619",
     "comment": "snackbar after a backup import, %1 is a count"
   },
   {
@@ -890,7 +908,7 @@
   {
     "term": "Albums",
     "context": "Albums",
-    "reference": "Common/UiLabels.qml:34, Modules/ArtistPage.qml:600, Modules/DetailsDialog.qml:70",
+    "reference": "Common/UiLabels.qml:34, Modules/ArtistPage.qml:599, Modules/DetailsDialog.qml:70",
     "comment": "navigation destination"
   },
   {
@@ -944,7 +962,7 @@
   {
     "term": "All songs",
     "context": "All songs",
-    "reference": "Modules/ArtistPage.qml:591, Modules/ArtistSongsPage.qml:140",
+    "reference": "Modules/ArtistPage.qml:590, Modules/ArtistSongsPage.qml:140",
     "comment": "page and section of every song of an artist"
   },
   {
@@ -1052,7 +1070,7 @@
   {
     "term": "An import is still running",
     "context": "An import is still running",
-    "reference": "Services/PlaylistService.qml:453",
+    "reference": "Services/PlaylistService.qml:606",
     "comment": "toast when a second backup import is started"
   },
   {
@@ -1100,7 +1118,7 @@
   {
     "term": "Artist",
     "context": "Artist",
-    "reference": "Common/Phrases.qml:224, Common/UiConfig.qml:508, Common/UiLabels.qml:70, Common/UiLabels.qml:263, Modules/ArtistPage.qml:465, Modules/DetailsDialog.qml:68, Modules/ItemMenu.qml:134, Modules/SearchPage.qml:207, Modules/Settings/DownloadsSettings.qml:492, Modules/Settings/SaveRuleDialog.qml:108, Modules/StatisticsPage.qml:258",
+    "reference": "Common/Phrases.qml:224, Common/UiConfig.qml:508, Common/UiLabels.qml:70, Common/UiLabels.qml:263, Modules/ArtistPage.qml:464, Modules/DetailsDialog.qml:68, Modules/ItemMenu.qml:134, Modules/SearchPage.qml:207, Modules/Settings/DownloadsSettings.qml:492, Modules/Settings/SaveRuleDialog.qml:108, Modules/StatisticsPage.qml:258",
     "comment": "kind of the top search result | track list column"
   },
   {
@@ -1256,13 +1274,13 @@
   {
     "term": "Backup imported without listening history. Playlists: %1.",
     "context": "Backup imported without listening history. Playlists: %1.",
-    "reference": "Services/PlaylistService.qml:462",
+    "reference": "Services/PlaylistService.qml:615",
     "comment": "snackbar after a backup import, %1 is a count"
   },
   {
     "term": "Backup imported. Playlists: %1, plays: %2.",
     "context": "Backup imported. Playlists: %1, plays: %2.",
-    "reference": "Services/PlaylistService.qml:462",
+    "reference": "Services/PlaylistService.qml:615",
     "comment": "snackbar after a backup import, both are counts"
   },
   {
@@ -1640,7 +1658,7 @@
   {
     "term": "Checking account playlists: %1.",
     "context": "Checking account playlists: %1.",
-    "reference": "Services/PlaylistService.qml:464",
+    "reference": "Services/PlaylistService.qml:617",
     "comment": "snackbar after a backup import, %1 is a count"
   },
   {
@@ -1934,7 +1952,7 @@
   {
     "term": "Copy link",
     "context": "Copy link",
-    "reference": "Modules/MediaMenu.qml:129, Modules/TrackMenu.qml:195",
+    "reference": "Modules/MediaMenu.qml:132, Modules/PlaylistSharingDialog.qml:69, Modules/TrackMenu.qml:195",
     "comment": "menu action that copies the web link of an item"
   },
   {
@@ -1964,7 +1982,7 @@
   {
     "term": "Couldn't add to the queue",
     "context": "Couldn't add to the queue",
-    "reference": "Modules/Router.qml:745, Services/CatalogService.qml:904, Services/PlayerService.qml:653, Services/PlayerService.qml:747, Services/PlaylistService.qml:380",
+    "reference": "Modules/Router.qml:745, Services/CatalogService.qml:904, Services/PlayerService.qml:653, Services/PlayerService.qml:747, Services/PlaylistService.qml:533",
     "comment": "toast when adding tracks to the play queue fails"
   },
   {
@@ -2048,7 +2066,7 @@
   {
     "term": "Couldn't change the playlist",
     "context": "Couldn't change the playlist",
-    "reference": "Services/PlaylistService.qml:230, Services/PlaylistService.qml:345, Services/PlaylistService.qml:703, Services/PlaylistService.qml:711",
+    "reference": "Services/PlaylistService.qml:383, Services/PlaylistService.qml:498, Services/PlaylistService.qml:856, Services/PlaylistService.qml:864",
     "comment": "toast when renaming, adding to, removing from or reordering a playlist fails"
   },
   {
@@ -2062,6 +2080,12 @@
     "context": "Couldn't change the window rule",
     "reference": "Services/WindowRuleService.qml:29",
     "comment": "toast when setting the floating window rule fails"
+  },
+  {
+    "term": "Couldn't change who can see it",
+    "context": "Couldn't change who can see it",
+    "reference": "Services/PlaylistService.qml:230",
+    "comment": "toast when changing a playlist between private, unlisted and public fails"
   },
   {
     "term": "Couldn't check the dependencies",
@@ -2100,15 +2124,21 @@
     "comment": "toast when an item has no web link"
   },
   {
+    "term": "Couldn't create the link",
+    "context": "Couldn't create the link",
+    "reference": "Services/PlaylistService.qml:237",
+    "comment": "toast when making a playlist's invite link fails"
+  },
+  {
     "term": "Couldn't create the playlist",
     "context": "Couldn't create the playlist",
-    "reference": "Services/PlaylistService.qml:126, Services/PlaylistService.qml:134",
+    "reference": "Services/PlaylistService.qml:136, Services/PlaylistService.qml:144",
     "comment": "toast when making a new playlist fails"
   },
   {
     "term": "Couldn't delete the playlist",
     "context": "Couldn't delete the playlist",
-    "reference": "Services/PlaylistService.qml:306, Services/PlaylistService.qml:311",
+    "reference": "Services/PlaylistService.qml:459, Services/PlaylistService.qml:464",
     "comment": "toast when deleting a playlist fails"
   },
   {
@@ -2126,13 +2156,13 @@
   {
     "term": "Couldn't duplicate the playlist",
     "context": "Couldn't duplicate the playlist",
-    "reference": "Services/PlaylistService.qml:244",
+    "reference": "Services/PlaylistService.qml:397",
     "comment": "toast when copying a playlist fails"
   },
   {
     "term": "Couldn't export the playlist",
     "context": "Couldn't export the playlist",
-    "reference": "Services/PlaylistService.qml:505",
+    "reference": "Services/PlaylistService.qml:658",
     "comment": "toast when writing a playlist file fails"
   },
   {
@@ -2150,7 +2180,7 @@
   {
     "term": "Couldn't import the file",
     "context": "Couldn't import the file",
-    "reference": "Services/PlaylistService.qml:457",
+    "reference": "Services/PlaylistService.qml:610",
     "comment": "toast when reading a playlist file or backup fails"
   },
   {
@@ -2204,7 +2234,7 @@
   {
     "term": "Couldn't load the artist",
     "context": "Couldn't load the artist",
-    "reference": "Modules/ArtistPage.qml:738",
+    "reference": "Modules/ArtistPage.qml:737",
     "comment": "page title when an artist of an online library can't load"
   },
   {
@@ -2228,7 +2258,7 @@
   {
     "term": "Couldn't load the playlist",
     "context": "Couldn't load the playlist",
-    "reference": "Modules/AddToPlaylistDialog.qml:195, Modules/PlaylistPage.qml:270, Services/PlaylistService.qml:543",
+    "reference": "Modules/AddToPlaylistDialog.qml:195, Modules/PlaylistPage.qml:270, Services/PlaylistService.qml:696",
     "comment": "toast when a playlist's tracks can't be loaded"
   },
   {
@@ -2356,6 +2386,12 @@
     "context": "Couldn't read the library's marked tracks",
     "reference": "Common/Phrases.qml:497",
     "comment": "why writing ratings to files couldn't start"
+  },
+  {
+    "term": "Couldn't read the sharing settings",
+    "context": "Couldn't read the sharing settings",
+    "reference": "Modules/PlaylistSharingDialog.qml:30",
+    "comment": "playlist sharing dialog"
   },
   {
     "term": "Couldn't read the theme file",
@@ -2562,6 +2598,12 @@
     "comment": "snackbar when playback pauses because the sound output failed"
   },
   {
+    "term": "Couldn't withdraw the link",
+    "context": "Couldn't withdraw the link",
+    "reference": "Services/PlaylistService.qml:243",
+    "comment": "toast when stopping a playlist's invite link fails"
+  },
+  {
     "term": "Couldn't write the file",
     "context": "Couldn't write the file",
     "reference": "Common/Phrases.qml:495",
@@ -2608,6 +2650,18 @@
     "context": "Create an API account at last.fm/api. The key and secret are stored in the system keyring.",
     "reference": "Modules/Settings/ScrobbleSettings.qml:186",
     "comment": "Last.fm sign-in hint"
+  },
+  {
+    "term": "Create link",
+    "context": "Create link",
+    "reference": "Modules/PlaylistSharingDialog.qml:69, Modules/PlaylistSharingDialog.qml:71",
+    "comment": "button that makes a playlist's invite link"
+  },
+  {
+    "term": "Creating a link makes the playlist unlisted.",
+    "context": "Creating a link makes the playlist unlisted.",
+    "reference": "Modules/PlaylistSharingDialog.qml:57",
+    "comment": "playlist sharing dialog"
   },
   {
     "term": "Credits",
@@ -2846,7 +2900,7 @@
   {
     "term": "Done",
     "context": "Done",
-    "reference": "Modules/AddToPlaylistDialog.qml:236, Modules/OnlineNotice.qml:28, Modules/PageHeader.qml:223, Modules/Settings/LibraryDialog.qml:605",
+    "reference": "Modules/AddToPlaylistDialog.qml:236, Modules/OnlineNotice.qml:28, Modules/PageHeader.qml:223, Modules/PlaylistSharingDialog.qml:94, Modules/Settings/LibraryDialog.qml:605",
     "comment": "add pages step, adds the pages switched on | edit mode finish button"
   },
   {
@@ -2954,7 +3008,7 @@
   {
     "term": "Drag to reorder",
     "context": "Drag to reorder",
-    "reference": "Modules/TrackRow.qml:220, Modules/TrackRow.qml:236",
+    "reference": "Modules/TrackRow.qml:219, Modules/TrackRow.qml:235",
     "comment": "track number, the grip of a playlist's own order"
   },
   {
@@ -3170,7 +3224,7 @@
   {
     "term": "Export",
     "context": "Export",
-    "reference": "Modules/MediaMenu.qml:232",
+    "reference": "Modules/MediaMenu.qml:240",
     "comment": "custom theme action"
   },
   {
@@ -3182,7 +3236,7 @@
   {
     "term": "Export playlist",
     "context": "Export playlist",
-    "reference": "Modules/MediaMenu.qml:232",
+    "reference": "Modules/MediaMenu.qml:240",
     "comment": "playlist menu action"
   },
   {
@@ -3194,13 +3248,13 @@
   {
     "term": "Exported %1 tracks",
     "context": "Exported %1 tracks",
-    "reference": "Services/PlaylistService.qml:509",
+    "reference": "Services/PlaylistService.qml:662",
     "comment": "snackbar after a playlist export"
   },
   {
     "term": "Exported %1 tracks. %2 without a local file were skipped.",
     "context": "Exported %1 tracks. %2 without a local file were skipped.",
-    "reference": "Services/PlaylistService.qml:507",
+    "reference": "Services/PlaylistService.qml:660",
     "comment": "snackbar after a playlist export"
   },
   {
@@ -3266,7 +3320,7 @@
   {
     "term": "File (.m3u8 or .pls)",
     "context": "File (.m3u8 or .pls)",
-    "reference": "Modules/MediaMenu.qml:232",
+    "reference": "Modules/MediaMenu.qml:240",
     "comment": "playlist export path field"
   },
   {
@@ -3452,7 +3506,7 @@
   {
     "term": "From %1",
     "context": "From %1",
-    "reference": "Modules/ArtistPage.qml:787",
+    "reference": "Modules/ArtistPage.qml:786",
     "comment": "where an artist's biography comes from, %1 is the source"
   },
   {
@@ -3794,7 +3848,7 @@
   {
     "term": "Imported. %1 tracks not found.",
     "context": "Imported. %1 tracks not found.",
-    "reference": "Services/PlaylistService.qml:416",
+    "reference": "Services/PlaylistService.qml:569",
     "comment": "snackbar after a playlist import, %1 is a count"
   },
   {
@@ -4130,7 +4184,7 @@
   {
     "term": "Likes and follows not sent: %1. Import again later.",
     "context": "Likes and follows not sent: %1. Import again later.",
-    "reference": "Services/PlaylistService.qml:479",
+    "reference": "Services/PlaylistService.qml:632",
     "comment": "snackbar after a backup import, %1 is a count"
   },
   {
@@ -4154,8 +4208,14 @@
   {
     "term": "Link copied",
     "context": "Link copied",
-    "reference": "Services/SearchService.qml:120",
-    "comment": "toast after copying an item's web link"
+    "reference": "Services/PlaylistService.qml:251, Services/SearchService.qml:120",
+    "comment": "toast after a link was copied to the clipboard | toast after copying an item's web link"
+  },
+  {
+    "term": "Link withdrawn",
+    "context": "Link withdrawn",
+    "reference": "Services/PlaylistService.qml:245",
+    "comment": "toast after a playlist's invite link was stopped"
   },
   {
     "term": "List",
@@ -4184,7 +4244,7 @@
   {
     "term": "Loading",
     "context": "Loading",
-    "reference": "Modules/AddToPlaylistDialog.qml:197, Modules/ArtistReleasesPage.qml:146, Modules/ArtistSongsPage.qml:217, Modules/ExplorePage.qml:125, Modules/NowPlayingElement.qml:444, Modules/SearchPage.qml:597, Modules/ServiceShelfPage.qml:189, Modules/ServiceShelfPage.qml:224, Modules/Settings/DownloadedTracks.qml:208",
+    "reference": "Modules/AddToPlaylistDialog.qml:197, Modules/ArtistReleasesPage.qml:146, Modules/ArtistSongsPage.qml:217, Modules/ExplorePage.qml:125, Modules/NowPlayingElement.qml:444, Modules/PlaylistSharingDialog.qml:32, Modules/SearchPage.qml:597, Modules/ServiceShelfPage.qml:189, Modules/ServiceShelfPage.qml:224, Modules/Settings/DownloadedTracks.qml:208",
     "comment": "something still waiting for data: the play button, a list"
   },
   {
@@ -4406,7 +4466,7 @@
   {
     "term": "More",
     "context": "More",
-    "reference": "Common/UiLabels.qml:641, Modules/AlbumPage.qml:93, Modules/ArtistPage.qml:458, Modules/MediaTile.qml:270, Modules/NowPlayingView.qml:181, Modules/NowPlayingZone.qml:441, Modules/PlaylistPage.qml:310, Modules/QueueList.qml:340, Modules/RowEnd.qml:447",
+    "reference": "Common/UiLabels.qml:641, Modules/AlbumPage.qml:93, Modules/ArtistPage.qml:457, Modules/MediaTile.qml:269, Modules/NowPlayingView.qml:181, Modules/NowPlayingZone.qml:441, Modules/PlaylistPage.qml:310, Modules/QueueList.qml:340, Modules/RowEnd.qml:447",
     "comment": "track row menu button"
   },
   {
@@ -4964,7 +5024,7 @@
   {
     "term": "Not found",
     "context": "Not found",
-    "reference": "Common/Phrases.qml:440, Modules/AlbumPage.qml:214, Modules/ArtistPage.qml:727, Modules/PlaylistPage.qml:263",
+    "reference": "Common/Phrases.qml:440, Modules/AlbumPage.qml:214, Modules/ArtistPage.qml:726, Modules/PlaylistPage.qml:263",
     "comment": "page title when an album, artist or playlist doesn't exist | why an album, playlist or artist can't be cached or downloaded"
   },
   {
@@ -5042,7 +5102,7 @@
   {
     "term": "Nothing matches \"%1\".",
     "context": "Nothing matches \"%1\".",
-    "reference": "Modules/ArtistPage.qml:831, Modules/CatalogSearchPage.qml:173, Modules/PlaylistPage.qml:284, Modules/SearchPage.qml:564",
+    "reference": "Modules/ArtistPage.qml:830, Modules/CatalogSearchPage.qml:173, Modules/PlaylistPage.qml:284, Modules/SearchPage.qml:564",
     "comment": "search page empty result"
   },
   {
@@ -5412,6 +5472,12 @@
     "comment": "sleep timer status when off"
   },
   {
+    "term": "People with the link can add tracks.",
+    "context": "People with the link can add tracks.",
+    "reference": "Modules/PlaylistSharingDialog.qml:57",
+    "comment": "playlist sharing dialog"
+  },
+  {
     "term": "Pin to navigation",
     "context": "Pin to navigation",
     "reference": "Common/UiLabels.qml:629",
@@ -5456,13 +5522,13 @@
   {
     "term": "Play",
     "context": "Play",
-    "reference": "Common/UiLabels.qml:583, Modules/ArtistSongsPage.qml:177, Modules/ContinueCard.qml:276, Modules/ContinueCard.qml:278, Modules/NowPlayingElement.qml:444, Modules/NowPlayingElement.qml:451, Modules/NowPlayingElement.qml:506, Modules/PlayButtons.qml:39, Modules/SearchPage.qml:909, Modules/SelectionBar.qml:95, Modules/Settings/DevicesSettings.qml:233, Modules/Settings/DevicesSettings.qml:235",
+    "reference": "Common/UiLabels.qml:583, Modules/ArtistSongsPage.qml:177, Modules/ContinueCard.qml:276, Modules/ContinueCard.qml:278, Modules/NowPlayingElement.qml:444, Modules/NowPlayingElement.qml:451, Modules/NowPlayingElement.qml:506, Modules/PlayButtons.qml:39, Modules/SearchPage.qml:906, Modules/SelectionBar.qml:95, Modules/Settings/DevicesSettings.qml:233, Modules/Settings/DevicesSettings.qml:235",
     "comment": "button that starts playback"
   },
   {
     "term": "Play %1",
     "context": "Play %1",
-    "reference": "Modules/MediaTile.qml:227, Modules/RowEnd.qml:391",
+    "reference": "Modules/MediaTile.qml:226, Modules/RowEnd.qml:391",
     "comment": "play button, %1 is the album or playlist"
   },
   {
@@ -5558,7 +5624,7 @@
   {
     "term": "Playing",
     "context": "Playing",
-    "reference": "Modules/MediaTile.qml:70",
+    "reference": "Modules/MediaTile.qml:69",
     "comment": "tile state: the queue plays from this album or playlist"
   },
   {
@@ -5642,7 +5708,7 @@
   {
     "term": "Playlists only partly imported: %1. Import again later.",
     "context": "Playlists only partly imported: %1. Import again later.",
-    "reference": "Services/PlaylistService.qml:487",
+    "reference": "Services/PlaylistService.qml:640",
     "comment": "snackbar after a backup import, %1 is a count"
   },
   {
@@ -5654,7 +5720,7 @@
   {
     "term": "Playlists with this artist",
     "context": "Playlists with this artist",
-    "reference": "Modules/ArtistPage.qml:798",
+    "reference": "Modules/ArtistPage.qml:797",
     "comment": "artist page section"
   },
   {
@@ -5666,7 +5732,7 @@
   {
     "term": "Playlists without tracks: %1.",
     "context": "Playlists without tracks: %1.",
-    "reference": "Services/PlaylistService.qml:473",
+    "reference": "Services/PlaylistService.qml:626",
     "comment": "snackbar after a backup import, %1 is a count"
   },
   {
@@ -5790,6 +5856,12 @@
     "comment": "settings sidebar tab hint"
   },
   {
+    "term": "Private",
+    "context": "Private",
+    "reference": "Modules/PlaylistSharingDialog.qml:45",
+    "comment": "who can see a playlist: only its owner"
+  },
+  {
     "term": "Profile status",
     "context": "Profile status",
     "reference": "Modules/Settings/IntegrationsSettings.qml:92",
@@ -5818,6 +5890,12 @@
     "context": "Proxy password",
     "reference": "Modules/Settings/GeneralSettings.qml:83",
     "comment": "general setting"
+  },
+  {
+    "term": "Public",
+    "context": "Public",
+    "reference": "Modules/PlaylistSharingDialog.qml:45",
+    "comment": "who can see a playlist: everyone"
   },
   {
     "term": "Purple",
@@ -6158,7 +6236,7 @@
   {
     "term": "Rename playlist",
     "context": "Rename playlist",
-    "reference": "Modules/MediaMenu.qml:226",
+    "reference": "Modules/MediaMenu.qml:234",
     "comment": "playlist menu action"
   },
   {
@@ -6452,7 +6530,7 @@
   {
     "term": "Save",
     "context": "Save",
-    "reference": "Modules/BrowsePage.qml:212, Modules/MediaMenu.qml:226, Modules/Settings/LibraryPage.qml:214, Modules/Settings/LibraryServerDialog.qml:128, Modules/Settings/OfflineRuleDialog.qml:168, Modules/TextPromptDialog.qml:10",
+    "reference": "Modules/BrowsePage.qml:212, Modules/MediaMenu.qml:234, Modules/Settings/LibraryPage.qml:214, Modules/Settings/LibraryServerDialog.qml:128, Modules/Settings/OfflineRuleDialog.qml:168, Modules/TextPromptDialog.qml:10",
     "comment": "dialog confirm button"
   },
   {
@@ -6578,7 +6656,7 @@
   {
     "term": "Search in %1",
     "context": "Search in %1",
-    "reference": "Modules/ArtistPage.qml:449, Modules/BrowseList.qml:237, Modules/PlaylistPage.qml:300, Modules/SearchPage.qml:779",
+    "reference": "Modules/ArtistPage.qml:448, Modules/BrowseList.qml:237, Modules/PlaylistPage.qml:300, Modules/SearchPage.qml:776",
     "comment": "a page's own search field, %1 is the page, playlist or artist"
   },
   {
@@ -6620,7 +6698,7 @@
   {
     "term": "Sections",
     "context": "Sections",
-    "reference": "Modules/ArtistPage.qml:897, Modules/LibraryHomePage.qml:291",
+    "reference": "Modules/ArtistPage.qml:896, Modules/LibraryHomePage.qml:291",
     "comment": "page options: the artist page's sections that can be shown | page options: the sections of a library page that can be shown"
   },
   {
@@ -6650,7 +6728,7 @@
   {
     "term": "Select",
     "context": "Select",
-    "reference": "Modules/QueueList.qml:554, Modules/TrackMenu.qml:216, Modules/TrackRow.qml:364",
+    "reference": "Modules/QueueList.qml:554, Modules/TrackMenu.qml:216, Modules/TrackRow.qml:363",
     "comment": "track menu action that starts selecting tracks | track row checkbox"
   },
   {
@@ -6804,6 +6882,18 @@
     "comment": "Last.fm sign-in field"
   },
   {
+    "term": "Sharing of “%1”",
+    "context": "Sharing of “%1”",
+    "reference": "Modules/PlaylistSharingDialog.qml:27",
+    "comment": "dialog title, %1 is a playlist"
+  },
+  {
+    "term": "Sharing…",
+    "context": "Sharing…",
+    "reference": "Modules/MediaMenu.qml:133",
+    "comment": "menu action on an own online playlist: who can see it, invite link"
+  },
+  {
     "term": "Shelves",
     "context": "Shelves",
     "reference": "Common/UiLabels.qml:395",
@@ -6830,7 +6920,7 @@
   {
     "term": "Show all",
     "context": "Show all",
-    "reference": "Modules/ArtistPage.qml:645",
+    "reference": "Modules/ArtistPage.qml:644",
     "comment": "expands an artist's list of albums"
   },
   {
@@ -6854,7 +6944,7 @@
   {
     "term": "Show less",
     "context": "Show less",
-    "reference": "Modules/ArtistPage.qml:775, Modules/ArtistPage.qml:777",
+    "reference": "Modules/ArtistPage.qml:774, Modules/ArtistPage.qml:776",
     "comment": "collapses an artist's biography"
   },
   {
@@ -6866,7 +6956,7 @@
   {
     "term": "Show more",
     "context": "Show more",
-    "reference": "Modules/ArtistPage.qml:775, Modules/ArtistPage.qml:777",
+    "reference": "Modules/ArtistPage.qml:774, Modules/ArtistPage.qml:776",
     "comment": "expands an artist's biography"
   },
   {
@@ -7040,7 +7130,7 @@
   {
     "term": "Similar artists",
     "context": "Similar artists",
-    "reference": "Modules/ArtistPage.qml:684, Modules/ArtistPage.qml:690, Modules/Settings/OnlineChoices.qml:36, Modules/Settings/OnlineSettings.qml:181",
+    "reference": "Modules/ArtistPage.qml:683, Modules/ArtistPage.qml:689, Modules/Settings/OnlineChoices.qml:36, Modules/Settings/OnlineSettings.qml:181",
     "comment": "artist page section | setting: ask ListenBrainz for artists similar to those played"
   },
   {
@@ -7064,7 +7154,7 @@
   {
     "term": "Singles",
     "context": "Singles",
-    "reference": "Modules/ArtistPage.qml:609, Modules/ArtistReleasesPage.qml:94",
+    "reference": "Modules/ArtistPage.qml:608, Modules/ArtistReleasesPage.qml:94",
     "comment": "an artist's singles and EPs"
   },
   {
@@ -7092,6 +7182,12 @@
     "comment": "add pages step, closes without adding pages"
   },
   {
+    "term": "Skip it",
+    "context": "Skip it",
+    "reference": "Modules/DuplicatesDialog.qml:44",
+    "comment": "leave out the one track the playlist has already"
+  },
+  {
     "term": "Skip proxy at home",
     "context": "Skip proxy at home",
     "reference": "Modules/Settings/GeneralSettings.qml:106",
@@ -7102,6 +7198,12 @@
     "context": "Skip silence",
     "reference": "Modules/Settings/PlaybackSettings.qml:63",
     "comment": "playback setting"
+  },
+  {
+    "term": "Skip them",
+    "context": "Skip them",
+    "reference": "Modules/DuplicatesDialog.qml:44",
+    "comment": "leave out the tracks the playlist has already"
   },
   {
     "term": "Skipped",
@@ -7172,7 +7274,7 @@
   {
     "term": "Some tracks couldn't be loaded",
     "context": "Some tracks couldn't be loaded",
-    "reference": "Modules/PlaylistPage.qml:213, Services/OnlineCatalogService.qml:253, Services/PlaylistService.qml:564, Services/PlaylistService.qml:674",
+    "reference": "Modules/PlaylistPage.qml:213, Services/OnlineCatalogService.qml:253, Services/PlaylistService.qml:717, Services/PlaylistService.qml:827",
     "comment": "toast when a playlist of an online library loaded only in part"
   },
   {
@@ -7268,7 +7370,7 @@
   {
     "term": "Start playing",
     "context": "Start playing",
-    "reference": "Modules/ContinueCard.qml:14, Modules/Setup/WelcomePage.qml:220, Modules/Shelf.qml:570",
+    "reference": "Modules/ContinueCard.qml:14, Modules/Setup/WelcomePage.qml:220, Modules/Shelf.qml:565",
     "comment": "setup welcome page button"
   },
   {
@@ -7376,13 +7478,13 @@
   {
     "term": "Subscribe",
     "context": "Subscribe",
-    "reference": "Modules/ArtistPage.qml:523",
+    "reference": "Modules/ArtistPage.qml:522",
     "comment": "button that follows an artist on the service"
   },
   {
     "term": "Subscribed",
     "context": "Subscribed",
-    "reference": "Modules/ArtistPage.qml:524",
+    "reference": "Modules/ArtistPage.qml:523",
     "comment": "button state: the artist is followed on the service"
   },
   {
@@ -7574,7 +7676,7 @@
   {
     "term": "The backup is damaged or too large",
     "context": "The backup is damaged or too large",
-    "reference": "Services/PlaylistService.qml:455",
+    "reference": "Services/PlaylistService.qml:608",
     "comment": "toast when a Metrolist backup can't be read"
   },
   {
@@ -7778,7 +7880,7 @@
   {
     "term": "This isn't a Metrolist backup",
     "context": "This isn't a Metrolist backup",
-    "reference": "Services/PlaylistService.qml:451",
+    "reference": "Services/PlaylistService.qml:604",
     "comment": "toast when an imported zip file is something else"
   },
   {
@@ -7874,7 +7976,7 @@
   {
     "term": "Top songs",
     "context": "Top songs",
-    "reference": "Modules/ArtistPage.qml:880",
+    "reference": "Modules/ArtistPage.qml:879",
     "comment": "artist page section: the artist's most played songs"
   },
   {
@@ -7970,7 +8072,7 @@
   {
     "term": "Try again",
     "context": "Try again",
-    "reference": "Modules/AlbumPage.qml:227, Modules/ArtistPage.qml:740, Modules/ArtistReleasesPage.qml:157, Modules/ArtistSongsPage.qml:229, Modules/CatalogSearchPage.qml:153, Modules/ExplorePage.qml:134, Modules/PlaylistPage.qml:272, Modules/ServiceShelfPage.qml:200, Modules/ServiceShelfPage.qml:235, Modules/Settings/AccountsFailed.qml:20, Modules/Settings/LibraryDialog.qml:607, Modules/Settings/LibraryDialog.qml:610, Modules/Settings/LibraryPage.qml:501, Modules/Settings/ServerSignIn.qml:339, Modules/Settings/SessionSignIn.qml:484, Modules/Settings/SessionSignIn.qml:607",
+    "reference": "Modules/AlbumPage.qml:227, Modules/ArtistPage.qml:739, Modules/ArtistReleasesPage.qml:157, Modules/ArtistSongsPage.qml:229, Modules/CatalogSearchPage.qml:153, Modules/ExplorePage.qml:134, Modules/PlaylistPage.qml:272, Modules/ServiceShelfPage.qml:200, Modules/ServiceShelfPage.qml:235, Modules/Settings/AccountsFailed.qml:20, Modules/Settings/LibraryDialog.qml:607, Modules/Settings/LibraryDialog.qml:610, Modules/Settings/LibraryPage.qml:501, Modules/Settings/ServerSignIn.qml:339, Modules/Settings/SessionSignIn.qml:484, Modules/Settings/SessionSignIn.qml:607",
     "comment": "library action that checks an unavailable library again"
   },
   {
@@ -8068,6 +8170,12 @@
     "context": "Unhide artist",
     "reference": "Modules/ItemMenu.qml:113",
     "comment": "menu action: suggest a hidden artist again"
+  },
+  {
+    "term": "Unlisted",
+    "context": "Unlisted",
+    "reference": "Modules/PlaylistSharingDialog.qml:45",
+    "comment": "who can see a playlist: anyone with its address"
   },
   {
     "term": "Unnamed",
@@ -8304,6 +8412,12 @@
     "comment": "suggestion activity setting description"
   },
   {
+    "term": "Who can see the playlist",
+    "context": "Who can see the playlist",
+    "reference": "Modules/PlaylistSharingDialog.qml:33",
+    "comment": "label of the choice private, unlisted, public"
+  },
+  {
     "term": "Whole app",
     "context": "Whole app",
     "reference": "Modules/Settings/CoverColorRow.qml:10",
@@ -8332,6 +8446,12 @@
     "context": "Windows",
     "reference": "Modules/Settings/GeneralSettings.qml:116",
     "comment": "general settings section label"
+  },
+  {
+    "term": "Withdraw link",
+    "context": "Withdraw link",
+    "reference": "Modules/PlaylistSharingDialog.qml:83",
+    "comment": "button that stops a playlist's invite link"
   },
   {
     "term": "Without account",
@@ -8494,6 +8614,12 @@
     "context": "~/Music",
     "reference": "Modules/Settings/LibraryDialog.qml:342, Modules/Settings/LibraryPage.qml:367, Modules/Settings/SaveRuleDialog.qml:220",
     "comment": "example folder path in the library dialog"
+  },
+  {
+    "term": "“%1” is already in the playlist.",
+    "context": "“%1” is already in the playlist.",
+    "reference": "Modules/DuplicatesDialog.qml:29",
+    "comment": "%1 is a track title"
   },
   {
     "term": "⋮ menu",
