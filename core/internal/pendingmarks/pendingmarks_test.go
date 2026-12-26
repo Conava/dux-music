@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -198,4 +200,40 @@ func TestAWaitingFlushStopsWithItsContext(t *testing.T) {
 		return nil
 	})
 	require.False(t, called)
+}
+
+func TestPacedChangesGoSlowlyAndSurviveARestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), FileName)
+	q := Open(path)
+	var owed []Change
+	for i := range maxItems + 5 {
+		owed = append(owed, Change{Library: "l", Kind: "track", ID: strconv.Itoa(i), Dislike: true})
+	}
+	q.AddPaced(owed)
+	require.NoError(t, q.Add(Change{Library: "l", Kind: "track", ID: "heart", Favorite: fav(true)}), "catching up takes no room")
+
+	q = Open(path)
+	require.Equal(t, maxItems+6, q.Len())
+	online := func() map[string]bool { return map[string]bool{"l": true} }
+	var sent []Change
+	q.Flush(context.Background(), online, func(_ context.Context, c Change) error {
+		sent = append(sent, c)
+		return nil
+	})
+	require.Len(t, sent, 1, "only what the user changed goes at once")
+
+	q.Every = 20 * time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var at []time.Time
+	q.FlushPaced(ctx, online, func(context.Context, Change) error {
+		at = append(at, time.Now())
+		if len(at) == 3 {
+			return errors.New("refused")
+		}
+		return nil
+	})
+	require.Len(t, at, 3, "a refusal stops the run")
+	assert.GreaterOrEqual(t, at[2].Sub(at[0]), 2*q.Every)
+	assert.Equal(t, maxItems+3, Open(path).Len(), "the rest goes on from here later")
 }

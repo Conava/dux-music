@@ -29,9 +29,13 @@ func SetFavorite(ctx context.Context, deps Deps, lib, kind, id string) error {
 	if err != nil {
 		return err
 	}
+	if deps.Marks != nil {
+		defer deps.Marks.Hold(lib, kind, id)()
+	}
 	if err := f.SetFavorite(ctx, kind, id, true); err != nil {
 		return err
 	}
+	sentDirectly(ctx, deps, lib, kind, id, "marks.setFavorite")
 	on := true
 	applyMark(ctx, deps, map[string]any{"library": lib, "kind": kind, "id": id, "favorite": true}, &on, nil)
 	return nil

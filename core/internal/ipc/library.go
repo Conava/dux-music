@@ -291,7 +291,6 @@ func setOptions(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 		return
 	}
 	fav := true
-	queued := false
 	for _, m := range send {
 		if deps.Marks == nil {
 			break
@@ -300,16 +299,13 @@ func setOptions(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 			log.Warnf("queue a heart of %s: %v", lib, err)
 			break
 		}
-		queued = true
 	}
 	if o.SyncFavorites != nil && *o.SyncFavorites {
-		queued = queueOwedDislikes(deps, lib) || queued
+		queueOwedDislikes(deps, lib)
 		go func() {
+			FlushMarks(deps.Ctx, deps)
 			ctx, cancel := context.WithTimeout(deps.Ctx, library.CheckTimeout)
 			defer cancel()
-			if queued {
-				FlushMarks(ctx, deps)
-			}
 			if err := deps.Libraries.RefreshFavorites(ctx, lib); err != nil {
 				log.Warnf("read the likes of %s: %v", lib, err)
 			}

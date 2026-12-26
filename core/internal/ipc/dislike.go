@@ -2,6 +2,9 @@ package ipc
 
 import (
 	"context"
+	"errors"
+	"io"
+	"net"
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
@@ -31,26 +34,31 @@ func TakesDislikes(deps Deps, lib string) bool {
 	return ok
 }
 
-// SettleDislike has a track's account told where it is behind. It is sent the
-// way hearts are: in the background, and later when the service can't be
+// SettleDislike has a track's account told where it may be behind. It is sent
+// the way hearts are: in the background, and later when the service can't be
 // reached. With Sync favorites off it waits for that to be turned on.
 func SettleDislike(deps Deps, ref source.Ref) {
 	if deps.Dislikes == nil || deps.Marks == nil || !deps.Libraries.SyncFavorites(ref.Library) {
 		return
 	}
-	if want, has := deps.Dislikes.DislikeState(ref); want != has && queueDislike(deps, ref) {
+	// A dislike that is wanted is sent even when noted as told: a removal
+	// whose answer got lost may have arrived.
+	if want, has := deps.Dislikes.DislikeState(ref); (want || has) && queueDislike(deps, ref) {
 		go FlushMarks(deps.Ctx, deps)
 	}
 }
 
-func queueOwedDislikes(deps Deps, lib string) (queued bool) {
-	if deps.Dislikes == nil || deps.Marks == nil {
-		return false
+// queueOwedDislikes queues what a library's account is behind on, once Sync
+// favorites was switched on. Nothing else compares the two.
+func queueOwedDislikes(deps Deps, lib string) {
+	if deps.Dislikes == nil || deps.Marks == nil || !TakesDislikes(deps, lib) {
+		return
 	}
+	var owed []pendingmarks.Change
 	for _, ref := range deps.Dislikes.OwedDislikes(lib) {
-		queued = queueDislike(deps, ref) || queued
+		owed = append(owed, pendingmarks.Change{Library: lib, Kind: source.ItemTrack, ID: ref.ID, Dislike: true})
 	}
-	return queued
+	deps.Marks.AddPaced(owed)
 }
 
 func queueDislike(deps Deps, ref source.Ref) bool {
@@ -59,6 +67,19 @@ func queueDislike(deps Deps, ref source.Ref) bool {
 		log.Warnf("queue a dislike: %v", err)
 	}
 	return err == nil
+}
+
+// lost says that a request may have arrived although it failed: it was on its
+// way when the answer stopped coming.
+func lost(err error) bool {
+	var op *net.OpError
+	var dns *net.DNSError
+	if errors.Is(err, source.ErrNoConnection) || errors.As(err, &dns) || errors.As(err, &op) && op.Op == "dial" {
+		return false
+	}
+	var timeout net.Error
+	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || errors.Is(err, io.EOF) ||
+		errors.Is(err, io.ErrUnexpectedEOF) || errors.As(err, &timeout)
 }
 
 // accountHearted notes that a heart or its removal reached the account, where
@@ -80,9 +101,10 @@ func tellDislike(ctx context.Context, deps Deps, ref source.Ref) error {
 	if book == nil || !deps.Libraries.SyncFavorites(ref.Library) {
 		return nil
 	}
+	sent := false
 	for range 3 {
 		want, has := book.DislikeState(ref)
-		if want == has {
+		if want == has && (!want || sent) {
 			return nil
 		}
 		src, err := deps.Libraries.Get(ref.Library)
@@ -105,7 +127,8 @@ func tellDislike(ctx context.Context, deps Deps, ref source.Ref) error {
 				return err
 			}
 		} else {
-			// Noted first: a request that fails late may still have arrived.
+			// Noted first, and kept when the answer gets lost: taking back a
+			// dislike that never arrived is better than leaving one.
 			if want {
 				err = book.SetDisliked(ctx, ref, true, epoch)
 			}
@@ -113,7 +136,7 @@ func tellDislike(ctx context.Context, deps Deps, ref source.Ref) error {
 				err = account.SetDislike(ctx, ref.ID, want)
 			}
 			if err != nil {
-				if want {
+				if want && !has && !lost(err) {
 					_ = book.SetDisliked(context.WithoutCancel(ctx), ref, false, epoch)
 				}
 				return err
@@ -122,6 +145,7 @@ func tellDislike(ctx context.Context, deps Deps, ref source.Ref) error {
 		if err := book.SetDisliked(ctx, ref, want, epoch); err != nil {
 			return err
 		}
+		sent = true
 	}
 	return nil
 }
@@ -137,6 +161,9 @@ func hearted(ctx context.Context, deps Deps, ref source.Ref) bool {
 func Unfavorite(ctx context.Context, deps Deps, ref source.Ref, seen bool) error {
 	if !seen && !hearted(ctx, deps, ref) {
 		return nil
+	}
+	if deps.Marks != nil {
+		defer deps.Marks.Hold(ref.Library, source.ItemTrack, ref.ID)()
 	}
 	off := false
 	if deps.Marks != nil && deps.Libraries.Server(ref.Library) && deps.Libraries.SyncFavorites(ref.Library) {

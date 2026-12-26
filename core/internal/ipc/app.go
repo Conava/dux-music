@@ -225,9 +225,6 @@ func handleMarks(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 	}
 	if _, hearted := event["favorite"]; hearted && event["kind"] == source.ItemTrack {
 		ref := source.Ref{Library: Str(p, "library"), ID: Str(p, "id")}
-		if deps.Hearted != nil && event["favorite"] == true {
-			deps.Hearted(ctx, ref)
-		}
 		SettleDislike(deps, ref)
 	}
 	w.Respond(req.ID, event)
@@ -241,6 +238,9 @@ func setMark(ctx context.Context, deps Deps, method string, p map[string]any) (m
 		return nil, errors.New("kind must be track, album or artist, and id is required")
 	}
 	event := map[string]any{"library": lib, "kind": kind, "id": id}
+	if deps.Marks != nil {
+		defer deps.Marks.Hold(lib, kind, id)()
+	}
 	var err error
 	switch method {
 	case "marks.setFavorite":
@@ -266,8 +266,8 @@ func setMark(ctx context.Context, deps Deps, method string, p map[string]any) (m
 		err = r.SetRating(ctx, kind, id, rating)
 		event["rating"] = rating
 	}
-	if err == nil && method == "marks.setFavorite" {
-		accountHearted(ctx, deps, lib, kind, id)
+	if err == nil {
+		sentDirectly(ctx, deps, lib, kind, id, method)
 	}
 	// A refused sign-in is not an outage, and Retry would send the password again.
 	if err != nil && !errors.Is(err, source.ErrSignInRefused) && queueMark(ctx, deps, event) {
@@ -285,8 +285,25 @@ func setMark(ctx context.Context, deps Deps, method string, p map[string]any) (m
 		rating = &v
 	}
 	applyMark(ctx, deps, event, fav, rating)
+	// Still holding the item: a flush in between would see a blocked song
+	// whose dislike the heart just replaced, and send it again.
+	if deps.Hearted != nil && kind == source.ItemTrack && fav != nil && *fav {
+		deps.Hearted(ctx, source.Ref{Library: lib, ID: id})
+	}
 	deps.Bus.Publish(TopicReaction, Reaction{Library: lib, Kind: kind, ID: id, Favorite: fav, Rating: rating, Told: time.Now()})
 	return event, nil
+}
+
+// sentDirectly has a heart or rating that reached its server replace what
+// still waited to say something else.
+func sentDirectly(ctx context.Context, deps Deps, lib, kind, id, method string) {
+	heart := method == "marks.setFavorite"
+	if heart {
+		accountHearted(ctx, deps, lib, kind, id)
+	}
+	if deps.Marks != nil {
+		deps.Marks.Sent(lib, kind, id, heart, !heart)
+	}
 }
 
 // queueMark keeps a favorite or rating its server couldn't take because it
@@ -322,6 +339,20 @@ func FlushMarks(ctx context.Context, deps Deps) {
 	if deps.Marks == nil || deps.Marks.Len() == 0 {
 		return
 	}
+	online, send := marksSender(ctx, deps)
+	deps.Marks.Flush(ctx, online, send)
+	if deps.Marks.Paced() {
+		go FlushPaced(deps.Ctx, deps)
+	}
+}
+
+// FlushPaced sends the dislikes and removals that accounts are owed, slowly.
+func FlushPaced(ctx context.Context, deps Deps) {
+	online, send := marksSender(ctx, deps)
+	deps.Marks.FlushPaced(ctx, online, send)
+}
+
+func marksSender(ctx context.Context, deps Deps) (func() map[string]bool, func(context.Context, pendingmarks.Change) error) {
 	online := func() map[string]bool {
 		infos, err := deps.Libraries.List(ctx)
 		if err != nil {
@@ -334,15 +365,20 @@ func FlushMarks(ctx context.Context, deps Deps) {
 		}
 		return libs
 	}
-	deps.Marks.Flush(ctx, online, func(ctx context.Context, c pendingmarks.Change) error {
+	send := func(ctx context.Context, c pendingmarks.Change) error {
 		err := sendMark(ctx, deps, c)
-		if err != nil {
+		switch {
+		case errors.Is(err, source.ErrRateLimited):
+			// Says nothing about this item, so it costs no try.
+			err = fmt.Errorf("%w: %w", pendingmarks.ErrUnreachable, err)
+		case err != nil:
 			if info, rerr := deps.Libraries.Retry(ctx, c.Library); rerr == nil && info.ErrorCode == library.CodeServerUnreachable {
-				return fmt.Errorf("%w: %w", pendingmarks.ErrUnreachable, err)
+				err = fmt.Errorf("%w: %w", pendingmarks.ErrUnreachable, err)
 			}
 		}
 		return err
-	})
+	}
+	return online, send
 }
 
 func sendMark(ctx context.Context, deps Deps, c pendingmarks.Change) error {

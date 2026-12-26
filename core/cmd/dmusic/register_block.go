@@ -96,10 +96,10 @@ func dislikeGivenUp(deps ipc.Deps, c pendingmarks.Change) {
 	want, has := svc.DislikeState(ref)
 	var err error
 	switch {
-	case want == has:
-		return
 	case want:
 		err = svc.ForgetDislike(deps.Ctx, ref)
+	case !has:
+		return
 	default:
 		err = svc.SetDisliked(deps.Ctx, ref, false, svc.Epoch())
 	}

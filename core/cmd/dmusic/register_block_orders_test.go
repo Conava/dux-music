@@ -4,15 +4,19 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
-var orderEvents = []string{"block", "unblock", "undo", "like", "offline", "fail", "syncOff", "syncOn"}
+// late delays what the account is asked next, and lets the following event
+// happen meanwhile.
+var orderEvents = []string{"block", "unblock", "undo", "like", "unlike", "offline", "fail", "late", "syncOff", "syncOn"}
 
 // orderLength is how many events a sequence has at most.
 var orderLength = 4
@@ -27,8 +31,8 @@ var longer = [][]string{
 // that can't happen or changes nothing.
 func orders(n int) [][]string {
 	var out [][]string
-	var add func(seq []string, blocked, offline, sync, failing bool)
-	add = func(seq []string, blocked, offline, sync, failing bool) {
+	var add func(seq []string, blocked, offline, sync, failing, late bool)
+	add = func(seq []string, blocked, offline, sync, failing, late bool) {
 		if len(seq) > 0 {
 			out = append(out, seq)
 		}
@@ -36,7 +40,7 @@ func orders(n int) [][]string {
 			return
 		}
 		for _, e := range orderEvents {
-			b, o, s, f := blocked, offline, sync, failing
+			b, o, s, f, l := blocked, offline, sync, failing, late
 			switch e {
 			case "block":
 				b = true
@@ -47,6 +51,11 @@ func orders(n int) [][]string {
 				b = false
 			case "like":
 				b = false
+			case "late":
+				if late {
+					continue
+				}
+				l = true
 			case "offline":
 				if offline {
 					continue
@@ -63,10 +72,10 @@ func orders(n int) [][]string {
 				}
 				s = e == "syncOn"
 			}
-			add(append(slices.Clone(seq), e), b, o, s, f)
+			add(append(slices.Clone(seq), e), b, o, s, f, l)
 		}
 	}
-	add(nil, false, false, true, false)
+	add(nil, false, false, true, false, false)
 	return out
 }
 
@@ -91,6 +100,7 @@ func (b *blockRig) shown(t testing.TB, track source.Track) bool {
 // likes into the app, which walk does here.
 func (b *blockRig) flush(t testing.TB, track source.Track, walk bool) {
 	ipc.FlushMarks(t.Context(), b.deps)
+	ipc.FlushPaced(t.Context(), b.deps)
 	if liked, _ := b.acc.holds(track.ID); walk && liked && !b.deps.Marks.Has(track.Library, source.ItemTrack, track.ID) {
 		on := true
 		b.libs.MarkChanged(t.Context(), track.Library, source.ItemTrack, track.ID, &on, nil)
@@ -98,13 +108,20 @@ func (b *blockRig) flush(t testing.TB, track source.Track, walk bool) {
 }
 
 func TestTheAccountEndsUpAsTheAppShowsItInEveryOrder(t *testing.T) {
-	all := append(orders(orderLength), longer...)
+	// Each order has a track of its own, and a small index is read much faster.
+	for part := range slices.Chunk(append(orders(orderLength), longer...), 200) {
+		runOrders(t, part)
+	}
+}
+
+func runOrders(t *testing.T, all [][]string) {
 	b := newBlockRigOf(t, len(all)/10+1)
 	lib := b.tracks[0].Library
 	for n, seq := range all {
 		track := b.tracks[n]
 		// unread says the likes haven't been read since Sync favorites came on.
 		offline, synced, taken, unread := false, true, false, false
+		late := false
 		for _, e := range seq {
 			switch e {
 			case "block":
@@ -117,9 +134,14 @@ func TestTheAccountEndsUpAsTheAppShowsItInEveryOrder(t *testing.T) {
 				if taken {
 					_ = call(false, "marks.setFavorite", map[string]any{"library": lib, "kind": "track", "id": track.ID, "favorite": true}, nil)
 				}
-			case "like":
-				// A refused heart is reported and changes nothing.
-				_ = call(false, "marks.setFavorite", map[string]any{"library": lib, "kind": "track", "id": track.ID, "favorite": true}, nil)
+			case "like", "unlike":
+				// A refused one is reported and changes nothing.
+				_ = call(false, "marks.setFavorite", map[string]any{"library": lib, "kind": "track", "id": track.ID, "favorite": e == "like"}, nil)
+			case "late":
+				late = true
+				b.acc.mu.Lock()
+				b.acc.lateNext = true
+				b.acc.mu.Unlock()
 			case "offline":
 				offline = true
 				b.online(t, lib, false)
@@ -134,8 +156,11 @@ func TestTheAccountEndsUpAsTheAppShowsItInEveryOrder(t *testing.T) {
 				synced, unread = true, true
 				b.sync(t, lib, true)
 			}
-			b.flush(t, track, unread && !offline)
-			unread = unread && offline
+			// What is late stays on its way for the events that follow.
+			if !late {
+				b.flush(t, track, unread && !offline)
+				unread = unread && offline
+			}
 		}
 		if offline {
 			b.online(t, lib, true)
@@ -147,15 +172,15 @@ func TestTheAccountEndsUpAsTheAppShowsItInEveryOrder(t *testing.T) {
 		// A refused request is tried again.
 		b.flush(t, track, false)
 		b.flush(t, track, unread)
+		require.Eventually(t, func() bool { b.flush(t, track, false); return b.deps.Marks.Len() == 0 }, testenv.Wait, time.Millisecond)
 		b.acc.mu.Lock()
-		b.acc.failNext = false
+		b.acc.failNext, b.acc.lateNext = false, false
 		b.acc.mu.Unlock()
 
 		what := strings.Join(seq, ", ")
 		liked, disliked := b.acc.holds(track.ID)
 		require.Equal(t, b.svc.SongBlocked(track.Ref()), disliked, "disliked after %s", what)
 		require.Equal(t, b.shown(t, track), liked, "liked after %s", what)
-		require.Zero(t, b.deps.Marks.Len(), "waiting after %s", what)
 	}
 	assert.Empty(t, b.acc.foreign, "took back a dislike the app never set")
 }

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
 
@@ -40,7 +41,10 @@ type Change struct {
 	// Dislike has the account's dislike of the track brought in line with
 	// what is blocked when the change is sent.
 	Dislike bool `json:"dislike,omitempty"`
-	Tries   int  `json:"tries,omitempty"`
+	// Paced marks what only catches up: FlushPaced sends it, and it takes no
+	// room from what the user just changed.
+	Paced bool `json:"paced,omitempty"`
+	Tries int  `json:"tries,omitempty"`
 	// seq tells a change made while a flush sent the older one.
 	seq uint64
 }
@@ -56,6 +60,11 @@ type Queue struct {
 	seq   uint64
 	// busy holds one token while a flush runs.
 	busy chan struct{}
+	// pacing is busy for FlushPaced, and Every the time between its sends.
+	pacing chan struct{}
+	Every  time.Duration
+	// held are the items something is being sent for.
+	held map[key]*hold
 	// GaveUp, when set, is told a change dropped after too many refusals. Set
 	// it before the first Flush.
 	GaveUp func(Change)
@@ -63,7 +72,7 @@ type Queue struct {
 
 // Open loads the queue; a file it can't read is set aside, not overwritten.
 func Open(path string) *Queue {
-	q := &Queue{path: path, items: map[key]Change{}, busy: make(chan struct{}, 1)}
+	q := &Queue{path: path, items: map[key]Change{}, held: map[key]*hold{}, busy: make(chan struct{}, 1), pacing: make(chan struct{}, 1), Every: time.Second}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return q
@@ -82,7 +91,7 @@ func Open(path string) *Queue {
 		return q
 	}
 	for _, c := range saved.Items {
-		if c.Library == "" || c.ID == "" || len(q.items) >= maxItems {
+		if c.Library == "" || c.ID == "" || !c.Paced && q.fullLocked() {
 			continue
 		}
 		q.items[c.key()] = c
@@ -104,18 +113,105 @@ func (q *Queue) Has(library, kind, id string) bool {
 	return ok
 }
 
+type hold struct {
+	sync.Mutex
+	waiting int
+}
+
+// Hold makes everything else that sends for an item wait until release, so
+// that what the server gets for it arrives in one order. Flush holds each item
+// it sends.
+func (q *Queue) Hold(library, kind, id string) (release func()) {
+	k := key{library, kind, id}
+	q.mu.Lock()
+	h := q.held[k]
+	if h == nil {
+		h = &hold{}
+		q.held[k] = h
+	}
+	h.waiting++
+	q.mu.Unlock()
+	h.Lock()
+	return func() {
+		h.Unlock()
+		q.mu.Lock()
+		defer q.mu.Unlock()
+		if h.waiting--; h.waiting == 0 {
+			delete(q.held, k)
+		}
+	}
+}
+
+// Sent drops a waiting favorite or rating that one sent directly has replaced.
+// The caller holds the item.
+func (q *Queue) Sent(library, kind, id string, favorite, rating bool) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	k := key{library, kind, id}
+	cur, ok := q.items[k]
+	if !ok {
+		return
+	}
+	if favorite {
+		cur.Favorite = nil
+	}
+	if rating {
+		cur.Rating = nil
+	}
+	if cur.Favorite == nil && cur.Rating == nil && !cur.Dislike {
+		delete(q.items, k)
+	} else {
+		q.items[k] = cur
+	}
+	q.saveLocked()
+}
+
 // Add merges a change into the item's pending one: the latest favorite and
 // rating win.
 func (q *Queue) Add(c Change) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	if err := q.addLocked(c); err != nil {
+		return err
+	}
+	q.saveLocked()
+	return nil
+}
+
+// AddPaced queues what catches up. It is never full.
+func (q *Queue) AddPaced(changes []Change) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for _, c := range changes {
+		c.Paced = true
+		_ = q.addLocked(c)
+	}
+	q.saveLocked()
+}
+
+func (q *Queue) fullLocked() bool {
+	if len(q.items) < maxItems {
+		return false
+	}
+	n := 0
+	for _, c := range q.items {
+		if !c.Paced {
+			n++
+		}
+	}
+	return n >= maxItems
+}
+
+func (q *Queue) addLocked(c Change) error {
 	cur, ok := q.items[c.key()]
-	if !ok && len(q.items) >= maxItems {
+	if !c.Paced && (!ok || cur.Paced) && q.fullLocked() {
 		return ErrFull
 	}
 	if !ok {
-		cur = Change{Library: c.Library, Kind: c.Kind, ID: c.ID}
+		cur = Change{Library: c.Library, Kind: c.Kind, ID: c.ID, Paced: c.Paced}
 	}
+	// What the user changes goes out at once.
+	cur.Paced = cur.Paced && c.Paced
 	if c.Favorite != nil {
 		cur.Favorite = c.Favorite
 	}
@@ -126,7 +222,6 @@ func (q *Queue) Add(c Change) error {
 	q.seq++
 	cur.Tries, cur.seq = 0, q.seq
 	q.items[c.key()] = cur
-	q.saveLocked()
 	return nil
 }
 
@@ -149,7 +244,7 @@ func (q *Queue) DropLibrary(library string) {
 // means the libraries are unknown and nothing happens. A failure leaves the
 // rest of that library for the next flush. send runs without the lock. A
 // flush already running is waited for, until ctx ends, so the changes queued
-// before the call are sent when it returns.
+// before the call are sent when it returns. What is paced is left out.
 func (q *Queue) Flush(ctx context.Context, online func() map[string]bool, send func(context.Context, Change) error) {
 	select {
 	case q.busy <- struct{}{}:
@@ -161,61 +256,121 @@ func (q *Queue) Flush(ctx context.Context, online func() map[string]bool, send f
 	if libs == nil {
 		return
 	}
+	failed := map[string]bool{}
+	for _, c := range q.due(libs, false) {
+		if !failed[c.Library] && ctx.Err() == nil {
+			failed[c.Library] = q.sendOne(ctx, c, send) != nil
+		}
+	}
 	q.mu.Lock()
+	q.saveLocked()
+	q.mu.Unlock()
+}
+
+// FlushPaced sends the paced changes one by one, Every apart, and leaves a
+// library alone after a failure. It returns at once while another one runs.
+func (q *Queue) FlushPaced(ctx context.Context, online func() map[string]bool, send func(context.Context, Change) error) {
+	select {
+	case q.pacing <- struct{}{}:
+	default:
+		return
+	}
+	defer func() { <-q.pacing }()
+	failed := map[string]bool{}
+	for ctx.Err() == nil {
+		libs := online()
+		if libs == nil {
+			return
+		}
+		var next *Change
+		for _, c := range q.due(libs, true) {
+			if !failed[c.Library] {
+				next = &c
+				break
+			}
+		}
+		if next == nil {
+			return
+		}
+		failed[next.Library] = q.sendOne(ctx, *next, send) != nil
+		select {
+		case <-ctx.Done():
+		case <-time.After(q.Every):
+		}
+	}
+}
+
+// Paced says whether anything waits for FlushPaced.
+func (q *Queue) Paced() bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for _, c := range q.items {
+		if c.Paced {
+			return true
+		}
+	}
+	return false
+}
+
+// due are the changes of one kind that can be sent; those of libraries that
+// are gone are dropped.
+func (q *Queue) due(libs map[string]bool, paced bool) []Change {
+	q.mu.Lock()
+	defer q.mu.Unlock()
 	var todo []Change
 	for k, c := range q.items {
 		available, known := libs[c.Library]
 		switch {
 		case !known:
 			delete(q.items, k)
-		case available:
+		case available && c.Paced == paced:
 			todo = append(todo, c)
 		}
 	}
-	q.mu.Unlock()
+	return todo
+}
 
-	failed := map[string]bool{}
-	for _, c := range todo {
-		if failed[c.Library] || ctx.Err() != nil {
-			continue
-		}
-		q.mu.Lock()
-		// As it is now: its account may have been dropped meanwhile.
-		c, waiting := q.items[c.key()]
-		q.mu.Unlock()
-		if !waiting {
-			continue
-		}
-		err := send(ctx, c)
-		var dropped bool
-		q.mu.Lock()
-		cur, ok := q.items[c.key()]
-		switch {
-		case !ok || cur.seq != c.seq:
-			// Changed meanwhile: the newer change goes next time.
-		case err == nil:
-			delete(q.items, c.key())
-		case errors.Is(err, ErrUnreachable):
-		case cur.Tries+1 >= maxTries:
-			log.Warnf("drop the %s change of %s %s after %d tries: %v", c.Kind, c.Library, c.ID, maxTries, err)
-			delete(q.items, c.key())
-			dropped = true
-		default:
-			cur.Tries++
-			q.items[c.key()] = cur
-		}
-		q.mu.Unlock()
-		if dropped && q.GaveUp != nil {
-			q.GaveUp(c)
-		}
-		if err != nil {
-			failed[c.Library] = true
-			log.Infof("send the %s change of %s %s: %v", c.Kind, c.Library, c.ID, err)
-		}
-	}
+// sendOne sends what is queued for c's item now, and keeps or drops it.
+func (q *Queue) sendOne(ctx context.Context, c Change, send func(context.Context, Change) error) error {
+	release := q.Hold(c.Library, c.Kind, c.ID)
 	q.mu.Lock()
-	q.saveLocked()
+	// As it is now: it may have been replaced or its account dropped.
+	c, waiting := q.items[c.key()]
 	q.mu.Unlock()
+	if !waiting {
+		release()
+		return nil
+	}
+	err := send(ctx, c)
+	var dropped bool
+	q.mu.Lock()
+	cur, ok := q.items[c.key()]
+	switch {
+	case !ok || cur.seq != c.seq:
+		// Changed meanwhile: the newer change goes next time.
+	case err == nil:
+		delete(q.items, c.key())
+	case errors.Is(err, ErrUnreachable):
+	case cur.Tries+1 >= maxTries:
+		log.Warnf("drop the %s change of %s %s after %d tries: %v", c.Kind, c.Library, c.ID, maxTries, err)
+		delete(q.items, c.key())
+		dropped = true
+	default:
+		cur.Tries++
+		q.items[c.key()] = cur
+	}
+	if c.Paced {
+		q.saveLocked()
+	}
+	q.mu.Unlock()
+	release()
+	if dropped && q.GaveUp != nil {
+		q.GaveUp(c)
+	}
+	if err != nil {
+		log.Infof("send the %s change of %s %s: %v", c.Kind, c.Library, c.ID, err)
+	}
+	return err
 }
 
 func (q *Queue) saveLocked() {

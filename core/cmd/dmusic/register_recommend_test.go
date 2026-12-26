@@ -35,6 +35,14 @@ type shelfSource struct {
 }
 
 func (s *shelfSource) TrackCount(context.Context) (int, error) { return len(s.tracks), nil }
+func (s *shelfSource) Track(_ context.Context, id string) (source.Track, error) {
+	for _, t := range s.tracks {
+		if t.ID == id {
+			return t, nil
+		}
+	}
+	return source.Track{}, source.ErrNotFound
+}
 func (s *shelfSource) RandomTracks(_ context.Context, n int) ([]source.Track, error) {
 	return source.Window(s.tracks, 0, n), nil
 }

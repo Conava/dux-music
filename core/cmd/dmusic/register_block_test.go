@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/Conava/dux-music/core/internal/history"
 	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/pendingmarks"
@@ -27,8 +28,14 @@ type account struct {
 	mu      sync.Mutex
 	offline bool
 	refuse  bool
+	// noUnlike refuses only the removal of a like.
+	noUnlike bool
 	// failNext refuses the next request only.
 	failNext bool
+	// limited answers every request with a 429.
+	limited bool
+	// loseNext takes the next request and loses the answer; lateNext delays it.
+	loseNext, lateNext bool
 	// held, when set, keeps the next request on its way until it is closed.
 	held, holding chan struct{}
 	told          []string
@@ -53,7 +60,12 @@ func (a *account) tell(what string, id string, on bool) error {
 	a.mu.Lock()
 	held, holding := a.held, a.holding
 	a.held, a.holding = nil, nil
+	late := a.lateNext
+	a.lateNext = false
 	a.mu.Unlock()
+	if late {
+		time.Sleep(3 * time.Millisecond)
+	}
 	if held != nil {
 		close(holding)
 		<-held
@@ -63,7 +75,9 @@ func (a *account) tell(what string, id string, on bool) error {
 	switch {
 	case a.offline:
 		return source.ErrNoConnection
-	case a.refuse || a.failNext:
+	case a.limited:
+		return source.ErrRateLimited
+	case a.refuse || a.failNext || a.noUnlike && what == "like" && !on:
 		a.failNext = false
 		return fmt.Errorf("refused")
 	}
@@ -74,6 +88,10 @@ func (a *account) tell(what string, id string, on bool) error {
 	a.ever[id] = a.ever[id] || what == "dislike" && on
 	a.liked[id] = what == "like" && on
 	a.disliked[id] = what == "dislike" && on
+	if a.loseNext {
+		a.loseNext = false
+		return context.DeadlineExceeded
+	}
 	return nil
 }
 
@@ -141,6 +159,7 @@ func newBlockRigOf(t *testing.T, artists int) *blockRig {
 	go func() { pl.Run(ctx); close(done) }()
 	t.Cleanup(func() { cancel(); <-done })
 	b.deps = ipc.Deps{Bus: bus, Player: pl, Libraries: b.libs, Ctx: ctx, Marks: pendingmarks.Open(filepath.Join(t.TempDir(), "marks.json"))}
+	b.deps.Marks.Every = 0
 	startBlocking(&b.deps)
 	b.libs.SetBlocked(func(t source.Track) bool { return b.svc.SongBlocked(t.Ref()) || b.svc.ArtistBlocked(t) })
 
@@ -172,6 +191,22 @@ func (b *blockRig) unblock(t testing.TB, track source.Track) {
 
 func (b *blockRig) heart(t testing.TB, track source.Track, on bool) {
 	b.call(t, "marks.setFavorite", map[string]any{"library": track.Library, "kind": "track", "id": track.ID, "favorite": on})
+}
+
+// heartMeanwhile hearts while something for the song is on its way, which the
+// heart waits for. done returns once it went through.
+func (b *blockRig) heartMeanwhile(t testing.TB, track source.Track) (done func()) {
+	finished := make(chan error, 1)
+	go func() {
+		finished <- call(false, "marks.setFavorite", map[string]any{"library": track.Library, "kind": "track", "id": track.ID, "favorite": true}, nil)
+	}()
+	// Long enough for one that doesn't wait to arrive first.
+	select {
+	case err := <-finished:
+		finished <- err
+	case <-time.After(100 * time.Millisecond):
+	}
+	return func() { require.NoError(t, <-finished) }
 }
 
 // sent waits for the account to be told exactly want.
@@ -327,13 +362,13 @@ func TestWhatIsBlockedNeverComesUpByItself(t *testing.T) {
 		}
 	}
 
-	s.Step("named alone it plays, in a list of only blocked ones it doesn't")
+	s.Step("in a list of only blocked ones it is refused, named alone it plays")
 	ref := song.Library + ":" + song.ID
-	err := call(false, "player.play", map[string]any{"tracks": []string{ref}}, nil)
-	if err != nil {
+	assert.ErrorContains(s, call(false, "player.play", map[string]any{"tracks": []string{ref, ref}}, nil), "none of the remaining")
+	// The fake has nothing to stream, so only the refusal would be about the block.
+	if err := call(false, "player.play", map[string]any{"tracks": []string{ref}}, nil); err != nil {
 		assert.NotContains(s, err.Error(), "none of the remaining")
 	}
-	assert.ErrorContains(s, call(false, "player.play", map[string]any{"tracks": []string{ref, ref}}, nil), "none of the remaining")
 
 	s.Step("unblocked, both come again")
 	b.unblock(s, song)
@@ -364,9 +399,10 @@ func TestAChangeWhileADislikeIsOnItsWay(t *testing.T) {
 	wait, release = b.acc.hold()
 	b.block(s, two)
 	wait()
-	b.heart(s, two, true)
+	done := b.heartMeanwhile(s, two)
 	release()
-	b.sent(s, "like "+two.ID+" true", "dislike "+two.ID+" true", "like "+two.ID+" true")
+	done()
+	b.sent(s, "dislike "+two.ID+" true", "like "+two.ID+" true")
 
 	s.Step("signed in as someone else meanwhile, the new account is left alone")
 	wait, release = b.acc.hold()
@@ -377,5 +413,133 @@ func TestAChangeWhileADislikeIsOnItsWay(t *testing.T) {
 	release()
 	b.sent(s, "dislike "+three.ID+" true")
 	b.unblock(s, three)
+	b.quiet(s)
+}
+
+// The block takes the heart away in the background, and a new heart may not be
+// undone by that arriving, or being tried again, afterwards.
+func TestAHeartAfterABlockStays(t *testing.T) {
+	for name, delay := range map[string]func(*blockRig) (wait, release func()){
+		"while the removal is on its way": func(b *blockRig) (func(), func()) { return b.acc.hold() },
+		"after the removal was refused": func(b *blockRig) (func(), func()) {
+			refuse := func(on bool) {
+				b.acc.mu.Lock()
+				defer b.acc.mu.Unlock()
+				b.acc.noUnlike = on
+			}
+			refuse(true)
+			return func() {}, func() { refuse(false) }
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := newBlockRig(t)
+			one := b.tracks[0]
+			b.heart(t, one, true)
+			wait, release := delay(b)
+			b.call(t, "blocked.addSong", map[string]any{"library": one.Library, "id": one.ID, "favorite": true})
+			wait()
+			done := b.heartMeanwhile(t, one)
+			release()
+			done()
+			require.Eventually(t, func() bool { ipc.FlushMarks(t.Context(), b.deps); return b.deps.Marks.Len() == 0 }, testenv.Wait, 5*time.Millisecond)
+			liked, disliked := b.acc.holds(one.ID)
+			assert.True(t, liked)
+			assert.False(t, disliked)
+		})
+	}
+}
+
+func TestADislikeWhoseAnswerWasLost(t *testing.T) {
+	s := testenv.NewSteps(t)
+	b := newBlockRig(t)
+	one := b.tracks[0]
+	lose := func() {
+		b.acc.mu.Lock()
+		defer b.acc.mu.Unlock()
+		b.acc.loseNext = true
+	}
+	tried := func() {
+		require.Eventually(s, func() bool {
+			b.acc.mu.Lock()
+			defer b.acc.mu.Unlock()
+			return !b.acc.loseNext
+		}, testenv.Wait, 5*time.Millisecond)
+	}
+	ends := func(disliked bool) {
+		require.Eventually(s, func() bool { ipc.FlushMarks(t.Context(), b.deps); return b.deps.Marks.Len() == 0 }, testenv.Wait, 5*time.Millisecond)
+		_, got := b.acc.holds(one.ID)
+		assert.Equal(s, disliked, got)
+	}
+
+	s.Step("unblocked before the retry, it is taken back")
+	lose()
+	b.block(s, one)
+	tried()
+	b.unblock(s, one)
+	ends(false)
+
+	s.Step("a lost removal is made good by blocking again")
+	b.block(s, one)
+	ends(true)
+	lose()
+	b.unblock(s, one)
+	tried()
+	b.block(s, one)
+	ends(true)
+}
+
+// Switching Sync favorites on is what has the owed dislikes sent, all of them,
+// also more than the queue of the user's own changes holds.
+func TestOwedDislikesGoOutOnceSyncFavoritesIsSwitchedOn(t *testing.T) {
+	s := testenv.NewSteps(t)
+	b := newBlockRig(t)
+	ctx := t.Context()
+	lib := b.tracks[0].Library
+	const n = 1001
+	block := func() {
+		for i := range n {
+			require.NoError(s, b.svc.BlockSong(ctx, history.BlockedSong{Library: lib, ID: fmt.Sprintf("x%d", i), Disliked: true}))
+		}
+	}
+	told := func() int {
+		b.acc.mu.Lock()
+		defer b.acc.mu.Unlock()
+		return len(b.acc.told)
+	}
+	limit := func(on bool) {
+		b.acc.mu.Lock()
+		defer b.acc.mu.Unlock()
+		b.acc.limited = on
+	}
+
+	s.Step("blocks that only appear in the database, as from a restore, send nothing")
+	block()
+	b.quiet(s)
+
+	s.Step("a service that says to slow down costs no entry its place")
+	b.sync(s, lib, false)
+	limit(true)
+	b.sync(s, lib, true)
+	for range 8 {
+		ipc.FlushMarks(ctx, b.deps)
+		ipc.FlushPaced(ctx, b.deps)
+	}
+	assert.Zero(s, told())
+	limit(false)
+	require.Eventually(s, func() bool { ipc.FlushMarks(ctx, b.deps); return told() == n && b.deps.Marks.Len() == 0 }, testenv.Wait, 20*time.Millisecond)
+
+	s.Step("another account hears nothing of what waited for the old one")
+	b.sync(s, lib, false)
+	b.acc.take()
+	b.acc.set(true, false)
+	for i := range 3 {
+		require.NoError(s, b.svc.UnblockSong(ctx, source.Ref{Library: lib, ID: fmt.Sprintf("x%d", i)}))
+	}
+	b.sync(s, lib, true)
+	b.deps.Marks.DropLibrary(lib)
+	forgetDislikes(ctx, lib)
+	b.online(s, lib, true)
+	b.sync(s, lib, false)
+	b.sync(s, lib, true)
 	b.quiet(s)
 }
