@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -21,7 +22,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
+
+func TestMain(m *testing.M) { testenv.Main(m) }
 
 const (
 	albumID    = "f7e6d83954e06a0d46724a6068fa21ff"
@@ -45,6 +49,14 @@ type fake struct {
 	token    string
 	logins   int
 	requests []request
+	// entries, when set, is how long the playlist is instead of the recorded one.
+	entries int
+	// playlist, when set, is a playlist that additions and removals change.
+	playlist []entry
+	// sameIDs gives an entry its item's id, as Jellyfin 12 does.
+	sameIDs bool
+	// adds is how many additions go through before one fails.
+	adds, nextEntry int
 }
 
 func newFake(t *testing.T) *fake {
@@ -82,6 +94,18 @@ func newFake(t *testing.T) *fake {
 			_, _ = w.Write([]byte(`{"Id":"new1"}`))
 			return
 		}
+		if f.entries > 0 && r.Method == http.MethodGet && r.URL.Path == "/Playlists/"+playlistID+"/Items" {
+			items := make([]string, f.entries)
+			for i := range items {
+				items[i] = fmt.Sprintf(`{"Id":"%032d","PlaylistItemId":"%032d","Type":"Audio"}`, i, i)
+			}
+			_, _ = fmt.Fprintf(w, `{"Items":[%s],"TotalRecordCount":%d}`, strings.Join(items, ","), f.entries)
+			return
+		}
+		if f.playlist != nil && r.URL.Path == "/Playlists/"+playlistID+"/Items" {
+			f.edit(w, r)
+			return
+		}
 		file := routes[r.URL.Path]
 		if r.URL.Path == "/Users/"+userID+"/Items" && r.URL.Query().Get("ParentId") == albumID {
 			file = "album_tracks.json"
@@ -96,6 +120,54 @@ func newFake(t *testing.T) *fake {
 	}))
 	t.Cleanup(f.Close)
 	return f
+}
+
+func (f *fake) edit(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	switch r.Method {
+	case http.MethodGet:
+		items := []map[string]string{}
+		for _, e := range f.playlist {
+			items = append(items, map[string]string{"Id": e.item, "PlaylistItemId": e.id, "Type": "Audio"})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"Items": items, "TotalRecordCount": len(items)})
+	case http.MethodPost:
+		if f.adds == 0 {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		f.adds--
+		for _, item := range strings.Split(r.URL.Query().Get("Ids"), ",") {
+			f.add(item)
+		}
+		w.WriteHeader(http.StatusNoContent)
+	case http.MethodDelete:
+		gone := strings.Split(r.URL.Query().Get("EntryIds"), ",")
+		f.playlist = slices.DeleteFunc(f.playlist, func(e entry) bool { return slices.Contains(gone, e.id) })
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+type entry struct{ id, item string }
+
+func (f *fake) add(item string) {
+	e := entry{item, item}
+	if !f.sameIDs {
+		f.nextEntry++
+		e.id = fmt.Sprintf("entry%d", f.nextEntry)
+	}
+	f.playlist = append(f.playlist, e)
+}
+
+func (f *fake) items() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := []string{}
+	for _, e := range f.playlist {
+		out = append(out, e.item)
+	}
+	return out
 }
 
 func (f *fake) last(path string) request {
@@ -245,10 +317,187 @@ func TestPlaylistEditsUseEntryIDs(t *testing.T) {
 	}
 	assert.Equal(t, "entry1", removed.query.Get("EntryIds"))
 
-	require.NoError(t, s.MovePlaylistTrack(ctx, playlistID, 0, 2))
+	require.NoError(t, s.MovePlaylistTrack(ctx, playlistID, 0, 2, nil))
 	assert.Equal(t, http.MethodPost, f.last("/Playlists/"+playlistID+"/Items/entry0/Move/2").method)
-	assert.Error(t, s.MovePlaylistTrack(ctx, playlistID, 0, 3))
+	assert.Error(t, s.MovePlaylistTrack(ctx, playlistID, 0, 3, nil))
 	assert.Error(t, s.UpdatePlaylist(ctx, playlistID, source.PlaylistEdit{RemoveIndexes: []int{5}}))
+}
+
+// writes are the requests that change a playlist.
+func (f *fake) writes() []request {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.DeleteFunc(slices.Clone(f.requests), func(r request) bool {
+		return r.method == http.MethodGet || !strings.HasPrefix(r.path, "/Playlists/")
+	})
+}
+
+// The client saw a b c d a. Whatever another device did to a row the edit
+// names, nothing of the edit is sent.
+func TestAnEditForAnOlderPlaylistIsRefused(t *testing.T) {
+	ctx := context.Background()
+	name := "New"
+	removeC := func(s *Source) error {
+		return s.UpdatePlaylist(ctx, playlistID, source.PlaylistEdit{Name: &name, Add: []string{"x"}, RemoveIndexes: []int{2}, Expect: source.PlaylistRows{2: "c"}})
+	}
+	removeFirstA := func(s *Source) error {
+		return s.UpdatePlaylist(ctx, playlistID, source.PlaylistEdit{RemoveIndexes: []int{0}, Expect: source.PlaylistRows{0: "a", 4: "a"}})
+	}
+	moveCUp := func(s *Source) error {
+		return s.MovePlaylistTrack(ctx, playlistID, 2, 0, source.PlaylistRows{2: "c", 0: "a"})
+	}
+	addAtEnd := func(s *Source) error {
+		return s.UpdatePlaylist(ctx, playlistID, source.PlaylistEdit{Add: []string{"x"}, Expect: source.PlaylistRows{4: "a", 5: ""}})
+	}
+	for _, tc := range []struct {
+		name, now string
+		edit      func(*Source) error
+		writes    []string // methods; none when the edit is refused
+	}{
+		{"nothing changed, remove", "abcda", removeC, []string{"DELETE", "POST", "POST"}},
+		{"nothing changed, move", "abcda", moveCUp, []string{"POST"}},
+		{"nothing changed, a twice-listed track", "abcda", removeFirstA, []string{"DELETE"}},
+		{"nothing changed, add", "abcda", addAtEnd, []string{"POST"}},
+		{"only later rows changed", "abcdna", removeC, []string{"DELETE", "POST", "POST"}},
+		{"track inserted before, remove", "nabcda", removeC, nil},
+		{"track inserted before, move", "nabcda", moveCUp, nil},
+		{"track removed before, remove", "bcda", removeC, nil},
+		{"track removed before, move", "bcda", moveCUp, nil},
+		{"track moved, remove", "abdca", removeC, nil},
+		{"track moved, move", "abdca", moveCUp, nil},
+		{"other neighbour at the target", "bacda", moveCUp, nil},
+		{"one of two copies gone", "abcd", removeFirstA, nil},
+		{"track added after the end", "abcdan", addAtEnd, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFake(t)
+			f.adds = 1
+			for _, item := range tc.now {
+				f.add(string(item))
+			}
+			s := newSource(t, f, memSecrets{"jf/password": ""})
+			err := tc.edit(s)
+			var methods []string
+			for _, r := range f.writes() {
+				methods = append(methods, r.method)
+			}
+			assert.Equal(t, tc.writes, methods)
+			if tc.writes == nil {
+				assert.ErrorIs(t, err, source.ErrPlaylistChanged)
+				return
+			}
+			assert.NoError(t, err)
+		})
+	}
+}
+
+// Where an entry has its item's id, the server would remove every copy of a
+// track and always move the first one.
+func TestACopyTheServerCantTellApartIsLeftAlone(t *testing.T) {
+	ctx := context.Background()
+	f := newFake(t)
+	f.sameIDs = true
+	for _, item := range []string{"a", "b", "a"} {
+		f.add(item)
+	}
+	s := newSource(t, f, memSecrets{"jf/password": ""})
+	assert.ErrorIs(t, s.UpdatePlaylist(ctx, playlistID, source.PlaylistEdit{RemoveIndexes: []int{2}}), errSameEntry)
+	assert.ErrorIs(t, s.MovePlaylistTrack(ctx, playlistID, 2, 0, nil), errSameEntry)
+	assert.Empty(t, f.writes())
+
+	assert.NoError(t, s.MovePlaylistTrack(ctx, playlistID, 0, 1, nil))
+	assert.NoError(t, s.UpdatePlaylist(ctx, playlistID, source.PlaylistEdit{RemoveIndexes: []int{0, 2}}))
+	assert.Equal(t, []string{"b"}, f.items())
+}
+
+// Jellyfin takes the ids of a playlist edit in the address only, which a
+// server or proxy cuts off at 8 KB.
+func TestLargePlaylistEditsGoInSeveralRequests(t *testing.T) {
+	const n = 250
+	f := newFake(t)
+	f.entries = n
+	s := newSource(t, f, memSecrets{"jf/password": ""})
+	var ids []string
+	var positions []int
+	for i := range n {
+		ids = append(ids, fmt.Sprintf("%032d", i))
+		positions = append(positions, i)
+	}
+	require.NoError(t, s.UpdatePlaylist(context.Background(), playlistID, source.PlaylistEdit{RemoveIndexes: positions, Add: ids}))
+
+	sent := map[string][]string{}
+	for _, r := range f.requests {
+		if r.method == http.MethodGet || r.path != "/Playlists/"+playlistID+"/Items" {
+			continue
+		}
+		assert.Less(t, len(r.query.Encode()), 6000, "%s is too long for a request line", r.method)
+		param := map[string]string{http.MethodPost: "Ids", http.MethodDelete: "EntryIds"}[r.method]
+		sent[r.method] = append(sent[r.method], strings.Split(r.query.Get(param), ",")...)
+	}
+	assert.Equal(t, ids, sent[http.MethodDelete])
+	assert.Equal(t, ids, sent[http.MethodPost], "added in order")
+}
+
+// Taking a failed addition back never removes what was there before, also
+// when the addition names one of those tracks again. Where an entry has its
+// item's id, that second copy can't be told apart and stays.
+func TestAHalfAddedSelectionIsTakenBack(t *testing.T) {
+	ids := make([]string, 250)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("%032d", i)
+	}
+	for name, sameIDs := range map[string]bool{"own entry ids": false, "item ids": true} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			f.playlist, f.sameIDs, f.adds = []entry{}, sameIDs, 2
+			f.add(ids[7])
+			f.add("old")
+			s := newSource(t, f, memSecrets{"jf/password": ""})
+
+			require.Error(t, s.UpdatePlaylist(context.Background(), playlistID, source.PlaylistEdit{Add: ids}))
+			want := []string{ids[7], "old"}
+			if sameIDs {
+				want = append(want, ids[7])
+			}
+			assert.Equal(t, want, f.items())
+		})
+	}
+}
+
+// A play of a deleted track is told apart from a 404 that says nothing about
+// the track.
+func TestScrobbleOfADeletedTrackIsNotFound(t *testing.T) {
+	for name, c := range map[string]struct {
+		items   string
+		deleted bool
+	}{
+		"deleted":           {`{"Items":[],"TotalRecordCount":0}`, true},
+		"still there":       {`{"Items":[{"Id":"a1","Type":"Audio"}],"TotalRecordCount":1}`, false},
+		"server restarting": {"", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			s := newSource(t, f, memSecrets{"jf/password": ""})
+			_, err := s.Album(context.Background(), albumID) // signs in
+			require.NoError(t, err)
+			inner := f.Config.Handler
+			f.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.URL.Path == "/Users/"+userID+"/PlayedItems/a1":
+					w.WriteHeader(http.StatusNotFound)
+				case r.URL.Path == "/Users/"+userID+"/Items" && c.items != "":
+					_, _ = w.Write([]byte(c.items))
+				case r.URL.Path == "/Users/"+userID+"/Items":
+					w.WriteHeader(http.StatusNotFound)
+				default:
+					inner.ServeHTTP(w, r)
+				}
+			})
+			err = s.Scrobble(context.Background(), "a1", time.Unix(0, 0))
+			require.Error(t, err)
+			assert.Equal(t, c.deleted, errors.Is(err, source.ErrNotFound), "%v", err)
+		})
+	}
 }
 
 // An empty new playlist sends Ids as [], not null.
@@ -263,15 +512,6 @@ func TestCreateEmptyPlaylist(t *testing.T) {
 	assert.Equal(t, []any{}, body["Ids"])
 	assert.Equal(t, "Mix", body["Name"])
 	assert.Equal(t, userID, body["UserId"])
-}
-
-func TestCapabilitiesHaveNoRatings(t *testing.T) {
-	s := newSource(t, newFake(t), memSecrets{"jf/password": ""})
-	caps := source.Capabilities(s)
-	assert.NotContains(t, caps, source.CapRatings)
-	for _, c := range []string{source.CapFavorites, source.CapPlaylistEdit, source.CapPlaylistReorder, source.CapPlaylistCovers, source.CapScrobble, source.CapRandomTracks} {
-		assert.Contains(t, caps, c)
-	}
 }
 
 func TestStreamURLAndErrorsKeepTheTokenPrivate(t *testing.T) {

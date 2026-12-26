@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/duxlabs-dev/dux-go/ipc/params"
 	"github.com/duxlabs-dev/dux-go/log"
@@ -18,13 +19,46 @@ const (
 	TopicSettings = "settings"
 	TopicUI       = "ui"
 	TopicMarks    = library.TopicMarks
+	// TopicReaction carries a Reaction. Unlike TopicMarks it has nothing a
+	// sync found or a queued change being sent.
+	TopicReaction = "reaction"
 )
+
+// Reaction is a favorite or rating the user set; the other one is nil.
+type Reaction struct {
+	Library, Kind, ID string
+	Favorite          *bool
+	Rating            *int
+	// Told is when it was published.
+	Told time.Time
+}
+
+// Why tracks go into a playlist, the reason param. By default they were added
+// by hand, which counts for them; a saved queue doesn't, and undoing a removal
+// takes that back.
+const (
+	EditQueueSaved = "queue"
+	EditUndo       = "undo"
+	EditReasonDesc = "queue: the tracks are the queue being saved; undo: a removal is being taken back; default: added by hand"
+)
+
+// PlaylistChange is published on TopicReaction for tracks the user added to a
+// playlist or removed from one by hand.
+type PlaylistChange struct {
+	Added bool
+	// Undo marks tracks a removal is being taken back from.
+	Undo   bool
+	Tracks []source.Ref
+	// Told is when it was published.
+	Told time.Time
+}
 
 func RegisterSettings(r *Registry, d *Deps) {
 	r.Topics(TopicSettings)
+	registerServices(r, d)
 	r.Group("settings", func(ctx context.Context, w *ConnWriter, req Request) { handleSettings(ctx, w, req, *d) },
 		MethodSpec{Name: "settings.get", Desc: "Playback settings and what limits them", Read: true},
-		MethodSpec{Name: "settings.set", Desc: "Change playback settings; all or nothing", Params: []ParamSpec{Opt("allowVolumeBoost", "true|false"), Opt("gaplessMode", "weak|yes|no"), Opt("replayGainMode", "track|album|off"), Opt("keepPlayingOnClose", "true|false"), Opt("speed", "0.5-2; needs mpv (player status.canChangeSpeed)"), Opt("equalizer", "{enabled, preset, bands[10]} (JSON from the CLI)"), Opt("crossfade", "{enabled, seconds 1-12} (JSON from the CLI); needs mpv (player status.canCrossfade)"), Opt("autoContinue", "off|random|similar"), Opt("mpvIdleExit", "minutes mpv stays with nothing playing, 0-1440; 0 keeps it"), Opt("volumeTarget", "app|system: what the volume controls drive; system needs wpctl (status.systemVolume)"), Opt("skipSilence", "true|false; needs ffmpeg (status.ffmpeg)"), Opt("prefetchOnMetered", "true|false: prefetch on a metered connection too"), Opt("lyrics", "true|false: look up lyrics"), Opt("lyricsAudioTiming", "true|false: fit word timing to the audio; needs ffmpeg (status.ffmpeg)"), Opt("discordPresence", "true|false: show the playing track in Discord"), Opt("discordDetails", "template of the Discord card's first line"), Opt("discordState", "template of its second line"), Opt("discordLargeText", "template of its third line"), Opt("discordStatus", "name|details|state: what the profile shows, the app name or the first or second line"), Opt("discordCover", "true|false: show the album cover instead of the logo"), Opt("discordCoverServer", "true|false: take the cover from the library's server instead of MusicBrainz")}},
+		MethodSpec{Name: "settings.set", Desc: "Change playback settings; all or nothing", Params: []ParamSpec{Opt("allowVolumeBoost", "true|false"), Opt("gaplessMode", "weak|yes|no"), Opt("replayGainMode", "track|album|off"), Opt("keepPlayingOnClose", "true|false"), Opt("speed", "0.5-2; needs mpv (player status.canChangeSpeed)"), Opt("equalizer", "{enabled, preset, bands[10]} (JSON from the CLI)"), Opt("crossfade", "{enabled, seconds 1-12} (JSON from the CLI); needs mpv (player status.canCrossfade)"), Opt("autoContinue", "off|random|similar"), Opt("mpvIdleExit", "minutes mpv stays with nothing playing, 0-1440; 0 keeps it"), Opt("volumeTarget", "app|system: what the volume controls drive; system needs wpctl (status.systemVolume)"), Opt("skipSilence", "true|false; needs ffmpeg (status.ffmpeg)"), Opt("prefetchOnMetered", "true|false: prefetch on a metered connection too"), Opt("checkNewReleases", "true|false: check followed artists for new releases about once a day"), Opt("proxyUrl", "http://, https:// or socks5:// [user@]host:port for requests to the internet; empty keeps the environment variables"), Opt("proxyBypassLocal", "true|false: reach the home network without the proxy"), Opt("fadeOnPause", "true|false: short fade around pause and resume (status.canFade)"), Opt("startAtLogin", "true|false: start hidden at login"), Opt("keepAwake", "true|false: no suspend while something plays (status.sleepInhibit)"), Opt("lyrics", "true|false: look up lyrics"), Opt("lyricsAudioTiming", "true|false: fit word timing to the audio; needs ffmpeg (status.ffmpeg)"), Opt("discordPresence", "true|false: show the playing track in Discord"), Opt("discordDetails", "template of the Discord card's first line"), Opt("discordState", "template of its second line"), Opt("discordLargeText", "template of its third line"), Opt("discordStatus", "name|details|state: what the profile shows, the app name or the first or second line"), Opt("discordCover", "true|false: show the album cover instead of the logo"), Opt("discordCoverServer", "true|false: take the cover from the library's server instead of MusicBrainz"), Opt("recordHistory", "true|false: store listens, reactions and suggestion counts"), Opt("recordSuggestions", "true|false: store what became of suggestions; needs recordHistory"), Opt("similarArtistsOnline", "true|false: ask ListenBrainz for similar artists, after services.confirm"), Opt("onlineSearch", "true|false: search the online catalogs too")}},
 	)
 }
 
@@ -33,6 +67,7 @@ func RegisterUI(r *Registry, d *Deps) {
 	r.Group("ui", func(ctx context.Context, w *ConnWriter, req Request) { handleUI(ctx, w, req, *d) },
 		MethodSpec{Name: "ui.show", Desc: "Open the window, or raise the open one", Params: []ParamSpec{Opt("shellDir", "quickshell dir instead of the embedded UI")}},
 		MethodSpec{Name: "ui.status", Desc: "Whether the window process runs", Read: true},
+		MethodSpec{Name: "ui.closing", Desc: "The window is about to close"},
 	)
 }
 
@@ -62,12 +97,19 @@ func handleSettings(ctx context.Context, w *ConnWriter, req Request, deps Deps) 
 // SetSettings applies a settings.set request: it saves the values, tells the
 // player and publishes the new settings. Every writer of a setting uses it.
 func SetSettings(ctx context.Context, deps Deps, params map[string]any) (map[string]any, error) {
+	if err := startAtLogin(ctx, deps, params); err != nil {
+		return nil, err
+	}
 	next, err := deps.Settings.Set(params)
 	if err != nil {
 		return nil, err
 	}
 	deps.Libraries.Meter().SetWanted(next.ReplayGainMode != "off", next.SkipSilence)
-	if err := deps.Player.Configure(ctx, next.PlayerOptions()); err != nil {
+	options := next.PlayerOptions()
+	if deps.ApplyProxy != nil {
+		options.HTTPProxy = deps.ApplyProxy(next)
+	}
+	if err := deps.Player.Configure(ctx, options); err != nil {
 		return nil, err
 	}
 	reply := settingsReply(deps)
@@ -75,13 +117,32 @@ func SetSettings(ctx context.Context, deps Deps, params map[string]any) (map[str
 	return reply, nil
 }
 
+// startAtLogin adds or removes the login entry before the setting is saved, so
+// a refusal leaves both as they were.
+func startAtLogin(ctx context.Context, deps Deps, params map[string]any) error {
+	v, ok := params["startAtLogin"]
+	if !ok || deps.SetStartAtLogin == nil {
+		return nil
+	}
+	on, err := settings.Bool("startAtLogin", v)
+	if err != nil {
+		return err
+	}
+	return deps.SetStartAtLogin(ctx, on)
+}
+
+// PublishSettings sends the settings again, for a capability found after start.
+func PublishSettings(deps Deps) { deps.Bus.Publish(TopicSettings, settingsReply(deps)) }
+
 // The reply carries what the settings page needs to explain a disabled or
 // ineffective option, such as loudness measuring without ffmpeg.
 func settingsReply(deps Deps) map[string]any {
 	return map[string]any{
 		"settings": deps.Settings.Get(),
 		"status": map[string]any{"ffmpeg": deps.FFmpeg, "equalizerPresets": settings.Presets, "equalizerBands": settings.EQBands,
-			"systemVolume": deps.Player.SystemVolumeAvailable()},
+			"systemVolume":  deps.Player.SystemVolumeAvailable(),
+			"sleepInhibit":  deps.CanStayAwake != nil && deps.CanStayAwake(),
+			"proxyPassword": deps.ProxyPassword != nil && deps.ProxyPassword()},
 	}
 }
 
@@ -99,6 +160,9 @@ func handleUI(_ context.Context, w *ConnWriter, req Request, deps Deps) {
 			deps.Bus.Publish(TopicUI, map[string]any{"action": "show"})
 		}
 		w.Respond(req.ID, map[string]bool{"started": started})
+	case "ui.closing":
+		deps.Window.Closing()
+		w.Respond(req.ID, map[string]bool{})
 	case "ui.status":
 		w.Respond(req.ID, map[string]bool{"running": deps.Window.Running()})
 	}
@@ -159,13 +223,8 @@ func handleMarks(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 	if v, ok := event["rating"].(int); ok {
 		rating = &v
 	}
-	deps.Libraries.MarkChanged(ctx, lib, kind, id, fav, rating)
-	if kind == "track" {
-		if err := deps.Player.Mark(ctx, source.Ref{Library: lib, ID: id}, fav, rating); err != nil {
-			log.Warnf("queue marks: %v", err)
-		}
-	}
-	deps.Bus.Publish(TopicMarks, event)
+	applyMark(ctx, deps, event, fav, rating)
+	deps.Bus.Publish(TopicReaction, Reaction{Library: lib, Kind: kind, ID: id, Favorite: fav, Rating: rating, Told: time.Now()})
 	w.Respond(req.ID, event)
 }
 

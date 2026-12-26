@@ -14,6 +14,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // backend stands in for the player: it copies what it plays, unless err is
@@ -129,8 +130,37 @@ func TestThePlayingTrackIsCopiedFromThePlayer(t *testing.T) {
 	}
 }
 
+// A rule's download that comes up while the copy leaves the buffer waits for the
+// cache to take that copy.
+func TestARuleTakesTheCopyThatLeavesTheBuffer(t *testing.T) {
+	e, ctx := pf(t)
+	e.cat.set(func(c *catalog) { c.albums["A9"] = []string{"b"} })
+	e.setRules(t, album("A9"))
+	e.c.SetPrefetch(ctx, false)
+	q := queueOf(e.lib, player.RepeatOff, "a", "b")
+	e.at(ctx, player.StatePlaying, 0, q)
+	e.buffer(t, "b")
+	e.c.Sync(ctx, e.lib, all)
+
+	// Keeps the cache from storing the copy.
+	e.c.exMu.Lock()
+	e.at(ctx, player.StateStopped, 0, q)
+	e.c.Spawn(func() { e.c.run(e.c.ctx) })
+	time.Sleep(100 * time.Millisecond)
+	e.c.exMu.Unlock()
+	e.entries(t, "b")
+	e.buffer(t)
+	require.Eventually(t, func() bool {
+		e.c.mu.Lock()
+		defer e.c.mu.Unlock()
+		return len(e.c.queue) == 0 && e.c.current == nil && len(e.c.pre.leaving) == 0
+	}, testenv.Wait, 5*time.Millisecond)
+	assert.Equal(t, 1, e.hits("b"), "only the prefetch downloads it")
+}
+
 // Without a copy from the player the track is downloaded once, after the next
-// one, and never on a metered connection or without a known length.
+// one, and never on a metered connection or without a known length. A download
+// already made ends once the player has the track.
 func TestThePlayingTrackIsDownloadedOnceInstead(t *testing.T) {
 	partly := func(tr source.Track) player.Loaded { return player.Loaded{Track: tr} }
 	whole := func(tr source.Track) player.Loaded { return player.Loaded{Track: tr, Whole: true} }
@@ -172,20 +202,21 @@ func TestThePlayingTrackIsDownloadedOnceInstead(t *testing.T) {
 			assert.Equal(t, tt.want, e.hits("a"))
 		})
 	}
-}
-
-// A download already made for the playing track ends once the player has it.
-func TestThePlayersCopyReplacesADownload(t *testing.T) {
-	e, ctx, _ := playing(t)
-	hold := make(chan struct{})
-	t.Cleanup(func() { close(hold) })
-	e.cat.set(func(c *catalog) { c.hold["a"] = hold })
-	q := timed(e.lib, "a")
-	e.start(ctx, 0, q)
-	e.c.Loaded(ctx, player.Loaded{Track: q.Items[0].Track})
-	require.Eventually(t, func() bool { return e.hits("a") == 1 }, 5*time.Second, 5*time.Millisecond)
-	e.c.Loaded(ctx, player.Loaded{Track: q.Items[0].Track, Whole: true})
-	e.buffer(t, "a")
+	t.Run("the player's copy replaces the download", func(t *testing.T) {
+		e, ctx, _ := playing(t)
+		hold := make(chan struct{})
+		t.Cleanup(func() { close(hold) })
+		e.cat.set(func(c *catalog) { c.hold["a"] = hold })
+		q := timed(e.lib, "a")
+		e.start(ctx, 0, q)
+		e.c.Loaded(ctx, player.Loaded{Track: q.Items[0].Track})
+		require.Eventually(t, func() bool { return e.hits("a") == 1 }, testenv.Wait, 5*time.Millisecond)
+		e.c.Loaded(ctx, player.Loaded{Track: q.Items[0].Track, Whole: true})
+		e.buffer(t, "a")
+		// One download runs at a time, so the next track's needs that one to end.
+		e.at(ctx, player.StatePlaying, 0, timed(e.lib, "a", "b"))
+		e.buffer(t, "a", "b")
+	})
 }
 
 // Tracks skipped before they loaded leave nothing behind, and what the rule
@@ -205,7 +236,7 @@ func TestSkippingWhileTheCopyIsMade(t *testing.T) {
 			q := timed(e.lib, "a", "b")
 			e.start(ctx, 0, q)
 			e.c.Loaded(ctx, player.Loaded{Track: q.Items[0].Track, Whole: true})
-			require.Eventually(t, func() bool { b.mu.Lock(); defer b.mu.Unlock(); return b.copies == 1 }, 5*time.Second, 5*time.Millisecond)
+			require.Eventually(t, func() bool { b.mu.Lock(); defer b.mu.Unlock(); return b.copies == 1 }, testenv.Wait, 5*time.Millisecond)
 			e.at(ctx, player.StatePlaying, 1, q)
 			e.c.Loaded(ctx, player.Loaded{Track: q.Items[0].Track, Whole: true})
 			time.Sleep(50 * time.Millisecond)
@@ -214,10 +245,10 @@ func TestSkippingWhileTheCopyIsMade(t *testing.T) {
 			require.Eventually(t, func() bool {
 				files, _ := filepath.Glob(filepath.Join(e.c.cfg.Dir, prefetchDir, fileName(e.ref("a"))+"*"))
 				return len(files) == 0
-			}, 5*time.Second, 5*time.Millisecond)
+			}, testenv.Wait, 5*time.Millisecond)
 			has := func() bool { ok, _ := e.c.Has(ctx, e.ref("a")); return ok }
 			if len(tt.want) > 0 {
-				assert.Eventually(t, has, 5*time.Second, 5*time.Millisecond)
+				assert.Eventually(t, has, testenv.Wait, 5*time.Millisecond)
 			}
 			assert.Equal(t, len(tt.want) > 0, has())
 			assert.Zero(t, e.hits("a"))
@@ -228,7 +259,7 @@ func TestSkippingWhileTheCopyIsMade(t *testing.T) {
 		q := timed(e.lib, "a", "b")
 		e.start(ctx, 0, q)
 		e.at(ctx, player.StatePlaying, 1, q)
-		require.Eventually(t, func() bool { ok, _ := e.c.Has(ctx, e.ref("a")); return ok }, 5*time.Second, 5*time.Millisecond)
+		require.Eventually(t, func() bool { ok, _ := e.c.Has(ctx, e.ref("a")); return ok }, testenv.Wait, 5*time.Millisecond)
 		assert.Equal(t, 1, e.hits("a"))
 	})
 }

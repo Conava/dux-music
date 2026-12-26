@@ -5,7 +5,6 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"net"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -18,10 +17,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
-func TestMain(m *testing.M) {
-	testenv.ShortTempDir()
-	os.Exit(m.Run())
-}
+func TestMain(m *testing.M) { testenv.Main(m) }
 
 type fakeDiscord struct {
 	handshakes atomic.Int32
@@ -30,7 +26,7 @@ type fakeDiscord struct {
 
 // startFake serves discord-ipc-0 in a private XDG_RUNTIME_DIR. reject answers every handshake with a close.
 func startFake(t *testing.T, reject bool) *fakeDiscord {
-	dir := t.TempDir()
+	dir := testenv.SocketDir(t)
 	t.Setenv("XDG_RUNTIME_DIR", dir)
 	t.Setenv("TMPDIR", dir)
 	ln, err := net.Listen("unix", filepath.Join(dir, "discord-ipc-0"))
@@ -84,7 +80,7 @@ func (f *fakeDiscord) next(t *testing.T) map[string]any {
 	select {
 	case m := <-f.frames:
 		return m
-	case <-time.After(2 * time.Second):
+	case <-time.After(testenv.Wait):
 		t.Fatal("no frame reached the fake Discord")
 		return nil
 	}
@@ -172,10 +168,10 @@ func TestRejectedHandshakeBacksOffToMax(t *testing.T) {
 	defer c.Close()
 	c.Set(Activity{Details: "Song"})
 
-	require.Eventually(t, func() bool { return f.handshakes.Load() == 1 }, 2*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return f.handshakes.Load() == 1 }, testenv.Wait, 5*time.Millisecond)
 	time.Sleep(300 * time.Millisecond)
 	assert.Equal(t, int32(1), f.handshakes.Load(), "no new attempt before the maximum backoff")
-	require.Eventually(t, func() bool { return f.handshakes.Load() == 2 }, 2*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return f.handshakes.Load() == 2 }, testenv.Wait, 5*time.Millisecond)
 }
 
 func TestCloseClearsAndReturns(t *testing.T) {
@@ -190,7 +186,7 @@ func TestCloseClearsAndReturns(t *testing.T) {
 	assert.Nil(t, got["args"].(map[string]any)["activity"])
 	select {
 	case <-done:
-	case <-time.After(2 * time.Second):
+	case <-time.After(testenv.Wait):
 		t.Fatal("Close didn't return")
 	}
 }

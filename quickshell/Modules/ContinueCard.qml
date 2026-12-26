@@ -2,7 +2,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 import "../Common/Format.js" as Format
 
 // The last queue, as it was left: where it came from, the current track, progress, resume. With nothing to resume
@@ -61,7 +60,8 @@ Rectangle {
             return;
         stageTried = true;
         PlayerService.shuffleTracks([], {
-            "type": "tracks"
+            "type": "tracks",
+            "shelf": "continue"
         }, false, "stage");
     }
 
@@ -74,16 +74,21 @@ Rectangle {
         starting = true;
         startGuard.restart();
         PlayerService.shuffleTracks([], library === "" ? {
-            "type": "tracks"
+            "type": "tracks",
+            "shelf": "continue"
         } : {
             "type": "library",
-            "id": library
+            "id": library,
+            "shelf": "continue"
         }, false);
     }
 
+    // a resume that never starts gives the button back
+    readonly property int startGuardDelay: 2000
+
     Timer {
         id: startGuard
-        interval: 2000
+        interval: root.startGuardDelay
         onTriggered: root.starting = false
     }
 

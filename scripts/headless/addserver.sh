@@ -148,4 +148,32 @@ wait_until "a typed name names the server library" 15 is_named
 shot addserver-named
 fact "a typed name names the server library" "$(named)" 1
 
+# Add library asked for from outside the settings: inline from closed, in the separate window last on another page,
+# and inline again with that window hidden on Libraries
+opens() { # opens WHERE
+    ui addLibrary ""
+    settle 2
+    shot "addserver-outside-$1"
+    fact "Add library opens its dialog, $1" "$(ask shown "Music folder")" 1
+    wtype -k Escape
+    settle 1
+    ui closeSettings
+    settle 1
+}
+ui closeSettings
+ui pref settingsWindow '"inline"'
+settle 1
+opens inline
+ui pref settingsWindow '"window"'
+ui settings general
+settle 1.5
+ui closeSettings
+opens window
+ui settings libraries
+settle 1.5
+ui closeSettings
+ui pref settingsWindow '"inline"'
+settle 1
+opens inline-after-window
+
 [ "$failed" = 0 ]

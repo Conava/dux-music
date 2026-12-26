@@ -1,7 +1,7 @@
 .pragma library
 
-// The customization model stored as `layout` in ui-settings.json: catalogue, defaults, cleaning, migration from
-// the old keys, and checks. Pure: labels and icons live in UiConfig. The stored form leaves out what is default
+// The customization model stored as `layout` in ui-settings.json: catalogue, defaults, cleaning and checks;
+// LayoutMigrations.js reads older files. Pure: labels and icons live in UiConfig. The stored form leaves out what is default
 // (a missing surface, zone, item type or list change means the default), and everything read from the file
 // goes through clean first.
 
@@ -46,9 +46,11 @@ function dict(o) {
     return Object.assign(Object.create(null), o);
 }
 
-const shelfTypes = ["search", "continue", "favoriteTracks", "playlists", "recentTracks", "mostPlayed", "recentlyAdded", "favoriteAlbums", "speedDial", "genreChips", "statistics", "playlist", "library", "view", "artist", "recommendation", "serviceShelf"];
+const shelfTypes = ["search", "continue", "favoriteTracks", "playlists", "recentTracks", "mostPlayed", "recentlyAdded", "favoriteAlbums", "speedDial", "genreChips", "statistics", "playlist", "library", "view", "artist", "recommendation", "serviceShelf", "suggested"];
 // the Home shelves an online library offers; a serviceShelf names one, with its library as source ("" for the first that offers them)
 const serviceShelves = ["new-from-artists", "mixes", "discover"];
+// the app's own suggestions for Home, the `shelf` option of a "suggested" shelf
+const suggestedShelves = ["keepListening", "because", "discover", "newReleases", "forgotten", "timeOfDay", "weekly"];
 
 function zone(id, kind, overflows) {
     return {
@@ -323,6 +325,22 @@ function serviceShelf(id, which) {
     });
 }
 
+function suggestedShelf(which) {
+    return inst("suggested", {
+        "id": "suggested-" + which.toLowerCase(),
+        "options": {
+            "shelf": which,
+            "layout": "carousel",
+            "size": "m"
+        }
+    });
+}
+
+// which of the shelves that share a type this one is, "" for a type with one shelf
+function shelfWhich(shelf) {
+    return shelf.type === "serviceShelf" || shelf.type === "suggested" ? shelf.options?.shelf ?? "" : "";
+}
+
 // Home's shelves with the chosen service shelves shown: kept ones stay in place, missing ones go behind the
 // shelf they follow on the default Home (the nearest one that is there), unchosen ones are removed
 function withServiceShelves(shelves, chosen) {
@@ -341,48 +359,23 @@ function withServiceShelves(shelves, chosen) {
     return kept;
 }
 
-// Home's shelves with one service shelf switched on or off, the other shown ones kept. A service shelf whose
-// `shelf` isn't in serviceShelves is dropped here; a cleaned list never holds one, since the cleaner turns an
-// unknown shelf into "mixes".
-function withServiceShelf(shelves, id, on) {
-    const current = shelves.filter(s => s.type === "serviceShelf" && !s.hidden).map(s => s.options.shelf);
-    return withServiceShelves(shelves, serviceShelves.filter(s => s === id ? on : current.indexOf(s) >= 0));
-}
-
-// Home's shelves with the shelf type that takes no source shown or removed. On unhides the first instance
-// or appends one (the cleaner gives it an id and its default options); off removes every instance.
-function withShelf(shelves, type, on) {
-    const plain = s => s.type === type && !s.options?.source;
-    if (!on)
-        return shelves.filter(s => !plain(s));
-    if (shelves.some(s => plain(s) && !s.hidden))
-        return shelves;
-    const at = shelves.findIndex(plain);
-    if (at < 0)
-        return shelves.concat([{
-                "type": type,
-                "hidden": false,
-                "options": {}
-            }]);
-    return shelves.map((s, i) => i === at ? Object.assign({}, s, {
-            "hidden": false
-        }) : s);
-}
-
 // What the setup starts Home with: these shelves, shown and in this order, each reusing the one Home has (or the default
-// look when it has none); shelves it doesn't list follow unchanged. [type, service shelf or ""]
-const setupHome = [["search", ""], ["continue", ""], ["playlists", ""], ["serviceShelf", "new-from-artists"], ["favoriteTracks", ""], ["recentlyAdded", ""], ["serviceShelf", "mixes"], ["mostPlayed", ""], ["serviceShelf", "discover"], ["statistics", ""]];
+// look when it has none); shelves it doesn't list follow unchanged. [type, which]
+const setupHome = [["search", ""], ["continue", ""], ["suggested", "keepListening"], ["playlists", ""], ["suggested", "because"], ["suggested", "newReleases"], ["favoriteTracks", ""], ["recentlyAdded", ""], ["serviceShelf", "mixes"], ["mostPlayed", ""], ["suggested", "discover"], ["statistics", ""]];
+// the service's shelves of the same names, which would stand beside the app's own; Add shelf still has them
+const setupReplaced = [["serviceShelf", "new-from-artists"], ["serviceShelf", "discover"]];
 
 function setupHomeShelves(shelves) {
-    const isIt = (s, [type, which]) => s.type === type && (type === "serviceShelf" ? s.options?.shelf === which : !s.options?.source);
+    const isIt = (s, [type, which]) => s.type === type && (which !== "" ? shelfWhich(s) === which : !s.options?.source);
     const defaults = defaultSurface("home").zones.shelves;
+    const made = ([type, which]) => type === "serviceShelf" ? serviceShelf("service-" + which, which) : type === "suggested" ? suggestedShelf(which) : inst(type);
     const wanted = setupHome.map(want => {
-        const have = shelves.find(s => isIt(s, want)) ?? defaults.find(s => isIt(s, want)) ?? (want[0] === "serviceShelf" ? serviceShelf("service-" + want[1], want[1]) : inst(want[0]));
+        const have = shelves.find(s => isIt(s, want)) ?? defaults.find(s => isIt(s, want)) ?? made(want);
         return have.hidden ? Object.assign({}, have, {
             "hidden": false
         }) : have;
     });
-    return wanted.concat(shelves.filter(s => !setupHome.some(want => isIt(s, want))));
+    return wanted.concat(shelves.filter(s => !setupHome.concat(setupReplaced).some(want => isIt(s, want))));
 }
 
 // `list` with the entries `pick` takes replaced, in order, by `next`; the rest of `next` is appended
@@ -487,6 +480,13 @@ function optionSchema(id, type, zoneId) {
                 "shelf": {
                     "values": serviceShelves,
                     "default": "mixes"
+                }
+            }, look);
+        if (type === "suggested")
+            return Object.assign({
+                "shelf": {
+                    "values": suggestedShelves,
+                    "default": "because"
                 }
             }, look);
         return Object.assign({
@@ -611,9 +611,9 @@ function defaultSurface(id) {
 }
 
 // The look a new shelf of this type starts with: the one the default Home gives it, null when the default Home has
-// none. `which` names a service shelf.
+// none. `which` names a service shelf or a suggested one.
 function defaultShelfLook(type, which) {
-    const found = defaultSurface("home").zones.shelves.find(s => s.type === type && (type !== "serviceShelf" || s.options.shelf === which));
+    const found = type === "suggested" ? suggestedShelf(which) : defaultSurface("home").zones.shelves.find(s => s.type === type && (type !== "serviceShelf" || s.options.shelf === which));
     if (!found)
         return null;
     const look = {
@@ -772,11 +772,6 @@ function isTrackKind(kind) {
     return (kinds[kind] ?? {}).type === "tracks";
 }
 
-// A custom text column is the line "custom:<id>"; its title, template, sort and width live in lineOptions.
-const customLinePattern = /^custom:[A-Za-z0-9]{1,16}$/;
-const maxCustomLines = 8;
-// the id the one custom line of the old format gets
-const legacyCustomLine = "custom:c1";
 const maxRules = 32;
 const ruleTypes = ["tracks", "albums", "artists"];
 // a column's width multiplier: S, M, L as the Width row sets them; a drag writes any value between the bounds
@@ -787,17 +782,15 @@ const columnSizes = {
 };
 const columnSizeRange = [0.4, 3];
 
+// the text columns made from a template that older versions had: "custom" first, then "custom:<id>"
 function isCustomLine(line) {
-    return typeof line === "string" && customLinePattern.test(line);
+    return line === "custom" || typeof line === "string" && line.startsWith("custom:");
 }
 
 function cleanLines(kind, lines) {
     const out = [];
-    let custom = 0;
     for (const line of lines.slice(0, 16)) {
-        if (!safeString(line, 32) || line === "" || out.indexOf(line) >= 0 || isTrackKind(kind) && rowFacts.indexOf(line) >= 0)
-            continue;
-        if (line.startsWith("custom:") && (!isCustomLine(line) || ++custom > maxCustomLines))
+        if (!safeString(line, 32) || line === "" || isCustomLine(line) || out.indexOf(line) >= 0 || isTrackKind(kind) && rowFacts.indexOf(line) >= 0)
             continue;
         out.push(line);
     }
@@ -806,49 +799,17 @@ function cleanLines(kind, lines) {
 
 function cleanLineOptions(stored) {
     const out = {};
-    let custom = 0;
     for (const key of Object.keys(stored).slice(0, 32)) {
         const e = stored[key];
-        const isCustom = isCustomLine(key);
-        if (!isObject(e) || !isCustom && !typePattern.test(key) || isCustom && ++custom > maxCustomLines)
+        if (!isObject(e) || !typePattern.test(key))
             continue;
         const entry = {};
-        if (isCustom && safeString(e.title, 64) && e.title !== "")
-            entry.title = e.title;
-        if (isCustom && safeString(e.template, 256))
-            entry.template = e.template;
-        if (safeString(e.sort, 32) && (typePattern.test(e.sort) || isCustomLine(e.sort)))
+        if (safeString(e.sort, 32) && typePattern.test(e.sort) && !isCustomLine(e.sort))
             entry.sort = e.sort;
         if (typeof e.size === "number" && isFinite(e.size))
             entry.size = Math.min(columnSizeRange[1], Math.max(columnSizeRange[0], e.size));
         if (Object.keys(entry).length > 0)
             out[key] = entry;
-    }
-    return out;
-}
-
-// The one custom line of the old format (lines: ["custom"], lineTemplate, lineTitle, sort: "custom") as a stored
-// record of the new one.
-function upgradeCustomLine(stored) {
-    const hasLine = Array.isArray(stored.lines) && stored.lines.indexOf("custom") >= 0;
-    if (!hasLine && stored.lineTemplate === undefined && stored.lineTitle === undefined && stored.sort !== "custom")
-        return stored;
-    const out = Object.assign({}, stored);
-    delete out.lineTemplate;
-    delete out.lineTitle;
-    if (hasLine)
-        out.lines = stored.lines.map(l => l === "custom" ? legacyCustomLine : l);
-    if (stored.sort === "custom")
-        out.sort = legacyCustomLine;
-    if (safeString(stored.lineTemplate, 256) || safeString(stored.lineTitle, 64)) {
-        const entry = {};
-        if (safeString(stored.lineTemplate, 256))
-            entry.template = stored.lineTemplate;
-        if (safeString(stored.lineTitle, 64))
-            entry.title = stored.lineTitle;
-        out.lineOptions = Object.assign({}, isObject(stored.lineOptions) ? stored.lineOptions : {}, {
-            [legacyCustomLine]: entry
-        });
     }
     return out;
 }
@@ -879,10 +840,6 @@ function cleanRules(stored) {
             return out;
         })
     };
-}
-
-function canAddRule(list) {
-    return list.length < maxRules;
 }
 
 // Filters from before rules, and the locked filters of a page saved as a view. They hold on top of the rules,
@@ -925,14 +882,13 @@ function upgradeFilters(kind, stored) {
 
 // what a click on a column's header sorts by: its own key unless Sort by says otherwise
 function columnSort(o, line) {
-    const sort = o.lineOptions?.[line]?.sort;
-    return typeof sort === "string" && !(isCustomLine(sort) && (o.lines ?? []).indexOf(sort) < 0) ? sort : line;
+    return o.lineOptions?.[line]?.sort ?? line;
 }
 
-// the keys the sort menu of a list without a header offers, once each: the number column's, the custom columns,
-// then the built-in ones with the title column's own sort; the current key stays listed
+// the keys the sort menu of a list without a header offers, once each: the number column's, then the built-in
+// ones with the title column's own sort; the current key stays listed
 function sortKeys(o, orderKey, builtin, current) {
-    const keys = (orderKey !== "" ? [orderKey] : []).concat((o.lines ?? []).filter(isCustomLine).map(line => columnSort(o, line)), builtin.map(key => key === "title" ? columnSort(o, "title") : key));
+    const keys = (orderKey !== "" ? [orderKey] : []).concat(builtin.map(key => key === "title" ? columnSort(o, "title") : key));
     if (current !== "")
         keys.push(current);
     return keys.filter((key, i) => keys.indexOf(key) === i);
@@ -970,27 +926,6 @@ function sizeValue(name) {
     return columnSizes[name];
 }
 
-// the template a custom sort key sorts by; null for any other key
-function sortTemplate(o, key) {
-    return isCustomLine(key) ? o.lineOptions?.[key]?.template ?? "" : null;
-}
-
-function canAddCustom(lines) {
-    return lines.filter(isCustomLine).length < maxCustomLines;
-}
-
-// a line key for a new custom column: the first one no column and no stored sort uses, so a removed column's sort doesn't come back
-function newCustomLine(lines, options) {
-    const used = lines.slice();
-    used.push(options?.sort);
-    for (const k of Object.keys(options?.lineOptions ?? {}))
-        used.push(k, options.lineOptions[k]?.sort);
-    let n = 1;
-    while (used.indexOf("custom:c" + n) >= 0)
-        n++;
-    return "custom:c" + n;
-}
-
 function cleanSections(kind, stored) {
     const known = kinds[kind].sections;
     const out = cleanZone("sections", "sections", stored.filter(s => isObject(s) && known.indexOf(s.type) >= 0), []);
@@ -1008,7 +943,7 @@ function cleanListOptions(kind, stored) {
     const out = {};
     if (!isObject(stored) || !kinds[kind])
         return out;
-    stored = upgradeFilters(kind, upgradeCustomLine(stored));
+    stored = upgradeFilters(kind, stored);
     for (const key of Object.keys(stored).slice(0, 32)) {
         const v = stored[key];
         switch (key) {
@@ -1035,7 +970,7 @@ function cleanListOptions(kind, stored) {
             break;
         case "sort":
         case "group":
-            if (safeString(v, 32))
+            if (safeString(v, 32) && !isCustomLine(v))
                 out[key] = v;
             break;
         case "descending":
@@ -1272,21 +1207,14 @@ function overrideKey(kind, itemId) {
     return itemId ? kind + ":" + itemId : "";
 }
 
-// a custom sort needs its custom line; without it the kind's own sort applies
-function validSort(kind, o) {
-    if (isCustomLine(o.sort) && (o.lines ?? []).indexOf(o.sort) < 0)
-        o.sort = builtinOptions(kind).sort;
-    return o;
-}
-
 function kindDefault(eff, kind) {
     if (!kinds[kind])
         return null;
-    return validSort(kind, mergeOptions(builtinOptions(kind), eff.lists.defaults[kind] ?? {}));
+    return mergeOptions(builtinOptions(kind), eff.lists.defaults[kind] ?? {});
 }
 
 function savedViewOptions(eff, view) {
-    return validSort(view.type, mergeOptions(kindDefault(eff, view.type), view.options ?? {}));
+    return mergeOptions(kindDefault(eff, view.type), view.options ?? {});
 }
 
 function pageOptions(eff, kind, itemId) {
@@ -1294,7 +1222,7 @@ function pageOptions(eff, kind, itemId) {
     if (!base)
         return null;
     const key = overrideKey(kind, itemId);
-    return key === "" ? base : validSort(kind, mergeOptions(base, eff.lists.overrides[key] ?? {}));
+    return key === "" ? base : mergeOptions(base, eff.lists.overrides[key] ?? {});
 }
 
 // the keys of o that differ from base, filters one by one
@@ -1428,14 +1356,6 @@ function setKindDefault(stored, kind, options) {
     return out;
 }
 
-// drops the kind's default; the pages' own changes stay
-function resetKindDefault(stored, kind) {
-    const out = base(stored);
-    if (isObject(out.lists) && isObject(out.lists.defaults))
-        delete out.lists.defaults[kind];
-    return out;
-}
-
 // everything back to the defaults except the saved views
 function resetAll(stored) {
     const given = isObject(stored) ? stored : {};
@@ -1536,281 +1456,6 @@ function parseImport(text, prepare) {
         "problem": "",
         "layout": sanitize(prepare ? prepare(raw) : raw)
     };
-}
-
-// Migration from the keys before version 2
-
-// the old full view's styles; only migrateLooks still reads the stored one
-const oldStyles = ["bento", "m3e"];
-const oldViewIds = ["favorite", "rating", "shuffle", "previous", "playPause", "next", "repeat", "elapsed", "seekbar", "duration", "volume", "queue", "lyrics", "device", "sleep", "speed"];
-const oldBarIds = ["art", "info", "expand"].concat(oldViewIds);
-const oldQuickActions = dict({
-    "playNext": "playNext",
-    "queue": "addToQueue",
-    "playlist": "addToPlaylist",
-    "album": "goToAlbum",
-    "artist": "goToArtist",
-    "details": "details"
-});
-
-function needsMigration(raw) {
-    return !isObject(raw) || !isObject(raw.layout) || typeof raw.layout.version !== "number";
-}
-
-// Top-level keys of files from before the layout object; migrate() folds them into it.
-const oldTopKeys = ["nowPlaying", "nowPlayingBar", "homeShelves", "trackQuickActions", "viewOptions", "artistView", "navigation", "savedViews"];
-
-// What a write must carry over besides the adapter's own keys: the file's other top-level keys.
-// A file still in the old format loses the keys migrate() consumed.
-function extraTop(raw) {
-    if (!isObject(raw))
-        return {};
-    const drop = needsMigration(raw) ? oldTopKeys : [];
-    const out = {};
-    for (const k of Object.keys(raw)) {
-        if (drop.indexOf(k) < 0)
-            out[k] = raw[k];
-    }
-    return out;
-}
-
-// The cover color choice: the stored one, else mapped from the old artColors and artColorsApp toggles.
-function artColorMode(raw) {
-    if (!isObject(raw))
-        return "off";
-    if (["off", "nowPlaying", "app"].indexOf(raw.artColorMode) >= 0)
-        return raw.artColorMode;
-    if (raw.artColors !== true)
-        return "off";
-    return raw.artColorsApp === true ? "app" : "nowPlaying";
-}
-
-// the old cleanup: known ids, each once
-function oldZones(stored, zoneIds, ids) {
-    const seen = [];
-    const out = {};
-    for (const z of zoneIds) {
-        out[z] = (Array.isArray(stored[z]) ? stored[z] : []).filter((id, at, all) => ids.indexOf(id) >= 0 && seen.indexOf(id) < 0 && all.indexOf(id) === at);
-        seen.push(...out[z]);
-    }
-    return out;
-}
-
-function setHidden(surface, zoneIds, type, hidden) {
-    for (const z of zoneIds) {
-        for (const i of surface.zones[z] ?? []) {
-            if (i.type === type)
-                i.hidden = hidden;
-        }
-    }
-}
-
-// The old bar's zones; the info block becomes its parts.
-function barFromOld(zones, albumShown, badgeShown) {
-    const b = oldZones(zones, ["left", "controls", "seek", "right"], oldBarIds);
-    const expand = list => list.reduce((all, id) => {
-            if (id === "art")
-                return all.concat([inst("cover")]);
-            if (id === "info")
-                return all.concat([inst("title"), inst("artists"), inst("album", {
-                            "hidden": !albumShown
-                        }), inst("libraryBadge", {
-                            "hidden": !badgeShown
-                        }), inst("castTarget")]);
-            return all.concat([inst(id)]);
-        }, []);
-    return {
-        "zones": {
-            "left": expand(b.left),
-            "controls": expand(b.controls),
-            "seek": expand(b.seek),
-            "right": expand(b.right)
-        }
-    };
-}
-
-// The oldest bar: art and info, the transport, a seekbar style and a list of right-hand buttons with a shown
-// flag. Its cast button was the playback device button. It never stored the badge, so the new default applies.
-function barFromButtons(old, albumShown) {
-    const seek = old.seekbar === "hidden" ? [] : old.seekbar === "times" ? ["elapsed", "seekbar", "duration"] : ["seekbar"];
-    const bar = barFromOld({
-        "left": ["art", "info"],
-        "controls": groups.transport,
-        "seek": seek
-    }, albumShown, false);
-    const right = [];
-    for (const b of (Array.isArray(old.buttons) ? old.buttons : []).slice(0, maxZone)) {
-        const type = isObject(b) && b.id === "cast" ? "device" : isObject(b) ? b.id : "";
-        if (oldBarIds.indexOf(type) < 0 || ["art", "info"].indexOf(type) >= 0 || right.some(i => i.type === type))
-            continue;
-        right.push(inst(type, {
-            "hidden": b.shown === false
-        }));
-    }
-    bar.zones.right = right.concat(bar.zones.right);
-    return bar;
-}
-
-function migrateShelf(s) {
-    if (!isObject(s) || !isObject(s.source) || typeof s.source.type !== "string")
-        return null;
-    const options = {};
-    if (s.source.id !== undefined)
-        options.source = s.source.id;
-    if (s.layout !== undefined)
-        options.layout = s.layout;
-    if (s.size !== undefined)
-        options.size = s.size;
-    return inst(s.source.type, {
-        "id": s.id,
-        "options": options
-    });
-}
-
-function migrate(raw) {
-    const old = isObject(raw) ? raw : {};
-    const out = {
-        "version": version
-    };
-    const np = isObject(old.nowPlaying) ? old.nowPlaying : {};
-    const oldBar = isObject(old.nowPlayingBar) ? old.nowPlayingBar : {};
-
-    // the old full view's own layout is gone; its style still decides the player's look in migrateLooks
-    if (oldStyles.indexOf(np.style) >= 0)
-        out.nowPlaying = {
-            "style": np.style
-        };
-
-    const surfaces = {};
-    if (isObject(oldBar.zones)) {
-        surfaces.bar = barFromOld(oldBar.zones, np.showAlbumInBar === true, true);
-    } else if (Array.isArray(oldBar.buttons) || typeof oldBar.seekbar === "string") {
-        surfaces.bar = barFromButtons(oldBar, np.showAlbumInBar === true);
-    } else if (np.showAlbumInBar === true) {
-        surfaces.bar = defaultSurface("bar");
-        setHidden(surfaces.bar, ["left", "controls", "seek", "right"], "album", false);
-    }
-    if (Array.isArray(old.homeShelves)) {
-        const shelves = old.homeShelves.slice(0, maxZone - 1).map(migrateShelf).filter(s => s !== null);
-        // the old Home showed its defaults for an empty list
-        if (shelves.length > 0)
-            surfaces.home = {
-                "zones": {
-                    "shelves": [inst("search")].concat(shelves)
-                }
-            };
-    }
-    if (Object.keys(surfaces).length > 0)
-        out.surfaces = surfaces;
-
-    // the old rows showed their defaults for an empty list
-    if (Array.isArray(old.trackQuickActions) && old.trackQuickActions.length > 0)
-        out.items = {
-            "track": {
-                "zones": {
-                    "hover": old.trackQuickActions.filter(id => oldQuickActions[id] !== undefined).map(id => inst(oldQuickActions[id]))
-                }
-            }
-        };
-
-    const lists = {
-        "defaults": {},
-        "overrides": {}
-    };
-    const viewOptions = isObject(old.viewOptions) ? old.viewOptions : {};
-    for (const key of Object.keys(viewOptions).slice(0, maxOverrides)) {
-        const record = viewOptions[key];
-        if (!isObject(record))
-            continue;
-        // one record served every playlist, and the Albums page's served the genre and library pages
-        if (key === "playlist") {
-            lists.defaults.playlist = diff(builtinOptions("playlist"), cleanListOptions("playlist", record));
-        } else if (kinds[key] && !kinds[key].multi) {
-            lists.overrides[key] = diff(builtinOptions(key), cleanListOptions(key, record));
-            if (key === "albums") {
-                lists.defaults.genre = diff(builtinOptions("genre"), cleanListOptions("genre", record));
-                lists.defaults.library = diff(builtinOptions("library"), cleanListOptions("library", record));
-            }
-        }
-    }
-    if (old.artistView === "tracks")
-        lists.defaults.artist = {
-            "sections": [inst("tracks"), inst("albums")]
-        };
-    if (Object.keys(lists.defaults).length > 0 || Object.keys(lists.overrides).length > 0)
-        out.lists = lists;
-
-    if (Array.isArray(old.navigation) && old.navigation.length > 0)
-        out.navigation = copy(old.navigation);
-    if (Array.isArray(old.savedViews) && old.savedViews.length > 0)
-        out.savedViews = copy(old.savedViews);
-    // a layout written without a version (by a build between the two) wins over the old keys
-    return Object.assign(out, isObject(old.layout) ? copy(old.layout) : {}, {
-        "version": version
-    });
-}
-
-
-// Player looks
-
-// whether the bar was arranged for a card: its elements or its style differ from the defaults
-function barChanged(stored) {
-    const np = isObject(stored.nowPlaying) ? stored.nowPlaying : {};
-    const style = oldStyles.indexOf(np.barStyle) >= 0 ? np.barStyle : oldStyles.indexOf(np.style) >= 0 ? np.style : "bento";
-    const bar = isObject(stored.surfaces) ? stored.surfaces.bar : null;
-    return style !== "bento" || isObject(bar) && JSON.stringify(cleanSurface("bar", bar)) !== JSON.stringify(cleanSurface("bar", null));
-}
-
-// The seek row of a side player that followed the bar goes to the player's when that one was never changed
-function carrySeek(out, side) {
-    const defaultSeek = defaultSurface("bar").zones.seek;
-    const raw = isObject(side.zones) ? side.zones.seek : null;
-    const own = cleanZone("bar", "seek", raw, []) ?? cleanZone("bar", "seek", defaultSeek, []);
-    const shape = list => JSON.stringify(list.map(i => [i.type, i.hidden, i.options]));
-    if (shape(own) === shape(cleanZone("bar", "seek", defaultSeek, [])))
-        return;
-    const bar = cleanSurface("bar", out.surfaces.bar);
-    if (JSON.stringify(bar.zones.seek.map(i => i.type)) !== JSON.stringify(defaultSeek.map(i => i.type)) || bar.zones.seek.some(i => i.hidden))
-        return;
-    bar.zones.seek = own;
-    out.surfaces.bar = bar;
-}
-
-// Brings a layout to this version's player looks, marked so it happens once; a missing layout counts as an empty one.
-// From before the looks were merged: a picked look stays. Without one: Card when the bar or the old style was
-// arranged for a card, else Floating, written down so later edits don't change it.
-// Any older layout loses the side player's layout, the two full view styles and their layouts; a blurred full view
-// background turns Ambient mode on. A layout that carries the mark comes back as it is.
-function migrateLooks(stored) {
-    if (!isObject(stored) || stored.looksFormat >= looksFormat)
-        return stored;
-    const out = copy(stored);
-    out.version = version;
-    out.looksFormat = looksFormat;
-    const side = isObject(out.surfaces) && isObject(out.surfaces.side) ? out.surfaces.side : null;
-    if (!(stored.looksFormat >= 1)) {
-        const np = isObject(out.nowPlaying) ? out.nowPlaying : {};
-        if (playerLooks.indexOf(np.playerLook) < 0)
-            np.playerLook = barChanged(stored) ? "card" : "floating";
-        for (const key of ["barStyle", "sideStyle", "paneLook"])
-            delete np[key];
-        out.nowPlaying = np;
-        if (side !== null && side.panesFollowBar !== false)
-            carrySeek(out, side);
-    }
-    if (isObject(out.nowPlaying)) {
-        if (out.nowPlaying.background === "blur")
-            out.nowPlaying.ambient = true;
-        delete out.nowPlaying.style;
-        delete out.nowPlaying.background;
-    }
-    if (isObject(out.surfaces)) {
-        for (const id of ["side", "fullBento", "fullM3e"])
-            delete out.surfaces[id];
-        if (Object.keys(out.surfaces).length === 0)
-            delete out.surfaces;
-    }
-    return out;
 }
 
 // what the floating player shows, from any zone but the lines; the seekbar fills the player instead

@@ -25,6 +25,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
+	"github.com/Conava/dux-music/core/internal/lifecycle"
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/source/ytmusic/link"
 )
@@ -171,13 +172,10 @@ type Resolver struct {
 	ytdlpTimeout time.Duration
 	probeMin     int64
 
-	// ctx ends with Close, and work with the extractions after it.
-	ctx  context.Context
-	stop context.CancelFunc
-	work sync.WaitGroup
+	// work holds the extractions, which end with Close.
+	work *lifecycle.Group
 
 	mu      sync.Mutex
-	closed  bool
 	cache   map[cacheKey]cachedFormat
 	flights map[cacheKey]*flight
 	// gated are videos known to be age-restricted, so that a download whose
@@ -212,7 +210,7 @@ func New(o Options) *Resolver {
 		recovery:     make(chan struct{}, 1),
 		conn:         o.Conn,
 	}
-	r.ctx, r.stop = context.WithCancel(context.Background())
+	r.work = lifecycle.New()
 	if r.conn == nil {
 		r.conn = NewConn(link.New(), "")
 	}
@@ -271,18 +269,11 @@ const closeWait = ytdlpWaitDelay + 2*time.Second
 // Close cancels the extractions and waits for them, so that no yt-dlp run and
 // no cookie file outlives it.
 func (r *Resolver) Close() {
+	// Under mu, so no extraction starts between resolve's check and its start.
 	r.mu.Lock()
-	r.closed = true
+	r.work.Cancel()
 	r.mu.Unlock()
-	r.stop()
-	done := make(chan struct{})
-	go func() {
-		r.work.Wait()
-		close(done)
-	}()
-	select {
-	case <-done:
-	case <-time.After(closeWait):
+	if !r.work.Close(closeWait) {
 		log.Warnf("youtube music: a stream lookup didn't end in time")
 	}
 }
@@ -332,7 +323,7 @@ func (r *Resolver) resolve(ctx context.Context, id string, prefer Prefer) (f For
 	urgency := source.UrgencyOf(ctx)
 	own := laneOf(urgency)
 	r.mu.Lock()
-	if r.closed {
+	if r.work.Context().Err() != nil {
 		r.mu.Unlock()
 		return Format{}, false, errClosed
 	}
@@ -387,7 +378,7 @@ func (r *Resolver) resolve(ctx context.Context, id string, prefer Prefer) (f For
 }
 
 func (r *Resolver) startLocked(key cacheKey, urgency source.Urgency) *flight {
-	ctx, stop := context.WithTimeout(source.WithUrgency(r.ctx, urgency), resolveTimeout)
+	ctx, stop := context.WithTimeout(source.WithUrgency(r.work.Context(), urgency), resolveTimeout)
 	fl := &flight{done: make(chan struct{})}
 	ctx, fl.cancel = context.WithCancelCause(ctx)
 	r.flights[key] = fl

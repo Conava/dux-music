@@ -119,9 +119,12 @@ Item {
 
     // the tracks of a mixed shelf play as one queue, from the one clicked
     function play(index) {
+        SuggestionService.act("played", shelfId, "track", entries[index].item);
         const tracks = entries.filter(e => e.type === "track").map(e => e.item);
+        SuggestionService.queued(shelfId, tracks);
         PlayerService.playTracks(PlayerService.refsOf(tracks), tracks.indexOf(entries[index].item), {
-            "type": "tracks"
+            "type": "tracks",
+            "shelf": root.shelfId
         });
     }
 
@@ -150,6 +153,13 @@ Item {
         readonly property PageScroll _scroll: PageScroll {
             view: grid
         }
+        readonly property SeenArea _seen: SeenArea {
+            area: grid
+            shelfId: root.shelfId
+            entries: root.entries
+            single: true
+            view: grid
+        }
         readonly property CountWidth countWidth: CountWidth {
             item: grid
         }
@@ -169,7 +179,7 @@ Item {
                 spacing: Theme.spacingM
                 topPadding: Theme.spacingL
 
-                DLoadingIndicator {
+                LoadingIndicator {
                     anchors.verticalCenter: parent.verticalCenter
                     size: Theme.iconSizeLarge
                 }
@@ -204,7 +214,7 @@ Item {
                 topPadding: Theme.spacingL
                 bottomPadding: Theme.spacingL
 
-                DLoadingIndicator {
+                LoadingIndicator {
                     anchors.verticalCenter: parent.verticalCenter
                     size: Theme.iconSizeLarge
                 }
@@ -234,6 +244,7 @@ Item {
         }
 
         delegate: MediaTile {
+            shelfId: root.shelfId
             required property int index
             readonly property string type: root.entries[index]?.type ?? "album"
             width: grid.cellWidth
@@ -241,7 +252,6 @@ Item {
             kind: type
             item: root.entries[index]?.item ?? null
             lines: UiConfig.pageOptions(type + "s", "").lines
-            lineOptions: UiConfig.pageOptions(type + "s", "").lineOptions ?? ({})
             onActivated: root.play(index)
         }
     }

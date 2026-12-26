@@ -15,25 +15,22 @@ Item {
     readonly property var subViews: PlayerService.libraries.map(l => l.id)
     readonly property bool showingLibrary: subPage !== "" && PlayerService.library(subPage) !== null
     readonly property string subTitle: showingLibrary ? PlayerService.library(subPage).name : ""
-    // "any" opens the add dialog at the kind cards, a library kind at that kind's first step
-    readonly property bool addWanted: Router.wantAddLibrary !== ""
-
-    onAddWantedChanged: {
-        if (!addWanted)
+    // Opens what Router.addLibrary asked for: kind "any" the add dialog at its cards, a library kind that kind's first
+    // step, or the Log in of its library without an account. The request stays until a dialog is there to take it.
+    function openWanted() {
+        const kind = Router.wantAddLibrary;
+        if (kind === "")
             return;
-        // later: clearing the flag from its own change handler is a binding loop
-        Qt.callLater(() => {
-            const wanted = Router.wantAddLibrary;
-            if (wanted === "")
-                return;
-            Router.wantAddLibrary = "";
-            const bare = PlayerService.libraries.find(l => l.kind === wanted && l.anonymous);
-            if (bare) {
-                openSubView(bare.id, false);
-                libraryPage.logIn(bare.id);
-                return;
-            }
-            dialog.add(wanted === "any" ? "" : wanted);
+        const taken = () => Router.wantAddLibrary = "";
+        const bare = PlayerService.libraries.find(l => l.kind === kind && l.anonymous);
+        if (bare) {
+            openSubView(bare.id, false);
+            (libraryPage.item as LibraryPage).logIn(bare.id, taken);
+            return;
+        }
+        dialog.whenBuilt(add => {
+            taken();
+            add.add(kind === "any" ? "" : kind);
         });
     }
 
@@ -41,6 +38,9 @@ Item {
     function openSubView(id, quiet) {
         subPage = id;
     }
+
+    // the settings search reads and opens the rows of a library's page
+    property alias buildAll: page.buildAll
 
     function goBack() {
         subPage = "";
@@ -125,10 +125,15 @@ Item {
             }
         }
 
-        LibraryPage {
+        // built for the first library shown, then kept for the dialogs that fade out over the list
+        KeptLoader {
             id: libraryPage
+            width: parent.width
             visible: root.showingLibrary
-            libraryId: root.showingLibrary ? root.subPage : ""
+            wanted: root.showingLibrary || page.buildAll
+            sourceComponent: LibraryPage {
+                libraryId: root.showingLibrary ? root.subPage : ""
+            }
         }
     }
 
@@ -140,11 +145,14 @@ Item {
         visible: !root.showingLibrary
         text: I18n.tr("Add library", "libraries settings primary action")
         iconName: "add"
-        onClicked: dialog.add("")
+        onClicked: (dialog.get() as LibraryDialog).add("")
     }
 
-    LibraryDialog {
+    OnDemand {
         id: dialog
-        host: root
+
+        LibraryDialog {
+            host: root
+        }
     }
 }

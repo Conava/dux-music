@@ -20,6 +20,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // The test binary doubles as a fake cast-helper: with DMUSIC_FAKE_CAST
@@ -30,7 +31,7 @@ func TestMain(m *testing.M) {
 		fakeHelper(log)
 		return
 	}
-	os.Exit(m.Run())
+	testenv.Main(m)
 }
 
 func fakeHelper(logPath string) {
@@ -143,7 +144,7 @@ func (fakeLibs) Stream(_ context.Context, ref source.Ref) (player.Stream, error)
 	return player.Stream{URL: "/music/" + ref.ID + ".flac"}, nil
 }
 
-func newBridge(t *testing.T, protocol string) (*Bridge, *fakePlayer, func() []map[string]any) {
+func newBridge(t testing.TB, protocol string) (*Bridge, *fakePlayer, func() []map[string]any) {
 	logPath := t.TempDir() + "/commands"
 	t.Setenv("DMUSIC_FAKE_CAST", logPath)
 	t.Setenv("DMUSIC_FAKE_CAST_PROTOCOL", protocol)
@@ -171,42 +172,6 @@ func newBridge(t *testing.T, protocol string) (*Bridge, *fakePlayer, func() []ma
 	return b, pl, commands
 }
 
-func TestCastPlaysTheQueueAndFollowsTheSession(t *testing.T) {
-	b, pl, commands := newBridge(t, "3")
-	require.NoError(t, b.Play(context.Background(), "tv1"))
-
-	// The session reports index 1: the player follows to the second item.
-	require.Eventually(t, func() bool { u, _ := pl.seen(); return len(u) > 0 && u[len(u)-1] == 8 }, 5*time.Second, 10*time.Millisecond)
-	cmds := commands()
-	require.GreaterOrEqual(t, len(cmds), 3)
-	assert.Equal(t, map[string]any{"cmd": "hello", "client": "dplayer", "name": "Dux Music"}, cmds[0])
-	assert.Equal(t, "check", cmds[1]["cmd"])
-	q := cmds[2]
-	assert.Equal(t, "queue", q["cmd"])
-	assert.Equal(t, "tv1", q["device"])
-	items := q["items"].([]any)
-	assert.Equal(t, map[string]any{"path": "/music/a.flac", "title": "A", "artist": "X", "album": "Y"}, items[0])
-	assert.Contains(t, items[1].(map[string]any)["url"], "https://server/")
-	assert.True(t, b.Status().Casting)
-
-	b.SetPaused(true)
-	b.Seek(42)
-	require.NoError(t, b.StopCast(context.Background(), true))
-	_, detach := pl.seen()
-	assert.Equal(t, 1, detach, "the player is local again")
-	require.Eventually(t, func() bool {
-		c := commands()
-		return len(c) >= 6 && c[len(c)-1]["cmd"] == "stop"
-	}, 5*time.Second, 10*time.Millisecond)
-	c := commands()
-	assert.Equal(t, []any{"pause", "seek", "stop"}, []any{c[3]["cmd"], c[4]["cmd"], c[5]["cmd"]})
-
-	// Nothing needs the helper any more: no idle child.
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	assert.Nil(t, b.proc)
-}
-
 func TestCastNeedsProtocol3(t *testing.T) {
 	b, pl, _ := newBridge(t, "2")
 	assert.ErrorIs(t, b.Play(context.Background(), "tv1"), ErrUpdate)
@@ -216,50 +181,12 @@ func TestCastNeedsProtocol3(t *testing.T) {
 	assert.Nil(t, pl.remote)
 }
 
-func TestCastEndsWhenAnotherClientTakesOver(t *testing.T) {
-	b, pl, _ := newBridge(t, "3")
-	require.NoError(t, b.Play(context.Background(), "tv1"))
-	require.Eventually(t, func() bool { u, _ := pl.seen(); return len(u) > 0 }, 5*time.Second, 10*time.Millisecond)
-	b.mu.Lock()
-	p := b.proc
-	b.mu.Unlock()
-	b.onEvent(p, event{Event: "state", Session: &session{Device: "tv1", Owner: &owner{ID: "dms", Name: "Dux Shell"}}})
-	_, detach := pl.seen()
-	assert.Equal(t, 1, detach)
-	assert.False(t, b.Status().Casting)
-}
-
 func lastCmd(commands func() []map[string]any) string {
 	c := commands()
 	if len(c) == 0 {
 		return ""
 	}
 	return fmt.Sprint(c[len(c)-1]["cmd"])
-}
-
-// "Play next" while casting reaches the receiver at once, as an edit.
-func TestCastQueueEdits(t *testing.T) {
-	b, pl, commands := newBridge(t, "3")
-	require.NoError(t, b.Play(context.Background(), "tv1"))
-	require.Eventually(t, func() bool { u, _ := pl.seen(); return len(u) > 0 }, 5*time.Second, 10*time.Millisecond)
-	n := len(commands())
-	items := append(slices.Clone(pl.items), player.Item{UID: 9, Track: source.Track{Library: "loc", ID: "c"}})
-	b.Load(items, 1, -1, false)
-	require.Eventually(t, func() bool { return len(commands()) > n && lastCmd(commands) == "edit" }, 5*time.Second, 10*time.Millisecond)
-	c := commands()
-	assert.Len(t, c[len(c)-1]["items"], 2, "the window from the playing item on")
-}
-
-// Stream URLs carry credentials; a plain-http server's never go to the receiver.
-func TestCastRefusesPlainHTTP(t *testing.T) {
-	b, pl, commands := newBridge(t, "3")
-	pl.items = []player.Item{{UID: 1, Track: source.Track{Library: "plain", ID: "x"}}}
-	require.NoError(t, b.Play(context.Background(), "tv1"))
-	require.Eventually(t, func() bool { return !b.Status().Casting }, 5*time.Second, 10*time.Millisecond)
-	assert.Equal(t, errInsecure, b.Status().Error.Code)
-	for _, c := range commands() {
-		assert.NotEqual(t, "queue", c["cmd"])
-	}
 }
 
 func TestHomeNetwork(t *testing.T) {
@@ -273,65 +200,16 @@ func TestHomeNetwork(t *testing.T) {
 	}
 }
 
-// A plain-http server on the home network is cast; repeat all sends the
-// whole queue with loop, starting at the playing item.
-func TestCastHomeServerWithRepeatAll(t *testing.T) {
-	b, pl, commands := newBridge(t, "3")
-	pl.items = []player.Item{{UID: 1, Track: source.Track{Library: "lan", ID: "x"}}, {UID: 2, Track: source.Track{Library: "lan", ID: "y"}}}
-	b.SetLoop(true)
-	require.NoError(t, b.Play(context.Background(), "tv1"))
-	require.Eventually(t, func() bool { return lastCmd(commands) == "queue" }, 5*time.Second, 10*time.Millisecond)
-	c := commands()
-	q := c[len(c)-1]
-	assert.Equal(t, true, q["loop"])
-	assert.Len(t, q["items"], 2)
-	assert.Nil(t, b.Status().Error)
-}
-
-// One position ticker, and only while the cast plays.
-func TestCastTicksOnlyWhilePlaying(t *testing.T) {
-	b, pl, _ := newBridge(t, "3")
-	require.NoError(t, b.Play(context.Background(), "tv1"))
-	require.Eventually(t, func() bool { u, _ := pl.seen(); return len(u) > 0 }, 5*time.Second, 10*time.Millisecond)
-	ticking := func() bool { b.mu.Lock(); defer b.mu.Unlock(); return b.tickStop != nil }
-	assert.True(t, ticking())
-	b.mu.Lock()
-	p := b.proc
-	b.mu.Unlock()
-	b.onEvent(p, event{Event: "state", Session: &session{Device: "tv1", Owner: &owner{ID: clientID}, Index: 1, PlayerState: "PAUSED", Paused: true}})
-	assert.False(t, ticking())
-	require.NoError(t, b.StopCast(context.Background(), false))
-	assert.False(t, ticking())
-}
-
-// A helper that dies while the device list shows comes back.
-func TestDiscoveryRestartsTheHelper(t *testing.T) {
-	b, _, _ := newBridge(t, "3")
-	b.cfg.HasSubscriber = func(string) bool { return true }
-	b.Subscribed()
-	b.mu.Lock()
-	p := b.proc
-	b.mu.Unlock()
-	require.NotNil(t, p)
-	p.close()
-	require.Eventually(t, func() bool { b.mu.Lock(); defer b.mu.Unlock(); return b.proc != nil && b.proc != p }, 2*watchEvery, 50*time.Millisecond)
-}
-
-// Discovery ends with the last device-list subscriber, not on a poll.
-func TestDiscoveryStopsWhenTheListIsClosed(t *testing.T) {
-	b, _, _ := newBridge(t, "3")
-	watching := true
-	b.cfg.HasSubscriber = func(string) bool { return watching }
-	b.Subscribed()
-	b.mu.Lock()
-	require.True(t, b.discovering)
-	b.mu.Unlock()
-	watching = false
-	b.Subscribed()
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	assert.False(t, b.discovering)
-	assert.Nil(t, b.proc, "the helper is released")
+// A helper that answers check twice, a newer one say, must not take the
+// daemon down.
+func TestASecondCheckEventIsTaken(t *testing.T) {
+	b := New(Config{Publish: func(string, any) {}, Find: func() string { return "" }})
+	p := &proc{out: make(chan []byte, 8), done: make(chan struct{})}
+	b.proc, b.ready = p, make(chan struct{})
+	b.onEvent(p, event{Event: "check", Protocol: 3})
+	b.onEvent(p, event{Event: "check", Protocol: 4})
+	b.onEvent(p, event{Event: "exit"})
+	assert.Equal(t, 4, b.protocol)
 }
 
 // A queue cut at a stop rule reaches the receiver without looping, and when
@@ -342,13 +220,13 @@ func TestCastQueueCutAtAStopRule(t *testing.T) {
 	pl.items = full
 	b.SetLoop(true)
 	require.NoError(t, b.Play(context.Background(), "tv1"))
-	require.Eventually(t, func() bool { u, _ := pl.seen(); return len(u) > 0 }, 5*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool { u, _ := pl.seen(); return len(u) > 0 }, testenv.Wait, 10*time.Millisecond)
 	last := func() map[string]any { c := commands(); return c[len(c)-1] }
 	assert.Equal(t, true, last()["loop"])
 
 	n := len(commands())
 	b.Load(full[:2], 0, -1, true)
-	require.Eventually(t, func() bool { return len(commands()) > n && lastCmd(commands) == "edit" }, 5*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool { return len(commands()) > n && lastCmd(commands) == "edit" }, testenv.Wait, 10*time.Millisecond)
 	reps := cmdsOf(commands, "repeat")
 	require.NotEmpty(t, reps)
 	assert.Equal(t, "", reps[len(reps)-1]["repeat"], "the receiver stops looping")
@@ -359,7 +237,7 @@ func TestCastQueueCutAtAStopRule(t *testing.T) {
 	require.Eventually(t, func() bool {
 		items, _ := last()["items"].([]any)
 		return len(commands()) > n && len(items) == 3
-	}, 5*time.Second, 10*time.Millisecond)
+	}, testenv.Wait, 10*time.Millisecond)
 	reps = cmdsOf(commands, "repeat")
 	assert.Equal(t, "show", reps[len(reps)-1]["repeat"], "the receiver loops again")
 }
@@ -442,7 +320,7 @@ func TestCastRunsOutAtTheStopEntry(t *testing.T) {
 				pl.items = append(pl.items, player.Item{UID: uint64(100 + i), Track: source.Track{Library: "loc", ID: fmt.Sprint(i), Duration: tt.libDur}})
 			}
 			require.NoError(t, b.Play(context.Background(), "tv1"))
-			require.Eventually(t, func() bool { u, _ := pl.seen(); return len(u) > 0 }, 5*time.Second, 10*time.Millisecond)
+			require.Eventually(t, func() bool { u, _ := pl.seen(); return len(u) > 0 }, testenv.Wait, 10*time.Millisecond)
 			b.mu.Lock()
 			p := b.proc
 			if tt.moved {
@@ -469,35 +347,17 @@ func TestCastRunsOutAtTheStopEntry(t *testing.T) {
 			pl.mu.Unlock()
 			assert.Equal(t, tt.stillCast, b.Status().Casting)
 			if tt.stopSent {
-				require.Eventually(t, func() bool { return lastCmd(commands) == "stop" }, 5*time.Second, 10*time.Millisecond)
+				require.Eventually(t, func() bool { return lastCmd(commands) == "stop" }, testenv.Wait, 10*time.Millisecond)
 			} else {
 				time.Sleep(50 * time.Millisecond)
 				assert.Empty(t, cmdsOf(commands, "stop"))
 			}
 			if tt.decline {
 				b.Load(pl.items, 1, 0, true)
-				require.Eventually(t, func() bool { return lastCmd(commands) == "jump" }, 5*time.Second, 10*time.Millisecond)
+				require.Eventually(t, func() bool { return lastCmd(commands) == "jump" }, testenv.Wait, 10*time.Millisecond)
 			}
 		})
 	}
-}
-
-// A player stop right after the cast ended must not stop a helper that
-// stays attached for the device list.
-func TestPlayerStopAfterTheCastEndedSendsNoStop(t *testing.T) {
-	b, pl, commands := newBridge(t, "3")
-	b.cfg.HasSubscriber = func(string) bool { return true }
-	b.Subscribed()
-	require.NoError(t, b.Play(context.Background(), "tv1"))
-	require.Eventually(t, func() bool { u, _ := pl.seen(); return len(u) > 0 }, 5*time.Second, 10*time.Millisecond)
-	b.mu.Lock()
-	p := b.proc
-	b.mu.Unlock()
-	b.onEvent(p, event{Event: "state", Session: nil})
-	require.False(t, b.Status().Casting)
-	b.Stop()
-	time.Sleep(50 * time.Millisecond)
-	assert.Empty(t, cmdsOf(commands, "stop"))
 }
 
 // A queue edit carries the source the helper holds for the playing entry, so
@@ -513,7 +373,7 @@ func TestCastEditKeepsThePlayingSource(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			b, pl, commands := newBridge(t, "3")
 			require.NoError(t, b.Play(context.Background(), "tv1"))
-			require.Eventually(t, func() bool { u, _ := pl.seen(); return len(u) > 0 }, 5*time.Second, 10*time.Millisecond)
+			require.Eventually(t, func() bool { u, _ := pl.seen(); return len(u) > 0 }, testenv.Wait, 10*time.Millisecond)
 			b.mu.Lock()
 			p := b.proc
 			b.mu.Unlock()
@@ -522,7 +382,7 @@ func TestCastEditKeepsThePlayingSource(t *testing.T) {
 			n := len(commands())
 			items := append(slices.Clone(pl.items), player.Item{UID: 9, Track: source.Track{Library: "srv", ID: "c"}})
 			b.Load(items, 1, -1, false)
-			require.Eventually(t, func() bool { return len(commands()) > n && lastCmd(commands) == "edit" }, 5*time.Second, 10*time.Millisecond)
+			require.Eventually(t, func() bool { return len(commands()) > n && lastCmd(commands) == "edit" }, testenv.Wait, 10*time.Millisecond)
 			c := commands()
 			got := c[len(c)-1]["items"].([]any)
 			require.Len(t, got, 2)
@@ -530,19 +390,6 @@ func TestCastEditKeepsThePlayingSource(t *testing.T) {
 			assert.Contains(t, got[1].(map[string]any)["url"], "&s=", "the other entries resolve again")
 		})
 	}
-}
-
-// The helper's detail can carry a stream URL with the server's token; the UI
-// gets it without.
-func TestCastErrorDetailLosesTokens(t *testing.T) {
-	b, _, _ := newBridge(t, "3")
-	require.NoError(t, b.Play(context.Background(), "tv1"))
-	b.mu.Lock()
-	p := b.proc
-	b.mu.Unlock()
-	b.onEvent(p, event{Event: "error", Code: "loadFailed", Detail: "cannot open https://srv.example/rest/stream?id=1&t=secret"})
-	require.NotNil(t, b.Status().Error)
-	assert.NotContains(t, b.Status().Error.Detail, "secret")
 }
 
 // dueLibs has a stream only for a track that is due, and only once released
@@ -615,7 +462,7 @@ func TestACastGoesOnWithTheNextTrackOnceItIsDue(t *testing.T) {
 		b.mu.Lock()
 		defer b.mu.Unlock()
 		return b.sess != nil && b.at == 1
-	}, 5*time.Second, 10*time.Millisecond)
+	}, testenv.Wait, 10*time.Millisecond)
 	require.Len(t, cmdsOf(commands, "queue"), 1)
 	require.Len(t, cmdsOf(commands, "queue")[0]["items"], 1)
 	b.mu.Lock()
@@ -624,11 +471,11 @@ func TestACastGoesOnWithTheNextTrackOnceItIsDue(t *testing.T) {
 	// Starting the last entry it has refills the receiver, still without b.
 	b.onEvent(p, event{Event: "state", Session: &session{Device: "tv1", Owner: &owner{ID: clientID}, Index: 0, PlayerState: "PLAYING",
 		Phase: "casting", Queue: []queueEntry{{Status: "ready", Source: "https://server/a"}}}})
-	require.Eventually(t, func() bool { return len(cmdsOf(commands, "edit")) == 1 }, 5*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool { return len(cmdsOf(commands, "edit")) == 1 }, testenv.Wait, 10*time.Millisecond)
 	require.Len(t, cmdsOf(commands, "edit")[0]["items"], 1)
 	b.NextDue(2)
 	require.Equal(t, "b", within(t, libs.began))
-	require.Eventually(t, func() bool { return len(cmdsOf(commands, "edit")) == 2 }, 5*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool { return len(cmdsOf(commands, "edit")) == 2 }, testenv.Wait, 10*time.Millisecond)
 	assert.Len(t, cmdsOf(commands, "edit")[1]["items"], 2)
 	b.mu.Lock()
 	gen := b.gen
@@ -638,4 +485,181 @@ func TestACastGoesOnWithTheNextTrackOnceItIsDue(t *testing.T) {
 	defer b.mu.Unlock()
 	assert.Equal(t, gen, b.gen, "the receiver has it now: no new lookup")
 	assert.Empty(t, libs.began)
+}
+
+func current(b *Bridge) *proc {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.proc
+}
+
+// following waits until the player has been told where the receiver is.
+func following(t testing.TB, pl *fakePlayer) {
+	t.Helper()
+	require.Eventually(t, func() bool { u, _ := pl.seen(); return len(u) > 0 }, testenv.Wait, 10*time.Millisecond)
+}
+
+func TestACastFromStartToTakeover(t *testing.T) {
+	s := testenv.NewSteps(t)
+	b, pl, commands := newBridge(s.T, "3")
+	ticking := func() bool { b.mu.Lock(); defer b.mu.Unlock(); return b.tickStop != nil }
+	sent := func(cmd string, after int) {
+		s.Helper()
+		require.Eventually(s, func() bool { return len(commands()) > after && lastCmd(commands) == cmd }, testenv.Wait, 10*time.Millisecond)
+	}
+
+	s.Step("the receiver gets the queue and the player follows the session")
+	require.NoError(s, b.Play(context.Background(), "tv1"))
+	// The session reports index 1: the player follows to the second item.
+	require.Eventually(s, func() bool { u, _ := pl.seen(); return len(u) > 0 && u[len(u)-1] == 8 }, testenv.Wait, 10*time.Millisecond)
+	cmds := commands()
+	require.GreaterOrEqual(s, len(cmds), 3)
+	assert.Equal(s, map[string]any{"cmd": "hello", "client": "dplayer", "name": "Dux Music"}, cmds[0])
+	assert.Equal(s, "check", cmds[1]["cmd"])
+	q := cmds[2]
+	assert.Equal(s, "queue", q["cmd"])
+	assert.Equal(s, "tv1", q["device"])
+	items := q["items"].([]any)
+	assert.Equal(s, map[string]any{"path": "/music/a.flac", "title": "A", "artist": "X", "album": "Y"}, items[0])
+	assert.Contains(s, items[1].(map[string]any)["url"], "https://server/")
+	assert.True(s, b.Status().Casting)
+	assert.True(s, ticking(), "a position ticker runs while it plays")
+
+	s.Step("an edit reaches it at once, from the playing item on")
+	n := len(commands())
+	b.Load(append(slices.Clone(pl.items), player.Item{UID: 9, Track: source.Track{Library: "loc", ID: "c"}}), 1, -1, false)
+	sent("edit", n)
+	c := commands()
+	assert.Len(s, c[len(c)-1]["items"], 2)
+
+	s.Step("an error's detail reaches the UI without the server's token")
+	b.onEvent(current(b), event{Event: "error", Code: "loadFailed", Detail: "cannot open https://srv.example/rest/stream?id=1&t=secret"})
+	require.NotNil(s, b.Status().Error)
+	assert.NotContains(s, b.Status().Error.Detail, "secret")
+
+	s.Step("pause and seek go to it, and nothing ticks while it is paused")
+	n = len(commands())
+	b.SetPaused(true)
+	b.Seek(42)
+	sent("seek", n+1)
+	c = commands()
+	assert.Equal(s, "pause", c[len(c)-2]["cmd"])
+	b.onEvent(current(b), event{Event: "state", Session: &session{Device: "tv1", Owner: &owner{ID: clientID}, Index: 1, PlayerState: "PAUSED", Paused: true}})
+	assert.False(s, ticking())
+
+	s.Step("another client taking over ends the cast and hands playback back")
+	b.onEvent(current(b), event{Event: "state", Session: &session{Device: "tv1", Owner: &owner{ID: "dms", Name: "Dux Shell"}}})
+	_, detach := pl.seen()
+	assert.Equal(s, 1, detach)
+	assert.False(s, b.Status().Casting)
+
+	s.Step("stopping a cast stops the receiver and leaves no idle helper")
+	require.NoError(s, b.Play(context.Background(), "tv1"))
+	following(s, pl)
+	n = len(commands())
+	require.NoError(s, b.StopCast(context.Background(), true))
+	_, detach = pl.seen()
+	assert.Equal(s, 2, detach, "the player is local again")
+	sent("stop", n)
+	assert.False(s, ticking())
+	assert.Nil(s, current(b))
+
+	s.Step("a receiver that refuses before the cast got going ends it too")
+	require.NoError(s, b.Play(context.Background(), "tv1"))
+	following(s, pl)
+	b.mu.Lock()
+	b.started = false
+	b.mu.Unlock()
+	b.onEvent(current(b), event{Event: "error", Code: "loadFailed"})
+	_, detach = pl.seen()
+	assert.Equal(s, 3, detach)
+	assert.False(s, b.Status().Casting)
+}
+
+// Files are served from this computer, server streams the receiver fetches itself.
+func TestFedFromHere(t *testing.T) {
+	for _, tc := range []struct {
+		library string
+		want    bool
+	}{{"loc", true}, {"lan", false}} {
+		t.Run(tc.library, func(t *testing.T) {
+			b, pl, commands := newBridge(t, "3")
+			pl.items = []player.Item{{UID: 1, Track: source.Track{Library: tc.library, ID: "x"}}}
+			assert.False(t, b.FedFromHere(), "not casting")
+			require.NoError(t, b.Play(context.Background(), "tv1"))
+			require.Eventually(t, func() bool { return lastCmd(commands) == "queue" }, testenv.Wait, 10*time.Millisecond)
+			assert.Equal(t, tc.want, b.FedFromHere())
+		})
+	}
+}
+
+// Stream URLs carry credentials, so a plain-http server's only go to the
+// receiver on the home network.
+func TestCastingFromAPlainHTTPServer(t *testing.T) {
+	t.Run("one on the internet is refused", func(t *testing.T) {
+		b, pl, commands := newBridge(t, "3")
+		pl.items = []player.Item{{UID: 1, Track: source.Track{Library: "plain", ID: "x"}}}
+		require.NoError(t, b.Play(context.Background(), "tv1"))
+		require.Eventually(t, func() bool { return !b.Status().Casting }, testenv.Wait, 10*time.Millisecond)
+		assert.Equal(t, errInsecure, b.Status().Error.Code)
+		for _, c := range commands() {
+			assert.NotEqual(t, "queue", c["cmd"])
+		}
+	})
+	t.Run("one at home is cast, with the whole queue looping on repeat all", func(t *testing.T) {
+		b, pl, commands := newBridge(t, "3")
+		pl.items = []player.Item{{UID: 1, Track: source.Track{Library: "lan", ID: "x"}}, {UID: 2, Track: source.Track{Library: "lan", ID: "y"}}}
+		b.SetLoop(true)
+		require.NoError(t, b.Play(context.Background(), "tv1"))
+		require.Eventually(t, func() bool { return lastCmd(commands) == "queue" }, testenv.Wait, 10*time.Millisecond)
+		c := commands()
+		q := c[len(c)-1]
+		assert.Equal(t, true, q["loop"])
+		assert.Len(t, q["items"], 2)
+		assert.Nil(t, b.Status().Error)
+	})
+}
+
+func TestTheHelperLivesWhileItIsNeeded(t *testing.T) {
+	s := testenv.NewSteps(t)
+	b, pl, commands := newBridge(s.T, "3")
+	var watching atomic.Bool
+	watching.Store(true)
+	b.cfg.HasSubscriber = func(string) bool { return watching.Load() }
+	b.watchEvery = 20 * time.Millisecond
+
+	s.Step("a helper that dies while the device list shows comes back")
+	b.Subscribed()
+	p := current(b)
+	require.NotNil(s, p)
+	p.close()
+	require.Eventually(s, func() bool { n := current(b); return n != nil && n != p }, testenv.Wait, 5*time.Millisecond)
+
+	s.Step("a player stop after the cast ended doesn't stop the one kept for the list")
+	require.NoError(s, b.Play(context.Background(), "tv1"))
+	following(s, pl)
+	b.onEvent(current(b), event{Event: "state", Session: nil})
+	require.False(s, b.Status().Casting)
+	b.Stop()
+	time.Sleep(50 * time.Millisecond)
+	assert.Empty(s, cmdsOf(commands, "stop"))
+
+	s.Step("closing the list ends discovery and releases the helper")
+	b.mu.Lock()
+	require.True(s, b.discovering)
+	b.mu.Unlock()
+	watching.Store(false)
+	b.Subscribed()
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	assert.False(s, b.discovering)
+	assert.Nil(s, b.proc)
+}
+
+func TestAHelperThatCannotStartIsReported(t *testing.T) {
+	b, pl, _ := newBridge(t, "3")
+	b.cfg.Find = func() string { return t.TempDir() + "/gone" }
+	assert.Error(t, b.Play(context.Background(), "tv1"))
+	assert.False(t, b.Status().Casting)
+	assert.Nil(t, pl.remote)
 }

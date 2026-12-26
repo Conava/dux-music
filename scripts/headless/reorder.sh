@@ -3,7 +3,7 @@
 # but Home off the list, the last one stays. The three navigation style cards,
 # the Bar position and Labels rows and the cover color picture change their setting by click and by arrow key, and
 # Bar position waits for the Bar style. Each type under Buttons and menus opens its
-# editor, which Back leaves. The settings search finds the settings by their earlier names. Shots go to out/.
+# editor, which Back leaves. The style cards stay equally high at a wide and a narrow window. The settings search finds the settings by their earlier names. Shots go to out/.
 failed=0
 fact() { echo "$*" >>"$W/out/facts.txt"; }
 fail() {
@@ -341,5 +341,54 @@ grim -g "$((wx + 280)),$((wy + 384)) 600x200" "$W/out/zone-dropped.png"
 fact "zone before: $zbefore"
 fact "zone after:  $(zone)"
 [ "$(zone)" = "$(echo "$zbefore" | python3 -I -c 'import sys; a = sys.stdin.read().split(); a.insert(1, a.pop(0)); print(" ".join(a))')" ] || fail "zone drop landed wrong: $(zone)"
+
+# --- the navigation style cards: as high as the tallest one, wide and narrow, with a focus ring from the keyboard
+ui closeSettings
+settle 1
+ui pref navStyle '"auto"'
+shot_screen() { grim "$W/out/cards-$1.png"; }
+height_of() { local x y w h; read -r x y w h _ < <(ask rect "$1"); echo "${h:-0}"; }
+# all three cards are equally high, and at least $2 px; sets height (no subshell, so a failure counts)
+same_height() {
+    local a r b
+    a=$(height_of navStyle-auto) r=$(height_of navStyle-rail) b=$(height_of navStyle-bar)
+    fact "$1: auto $a rail $r bar $b"
+    if [ "$a" -lt "$2" ] || [ "$a" != "$r" ] || [ "$a" != "$b" ]; then fail "$1: cards differ in height"; fi
+    height=$a
+}
+ui settings pages
+settle 2.5
+size_settings 960 900
+same_height wide 40
+wide=$height
+shot_screen wide
+size_settings 520 900
+same_height narrow 40
+narrow=$height
+shot_screen narrow
+size_settings 960 900
+same_height wide-again 40
+again=$height
+[ "$again" = "$wide" ] || fail "back to wide: height $again, wanted $wide"
+size_settings 520 900
+same_height narrow-again 40
+again=$height
+[ "$again" = "$narrow" ] || fail "back to narrow: height $again, wanted $narrow"
+read -r x y w h _ < <(ask rect navStyle-auto)
+wclick "$((x + w / 2))" "$((y + h / 2))" "Dux Music Settings"
+settle 0.8
+wtype -k Right
+settle 0.8
+fact "Right: navStyle=$(ask prefValue navStyle | tr -d '\n')"
+wtype -k Left
+settle 0.8
+fact "Left: navStyle=$(ask prefValue navStyle | tr -d '\n')"
+# the arrows and the click focus the card without a ring; Tab in from outside shows it
+wtype -M shift -k Tab -m shift
+settle 0.6
+wtype -k Tab
+settle 1
+fact "Tab: focused=$(ask settingsFocus)"
+shot_screen focus
 
 [ "$failed" = 0 ]

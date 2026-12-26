@@ -11,14 +11,6 @@ import (
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
-const (
-	// recheckEvery is how often the rules of a library that never syncs run.
-	recheckEvery = 12 * time.Hour
-	// recheckTick is how often that is looked at, which asks nothing of a
-	// service.
-	recheckTick = 15 * time.Minute
-)
-
 // recheckLoop does for libraries that never sync what LibraryScanned does for
 // the others, starting with what the last run of the app left, and runs rules
 // again that failed.
@@ -57,7 +49,7 @@ func (r *Runner) recheck(now time.Time) {
 			if rule.Library != info.ID || r.queuedLocked(rule.ID) {
 				continue
 			}
-			next := r.rechecked[rule.ID].Add(recheckEvery)
+			next := r.rechecked[rule.ID].Add(holdoff.RecheckEvery)
 			f, failed := r.failing[rule.ID]
 			if failed {
 				next = f.next
@@ -96,7 +88,7 @@ func (r *Runner) ruleFailed(id string, tell bool) bool {
 	defer r.mu.Unlock()
 	f := r.failing[id]
 	f.count++
-	f.next = time.Now().Add(holdoff.Backoff(f.count, recheckTick, recheckEvery))
+	f.next = time.Now().Add(holdoff.Backoff(f.count, holdoff.RecheckTick, holdoff.RecheckEvery))
 	tell = tell && !f.told
 	f.told = f.told || tell
 	r.failing[id] = f

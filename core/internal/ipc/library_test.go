@@ -20,6 +20,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/pendingmarks"
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/source/local"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 type scanned struct {
@@ -39,7 +40,7 @@ func (s scanned) Scan(context.Context, func(int, int)) (source.ScanStats, error)
 // A library added over IPC or the CLI is scanned without a second request.
 func TestAddedLibraryIsScanned(t *testing.T) {
 	ctx := context.Background()
-	store, err := library.Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := library.Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	done := make(chan struct{})
@@ -57,7 +58,7 @@ func TestAddedLibraryIsScanned(t *testing.T) {
 
 	select {
 	case <-done:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testenv.Wait):
 		t.Fatal("the new library wasn't scanned")
 	}
 }
@@ -67,7 +68,7 @@ func TestAddedLibraryIsScanned(t *testing.T) {
 // falls back to the files library.
 func TestPlayedPathsMatchLibraryTracks(t *testing.T) {
 	ctx := context.Background()
-	store, err := library.Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := library.Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	for _, l := range []source.Library{{ID: "on", Enabled: true}, {ID: "off"}} {
@@ -131,67 +132,58 @@ func likeDeps(t *testing.T) (Deps, *likeServer) {
 	return Deps{Bus: NewBus(), Libraries: libs, Ctx: ctx, Marks: pendingmarks.Open(filepath.Join(t.TempDir(), "marks.json"))}, server
 }
 
-// With Sync favorites off a heart stays in the app, and switching it on sends
-// the app's hearts to the server.
+// With Sync favorites off a heart stays in the app and shows in catalog
+// replies, and switching it on sends the app's hearts to the server.
 func TestSyncFavoritesSwitchSendsTheAppsHearts(t *testing.T) {
+	s := testenv.NewSteps(t)
 	deps, server := likeDeps(t)
 	ctx := deps.Ctx
 	libraries := func(w *ConnWriter, req Request) { handleLibraries(ctx, w, req, deps) }
 	marks := func(w *ConnWriter, req Request) { handleMarks(ctx, w, req, deps) }
 
-	data := ask(t, libraries, "libraries.setOptions", map[string]any{"library": "srv", "syncFavorites": false})
-	var info library.Info
-	require.NoError(t, json.Unmarshal(data, &info))
-	require.NotNil(t, info.SyncFavorites)
-	assert.False(t, *info.SyncFavorites)
-
-	for _, id := range []string{"a1", "a2"} {
-		ask(t, marks, "marks.setFavorite", map[string]any{"library": "srv", "kind": "album", "id": id, "favorite": true})
-	}
-	assert.Empty(t, server.likes(), "a heart with sync off stays in the app")
-	hearts, err := deps.Libraries.Store().LocalFavorites(ctx, "srv")
-	require.NoError(t, err)
-	assert.Len(t, hearts, 2, "kept in the app's marks")
-
-	data = ask(t, libraries, "libraries.setOptions", map[string]any{"library": "srv", "syncFavorites": "true"})
-	require.NoError(t, json.Unmarshal(data, &info))
-	assert.True(t, *info.SyncFavorites)
-	require.Eventually(t, func() bool { return len(server.likes()) == 2 }, 5*time.Second, 10*time.Millisecond)
-	assert.ElementsMatch(t, []string{"album:a1:true", "album:a2:true"}, server.likes())
-}
-
-func TestSetOptionsRefusesABadValue(t *testing.T) {
-	deps, _ := likeDeps(t)
-	for name, params := range map[string]map[string]any{
-		"not a bool": {"library": "srv", "syncFavorites": "maybe"},
-		"missing":    {"library": "srv"},
+	s.Step("a switch value that is missing or no bool is refused")
+	for name, tc := range map[string]struct {
+		params map[string]any
+		want   string
+	}{
+		"not a bool": {map[string]any{"library": "srv", "syncFavorites": "maybe"}, "syncFavorites must be true or false"},
+		"missing":    {map[string]any{"library": "srv"}, "syncFavorites or hideAI is required"},
 	} {
-		t.Run(name, func(t *testing.T) {
-			a, b := net.Pipe()
-			defer a.Close()
-			defer b.Close()
-			go handleLibraries(deps.Ctx, duxipc.NewConnWriter(a), Request{ID: 1, Method: "libraries.setOptions", Params: params}, deps)
-			var reply struct{ Error string }
-			require.NoError(t, json.NewDecoder(b).Decode(&reply))
-			assert.Contains(t, reply.Error, "syncFavorites")
-		})
+		a, b := net.Pipe()
+		t.Cleanup(func() { a.Close(); b.Close() })
+		go handleLibraries(ctx, duxipc.NewConnWriter(a), Request{ID: 1, Method: "libraries.setOptions", Params: tc.params}, deps)
+		var reply struct{ Error string }
+		require.NoError(s, json.NewDecoder(b).Decode(&reply))
+		assert.Equal(s, tc.want, reply.Error, name)
 	}
-}
 
-// With Sync favorites off, catalog replies show the app's hearts.
-func TestAnnotateOverlaysTheAppsHearts(t *testing.T) {
-	deps, _ := likeDeps(t)
-	ctx := deps.Ctx
-	_, err := deps.Libraries.SetOptions(ctx, "srv", library.Options{SyncFavorites: new(false)})
-	require.NoError(t, err)
+	s.Step("switched off, a heart stays in the app")
+	var info library.Info
+	require.NoError(s, json.Unmarshal(ask(s, libraries, "libraries.setOptions", map[string]any{"library": "srv", "syncFavorites": false}), &info))
+	require.NotNil(s, info.SyncFavorites)
+	assert.False(s, *info.SyncFavorites)
+	for _, id := range []string{"a1", "a2"} {
+		ask(s, marks, "marks.setFavorite", map[string]any{"library": "srv", "kind": "album", "id": id, "favorite": true})
+	}
+	assert.Empty(s, server.likes())
+	hearts, err := deps.Libraries.Store().LocalFavorites(ctx, "srv")
+	require.NoError(s, err)
+	assert.Len(s, hearts, 2, "kept in the app's marks")
+
+	s.Step("catalog replies show the app's hearts, not the service's likes")
 	f, err := deps.Libraries.FavoritesFor("srv")
-	require.NoError(t, err)
-	require.NoError(t, f.SetFavorite(ctx, "track", "t1", true))
-
+	require.NoError(s, err)
+	require.NoError(s, f.SetFavorite(ctx, "track", "t1", true))
 	tracks := []source.Track{{Library: "srv", ID: "t1", Favorite: false}, {Library: "srv", ID: "t2", Favorite: true}}
 	annotate(deps, &tracks)
-	assert.True(t, tracks[0].Favorite)
-	assert.False(t, tracks[1].Favorite, "the service's like doesn't show")
+	assert.True(s, tracks[0].Favorite)
+	assert.False(s, tracks[1].Favorite)
+
+	s.Step("switched on, the app's hearts reach the server")
+	require.NoError(s, json.Unmarshal(ask(s, libraries, "libraries.setOptions", map[string]any{"library": "srv", "syncFavorites": "true"}), &info))
+	assert.True(s, *info.SyncFavorites)
+	require.Eventually(s, func() bool { return len(server.likes()) == 3 }, testenv.Wait, 10*time.Millisecond)
+	assert.ElementsMatch(s, []string{"album:a1:true", "album:a2:true", "track:t1:true"}, server.likes())
 }
 
 // A source hands out values it caches; the app's hearts laid over a reply
@@ -256,19 +248,20 @@ func TestOverlayLeavesCachedValuesAlone(t *testing.T) {
 	assert.False(t, got.Sections[0].Albums[0].Tracks[0].Favorite)
 }
 
-// The subfolders switch is a local library's option: it reaches the config of
-// a local add, and another kind refuses it.
-func TestLocalOnlyParams(t *testing.T) {
+// The subfolders switch is an option of the kinds that declare it: it reaches
+// their config, and another kind refuses it.
+func TestKindOnlyParams(t *testing.T) {
+	kinds := map[string][]string{"files": {source.ConfigSubfolders}}
 	p := map[string]any{"subfolders": false}
 	config := map[string]any{}
-	require.NoError(t, localOnlyParams(p, config, "local"))
+	require.NoError(t, kindOnlyParams(kinds, p, config, "files"))
 	assert.Equal(t, false, config[source.ConfigSubfolders])
 
 	config = map[string]any{}
-	require.Error(t, localOnlyParams(p, config, "subsonic"))
+	require.Error(t, kindOnlyParams(kinds, p, config, "subsonic"))
 	assert.Empty(t, config)
 
-	require.NoError(t, localOnlyParams(map[string]any{}, config, "subsonic"))
+	require.NoError(t, kindOnlyParams(kinds, map[string]any{}, config, "subsonic"))
 	assert.Empty(t, config)
 }
 
@@ -305,4 +298,32 @@ func TestBrowseAnswersEmptyListsAsArrays(t *testing.T) {
 		got := ask(t, browse, method, map[string]any{"library": "srv", "query": "x"})
 		assert.JSONEq(t, want, string(got), method)
 	}
+}
+
+// A reaction is told once, when the user sets it; sending a queued one later
+// only changes the marks.
+func TestOnlyTheUsersOwnMarksAreReactions(t *testing.T) {
+	deps, server := likeDeps(t)
+	var mu sync.Mutex
+	var told []string
+	stop := deps.Bus.Keep(func(topic string, data any) {
+		mu.Lock()
+		defer mu.Unlock()
+		if r, ok := data.(Reaction); ok {
+			assert.False(t, r.Told.IsZero(), "when it was told")
+			told = append(told, fmt.Sprintf("%s %s %s favorite=%t", topic, r.Kind, r.ID, *r.Favorite))
+			return
+		}
+		told = append(told, topic)
+	}, TopicReaction, TopicMarks)
+	marks := func(w *ConnWriter, req Request) { handleMarks(deps.Ctx, w, req, deps) }
+
+	ask(t, marks, "marks.setFavorite", map[string]any{"library": "srv", "kind": "artist", "id": "x", "favorite": true})
+	fav := true
+	require.NoError(t, deps.Marks.Add(pendingmarks.Change{Library: "srv", Kind: "track", ID: "queued", Favorite: &fav}))
+	FlushMarks(deps.Ctx, deps)
+	stop()
+
+	assert.Equal(t, []string{"artist:x:true", "track:queued:true"}, server.likes())
+	assert.Equal(t, []string{"marks", "reaction artist x favorite=true", "marks"}, told)
 }

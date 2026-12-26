@@ -4,7 +4,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 import qs.Modules.Settings
 import "../Common/Format.js" as Format
 
@@ -41,7 +40,8 @@ Item {
     readonly property var context: ({
             "type": "album",
             "id": root.album?.id ?? "",
-            "name": root.album?.title ?? ""
+            "name": root.album?.title ?? "",
+            "shelf": Router.fromShelf
         })
     // a disc header per disc, when the album has more than one
     readonly property bool byDisc: options.group === "disc" && tracks.some(t => t.disc !== tracks[0].disc)
@@ -162,7 +162,7 @@ Item {
                 enabled: root.album !== null
                 onPlay: shuffle => {
                     if (!root.live)
-                        PlayerService.playAlbum(root.album.id, shuffle);
+                        PlayerService.playAlbum(root.album.id, shuffle, 0, null, root.context.shelf);
                     else if (shuffle)
                         PlayerService.shuffleTracks(root.tracks, root.context, true);
                     else
@@ -257,5 +257,7 @@ Item {
         id: albumMenu
         kind: "album"
         item: root.album
+        shelfId: root.context.shelf
+        ownPage: true
     }
 }

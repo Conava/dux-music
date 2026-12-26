@@ -4,6 +4,7 @@
 package playlists
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -57,7 +58,7 @@ const (
 	// Kind marks local playlists apart from server ones in the shared shape.
 	Kind = "local"
 
-	maxItems = 20000
+	MaxItems = 20000
 	mosaic   = 4
 )
 
@@ -179,6 +180,19 @@ func (s *Store) indexArtists(ctx context.Context) error {
 	return tx.Commit()
 }
 
+func insertItem(ctx context.Context, tx *sql.Tx, playlist string, pos int, t source.Track) error {
+	t.Unavailable, t.UnavailableCode = "", ""
+	data, err := json.Marshal(t)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO items (playlist_id, pos, library_id, track_id, duration, cover_id, track)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`, playlist, pos, t.Library, t.ID, t.Duration, t.CoverID, string(data)); err != nil {
+		return err
+	}
+	return insertArtists(ctx, tx, playlist, pos, t)
+}
+
 // insertArtists indexes one item by every artist it credits. Every item gets
 // at least one row, so indexArtists can tell an indexed item from a new one.
 func insertArtists(ctx context.Context, tx *sql.Tx, playlist string, pos int, t source.Track) error {
@@ -219,6 +233,13 @@ func (s *Store) ArtistMatches(ctx context.Context, lib, id, name string) (map[st
 		out[pl] = n
 	}
 	return out, rows.Err()
+}
+
+// Holds says whether any playlist lists the track.
+func (s *Store) Holds(ctx context.Context, libID, trackID string) bool {
+	var held bool
+	_ = s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM items WHERE library_id = ? AND track_id = ?)", libID, trackID).Scan(&held)
+	return held
 }
 
 func (s *Store) Close() error { return s.db.Close() }
@@ -322,11 +343,17 @@ func (s *Store) tracks(ctx context.Context, q querier, id string) ([]source.Trac
 }
 
 func (s *Store) Create(ctx context.Context, name string, tracks []source.Track) (Playlist, error) {
+	return s.CreateWithID(ctx, source.NewID(), name, tracks)
+}
+
+// CreateWithID is Create for a playlist whose id is already chosen, as an
+// import does so that the same playlist isn't added twice. It fails when the
+// id is taken.
+func (s *Store) CreateWithID(ctx context.Context, id, name string, tracks []source.Track) (Playlist, error) {
 	name, err := cleanName(name)
 	if err != nil {
 		return Playlist{}, err
 	}
-	id := source.NewID()
 	err = s.edit(ctx, id, func(tx *sql.Tx, _ []source.Track) ([]source.Track, error) {
 		_, err := tx.ExecContext(ctx, "INSERT INTO playlists (id, name, created, updated) VALUES (?, ?, unixepoch(), unixepoch())", id, name)
 		return tracks, err
@@ -386,9 +413,10 @@ func (s *Store) Add(ctx context.Context, id string, tracks []source.Track, at in
 	})
 }
 
-// Remove drops the items at the given positions (before the edit).
-func (s *Store) Remove(ctx context.Context, id string, positions []int) error {
-	return s.edit(ctx, id, func(_ *sql.Tx, cur []source.Track) ([]source.Track, error) {
+// Remove drops the items at the given positions (before the edit) and returns
+// the tracks they held.
+func (s *Store) Remove(ctx context.Context, id string, positions []int) (gone []source.Track, err error) {
+	err = s.edit(ctx, id, func(_ *sql.Tx, cur []source.Track) ([]source.Track, error) {
 		drop := map[int]bool{}
 		for _, p := range positions {
 			if p < 0 || p >= len(cur) {
@@ -396,14 +424,21 @@ func (s *Store) Remove(ctx context.Context, id string, positions []int) error {
 			}
 			drop[p] = true
 		}
+		gone = nil
 		out := make([]source.Track, 0, len(cur))
 		for i, t := range cur {
-			if !drop[i] {
+			if drop[i] {
+				gone = append(gone, t)
+			} else {
 				out = append(out, t)
 			}
 		}
 		return out, nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return gone, nil
 }
 
 func (s *Store) Move(ctx context.Context, id string, from, to int) error {
@@ -415,6 +450,68 @@ func (s *Store) Move(ctx context.Context, id string, from, to int) error {
 		cur = slices.Delete(cur, from, from+1)
 		return slices.Insert(cur, to, t), nil
 	})
+}
+
+// Fill writes the items fill returns other than they are, and says whether
+// there were any. It isn't an edit of the user's: the playlist's time stays.
+func (s *Store) Fill(ctx context.Context, id string, fill func(source.Track) (source.Track, bool)) (bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	cur, err := s.tracks(ctx, tx, id)
+	if err != nil {
+		return false, err
+	}
+	changed := false
+	for i, t := range cur {
+		next, ok := fill(t)
+		if !ok || sameItem(t, next) {
+			continue
+		}
+		for _, table := range []string{"items", "item_artists"} {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE playlist_id = ? AND pos = ?", id, i); err != nil {
+				return false, err
+			}
+		}
+		if err := insertItem(ctx, tx, id, i, next); err != nil {
+			return false, err
+		}
+		changed = true
+	}
+	if changed {
+		return true, tx.Commit()
+	}
+	var there int
+	err = tx.QueryRowContext(ctx, "SELECT 1 FROM playlists WHERE id = ?", id).Scan(&there)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = fmt.Errorf("playlist %s: %w", id, source.ErrNotFound)
+	}
+	return false, err
+}
+
+func sameItem(a, b source.Track) bool {
+	x, errx := json.Marshal(a)
+	y, erry := json.Marshal(b)
+	return errx == nil && erry == nil && bytes.Equal(x, y)
+}
+
+var errEdited = errors.New("the playlist changed")
+
+// Replace puts tracks in a playlist's place if it still holds exactly the
+// tracks with the ids had, and says whether it did.
+func (s *Store) Replace(ctx context.Context, id string, had []string, tracks []source.Track) (bool, error) {
+	err := s.edit(ctx, id, func(_ *sql.Tx, cur []source.Track) ([]source.Track, error) {
+		if !slices.EqualFunc(cur, had, func(t source.Track, id string) bool { return t.ID == id }) {
+			return nil, errEdited
+		}
+		return tracks, nil
+	})
+	if errors.Is(err, errEdited) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // edit rewrites a playlist's items in one transaction: fn gets the current
@@ -433,8 +530,8 @@ func (s *Store) edit(ctx context.Context, id string, fn func(tx *sql.Tx, cur []s
 	if err != nil {
 		return err
 	}
-	if len(next) > maxItems {
-		return fmt.Errorf("a playlist holds at most %d tracks", maxItems)
+	if len(next) > MaxItems {
+		return fmt.Errorf("a playlist holds at most %d tracks", MaxItems)
 	}
 	res, err := tx.ExecContext(ctx, "UPDATE playlists SET updated = unixepoch() WHERE id = ?", id)
 	if err != nil {
@@ -450,16 +547,7 @@ func (s *Store) edit(ctx context.Context, id string, fn func(tx *sql.Tx, cur []s
 		return err
 	}
 	for i, t := range next {
-		t.Unavailable, t.UnavailableCode = "", ""
-		data, err := json.Marshal(t)
-		if err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO items (playlist_id, pos, library_id, track_id, duration, cover_id, track)
-			VALUES (?, ?, ?, ?, ?, ?, ?)`, id, i, t.Library, t.ID, t.Duration, t.CoverID, string(data)); err != nil {
-			return err
-		}
-		if err := insertArtists(ctx, tx, id, i, t); err != nil {
+		if err := insertItem(ctx, tx, id, i, t); err != nil {
 			return err
 		}
 	}

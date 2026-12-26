@@ -18,7 +18,7 @@ import (
 // in lists and for the queue; with mpv everything plays.
 func TestFormatsOnlyMPVPlays(t *testing.T) {
 	ctx := context.Background()
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	s, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	defer s.Close()
 	require.NoError(t, s.AddLibrary(ctx, source.Library{ID: "l", Kind: "local", Name: "L", Enabled: true}))
@@ -53,7 +53,7 @@ func TestFormatsOnlyMPVPlays(t *testing.T) {
 // on its loop while a big library is scanned.
 func TestReadsDontWaitForAScan(t *testing.T) {
 	ctx := context.Background()
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	s, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	defer s.Close()
 	require.NoError(t, s.AddLibrary(ctx, source.Library{ID: "l", Kind: "local", Name: "L", Enabled: true}))
@@ -99,7 +99,7 @@ func TestRereadKeepsTheMeasurement(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
-			s, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+			s, err := Open(ctx, dbPath(t))
 			require.NoError(t, err)
 			defer s.Close()
 			require.NoError(t, s.AddLibrary(ctx, source.Library{ID: "l", Kind: "local", Name: "L", Enabled: true}))
@@ -140,7 +140,7 @@ func TestAlbumGenreIsTheMostCommon(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
-			s, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+			s, err := Open(ctx, dbPath(t))
 			require.NoError(t, err)
 			defer s.Close()
 			require.NoError(t, s.AddLibrary(ctx, source.Library{ID: "l", Kind: "local", Name: "L", Enabled: true}))
@@ -198,7 +198,7 @@ func TestTrackFieldsMigration(t *testing.T) {
 
 func TestSimilarQueries(t *testing.T) {
 	ctx := context.Background()
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	s, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	defer s.Close()
 	for _, id := range []string{"l", "m"} {
@@ -301,7 +301,7 @@ func TestSimilarQueries(t *testing.T) {
 
 func TestAlbumMovesFollowChainsAndEndWhereAnAlbumIsBack(t *testing.T) {
 	ctx := context.Background()
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	s, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	defer s.Close()
 	require.NoError(t, s.AddLibrary(ctx, source.Library{ID: "l", Kind: "local", Name: "L", Enabled: true}))
@@ -368,7 +368,7 @@ func TestTheGroupingMigrationRereadsLocalFilesOnly(t *testing.T) {
 
 func TestTracksByGenreMatchesEachGenreFolded(t *testing.T) {
 	ctx := context.Background()
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	s, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	defer s.Close()
 	require.NoError(t, s.AddLibrary(ctx, source.Library{ID: "l", Kind: "local", Name: "L", Enabled: true}))
@@ -404,7 +404,7 @@ func TestTracksByGenreMatchesEachGenreFolded(t *testing.T) {
 // those of a folder that merely shares its name prefix or another library.
 func TestFileStampsUnderCoverOneFolder(t *testing.T) {
 	ctx := context.Background()
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	s, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	defer s.Close()
 	for _, id := range []string{"l", "m"} {

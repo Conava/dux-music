@@ -46,9 +46,10 @@ Where dux-qt-runtime is not installed, every build embeds it from the submodule.
 
 Other targets (`make help` lists them all):
 
-- `make check` runs lint, tests, the race detector and the build, as CI does.
+- `make check` runs lint, tests, the race detector and the build. CI runs the same as parallel jobs, with the Go tests shuffled and uncached.
+- `make test` and `make test-race` skip Go packages that haven't changed since they passed; `TESTFLAGS=-count=1` runs them all.
 - `make test-stress` repeats the Go tests `COUNT` times (default 20) in a new order each round, to bring out one that fails only sometimes.
-- `make headless` runs the real app in an invisible nested Hyprland with its own home, session bus and a generated library, and saves screenshots. `SCENARIO=scripts/headless/NAME.sh` picks a scenario, `make headless-affected` runs the ones covering your changes.
+- `make headless` runs the real app in an invisible nested Hyprland with its own home, session bus and a generated library, and saves screenshots. `SCENARIO=scripts/headless/NAME.sh` picks a scenario, `make headless-quick` runs a short set, `make headless-affected` the ones covering your changes, `make headless-all` every one.
 - `make fmt` formats Go and QML, and `make settings-index` regenerates the settings search index after a settings page changes.
 
 ## Making a change
@@ -61,7 +62,7 @@ Other targets (`make help` lists them all):
 - Go code builds without cgo, and new dependencies must not be GPL-3. Passwords and sign-in tokens go in the keyring, never in settings or logs.
 - User-facing text goes through `I18n.tr()`. Run `make i18n-extract` when you add or change strings; never edit the translation files by hand.
 - Keep the docs current: a change to features, requirements, commands, settings or online services updates the README and any other affected docs in the same PR.
-- Commit messages: `area: short lowercase explanation`, for example `player: keep position when the queue is reordered`.
+- Commit messages are [Conventional Commits](https://www.conventionalcommits.org): `kind(area): what and why`, for example `fix(player): keep the position when the queue is reordered, so the song doesn't start over`. A breaking change gets a `!` after the area and a `BREAKING CHANGE:` footer.
 - Once a branch is pushed, add commits instead of force-pushing, and merge `master` into it instead of rebasing.
 
 ## Reporting bugs

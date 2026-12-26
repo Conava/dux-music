@@ -31,27 +31,7 @@ func init() {
 			}
 			dev = devices.New(d.Player, d.ConfigDir, filepath.Join(appPaths.SocketDir(), ipc.AppName), eqOf(d.Settings.Get()), extra,
 				func(st devices.State) { d.Bus.Publish(devices.Topic, st) })
-			casting := false
-			d.Bus.On(d.Ctx, func(topic string, data any) {
-				switch topic {
-				case player.TopicAudioDevices:
-					dev.OnDeviceList(data.(json.RawMessage))
-				case player.TopicBackend:
-					dev.OnBackend()
-				case ipc.TopicSettings:
-					// The equalizer runs in the devices' PipeWire path, not in mpv.
-					dev.OnEqualizer(eqOf(d.Settings.Get()))
-				case cast.Topic:
-					// A cast that ends by itself hands the selection back to the
-					// local one; every cast event may carry a new device list.
-					dev.ExtrasChanged()
-					st := data.(cast.Status)
-					if casting && !st.Casting {
-						dev.ExtraEnded()
-					}
-					casting = st.Casting
-				}
-			}, player.TopicAudioDevices, ipc.TopicSettings, cast.Topic)
+			followDevices(d, dev)
 			go dev.Run(d.Ctx)
 			return nil
 		},
@@ -74,6 +54,39 @@ func init() {
 			return nil
 		},
 	})
+}
+
+// deviceEvents is what the devices service hears of the rest of the daemon.
+type deviceEvents interface {
+	OnDeviceList(json.RawMessage)
+	OnBackend()
+	OnEqualizer(devices.EQ)
+	ExtrasChanged()
+	ExtraEnded()
+}
+
+func followDevices(d *daemon, dev deviceEvents) {
+	casting := false
+	d.Bus.On(d.Ctx, func(topic string, data any) {
+		switch topic {
+		case player.TopicAudioDevices:
+			dev.OnDeviceList(data.(json.RawMessage))
+		case player.TopicBackend:
+			dev.OnBackend()
+		case ipc.TopicSettings:
+			// The equalizer runs in the devices' PipeWire path, not in mpv.
+			dev.OnEqualizer(eqOf(d.Settings.Get()))
+		case cast.Topic:
+			// A cast that ends by itself hands the selection back to the
+			// local one; every cast event may carry a new device list.
+			dev.ExtrasChanged()
+			st := data.(cast.Status)
+			if casting && !st.Casting {
+				dev.ExtraEnded()
+			}
+			casting = st.Casting
+		}
+	}, player.TopicAudioDevices, player.TopicBackend, ipc.TopicSettings, cast.Topic)
 }
 
 func eqOf(s settings.Settings) devices.EQ {

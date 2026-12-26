@@ -16,6 +16,15 @@ import (
 const Poll = 5 * time.Second
 
 const (
+	// RecheckEvery is how stale what a rule covers may get in a library that
+	// never syncs.
+	RecheckEvery = 12 * time.Hour
+	// RecheckTick is how often that is looked at, which asks nothing of a
+	// service, and how soon a list that couldn't be read is read again, at first.
+	RecheckTick = 15 * time.Minute
+)
+
+const (
 	minWait = time.Second
 	// plainWait is the wait when nothing says how long: the service couldn't be
 	// reached, or its gate has opened again already.
@@ -96,6 +105,18 @@ func (b *Board) Later(ref source.Ref, err error) bool {
 		return false
 	}
 	return true
+}
+
+// Away counts err, which key met, when it is a server that can't be reached,
+// and holds its library; up asks whether the server answers at all. ok is false
+// for any other err, and for a gated service, which tells itself whether it is
+// there.
+func (b *Board) Away(t *Tally, library string, key any, err error, gated bool, up func() bool) (v Verdict, ok bool) {
+	if gated || !errors.Is(err, source.ErrNoConnection) {
+		return v, false
+	}
+	b.Later(source.Ref{Library: library}, err)
+	return t.Failed(library, key, up), true
 }
 
 func refusedCode(err error) string {

@@ -23,7 +23,7 @@ audit "element options"
 shot element-options
 ui elementOptions ""
 
-for page in libraries downloads general appearance pages pages/track pages/queue nowplaying nowplaying/bar playback lyrics scrobble devices integrations about; do
+for page in libraries downloads general appearance pages pages/track pages/queue nowplaying nowplaying/bar playback lyrics scrobble devices integrations online about; do
     ui settings "$page"
     audit "$page"
     [ "$page" = downloads ] && shot downloads

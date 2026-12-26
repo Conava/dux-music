@@ -34,14 +34,27 @@ func Register(r *ipc.Registry, store func() *Store, publish func(topic string, d
 			before, _ := ipc.Int(p, "before", 0)
 			v, err = s.List(ctx, limit, int64(before))
 		case "history.top":
-			v, err = s.Top(ctx, kind, limit, false)
+			v, err = s.shown(ctx, kind, limit, false)
 		case "history.recent":
-			v, err = s.Top(ctx, kind, limit, true)
+			v, err = s.shown(ctx, kind, limit, true)
 		case "history.albums":
 			v, err = s.PlayedAlbums(ctx)
 		case "history.stats":
 			days, _ := ipc.Int(p, "days", 7)
 			v, err = s.Stats(ctx, min(max(days, 1), 366))
+		case "history.suggested":
+			var batch []Suggestion
+			if batch, err = suggestionsParam(p); err == nil {
+				err = s.Suggested(ctx, batch)
+				stored := 0
+				if _, on := s.recording(); on {
+					stored = len(batch)
+				}
+				v = map[string]int{"stored": stored}
+			}
+		case "history.suggestedArtists":
+			days, _ := ipc.Int(p, "days", 30)
+			v, err = s.SuggestedArtists(ctx, min(max(days, 1), suggestionDays))
 		case "history.clear":
 			if err = s.Clear(ctx); err == nil {
 				publish(Topic, map[string]any{"type": "cleared"})
@@ -58,7 +71,9 @@ func Register(r *ipc.Registry, store func() *Store, publish func(topic string, d
 		ipc.MethodSpec{Name: "history.top", Desc: "Most played tracks, albums or artists of every library: this device's plays and the servers' counts", Params: []ipc.ParamSpec{ipc.Opt("kind", kindDesc), ipc.Opt("limit", "1-500, default 50")}, Read: true},
 		ipc.MethodSpec{Name: "history.recent", Desc: "Recently played tracks, albums or artists, each once", Params: []ipc.ParamSpec{ipc.Opt("kind", kindDesc), ipc.Opt("limit", "1-500, default 50")}, Read: true},
 		ipc.MethodSpec{Name: "history.albums", Desc: "Every album played on this device once: library, id, name and artist", Read: true},
-		ipc.MethodSpec{Name: "history.stats", Desc: "Plays per day, top artists and genres of this device's plays over the last days", Params: []ipc.ParamSpec{ipc.Opt("days", "1-366, default 7")}, Read: true},
-		ipc.MethodSpec{Name: "history.clear", Desc: "Delete the whole play history"},
+		ipc.MethodSpec{Name: "history.stats", Desc: "Plays per day, top artists and genres of this device's plays over the last days; listened is the seconds heard (a play recorded before that was kept counts its track's length), skipped the listens left with Next or another pick before they counted", Params: []ipc.ParamSpec{ipc.Opt("days", "1-366, default 7")}, Read: true},
+		ipc.MethodSpec{Name: "history.suggested", Desc: "Count what was shown, opened, played or hidden of the suggestions on a shelf", Params: []ipc.ParamSpec{ipc.Req("items", "at most 200 of {shelf, library, kind: track|album|artist|playlist, id, artistId, artist, shown, opened, played, rejected, passed, position, row, policy, reason, seedKind, seedId, seedLibrary}; policy, reason and the seed are part of what is counted, so opened, played and passed name the ones shown did")}},
+		ipc.MethodSpec{Name: "history.suggestedArtists", Desc: "Per artist, how often and on how many days suggestions were shown, opened, played, hidden and passed over, one per shelf and day", Params: []ipc.ParamSpec{ipc.Opt("days", "1-400, default 30")}, Read: true},
+		ipc.MethodSpec{Name: "history.clear", Desc: "Delete everything recorded about listening on this device"},
 	)
 }

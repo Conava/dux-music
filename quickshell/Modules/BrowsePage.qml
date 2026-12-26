@@ -4,7 +4,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 import qs.Modules.Settings
 
 // Every browse view: Library and Favorites with their tabs, albums, artists, tracks, playlists, genres, most played, a

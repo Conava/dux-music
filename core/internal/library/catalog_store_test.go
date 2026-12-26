@@ -11,11 +11,12 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 func serverStore(t *testing.T) *Store {
 	t.Helper()
-	s, err := Open(context.Background(), filepath.Join(t.TempDir(), "library.db"))
+	s, err := Open(context.Background(), dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
 	require.NoError(t, s.AddLibrary(context.Background(), source.Library{ID: "srv", Kind: "fake", Name: "Server", Enabled: true}))
@@ -76,165 +77,6 @@ func TestUpgradeToServerCatalogs(t *testing.T) {
 	assert.False(t, s.Synced(ctx, "srv"))
 }
 
-// What a server said comes back as it was, through the same reads local
-// libraries use.
-func TestServerRowsReadBack(t *testing.T) {
-	ctx := context.Background()
-	s := serverStore(t)
-	s.SetPlayable([]string{"flac"})
-	gain := -6.5
-	put(t, s, 1,
-		[]source.Artist{{ID: "ar", Name: "Artist", CoverID: "ar-cover", Favorite: true}},
-		[]source.Album{{ID: "al", Name: "Album", Artist: "Artist", ArtistID: "ar", Year: 2001, CoverID: "al-cover", Added: 500,
-			PlayCount: 7, LastPlayed: 70, Rating: 4, Artists: []source.ArtistRef{{ID: "ar", Name: "Artist"}}}},
-		[]source.Track{{ID: "t", Title: "Song", Artist: "Artist", ArtistID: "ar", Album: "Album", AlbumID: "al", AlbumArtist: "Artist",
-			TrackNo: 2, CoverID: "t-cover", Favorite: true, Rating: 3, PlayCount: 5, LastPlayed: 50, Composer: "Bach", Format: "OPUS",
-			Bitrate: 192, Added: 400, ReplayGain: &source.ReplayGain{Track: &gain}, Duration: 100,
-			Artists: []source.ArtistRef{{ID: "ar", Name: "Artist"}, {Name: "Guest without id"}}}})
-
-	got, err := s.Track(ctx, "srv", "t")
-	require.NoError(t, err)
-	assert.Empty(t, got.UnavailableCode, "a server transcodes, so no format is out of reach")
-	assert.Equal(t, "t-cover", got.CoverID)
-	assert.Equal(t, int64(400), got.Added)
-	assert.Equal(t, 5, got.PlayCount)
-	assert.Equal(t, int64(50), got.LastPlayed)
-	assert.Equal(t, "Bach", got.Composer)
-	assert.Equal(t, 192, got.Bitrate)
-	assert.True(t, got.Favorite)
-	assert.Equal(t, 3, got.Rating)
-	require.NotNil(t, got.ReplayGain)
-	assert.Equal(t, gain, *got.ReplayGain.Track)
-	assert.Equal(t, []source.ArtistRef{{ID: "ar", Name: "Artist"}}, got.Artists, "a ref without an id gets no row")
-	assert.Empty(t, s.TrackReason(ctx, "srv", "t").Code)
-
-	album, err := s.Album(ctx, "srv", "al")
-	require.NoError(t, err)
-	assert.Equal(t, "al-cover", album.CoverID)
-	assert.Equal(t, 7, album.PlayCount)
-	assert.Equal(t, int64(500), album.Added)
-	assert.Equal(t, 4, album.Rating)
-	assert.Len(t, album.Tracks, 1)
-
-	artists, err := s.Artists(ctx, "srv")
-	require.NoError(t, err)
-	require.Len(t, artists, 1)
-	assert.Equal(t, "ar-cover", artists[0].CoverID)
-	assert.True(t, artists[0].Favorite)
-	assert.Equal(t, 1, artists[0].AlbumCount)
-
-	_, found := s.TrackByPath(ctx, "")
-	assert.False(t, found, "an empty path is not a server row")
-}
-
-// A rename on the server reaches the index, a mark cleared there goes, and a
-// walk that didn't see a row sweeps it.
-func TestServerRowsFollowTheServer(t *testing.T) {
-	ctx := context.Background()
-	s := serverStore(t)
-	put(t, s, 1, []source.Artist{{ID: "ar", Name: "Old", CoverID: "old", Favorite: true}},
-		[]source.Album{{ID: "al", Name: "Old album", Artist: "Old", ArtistID: "ar", Artists: []source.ArtistRef{{ID: "ar", Name: "Old"}}}},
-		[]source.Track{{ID: "t", Title: "Old song", AlbumID: "al", Album: "Old album", Favorite: true,
-			Artists: []source.ArtistRef{{ID: "guest", Name: "Old guest"}}},
-			{ID: "gone", Title: "Gone", AlbumID: "al", Album: "Old album"}})
-	put(t, s, 2, []source.Artist{{ID: "ar", Name: "New", CoverID: "new"}},
-		[]source.Album{{ID: "al", Name: "New album", Artist: "New", ArtistID: "ar", Artists: []source.ArtistRef{{ID: "ar", Name: "New"}}}},
-		[]source.Track{{ID: "t", Title: "New song", AlbumID: "al", Album: "New album",
-			Artists: []source.ArtistRef{{ID: "guest", Name: "New guest"}}}})
-
-	album, err := s.Album(ctx, "srv", "al")
-	require.NoError(t, err)
-	assert.Equal(t, "New album", album.Name)
-	require.Len(t, album.Tracks, 1)
-	assert.Equal(t, "New song", album.Tracks[0].Title)
-	assert.False(t, album.Tracks[0].Favorite)
-	artists, err := s.Artists(ctx, "srv")
-	require.NoError(t, err)
-	require.Len(t, artists, 2)
-	assert.Equal(t, "New", artists[0].Name)
-	assert.Equal(t, "new", artists[0].CoverID)
-	assert.False(t, artists[0].Favorite)
-	assert.Equal(t, "New guest", artists[1].Name, "an artist known only from a track")
-}
-
-// A later migration's "reread every file" has no file to reread in a server
-// row, so it must not make the server library look stale.
-func TestServerRowsAreNeverStale(t *testing.T) {
-	ctx := context.Background()
-	s := serverStore(t)
-	put(t, s, 1, nil, nil, []source.Track{{ID: "t", Title: "No date"}})
-	stale, err := s.Stale(ctx)
-	require.NoError(t, err)
-	assert.Empty(t, stale)
-}
-
-// An id with control characters or none at all is never stored.
-func TestHostileIDsAreRefused(t *testing.T) {
-	ctx := context.Background()
-	s := serverStore(t)
-	put(t, s, 1, []source.Artist{{ID: "a\x00b", Name: "X"}}, []source.Album{{ID: "", Name: "Y"}},
-		[]source.Track{{ID: "t\nx", Title: "Z"}, {ID: "ok", Title: "Fine", Artists: []source.ArtistRef{{ID: "x\ty", Name: "W"}}}})
-	n, err := s.TrackCount(ctx, "srv")
-	require.NoError(t, err)
-	assert.Equal(t, 1, n)
-	artists, err := s.Artists(ctx, "srv")
-	require.NoError(t, err)
-	assert.Empty(t, artists)
-}
-
-// Changing the account forgets everything read with the old one, and the
-// library is live again.
-func TestClearCatalog(t *testing.T) {
-	ctx := context.Background()
-	s := serverStore(t)
-	put(t, s, 1, nil, nil, []source.Track{{ID: "t", Title: "Song", Favorite: true}})
-	require.NoError(t, s.SetCatalogSynced(ctx, "srv", "stamp"))
-	require.True(t, s.Synced(ctx, "srv"))
-
-	require.NoError(t, s.ClearCatalog(ctx, "srv", false))
-	assert.False(t, s.Synced(ctx, "srv"))
-	stamp, last, err := s.CatalogState(ctx, "srv")
-	require.NoError(t, err)
-	assert.Empty(t, stamp)
-	assert.Zero(t, last)
-	n, err := s.TrackCount(ctx, "srv")
-	require.NoError(t, err)
-	assert.Zero(t, n)
-	var marks int
-	require.NoError(t, s.db.QueryRowContext(ctx, "SELECT count(*) FROM marks").Scan(&marks))
-	assert.Zero(t, marks, "another account's hearts must not come back with the same ids")
-}
-
-// With Sync favorites off, the hearts never reached the old account: a new
-// one keeps them and the rows they list with, and nothing else.
-func TestClearCatalogKeepsHearts(t *testing.T) {
-	ctx := context.Background()
-	s := serverStore(t)
-	put(t, s, 1, []source.Artist{{ID: "ar", Name: "Artist"}, {ID: "other", Name: "Other"}},
-		[]source.Album{{ID: "al", Name: "Album", ArtistID: "ar"}, {ID: "gone", Name: "Gone", ArtistID: "other"}},
-		[]source.Track{{ID: "t", Title: "Song", AlbumID: "al", ArtistID: "ar"}, {ID: "u", Title: "Other", AlbumID: "gone", ArtistID: "other"}})
-	on, rating := true, 3
-	require.NoError(t, s.SetMark(ctx, "srv", source.ItemTrack, "t", &on, nil))
-	require.NoError(t, s.SetMark(ctx, "srv", source.ItemTrack, "u", nil, &rating))
-	require.NoError(t, s.SetCatalogSynced(ctx, "srv", "stamp"))
-
-	require.NoError(t, s.ClearCatalog(ctx, "srv", true))
-	assert.False(t, s.Synced(ctx, "srv"))
-	fav, err := s.Favorites(ctx, "srv")
-	require.NoError(t, err)
-	require.Len(t, fav.Tracks, 1)
-	assert.Equal(t, "t", fav.Tracks[0].ID)
-	n, err := s.TrackCount(ctx, "srv")
-	require.NoError(t, err)
-	assert.Equal(t, 1, n)
-	albums, err := s.Albums(ctx, "srv", "")
-	require.NoError(t, err)
-	assert.Equal(t, []string{"al"}, ids(albums))
-	var marks int
-	require.NoError(t, s.db.QueryRowContext(ctx, "SELECT count(*) FROM marks").Scan(&marks))
-	assert.Equal(t, 1, marks, "only the heart stays")
-}
-
 // A heart set here while the server's list was on its way isn't taken back
 // by that list.
 func TestApplyFavoritesKeepsNewerMarks(t *testing.T) {
@@ -272,59 +114,6 @@ func markOf(t *testing.T, s *Store, kind, id string) (favorite bool, rating int)
 	return favorite, rating
 }
 
-// A liked song brings its album into the index, but only the albums the
-// source lists show in the library's Albums.
-func TestAlbumsOfLikedSongsArentListedUntilTheWalkListsThem(t *testing.T) {
-	ctx := context.Background()
-	s := serverStore(t)
-	put(t, s, 1, nil, []source.Album{{ID: "B", Name: "Saved once"}}, []source.Track{{ID: "old", AlbumID: "B", Album: "Saved once"}})
-	require.Equal(t, []string{"B"}, albumNames(t, s, "srv"))
-
-	b := s.BeginCatalog("srv", 2, 1<<40)
-	require.NoError(t, b.UnlistAlbums(ctx))
-	require.NoError(t, b.PutServerAlbum(ctx, source.Album{ID: "A", Name: "Saved"}, false))
-	require.NoError(t, b.PutServerTrack(ctx, source.Track{ID: "a", AlbumID: "A", Album: "Saved"}, false))
-	require.NoError(t, b.PutServerTrack(ctx, source.Track{ID: "liked", AlbumID: "B", Album: "Saved once"}, false))
-	require.NoError(t, b.PutServerTrack(ctx, source.Track{ID: "new", AlbumID: "C", Album: "Only liked", ArtistID: "ar"}, false))
-	_, err := b.Finish(ctx)
-	require.NoError(t, err)
-
-	assert.Equal(t, []string{"A"}, albumNames(t, s, "srv"))
-	album, err := s.Album(ctx, "srv", "C")
-	require.NoError(t, err, "a liked song's album still opens")
-	assert.Len(t, album.Tracks, 1)
-	byArtist, err := s.Albums(ctx, "srv", "ar")
-	require.NoError(t, err)
-	require.Len(t, byArtist, 1, "an artist's albums ignore the list")
-	assert.Equal(t, "C", byArtist[0].ID)
-}
-
-// The walk's unlist and re-list land in one commit, however long the album
-// puts take, so a reader sees the old list or the new one.
-func TestUnlistAndRelistNeverShowAnEmptyList(t *testing.T) {
-	ctx := context.Background()
-	s := serverStore(t)
-	put(t, s, 1, nil, []source.Album{{ID: "A", Name: "Saved"}}, []source.Track{{ID: "a", AlbumID: "A"}})
-
-	b := s.BeginCatalog("srv", 2, 1<<40)
-	defer b.Abort()
-	require.NoError(t, b.UnlistAlbums(ctx))
-	b.opened = b.opened.Add(-time.Hour)
-	require.NoError(t, b.PutServerAlbum(ctx, source.Album{ID: "A", Name: "Saved"}, false))
-	assert.Equal(t, []string{"A"}, albumNames(t, s, "srv"), "a reader during the puts sees the old list")
-	require.NoError(t, b.Commit())
-	assert.Equal(t, []string{"A"}, albumNames(t, s, "srv"))
-
-	// After the commit the batch commits on its own again.
-	b.opened = b.opened.Add(-time.Hour)
-	require.NoError(t, b.PutServerTrack(ctx, source.Track{ID: "x", AlbumID: "X"}, false))
-	b.opened = b.opened.Add(-time.Hour)
-	require.NoError(t, b.PutServerTrack(ctx, source.Track{ID: "y", AlbumID: "X"}, false))
-	n, err := s.TrackCount(ctx, "srv")
-	require.NoError(t, err)
-	assert.Equal(t, 2, n)
-}
-
 // Albums stored before the flag existed stay in the list.
 func TestMigrationKeepsEveryAlbumListed(t *testing.T) {
 	ctx := context.Background()
@@ -342,68 +131,6 @@ func TestMigrationKeepsEveryAlbumListed(t *testing.T) {
 	defer s.Close()
 	assert.Equal(t, []string{"A", "B"}, albumNames(t, s, "srv"))
 	assert.Equal(t, []string{"L"}, albumNames(t, s, "loc"))
-}
-
-// With Sync favorites off a walk still brings the server's ratings, and the
-// favorites stay what the app has.
-func TestLeaveFavoritesWritesRatingsAndKeepsTheAppsHearts(t *testing.T) {
-	ctx := context.Background()
-	s := serverStore(t)
-	on := true
-	require.NoError(t, s.SetMark(ctx, "srv", source.ItemTrack, "hearted", &on, nil))
-
-	b := s.BeginCatalog("srv", 1, 1<<40)
-	b.LeaveFavorites()
-	require.NoError(t, b.PutServerTrack(ctx, source.Track{ID: "hearted", Rating: 4}, false))
-	require.NoError(t, b.PutServerTrack(ctx, source.Track{ID: "liked", Favorite: true, Rating: 2}, false))
-	require.NoError(t, b.PutServerTrack(ctx, source.Track{ID: "only-liked", Favorite: true}, false))
-	require.NoError(t, b.PutServerArtist(ctx, source.Artist{ID: "ar", Name: "Followed", Favorite: true}, false))
-	_, err := b.Finish(ctx)
-	require.NoError(t, err)
-
-	fav, rating := markOf(t, s, source.ItemTrack, "hearted")
-	assert.True(t, fav)
-	assert.Equal(t, 4, rating)
-	fav, rating = markOf(t, s, source.ItemTrack, "liked")
-	assert.False(t, fav, "the service's like stays out")
-	assert.Equal(t, 2, rating)
-	favs, err := s.Favorites(ctx, "srv")
-	require.NoError(t, err)
-	require.Len(t, favs.Tracks, 1)
-	assert.Equal(t, "hearted", favs.Tracks[0].ID)
-	assert.Empty(t, favs.Artists)
-}
-
-// Switching Sync favorites off clears every heart and keeps ratings; the
-// hearts set on this device can be read back to send them later.
-func TestClearFavoritesKeepsRatingsAndLocalFavoritesAreThisDevicesHearts(t *testing.T) {
-	ctx := context.Background()
-	s := serverStore(t)
-	put(t, s, 1, []source.Artist{{ID: "ar", Name: "A", Favorite: true}}, nil,
-		[]source.Track{{ID: "server", Favorite: true, Rating: 3}, {ID: "rated", Rating: 5}})
-	on := true
-	require.NoError(t, s.SetMark(ctx, "srv", source.ItemAlbum, "here", &on, nil))
-	require.NoError(t, s.SetMark(ctx, "srv", source.ItemTrack, "here-too", &on, nil))
-
-	local, err := s.LocalFavorites(ctx, "srv")
-	require.NoError(t, err)
-	assert.ElementsMatch(t, []MarkRef{{source.ItemAlbum, "here"}, {source.ItemTrack, "here-too"}}, local)
-
-	cleared, err := s.ClearFavorites(ctx, "srv")
-	require.NoError(t, err)
-	assert.ElementsMatch(t, []MarkChange{{source.ItemArtist, "ar", false}, {source.ItemTrack, "server", false},
-		{source.ItemAlbum, "here", false}, {source.ItemTrack, "here-too", false}}, cleared)
-	favs, err := s.Favorites(ctx, "srv")
-	require.NoError(t, err)
-	assert.Empty(t, favs.Tracks)
-	assert.Empty(t, favs.Artists)
-	_, rating := markOf(t, s, source.ItemTrack, "server")
-	assert.Equal(t, 3, rating)
-	_, rating = markOf(t, s, source.ItemTrack, "rated")
-	assert.Equal(t, 5, rating)
-	local, err = s.LocalFavorites(ctx, "srv")
-	require.NoError(t, err)
-	assert.Empty(t, local)
 }
 
 // Live results read the app's hearts in batches; ids past a batch's end
@@ -465,83 +192,6 @@ func TestAFollowedArtistWithoutTracksSurvivesACatalogFinishButNotALocalScan(t *t
 	assert.Empty(t, artists)
 }
 
-// An album liked from the catalog is browsable before the next sync, and
-// its marks stay what the app set.
-func TestAddServerAlbumMakesTheAlbumAndItsTracksBrowsableAtOnce(t *testing.T) {
-	ctx := context.Background()
-	s := serverStore(t)
-	on := true
-	four := 4
-	require.NoError(t, s.SetMark(ctx, "srv", source.ItemAlbum, "al", &on, nil))
-	require.NoError(t, s.SetMark(ctx, "srv", source.ItemTrack, "t1", nil, &four))
-
-	require.NoError(t, s.AddServerAlbum(ctx, "srv", source.Album{ID: "al", Name: "Liked", Artist: "Artist", ArtistID: "ar",
-		Artists: []source.ArtistRef{{ID: "ar", Name: "Artist"}},
-		Tracks: []source.Track{{ID: "t1", Title: "One", AlbumID: "al", Album: "Liked", Favorite: true},
-			{ID: "t2", Title: "Two", AlbumID: "al", Album: "Liked"}, {ID: "t3", Title: "Three", Favorite: true}}}, true))
-
-	assert.Equal(t, []string{"al"}, albumNames(t, s, "srv"))
-	album, err := s.Album(ctx, "srv", "al")
-	require.NoError(t, err)
-	assert.True(t, album.Favorite)
-	require.Len(t, album.Tracks, 3, "a track without an album id joins the album")
-	for _, tr := range album.Tracks {
-		assert.False(t, tr.Favorite, "the service's like of %s isn't written", tr.ID)
-		assert.Equal(t, map[string]int{"t1": 4}[tr.ID], tr.Rating, tr.ID)
-	}
-	artists, err := s.Artists(ctx, "srv")
-	require.NoError(t, err)
-	assert.Len(t, artists, 1)
-
-	require.NoError(t, s.AddServerArtist(ctx, "srv", source.Artist{ID: "new", Name: "Followed", Favorite: true}))
-	info, err := s.ArtistInfo(ctx, "srv", "new")
-	require.NoError(t, err)
-	assert.Equal(t, "Followed", info.Name)
-	assert.False(t, info.Favorite, "marks are the caller's")
-
-	assert.Error(t, s.AddServerAlbum(ctx, "srv", source.Album{ID: "bad\x00id"}, true))
-	assert.Error(t, s.AddServerArtist(ctx, "srv", source.Artist{ID: ""}))
-}
-
-// A favorite the service hasn't saved gets a row off the album list, and
-// takes no album off it.
-func TestAddServerAlbumUnlistedLeavesTheAlbumListAlone(t *testing.T) {
-	ctx := context.Background()
-	s := serverStore(t)
-	put(t, s, 1, nil, []source.Album{{ID: "saved", Name: "Saved"}}, []source.Track{{ID: "s1", AlbumID: "saved"}})
-
-	for _, id := range []string{"saved", "liked"} {
-		require.NoError(t, s.AddServerAlbum(ctx, "srv", source.Album{ID: id, Name: id, Tracks: []source.Track{{ID: id + "1"}}}, false))
-	}
-	assert.Equal(t, []string{"saved"}, albumNames(t, s, "srv"))
-	got, err := s.Album(ctx, "srv", "liked")
-	require.NoError(t, err)
-	assert.Len(t, got.Tracks, 1)
-}
-
-// A saved single stays a single in the album list, and a sync that no longer knows the type clears it.
-func TestAlbumKeepsItsReleaseType(t *testing.T) {
-	ctx := context.Background()
-	s := serverStore(t)
-	tracks := []source.Track{{ID: "ts", Title: "s", AlbumID: "S"}, {ID: "ta", Title: "a", AlbumID: "A"}, {ID: "tu", Title: "u", AlbumID: "U"}}
-	put(t, s, 1, nil, []source.Album{{ID: "S", Name: "S", ReleaseType: source.ReleaseSingle}, {ID: "A", Name: "A", ReleaseType: source.ReleaseAlbum}, {ID: "U", Name: "U"}}, tracks)
-
-	types := func() map[string]string {
-		albums, err := s.Albums(ctx, "srv", "")
-		require.NoError(t, err)
-		out := map[string]string{}
-		for _, a := range albums {
-			out[a.ID] = a.ReleaseType
-		}
-		return out
-	}
-	assert.Equal(t, map[string]string{"S": "single", "A": "album", "U": ""}, types())
-
-	put(t, s, 2, nil, []source.Album{{ID: "S", Name: "S"}, {ID: "A", Name: "A", ReleaseType: source.ReleaseSingle}, {ID: "U", Name: "U"}}, tracks)
-	assert.Equal(t, "", types()["S"])
-	assert.Equal(t, "single", types()["A"])
-}
-
 // The upgrade adds the column and sends a YouTube Music library to a new walk at its next check, which fills the type.
 func TestMigrationAsksForAWalkToFillReleaseTypes(t *testing.T) {
 	ctx := context.Background()
@@ -573,4 +223,325 @@ func TestMigrationAsksForAWalkToFillReleaseTypes(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, albums, 1)
 	assert.Equal(t, "", albums[0].ReleaseType)
+}
+
+// What a server said is stored as said and read back through the same reads
+// local libraries use; what can't be stored safely is left out.
+func TestServerRowsAreStoredAsSaidOrRefused(t *testing.T) {
+	s := testenv.NewSteps(t)
+	ctx := context.Background()
+	store := serverStore(s.T)
+	store.SetPlayable([]string{"flac"})
+	gain := -6.5
+	put(s.T, store, 1,
+		[]source.Artist{{ID: "ar", Name: "Artist", CoverID: "ar-cover", Favorite: true}},
+		[]source.Album{{ID: "al", Name: "Album", Artist: "Artist", ArtistID: "ar", Year: 2001, CoverID: "al-cover", Added: 500,
+			PlayCount: 7, LastPlayed: 70, Rating: 4, Artists: []source.ArtistRef{{ID: "ar", Name: "Artist"}}}},
+		[]source.Track{{ID: "t", Title: "Song", Artist: "Artist", ArtistID: "ar", Album: "Album", AlbumID: "al", AlbumArtist: "Artist",
+			TrackNo: 2, CoverID: "t-cover", Favorite: true, Rating: 3, PlayCount: 5, LastPlayed: 50, Composer: "Bach", Format: "OPUS",
+			Bitrate: 192, Added: 400, ReplayGain: &source.ReplayGain{Track: &gain}, Duration: 100,
+			Artists: []source.ArtistRef{{ID: "ar", Name: "Artist"}, {Name: "Guest without id"}}}})
+
+	s.Step("a track comes back as the server said")
+	got, err := store.Track(ctx, "srv", "t")
+	require.NoError(s, err)
+	assert.Empty(s, got.UnavailableCode, "a server transcodes, so no format is out of reach")
+	assert.Equal(s, "t-cover", got.CoverID)
+	assert.Equal(s, int64(400), got.Added)
+	assert.Equal(s, 5, got.PlayCount)
+	assert.Equal(s, int64(50), got.LastPlayed)
+	assert.Equal(s, "Bach", got.Composer)
+	assert.Equal(s, 192, got.Bitrate)
+	assert.True(s, got.Favorite)
+	assert.Equal(s, 3, got.Rating)
+	require.NotNil(s, got.ReplayGain)
+	assert.Equal(s, gain, *got.ReplayGain.Track)
+	assert.Equal(s, []source.ArtistRef{{ID: "ar", Name: "Artist"}}, got.Artists, "a ref without an id gets no row")
+	assert.Empty(s, store.TrackReason(ctx, "srv", "t").Code)
+	_, found := store.TrackByPath(ctx, "")
+	assert.False(s, found, "an empty path is not a server row")
+
+	s.Step("its album and artist come back with their own values")
+	album, err := store.Album(ctx, "srv", "al")
+	require.NoError(s, err)
+	assert.Equal(s, "al-cover", album.CoverID)
+	assert.Equal(s, 7, album.PlayCount)
+	assert.Equal(s, int64(500), album.Added)
+	assert.Equal(s, 4, album.Rating)
+	assert.Len(s, album.Tracks, 1)
+	artists, err := store.Artists(ctx, "srv")
+	require.NoError(s, err)
+	require.Len(s, artists, 1)
+	assert.Equal(s, "ar-cover", artists[0].CoverID)
+	assert.True(s, artists[0].Favorite)
+	assert.Equal(s, 1, artists[0].AlbumCount)
+
+	s.Step("a server row is never stale: there is no file to reread")
+	stale, err := store.Stale(ctx)
+	require.NoError(s, err)
+	assert.Empty(s, stale)
+
+	s.Step("an id with control characters or none at all is never stored")
+	hostile := serverStore(s.T)
+	put(s.T, hostile, 1, []source.Artist{{ID: "a\x00b", Name: "X"}}, []source.Album{{ID: "", Name: "Y"}},
+		[]source.Track{{ID: "t\nx", Title: "Z"}, {ID: "ok", Title: "Fine", Artists: []source.ArtistRef{{ID: "x\ty", Name: "W"}}}})
+	n, err := hostile.TrackCount(ctx, "srv")
+	require.NoError(s, err)
+	assert.Equal(s, 1, n)
+	artists, err = hostile.Artists(ctx, "srv")
+	require.NoError(s, err)
+	assert.Empty(s, artists)
+}
+
+// A rename on the server reaches the index, a mark or release type cleared
+// there goes, and a walk that didn't see a row sweeps it.
+func TestServerRowsFollowTheServer(t *testing.T) {
+	s := testenv.NewSteps(t)
+	ctx := context.Background()
+	store := serverStore(s.T)
+	put(s.T, store, 1, []source.Artist{{ID: "ar", Name: "Old", CoverID: "old", Favorite: true}},
+		[]source.Album{{ID: "al", Name: "Old album", Artist: "Old", ArtistID: "ar", Artists: []source.ArtistRef{{ID: "ar", Name: "Old"}},
+			ReleaseType: source.ReleaseSingle}, {ID: "A", Name: "A", ReleaseType: source.ReleaseAlbum}, {ID: "U", Name: "U"}},
+		[]source.Track{{ID: "t", Title: "Old song", AlbumID: "al", Album: "Old album", Favorite: true,
+			Artists: []source.ArtistRef{{ID: "guest", Name: "Old guest"}}},
+			{ID: "gone", Title: "Gone", AlbumID: "al", Album: "Old album"},
+			{ID: "ta", Title: "a", AlbumID: "A"}, {ID: "tu", Title: "u", AlbumID: "U"}})
+	types := func() map[string]string {
+		albums, err := store.Albums(ctx, "srv", "")
+		require.NoError(s, err)
+		out := map[string]string{}
+		for _, a := range albums {
+			out[a.ID] = a.ReleaseType
+		}
+		return out
+	}
+
+	s.Step("an album keeps its release type")
+	assert.Equal(s, map[string]string{"al": "single", "A": "album", "U": ""}, types())
+
+	put(s.T, store, 2, []source.Artist{{ID: "ar", Name: "New", CoverID: "new"}},
+		[]source.Album{{ID: "al", Name: "New album", Artist: "New", ArtistID: "ar", Artists: []source.ArtistRef{{ID: "ar", Name: "New"}}},
+			{ID: "A", Name: "A", ReleaseType: source.ReleaseSingle}, {ID: "U", Name: "U"}},
+		[]source.Track{{ID: "t", Title: "New song", AlbumID: "al", Album: "New album",
+			Artists: []source.ArtistRef{{ID: "guest", Name: "New guest"}}},
+			{ID: "ta", Title: "a", AlbumID: "A"}, {ID: "tu", Title: "u", AlbumID: "U"}})
+
+	s.Step("new names arrive, cleared marks go and an unseen track is swept")
+	album, err := store.Album(ctx, "srv", "al")
+	require.NoError(s, err)
+	assert.Equal(s, "New album", album.Name)
+	require.Len(s, album.Tracks, 1)
+	assert.Equal(s, "New song", album.Tracks[0].Title)
+	assert.False(s, album.Tracks[0].Favorite)
+	artists, err := store.Artists(ctx, "srv")
+	require.NoError(s, err)
+	require.Len(s, artists, 2)
+	assert.Equal(s, "New", artists[0].Name)
+	assert.Equal(s, "new", artists[0].CoverID)
+	assert.False(s, artists[0].Favorite)
+	assert.Equal(s, "New guest", artists[1].Name, "an artist known only from a track")
+
+	s.Step("a release type the server no longer knows is cleared, a new one set")
+	assert.Equal(s, "", types()["al"])
+	assert.Equal(s, "single", types()["A"])
+}
+
+// Changing the account forgets everything read with the old one. Hearts that
+// never reached it, with Sync favorites off, stay with the rows they list with.
+func TestClearingACatalog(t *testing.T) {
+	s := testenv.NewSteps(t)
+	ctx := context.Background()
+	marks := func(store *Store) (n int) {
+		require.NoError(s, store.db.QueryRowContext(ctx, "SELECT count(*) FROM marks").Scan(&n))
+		return n
+	}
+
+	s.Step("a clear leaves nothing of the old account and the library live")
+	store := serverStore(s.T)
+	put(s.T, store, 1, nil, nil, []source.Track{{ID: "t", Title: "Song", Favorite: true}})
+	require.NoError(s, store.SetCatalogSynced(ctx, "srv", "stamp"))
+	require.True(s, store.Synced(ctx, "srv"))
+	require.NoError(s, store.ClearCatalog(ctx, "srv", false))
+	assert.False(s, store.Synced(ctx, "srv"))
+	stamp, last, err := store.CatalogState(ctx, "srv")
+	require.NoError(s, err)
+	assert.Empty(s, stamp)
+	assert.Zero(s, last)
+	n, err := store.TrackCount(ctx, "srv")
+	require.NoError(s, err)
+	assert.Zero(s, n)
+	assert.Zero(s, marks(store), "another account's hearts must not come back with the same ids")
+
+	s.Step("keeping the hearts keeps only them and their rows")
+	store = serverStore(s.T)
+	put(s.T, store, 1, []source.Artist{{ID: "ar", Name: "Artist"}, {ID: "other", Name: "Other"}},
+		[]source.Album{{ID: "al", Name: "Album", ArtistID: "ar"}, {ID: "gone", Name: "Gone", ArtistID: "other"}},
+		[]source.Track{{ID: "t", Title: "Song", AlbumID: "al", ArtistID: "ar"}, {ID: "u", Title: "Other", AlbumID: "gone", ArtistID: "other"}})
+	on, rating := true, 3
+	require.NoError(s, store.SetMark(ctx, "srv", source.ItemTrack, "t", &on, nil))
+	require.NoError(s, store.SetMark(ctx, "srv", source.ItemTrack, "u", nil, &rating))
+	require.NoError(s, store.SetCatalogSynced(ctx, "srv", "stamp"))
+	require.NoError(s, store.ClearCatalog(ctx, "srv", true))
+	assert.False(s, store.Synced(ctx, "srv"))
+	fav, err := store.Favorites(ctx, "srv")
+	require.NoError(s, err)
+	require.Len(s, fav.Tracks, 1)
+	assert.Equal(s, "t", fav.Tracks[0].ID)
+	n, err = store.TrackCount(ctx, "srv")
+	require.NoError(s, err)
+	assert.Equal(s, 1, n)
+	albums, err := store.Albums(ctx, "srv", "")
+	require.NoError(s, err)
+	assert.Equal(s, []string{"al"}, ids(albums))
+	assert.Equal(s, 1, marks(store), "only the heart stays")
+}
+
+// A liked song brings its album into the index, but only the albums the source
+// lists show in Albums, and a reader never sees the list half rewritten.
+func TestTheAlbumListHoldsOnlyWhatTheSourceListed(t *testing.T) {
+	s := testenv.NewSteps(t)
+	ctx := context.Background()
+	store := serverStore(s.T)
+	put(s.T, store, 1, nil, []source.Album{{ID: "B", Name: "Saved once"}}, []source.Track{{ID: "old", AlbumID: "B", Album: "Saved once"}})
+	require.Equal(s, []string{"B"}, albumNames(s.T, store, "srv"))
+	b := store.BeginCatalog("srv", 2, 1<<40)
+	defer b.Abort()
+	require.NoError(s, b.UnlistAlbums(ctx))
+	b.opened = b.opened.Add(-time.Hour)
+	require.NoError(s, b.PutServerAlbum(ctx, source.Album{ID: "A", Name: "Saved"}, false))
+
+	s.Step("a reader during the puts sees the old list")
+	assert.Equal(s, []string{"B"}, albumNames(s.T, store, "srv"))
+	require.NoError(s, b.Commit())
+	assert.Equal(s, []string{"A"}, albumNames(s.T, store, "srv"))
+
+	s.Step("after the commit the walk commits on its own again")
+	b.opened = b.opened.Add(-time.Hour)
+	require.NoError(s, b.PutServerTrack(ctx, source.Track{ID: "a", AlbumID: "A", Album: "Saved"}, false))
+	b.opened = b.opened.Add(-time.Hour)
+	require.NoError(s, b.PutServerTrack(ctx, source.Track{ID: "liked", AlbumID: "B", Album: "Saved once"}, false))
+	n, err := store.TrackCount(ctx, "srv")
+	require.NoError(s, err)
+	assert.Equal(s, 2, n, "all but the track still in the open batch")
+
+	s.Step("an album only a liked song names opens but isn't listed")
+	require.NoError(s, b.PutServerTrack(ctx, source.Track{ID: "new", AlbumID: "C", Album: "Only liked", ArtistID: "ar"}, false))
+	_, err = b.Finish(ctx)
+	require.NoError(s, err)
+	assert.Equal(s, []string{"A"}, albumNames(s.T, store, "srv"))
+	album, err := store.Album(ctx, "srv", "C")
+	require.NoError(s, err)
+	assert.Len(s, album.Tracks, 1)
+	byArtist, err := store.Albums(ctx, "srv", "ar")
+	require.NoError(s, err)
+	require.Len(s, byArtist, 1, "an artist's albums ignore the list")
+	assert.Equal(s, "C", byArtist[0].ID)
+}
+
+// An album or artist added from the catalog is browsable before the next sync,
+// its marks stay what the app set, and an unsaved one stays off the list.
+func TestAnItemAddedFromTheCatalogIsBrowsableAtOnce(t *testing.T) {
+	s := testenv.NewSteps(t)
+	ctx := context.Background()
+	store := serverStore(s.T)
+	on := true
+	four := 4
+	require.NoError(s, store.SetMark(ctx, "srv", source.ItemAlbum, "al", &on, nil))
+	require.NoError(s, store.SetMark(ctx, "srv", source.ItemTrack, "t1", nil, &four))
+
+	s.Step("a saved album and its tracks are listed with the app's marks")
+	require.NoError(s, store.AddServerAlbum(ctx, "srv", source.Album{ID: "al", Name: "Liked", Artist: "Artist", ArtistID: "ar",
+		Artists: []source.ArtistRef{{ID: "ar", Name: "Artist"}},
+		Tracks: []source.Track{{ID: "t1", Title: "One", AlbumID: "al", Album: "Liked", Favorite: true},
+			{ID: "t2", Title: "Two", AlbumID: "al", Album: "Liked"}, {ID: "t3", Title: "Three", Favorite: true}}}, true))
+	assert.Equal(s, []string{"al"}, albumNames(s.T, store, "srv"))
+	album, err := store.Album(ctx, "srv", "al")
+	require.NoError(s, err)
+	assert.True(s, album.Favorite)
+	require.Len(s, album.Tracks, 3, "a track without an album id joins the album")
+	for _, tr := range album.Tracks {
+		assert.False(s, tr.Favorite, "the service's like of %s isn't written", tr.ID)
+		assert.Equal(s, map[string]int{"t1": 4}[tr.ID], tr.Rating, tr.ID)
+	}
+	artists, err := store.Artists(ctx, "srv")
+	require.NoError(s, err)
+	assert.Len(s, artists, 1)
+
+	s.Step("an artist is added without marks")
+	require.NoError(s, store.AddServerArtist(ctx, "srv", source.Artist{ID: "new", Name: "Followed", Favorite: true}))
+	info, err := store.ArtistInfo(ctx, "srv", "new")
+	require.NoError(s, err)
+	assert.Equal(s, "Followed", info.Name)
+	assert.False(s, info.Favorite, "marks are the caller's")
+
+	s.Step("a hostile id is refused")
+	assert.Error(s, store.AddServerAlbum(ctx, "srv", source.Album{ID: "bad\x00id"}, true))
+	assert.Error(s, store.AddServerArtist(ctx, "srv", source.Artist{ID: ""}))
+
+	s.Step("an unsaved album gets a row off the list and takes no album off it")
+	for _, id := range []string{"al", "liked"} {
+		require.NoError(s, store.AddServerAlbum(ctx, "srv", source.Album{ID: id, Name: id, Tracks: []source.Track{{ID: id + "1"}}}, false))
+	}
+	assert.Equal(s, []string{"al"}, albumNames(s.T, store, "srv"))
+	got, err := store.Album(ctx, "srv", "liked")
+	require.NoError(s, err)
+	assert.Len(s, got.Tracks, 1)
+}
+
+// With Sync favorites off a walk still brings ratings, and switching it off
+// clears every heart but keeps them.
+func TestWithSyncOffTheStoreKeepsRatingsAndTheAppsHearts(t *testing.T) {
+	s := testenv.NewSteps(t)
+	ctx := context.Background()
+	on := true
+
+	s.Step("a walk leaving favorites alone writes ratings, not likes")
+	store := serverStore(s.T)
+	require.NoError(s, store.SetMark(ctx, "srv", source.ItemTrack, "hearted", &on, nil))
+	b := store.BeginCatalog("srv", 1, 1<<40)
+	b.LeaveFavorites()
+	require.NoError(s, b.PutServerTrack(ctx, source.Track{ID: "hearted", Rating: 4}, false))
+	require.NoError(s, b.PutServerTrack(ctx, source.Track{ID: "liked", Favorite: true, Rating: 2}, false))
+	require.NoError(s, b.PutServerTrack(ctx, source.Track{ID: "only-liked", Favorite: true}, false))
+	require.NoError(s, b.PutServerArtist(ctx, source.Artist{ID: "ar", Name: "Followed", Favorite: true}, false))
+	_, err := b.Finish(ctx)
+	require.NoError(s, err)
+	fav, rating := markOf(s.T, store, source.ItemTrack, "hearted")
+	assert.True(s, fav)
+	assert.Equal(s, 4, rating)
+	fav, rating = markOf(s.T, store, source.ItemTrack, "liked")
+	assert.False(s, fav, "the service's like stays out")
+	assert.Equal(s, 2, rating)
+	favs, err := store.Favorites(ctx, "srv")
+	require.NoError(s, err)
+	require.Len(s, favs.Tracks, 1)
+	assert.Equal(s, "hearted", favs.Tracks[0].ID)
+	assert.Empty(s, favs.Artists)
+
+	s.Step("this device's hearts can be read back to send them later")
+	store = serverStore(s.T)
+	put(s.T, store, 1, []source.Artist{{ID: "ar", Name: "A", Favorite: true}}, nil,
+		[]source.Track{{ID: "server", Favorite: true, Rating: 3}, {ID: "rated", Rating: 5}})
+	require.NoError(s, store.SetMark(ctx, "srv", source.ItemAlbum, "here", &on, nil))
+	require.NoError(s, store.SetMark(ctx, "srv", source.ItemTrack, "here-too", &on, nil))
+	local, err := store.LocalFavorites(ctx, "srv")
+	require.NoError(s, err)
+	assert.ElementsMatch(s, []MarkRef{{source.ItemAlbum, "here"}, {source.ItemTrack, "here-too"}}, local)
+
+	s.Step("a clear takes every heart and keeps ratings")
+	cleared, err := store.ClearFavorites(ctx, "srv")
+	require.NoError(s, err)
+	assert.ElementsMatch(s, []MarkChange{{source.ItemArtist, "ar", false}, {source.ItemTrack, "server", false},
+		{source.ItemAlbum, "here", false}, {source.ItemTrack, "here-too", false}}, cleared)
+	favs, err = store.Favorites(ctx, "srv")
+	require.NoError(s, err)
+	assert.Empty(s, favs.Tracks)
+	assert.Empty(s, favs.Artists)
+	_, rating = markOf(s.T, store, source.ItemTrack, "server")
+	assert.Equal(s, 3, rating)
+	_, rating = markOf(s.T, store, source.ItemTrack, "rated")
+	assert.Equal(s, 5, rating)
+	local, err = store.LocalFavorites(ctx, "srv")
+	require.NoError(s, err)
+	assert.Empty(s, local)
 }

@@ -3,7 +3,7 @@
 # The music is recorded once from a real YouTube Music account into readme/music.json: its "library" becomes silent
 # files with the real tags and covers, its "ytmusic" part is what the fake server's readme mode shows. Covers are
 # downloaded on the first run into ~/.cache/dmusic-readme. The hero-dark and hero-light images are not made here.
-docs=$(dirname "$LIB")/../../docs/screenshots
+docs=$HEADLESS_REPO/docs/screenshots
 fixture=$(dirname "$LIB")/readme/music.json
 final=$W/out/final
 music=$W/music
@@ -140,9 +140,9 @@ settle 4 1000
 cap youtube-music-new-releases
 hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
 
-# 3. A tracks page with custom columns
+# 3. A tracks page with more columns
 go tracks
-ui pageOptions tracks '{"lines":["artist","album","rating","custom:c1"],"lineOptions":{"artist":{"size":1.5},"album":{"size":1.5},"custom:c1":{"size":2,"title":"Style","template":"%genre%"}}}'
+ui pageOptions tracks '{"lines":["artist","album","genre","rating"],"lineOptions":{"artist":{"size":1.5},"album":{"size":1.5},"genre":{"size":1.5}}}'
 sleep 1
 cap tracks
 

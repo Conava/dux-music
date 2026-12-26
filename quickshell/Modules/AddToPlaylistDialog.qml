@@ -5,7 +5,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 
 WindowDialog {
     id: root
@@ -66,8 +65,9 @@ WindowDialog {
             Accessible.name: newLabel.text
             onClicked: {
                 const picked = root.tracks;
+                const reason = Router.playlistPickReason;
                 root.close();
-                newPlaylist.show(picked);
+                newPlaylist.show(picked, reason);
             }
 
             DIcon {
@@ -137,7 +137,7 @@ WindowDialog {
                         return;
                     }
                     root.setPending(id, "all");
-                    const skipped = PlayerService.addToPlaylist(id, missing, free);
+                    const skipped = PlayerService.addToPlaylist(id, missing, free, Router.playlistPickReason);
                     PlayerService.reportSkipped(skipped);
                     // part of the selection can't go here, so the row won't reach "all"
                     if (skipped > 0)

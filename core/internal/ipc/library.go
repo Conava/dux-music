@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"sync"
+	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
 
@@ -19,6 +21,19 @@ import (
 )
 
 const defaultSearchLimit = 20
+
+// remote says a library's calls go to a server.
+func remote(deps Deps, lib string) bool {
+	if lib == "" {
+		return false
+	}
+	src, err := deps.Libraries.Get(lib)
+	if err != nil {
+		return false
+	}
+	_, ok := src.(source.Pinger)
+	return ok
+}
 
 func browser(deps Deps, lib string) (source.Browser, error) {
 	return deps.Libraries.Browser(deps.Ctx, lib)
@@ -48,6 +63,7 @@ func RegisterLibraries(r *Registry, d *Deps) {
 		MethodSpec{Name: "browse.albums", Desc: "Albums of a library or one artist", Params: []ParamSpec{Req("library", ""), Opt("artist", "artist id")}, Read: true},
 		MethodSpec{Name: "browse.album", Desc: "An album with its tracks", Params: []ParamSpec{Req("library", ""), Req("id", "album id")}, Read: true},
 		MethodSpec{Name: "browse.tracks", Desc: "One page of all tracks of a library", Params: []ParamSpec{Req("library", ""), Opt("offset", "default 0"), Opt("limit", "1-500, default 500"), Opt("sort", "title|album|year|added; default album artist, album, track"), Opt("artist", "artist id: only this artist's tracks, album by album")}, Read: true},
+		MethodSpec{Name: "browse.items", Desc: "Tracks, albums and artists of an indexed library by id, as its lists show them; what is gone is left out. moves is browse.albumMoves", Params: []ParamSpec{Req("library", ""), Opt("tracks", "track ids"), Opt("albums", "album ids"), Opt("artists", "artist ids")}, Read: true},
 		MethodSpec{Name: "browse.search", Desc: "Search one library", Params: []ParamSpec{Req("library", ""), Req("query", ""), Opt("limit", "per kind, default 20")}, Read: true},
 		MethodSpec{Name: "browse.details", Desc: "Everything known about a track or album: its fields plus file, format, tags, ReplayGain, cache", Params: []ParamSpec{Req("library", ""), Req("kind", "track|album"), Req("id", "track id or album id")}, Read: true},
 		MethodSpec{Name: "browse.cover", Desc: "Local file path of cover art", Params: []ParamSpec{Req("library", ""), Req("id", "coverId"), Opt("size", "pixels, if the server scales")}, Read: true},
@@ -56,9 +72,9 @@ func RegisterLibraries(r *Registry, d *Deps) {
 	r.Group("playlists", func(ctx context.Context, w *ConnWriter, req Request) { handlePlaylists(ctx, w, req, *d) },
 		MethodSpec{Name: "playlists.list", Desc: "Server playlists of a library", Params: []ParamSpec{Req("library", "")}, Read: true},
 		MethodSpec{Name: "playlists.get", Desc: "A server playlist with its tracks", Params: []ParamSpec{Req("library", ""), Req("id", ""), Opt("first", firstDesc)}, Read: true},
-		MethodSpec{Name: "playlists.create", Desc: "Create a server playlist", Params: []ParamSpec{Req("library", ""), Req("name", ""), Opt("tracks", "track ids in that library")}},
-		MethodSpec{Name: "playlists.update", Desc: "Rename or edit a server playlist", Params: []ParamSpec{Req("library", ""), Req("id", ""), Opt("name", ""), Opt("add", "track ids to append"), Opt("remove", "positions to remove")}},
-		MethodSpec{Name: "playlists.move", Desc: "Move a track within a server playlist", Params: []ParamSpec{Req("library", ""), Req("id", ""), Req("from", "position"), Req("to", "position")}},
+		MethodSpec{Name: "playlists.create", Desc: "Create a server playlist", Params: []ParamSpec{Req("library", ""), Req("name", ""), Opt("tracks", "track ids in that library"), Opt("reason", EditReasonDesc)}},
+		MethodSpec{Name: "playlists.update", Desc: "Rename or edit a server playlist", Params: []ParamSpec{Req("library", ""), Req("id", ""), Opt("name", ""), Opt("add", "track ids to append"), Opt("remove", "positions to remove"), Opt("expect", expectDesc), Opt("reason", EditReasonDesc)}},
+		MethodSpec{Name: "playlists.move", Desc: "Move a track within a server playlist", Params: []ParamSpec{Req("library", ""), Req("id", ""), Req("from", "position"), Req("to", "position"), Opt("expect", expectDesc)}},
 		MethodSpec{Name: "playlists.delete", Desc: "Delete a server playlist", Params: []ParamSpec{Req("library", ""), Req("id", "")}},
 	)
 }
@@ -66,6 +82,12 @@ func RegisterLibraries(r *Registry, d *Deps) {
 func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 	p := req.Params
 	lib := Str(p, "library")
+	// answer words the failures of the methods that reach a server only for
+	// some libraries.
+	answer := Reply
+	if remote(deps, lib) || req.Method == "libraries.add" && p["folders"] == nil {
+		answer = replyServer
+	}
 	switch req.Method {
 	case "libraries.list":
 		Reply(w, req.ID)(deps.Libraries.List(ctx))
@@ -76,7 +98,7 @@ func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 	case "libraries.add":
 		config, secrets := libraryParams(p, false)
 		kind, name, ticket := Str(p, "kind"), Str(p, "name"), Str(p, "session")
-		if err := localOnlyParams(p, config, kind); err != nil {
+		if err := kindOnlyParams(deps.KindOptions, p, config, kind); err != nil {
 			respondErr(w, req.ID, err)
 			return
 		}
@@ -106,7 +128,7 @@ func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 				go scan(deps, added.ID, false)
 			}
 		}
-		Reply(w, req.ID)(added, err)
+		answer(w, req.ID)(added, err)
 	case "libraries.remove":
 		err := deps.Libraries.Remove(ctx, lib)
 		if err == nil {
@@ -139,14 +161,14 @@ func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 			w.RespondError(req.ID, err.Error())
 			return
 		}
-		Reply(w, req.ID)(pinger.Ping(ctx))
+		replyServer(w, req.ID)(pinger.Ping(ctx))
 	case "libraries.update":
 		config, secrets := libraryParams(p, true)
 		ticket := Str(p, "session")
 		if _, ok := p[source.ConfigSubfolders]; ok {
 			existing, err := deps.Libraries.Library(ctx, lib)
 			if err == nil {
-				err = localOnlyParams(p, config, existing.Kind)
+				err = kindOnlyParams(deps.KindOptions, p, config, existing.Kind)
 			}
 			if err != nil {
 				respondErr(w, req.ID, err)
@@ -167,7 +189,7 @@ func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 		if err == nil && ticket != "" {
 			sessions.drop(ticket)
 		}
-		Reply(w, req.ID)(updated, err)
+		answer(w, req.ID)(updated, err)
 	case "libraries.setEnabled":
 		enabled, ok := Bool(p, "enabled")
 		if !ok {
@@ -178,19 +200,19 @@ func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 	case "libraries.setOptions":
 		setOptions(ctx, w, req, deps)
 	case "libraries.retry":
-		Reply(w, req.ID)(deps.Libraries.Retry(ctx, lib))
+		answer(w, req.ID)(deps.Libraries.Retry(ctx, lib))
 	case "libraries.quickConnect":
 		config, _ := libraryParams(p, false)
 		session, code, err := deps.Libraries.QuickConnectStart(ctx, lib, Str(p, "kind"), Str(p, "name"), config)
-		Reply(w, req.ID)(map[string]string{"session": session, "code": code}, err)
+		replyServer(w, req.ID)(map[string]string{"session": session, "code": code}, err)
 	case "libraries.quickConnectCancel":
 		deps.Libraries.QuickConnectCancel(Str(p, "session"))
 		ReplyOK(w, req.ID, nil)
 	case "libraries.probe":
-		Reply(w, req.ID)(deps.Libraries.ProbeAddress(ctx, Str(p, "kind"), Str(p, "url")))
+		replyServer(w, req.ID)(deps.Libraries.ProbeAddress(ctx, Str(p, "kind"), Str(p, "url")))
 	case "libraries.test":
 		config, secrets := libraryParams(p, true)
-		Reply(w, req.ID)(deps.Libraries.Test(ctx, Str(p, "kind"), config, secrets))
+		replyServer(w, req.ID)(deps.Libraries.Test(ctx, Str(p, "kind"), config, secrets))
 	}
 }
 
@@ -343,14 +365,14 @@ func libraryParams(p map[string]any, keepEmpty bool) (map[string]any, map[string
 	return config, secrets
 }
 
-// localOnlyParams copies the options only a local library has into config,
-// and refuses them for another kind. The local factory checks the type.
-func localOnlyParams(p, config map[string]any, kind string) error {
+// kindOnlyParams copies the option only some kinds have into config, and
+// refuses it for a kind that doesn't declare it. The factory checks the type.
+func kindOnlyParams(kinds map[string][]string, p, config map[string]any, kind string) error {
 	v, ok := p[source.ConfigSubfolders]
 	if !ok || v == nil {
 		return nil
 	}
-	if kind != "local" {
+	if !slices.Contains(kinds[kind], source.ConfigSubfolders) {
 		return fmt.Errorf("%s applies to local libraries only", source.ConfigSubfolders)
 	}
 	config[source.ConfigSubfolders] = v
@@ -440,12 +462,25 @@ func scanAs(deps Deps, lib string, background bool, told *library.ClearPending) 
 		return
 	}
 	log.Infof("scan %s: %+v", lib, stats)
-	deps.Bus.Publish(library.TopicLibraries, map[string]any{"type": "scanDone", "library": lib, "stats": stats})
+	deps.Bus.Publish(library.TopicLibraries, scanDone(lib, stats))
+}
+
+func scanDone(lib string, stats source.ScanStats) map[string]any {
+	changed := stats.Changed == nil || *stats.Changed
+	ev := map[string]any{"type": "scanDone", "library": lib, "stats": stats, "changed": changed}
+	if stats.Items != nil {
+		ev["items"] = stats.Items
+	}
+	return ev
 }
 
 func handleBrowse(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 	p := req.Params
 	lib := Str(p, "library")
+	answer := Reply
+	if remote(deps, lib) {
+		answer = replyServer
+	}
 	if req.Method == "browse.cover" {
 		c, err := Capability[source.CoverArt](deps.Libraries, lib, "cover art")
 		if err != nil {
@@ -470,7 +505,7 @@ func handleBrowse(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 		return
 	}
 	if req.Method == "browse.details" {
-		Reply(w, req.ID)(details(ctx, deps, lib, Str(p, "kind"), Str(p, "id")))
+		answer(w, req.ID)(details(ctx, deps, lib, Str(p, "kind"), Str(p, "id")))
 		return
 	}
 	b, err := browser(deps, lib)
@@ -481,20 +516,22 @@ func handleBrowse(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 	switch req.Method {
 	case "browse.artists":
 		as, err := b.Artists(ctx)
-		Reply(w, req.ID)(orEmpty(as), err)
+		answer(w, req.ID)(orEmpty(as), err)
 	case "browse.albums":
 		as, err := b.Albums(ctx, Str(p, "artist"))
 		as = orEmpty(as)
 		annotate(deps, as)
-		Reply(w, req.ID)(as, err)
+		answer(w, req.ID)(as, err)
 	case "browse.album":
 		a, err := b.Album(ctx, Str(p, "id"))
 		annotate(deps, &a)
-		Reply(w, req.ID)(a, err)
+		answer(w, req.ID)(a, err)
 	case "browse.tracks":
 		page, err := trackPage(ctx, b, p)
 		annotate(deps, &page)
-		Reply(w, req.ID)(page, err)
+		answer(w, req.ID)(page, err)
+	case "browse.items":
+		answer(w, req.ID)(indexedItems(ctx, deps, lib, source.Items{Tracks: Strs(p, "tracks"), Albums: Strs(p, "albums"), Artists: Strs(p, "artists")}))
 	case "browse.search":
 		limit, err := Int(p, "limit", defaultSearchLimit)
 		if err != nil {
@@ -504,8 +541,28 @@ func handleBrowse(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 		r, err := b.Search(ctx, Str(p, "query"), min(max(limit, 1), 500))
 		r.Artists, r.Albums, r.Tracks = orEmpty(r.Artists), orEmpty(r.Albums), orEmpty(r.Tracks)
 		annotate(deps, &r)
-		Reply(w, req.ID)(r, err)
+		answer(w, req.ID)(r, err)
 	}
+}
+
+type itemsReply struct {
+	source.SearchResult
+	Moves map[string]string `json:"moves"`
+}
+
+func indexedItems(ctx context.Context, deps Deps, lib string, ids source.Items) (out itemsReply, err error) {
+	store := deps.Libraries.Store()
+	if store == nil {
+		return out, errors.New("this library has no index")
+	}
+	if out.Moves, err = store.AlbumMoves(ctx, lib); err != nil {
+		return out, err
+	}
+	if out.SearchResult, err = store.Items(ctx, lib, ids); err != nil {
+		return out, err
+	}
+	annotate(deps, &out.SearchResult)
+	return out, nil
 }
 
 // albumMoves answers for any library id, also one that is off or gone:
@@ -593,19 +650,30 @@ func mergeJSON(m map[string]any, v any) error {
 	return json.Unmarshal(data, &m)
 }
 
+const expectDesc = "position:track id of rows in the playlist before the edit; without an id, the playlist ends there. The edit is refused (playlistChanged) if a row differs"
+
 // PlaylistChanged publishes a server playlist edit, so every window reloads it.
-func PlaylistChanged(bus *Bus, lib, id string) {
-	bus.Publish(TopicPlaylists, map[string]string{"library": lib, "id": id})
+// removed is how many tracks the server took off it.
+func PlaylistChanged(bus *Bus, lib, id string, removed int) {
+	ev := map[string]string{"library": lib, "id": id}
+	if removed > 0 {
+		ev["removed"] = strconv.Itoa(removed)
+	}
+	bus.Publish(TopicPlaylists, ev)
 }
 
 func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 	p := req.Params
 	lib := Str(p, "library")
+	removes := 0
 	done := func(err error) {
-		if err == nil {
-			PlaylistChanged(deps.Bus, lib, Str(p, "id"))
+		if err != nil {
+			removes = 0
 		}
-		ReplyOK(w, req.ID, err)
+		// A failed edit may have changed a part, or failed because the
+		// playlist isn't what the windows show.
+		PlaylistChanged(deps.Bus, lib, Str(p, "id"), removes)
+		replyServer(w, req.ID)(map[string]bool{"ok": err == nil}, err)
 	}
 	switch req.Method {
 	case "playlists.list", "playlists.get":
@@ -615,12 +683,12 @@ func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 			return
 		}
 		if req.Method == "playlists.list" {
-			Reply(w, req.ID)(pls.Playlists(ctx))
+			replyServer(w, req.ID)(pls.Playlists(ctx))
 			return
 		}
 		id := Str(p, "id")
 		pl, err := readPlaylist(ctx, deps, pls, lib, id, false, first(p), func() (source.Playlist, error) { return pls.Playlist(ctx, id) })
-		respond(w, req.ID, playlistReply(deps, pl), err)
+		replyServer(w, req.ID)(playlistReply(deps, pl), err)
 	case "playlists.create", "playlists.update":
 		ed, err := Capability[source.PlaylistEditor](deps.Libraries, lib, "editing playlists")
 		if err != nil {
@@ -633,11 +701,13 @@ func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 				w.RespondError(req.ID, "a playlist needs a name")
 				return
 			}
-			pl, err := ed.CreatePlaylist(ctx, name, Strs(p, "tracks"))
+			tracks := Strs(p, "tracks")
+			pl, err := ed.CreatePlaylist(ctx, name, tracks)
 			if err == nil {
-				PlaylistChanged(deps.Bus, lib, pl.ID)
+				PlaylistChanged(deps.Bus, lib, pl.ID, 0)
+				playlistEdited(deps.Bus, lib, true, tracks, Str(p, "reason"))
 			}
-			Reply(w, req.ID)(pl, err)
+			replyServer(w, req.ID)(pl, err)
 			return
 		}
 		edit := source.PlaylistEdit{Add: Strs(p, "add")}
@@ -649,8 +719,18 @@ func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 			w.RespondError(req.ID, err.Error())
 			return
 		}
-		edit.RemoveIndexes = remove
-		done(ed.UpdatePlaylist(ctx, Str(p, "id"), edit))
+		edit.RemoveIndexes, removes = remove, len(remove)
+		if edit.Expect, err = playlistRows(p, "expect"); err != nil {
+			w.RespondError(req.ID, err.Error())
+			return
+		}
+		gone := removedRows(ctx, deps, lib, Str(p, "id"), edit)
+		err = ed.UpdatePlaylist(ctx, Str(p, "id"), edit)
+		if err == nil {
+			playlistEdited(deps.Bus, lib, false, gone, "")
+			playlistEdited(deps.Bus, lib, true, edit.Add, Str(p, "reason"))
+		}
+		done(err)
 	case "playlists.move":
 		mv, err := Capability[source.PlaylistReorderer](deps.Libraries, lib, "reordering playlists")
 		if err != nil {
@@ -659,11 +739,12 @@ func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 		}
 		from, ferr := Int(p, "from", -1)
 		to, terr := Int(p, "to", -1)
-		if err := errors.Join(ferr, terr); err != nil {
+		expect, eerr := playlistRows(p, "expect")
+		if err := errors.Join(ferr, terr, eerr); err != nil {
 			w.RespondError(req.ID, err.Error())
 			return
 		}
-		done(mv.MovePlaylistTrack(ctx, Str(p, "id"), from, to))
+		done(mv.MovePlaylistTrack(ctx, Str(p, "id"), from, to, expect))
 	case "playlists.delete":
 		del, err := Capability[source.PlaylistDeleter](deps.Libraries, lib, "deleting playlists")
 		if err != nil {
@@ -672,6 +753,47 @@ func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 		}
 		done(del.DeletePlaylist(ctx, Str(p, "id")))
 	}
+}
+
+// playlistEdited tells of tracks the user put into or took out of a server
+// playlist by hand.
+func playlistEdited(bus *Bus, lib string, added bool, ids []string, reason string) {
+	if len(ids) == 0 || reason == EditQueueSaved {
+		return
+	}
+	refs := make([]source.Ref, len(ids))
+	for i, id := range ids {
+		refs[i] = source.Ref{Library: lib, ID: id}
+	}
+	bus.Publish(TopicReaction, PlaylistChange{Added: added, Undo: reason == EditUndo, Tracks: refs, Told: time.Now()})
+}
+
+// removedRows is the tracks an edit is about to remove: as the client named
+// them in expect, else as the playlist holds them now.
+func removedRows(ctx context.Context, deps Deps, lib, id string, edit source.PlaylistEdit) []string {
+	rows := slices.Compact(slices.Sorted(slices.Values(edit.RemoveIndexes)))
+	var now []source.Track
+	if slices.ContainsFunc(rows, func(i int) bool { return edit.Expect[i] == "" }) {
+		pls, err := Capability[source.Playlists](deps.Libraries, lib, "server playlists")
+		if err == nil {
+			var pl source.Playlist
+			pl, err = pls.Playlist(ctx, id)
+			now = pl.Tracks
+		}
+		if err != nil {
+			log.Warnf("playlists: which tracks are removed: %v", err)
+		}
+	}
+	var out []string
+	for _, i := range rows {
+		switch {
+		case edit.Expect[i] != "":
+			out = append(out, edit.Expect[i])
+		case i >= 0 && i < len(now):
+			out = append(out, now[i].ID)
+		}
+	}
+	return out
 }
 
 // annotate adds play counts to the tracks and albums in a reply and the

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -141,34 +142,32 @@ func TestParsePlayerUnplayableVideos(t *testing.T) {
 	}
 }
 
-func TestResolveNativeReturnsAFormatTheProxyCanUse(t *testing.T) {
+func TestResolveNativeReturnsAFormatTheProxyCanUseAndRemembersItsLoudness(t *testing.T) {
+	st := testenv.NewSteps(t)
 	f := newFakeYT(t, 2_000_000)
 	r := New(Options{Base: f.URL})
-	got, err := r.Resolve(t.Context(), testVideoID, PreferOpus)
-	require.NoError(t, err)
-	assert.Equal(t, 251, got.Itag)
-	assert.Equal(t, "webm", got.Container)
-	assert.Equal(t, int64(2_000_000), got.Length)
-	assert.Equal(t, 48000, got.SampleRate)
-	assert.InDelta(t, 318.2, got.Duration, 0.1)
-	assert.WithinDuration(t, time.Now().Add(5*time.Hour), got.Expires, time.Minute)
-	require.NotNil(t, got.LoudnessDB)
-	assert.Equal(t, []string{"CgtuTERhbWhxeElkWSizjPHYBjIKCgJVUxIEGgAgbEgB%3D%3D"}, f.visitorSeen)
-}
 
-func TestLoudnessIsKnownOnceResolvedWithoutAskingAgain(t *testing.T) {
-	f := newFakeYT(t, 2_000_000)
-	r := New(Options{Base: f.URL})
+	st.Step("loudness is unknown before the video is resolved")
 	_, ok := r.Loudness(testVideoID)
-	assert.False(t, ok)
+	assert.False(st, ok)
 
-	got, err := r.Resolve(t.Context(), testVideoID, PreferAAC)
-	require.NoError(t, err)
-	require.NotNil(t, got.LoudnessDB)
+	st.Step("the format has what the proxy needs, asked with a visitor")
+	got, err := r.Resolve(t.Context(), testVideoID, PreferOpus)
+	require.NoError(st, err)
+	assert.Equal(st, 251, got.Itag)
+	assert.Equal(st, "webm", got.Container)
+	assert.Equal(st, int64(2_000_000), got.Length)
+	assert.Equal(st, 48000, got.SampleRate)
+	assert.InDelta(st, 318.2, got.Duration, 0.1)
+	assert.WithinDuration(st, time.Now().Add(5*time.Hour), got.Expires, time.Minute)
+	require.NotNil(st, got.LoudnessDB)
+	assert.Equal(st, []string{"CgtuTERhbWhxeElkWSizjPHYBjIKCgJVUxIEGgAgbEgB%3D%3D"}, f.visitorSeen)
+
+	st.Step("its loudness is known without asking again")
 	db, ok := r.Loudness(testVideoID)
-	require.True(t, ok)
-	assert.InDelta(t, *got.LoudnessDB, db, 0.001)
-	assert.Equal(t, 1, f.get(func(f *fakeYT) int { return f.playerHits }))
+	require.True(st, ok)
+	assert.InDelta(st, *got.LoudnessDB, db, 0.001)
+	assert.Equal(st, 1, f.get(func(f *fakeYT) int { return f.playerHits }))
 }
 
 func TestResolveSharesOneExtractionAndCachesIt(t *testing.T) {

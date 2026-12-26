@@ -2,6 +2,7 @@ package ipc
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	duxipc "github.com/duxlabs-dev/dux-go/ipc"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/library"
@@ -41,7 +43,7 @@ func TestUpdateRescansOnceAndReports(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(root, "top.wav"), wav, 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "Deep", "low.wav"), wav, 0o644))
 
-	store, err := library.Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := library.Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	var scans atomic.Int32
@@ -58,7 +60,7 @@ func TestUpdateRescansOnceAndReports(t *testing.T) {
 	conn, peer := net.Pipe()
 	t.Cleanup(func() { conn.Close(); peer.Close() })
 	go func() { _, _ = io.Copy(io.Discard, peer) }()
-	deps := Deps{Bus: NewBus(), Libraries: m, Ctx: ctx}
+	deps := Deps{Bus: NewBus(), Libraries: m, Ctx: ctx, KindOptions: map[string][]string{local.Kind: {source.ConfigSubfolders}}}
 	m.SetRescan(func(id string) { Rescan(deps, id) })
 
 	lib, err := m.Add(ctx, local.Kind, "M", map[string]any{"folders": []any{root}}, nil)
@@ -115,4 +117,28 @@ func countOf(list []string, s string) int {
 		}
 	}
 	return n
+}
+
+// The window reloads a library after a scan only when something changed, and
+// only the named items when they are; a scan that doesn't say counts as changed.
+func TestScanDoneSaysWhatChanged(t *testing.T) {
+	yes, no := true, false
+	items := &source.Items{Tracks: []string{"t"}, Albums: []string{}, Artists: []string{}}
+	for _, tc := range []struct {
+		name    string
+		changed *bool
+		items   *source.Items
+		want    map[string]any
+	}{
+		{"unsaid", nil, nil, map[string]any{"changed": true}},
+		{"nothing new", &no, nil, map[string]any{"changed": false}},
+		{"something new", &yes, items, map[string]any{"changed": true, "items": items}},
+	} {
+		stats := source.ScanStats{Seen: 1, Changed: tc.changed, Items: tc.items}
+		tc.want["type"], tc.want["library"], tc.want["stats"] = "scanDone", "a", stats
+		assert.Equal(t, tc.want, scanDone("a", stats), tc.name)
+		data, err := json.Marshal(stats)
+		require.NoError(t, err)
+		assert.NotContains(t, string(data), "tracks", "the ids go out once")
+	}
 }

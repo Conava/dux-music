@@ -11,9 +11,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -22,19 +24,37 @@ import (
 	"github.com/Conava/dux-music/core/internal/lastfm"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 type memSecrets map[string]string
 
+// guards the maps a background flush reads while a test changes them
+var secretsMu, libsMu sync.Mutex
+
 func (m memSecrets) Get(lib, key string) (string, error) {
+	secretsMu.Lock()
+	defer secretsMu.Unlock()
 	v, ok := m[lib+"/"+key]
 	if !ok {
 		return "", errors.New("no secret")
 	}
 	return v, nil
 }
-func (m memSecrets) Set(lib, key, value string) error { m[lib+"/"+key] = value; return nil }
+func (m memSecrets) Set(lib, key, value string) error {
+	secretsMu.Lock()
+	defer secretsMu.Unlock()
+	m[lib+"/"+key] = value
+	return nil
+}
+func (m memSecrets) forget(lib, key string) {
+	secretsMu.Lock()
+	defer secretsMu.Unlock()
+	delete(m, lib+"/"+key)
+}
 func (m memSecrets) Delete(lib string) error {
+	secretsMu.Lock()
+	defer secretsMu.Unlock()
 	for k := range m {
 		if len(k) > len(lib) && k[:len(lib)+1] == lib+"/" {
 			delete(m, k)
@@ -54,6 +74,37 @@ type serverSource struct {
 	localSource
 	mu    sync.Mutex
 	plays []string
+	down  bool
+	gone  string // a track deleted on the server
+	// mute: the server turns out not to scrobble, which the first try shows.
+	mute, muted bool
+}
+
+func (s *serverSource) set(fn func(*serverSource)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	fn(s)
+}
+
+func (s *serverSource) taken() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.plays)
+}
+
+func (s *serverSource) FilterCapabilities(caps []string) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.muted {
+		return caps
+	}
+	return slices.DeleteFunc(slices.Clone(caps), func(c string) bool { return c == source.CapScrobble })
+}
+
+func (s *serverSource) setDown(v bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.down = v
 }
 
 func (s *serverSource) Ping(context.Context) (source.ServerInfo, error) {
@@ -62,8 +113,17 @@ func (s *serverSource) Ping(context.Context) (source.ServerInfo, error) {
 func (s *serverSource) NowPlaying(context.Context, string) error { return nil }
 func (s *serverSource) Scrobble(_ context.Context, id string, _ time.Time) error {
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case s.down:
+		return errors.New("server is down")
+	case s.mute:
+		s.muted = true
+		return source.ErrUnsupported
+	case id == s.gone:
+		return fmt.Errorf("scrobble: %w", source.ErrNotFound)
+	}
 	s.plays = append(s.plays, id)
-	s.mu.Unlock()
 	return nil
 }
 
@@ -72,13 +132,45 @@ type mutedServer struct{ localSource }
 
 func (mutedServer) Ping(context.Context) (source.ServerInfo, error) { return source.ServerInfo{}, nil }
 
+// libs are the configured libraries: a nil one is down, a missing one removed.
 type libs map[string]source.Source
 
 func (l libs) Get(id string) (source.Source, error) {
-	if s, ok := l[id]; ok {
+	libsMu.Lock()
+	defer libsMu.Unlock()
+	if s := l[id]; s != nil {
 		return s, nil
 	}
 	return nil, errors.New("library is down")
+}
+
+func (l libs) Library(_ context.Context, id string) (source.Library, error) {
+	libsMu.Lock()
+	defer libsMu.Unlock()
+	if _, ok := l[id]; !ok {
+		return source.Library{}, source.ErrNotFound
+	}
+	return source.Library{ID: id}, nil
+}
+
+func (l libs) set(id string, s source.Source) {
+	libsMu.Lock()
+	defer libsMu.Unlock()
+	l[id] = s
+}
+
+func (l libs) remove(id string) {
+	libsMu.Lock()
+	defer libsMu.Unlock()
+	delete(l, id)
+}
+
+// Tracks names each ref after its id; a library that is down answers nothing.
+func (l libs) Tracks(_ context.Context, refs []source.Ref) ([]source.Track, error) {
+	if _, err := l.Get(refs[0].Library); err != nil {
+		return nil, err
+	}
+	return []source.Track{track(refs[0].Library, refs[0].ID)}, nil
 }
 
 // fakeServices records what reaches ListenBrainz and Last.fm.
@@ -87,6 +179,8 @@ type fakeServices struct {
 	lb, fm  []string
 	artists []string
 	offline bool
+	revoked bool // ListenBrainz refuses the token
+	hearts  []string
 }
 
 func (f *fakeServices) handler(t *testing.T) http.Handler {
@@ -108,6 +202,10 @@ func (f *fakeServices) handler(t *testing.T) http.Handler {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		f.mu.Lock()
 		defer f.mu.Unlock()
+		if f.revoked {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
 		if f.offline {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
@@ -115,6 +213,34 @@ func (f *fakeServices) handler(t *testing.T) http.Handler {
 		f.lb = append(f.lb, body.ListenType+" "+body.Payload[0].Meta.Track)
 		m := body.Payload[0].Meta
 		f.artists = append(f.artists, fmt.Sprintf("lb %s %q", body.ListenType, m.Artist))
+	})
+	mux.HandleFunc("/1/metadata/lookup/", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if f.offline {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		name := r.URL.Query().Get("recording_name")
+		if name == "unknown" || r.URL.Query().Get("artist_name") != "x" {
+			_, _ = w.Write([]byte("{}"))
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"recording_mbid": "mbid-" + name})
+	})
+	mux.HandleFunc("/1/feedback/recording-feedback", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			MBID  string `json:"recording_mbid"`
+			Score *int   `json:"score"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if f.offline || body.Score == nil || r.Header.Get("Authorization") != "Token good" {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		f.hearts = append(f.hearts, fmt.Sprintf("%s %d", body.MBID, *body.Score))
 	})
 	mux.HandleFunc("/2.0/", func(w http.ResponseWriter, r *http.Request) {
 		require.NoError(t, r.ParseForm())
@@ -175,10 +301,22 @@ func (f *fakeServices) take() (lb, fm []string) {
 }
 
 func newTestService(t *testing.T, l libs, f *fakeServices, dir string) *Service {
-	srv := httptest.NewServer(f.handler(t))
-	t.Cleanup(srv.Close)
 	return New(context.Background(), Config{ConfigDir: dir, StateDir: dir, Libraries: l, Secrets: secrets(t, dir),
-		Publish: func(string, any) {}, ListenBrainzURL: srv.URL, LastFMURL: srv.URL + "/2.0/", LastFMAuthURL: "https://auth.example/"})
+		Publish: func(string, any) {}, HTTP: &http.Client{Transport: inProcess{f.handler(t)}},
+		ListenBrainzURL: "http://lb.example", LastFMURL: "http://fm.example/2.0/", LastFMAuthURL: "https://auth.example/"})
+}
+
+// inProcess answers requests without a connection, which synctest can't wait for.
+type inProcess struct{ http.Handler }
+
+func (h inProcess) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.Body == nil {
+		r = r.Clone(r.Context())
+		r.Body = http.NoBody
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w.Result(), nil
 }
 
 var secretStores = map[string]memSecrets{}
@@ -196,6 +334,8 @@ func secrets(t *testing.T, dir string) memSecrets {
 func track(lib, title string) source.Track {
 	return source.Track{Library: lib, ID: title, Title: title, Artist: "x", Duration: 200}
 }
+
+func TestMain(m *testing.M) { testenv.Main(m) }
 
 func TestPlaysGoToTheRightPlace(t *testing.T) {
 	ctx := context.Background()
@@ -296,7 +436,7 @@ func TestFailedPlaysWaitAndSurviveARestart(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
 	f := &fakeServices{}
-	l := libs{"loc": localSource{"loc"}}
+	l := libs{"loc": localSource{"loc"}, "gone": nil}
 	s := newTestService(t, l, f, dir)
 	require.NoError(t, s.ConnectListenBrainz(ctx, "good"))
 
@@ -309,7 +449,7 @@ func TestFailedPlaysWaitAndSurviveARestart(t *testing.T) {
 	f.setOffline(false)
 	// A new service retries the saved queue at start.
 	s = newTestService(t, l, f, dir)
-	assert.Eventually(t, func() bool { return s.Status().Queued == 1 }, 5*time.Second, 10*time.Millisecond,
+	assert.Eventually(t, func() bool { return s.Status().Queued == 1 }, testenv.Wait, 10*time.Millisecond,
 		"sent what it could; the down library's play waits for it")
 	lb, _ := f.take()
 	assert.Equal(t, []string{"single one", "single two"}, lb)
@@ -320,12 +460,14 @@ func TestFailedPlaysWaitAndSurviveARestart(t *testing.T) {
 	require.Equal(t, 2, s.Status().Queued)
 	require.NoError(t, s.SetLibraryAccounts("loc", false))
 	f.setOffline(false)
-	assert.Eventually(t, func() bool { s.Flush(); return s.Status().Queued == 1 }, 5*time.Second, 10*time.Millisecond)
+	assert.Eventually(t, func() bool { s.Flush(); return s.Status().Queued == 1 }, testenv.Wait, 10*time.Millisecond)
 	lb, _ = f.take()
 	assert.Empty(t, lb)
 
 	q := openQueue(dir + "/" + queueFile)
-	for range maxQueued + 5 {
+	// filled by hand: a save per play is slow
+	q.items = make([]pending, maxQueued)
+	for range 5 {
 		q.add(pending{Target: ListenBrainz})
 	}
 	assert.Equal(t, maxQueued, q.len())
@@ -353,7 +495,7 @@ func TestNowPlaying(t *testing.T) {
 		lb, _ := f.take()
 		got = append(got, lb...)
 		return len(got) >= 4
-	}, 5*time.Second, 10*time.Millisecond)
+	}, testenv.Wait, 10*time.Millisecond)
 	time.Sleep(100 * time.Millisecond)
 	late, _ := f.take()
 	got = append(got, late...)
@@ -438,14 +580,14 @@ func TestPlayFromADownLibraryReachesEveryTarget(t *testing.T) {
 	ctx := context.Background()
 	f := &fakeServices{}
 	server := &serverSource{localSource: localSource{"srv"}}
-	l := libs{}
+	l := libs{"srv": nil}
 	s := newTestService(t, l, f, t.TempDir())
 	require.NoError(t, s.ConnectListenBrainz(ctx, "good"))
 
 	s.report(track("srv", "offline song"), false, time.Now())
 	require.Equal(t, 1, s.Status().Queued)
 
-	l["srv"] = server
+	l.set("srv", server)
 	s.Flush()
 	lb, _ := f.take()
 	assert.Equal(t, []string{"single offline song"}, lb)
@@ -514,4 +656,200 @@ func TestLastFMSessionCheck(t *testing.T) {
 
 	_, fm := f.take()
 	assert.Empty(t, fm, "a check records nothing")
+}
+
+// One target that fails holds back only its own plays, and nothing but
+// disconnecting an account drops what waits for it.
+func TestAFailingTargetHoldsBackOnlyItsOwnPlays(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := context.Background()
+		steps := testenv.NewSteps(t)
+		f := &fakeServices{}
+		down, up := &serverSource{localSource: localSource{"down"}}, &serverSource{localSource: localSource{"up"}}
+		l := libs{"down": down, "up": up, "loc": localSource{"loc"}}
+		dir := t.TempDir()
+		s := newTestService(t, l, f, dir)
+		require.NoError(steps, s.ConnectListenBrainz(ctx, "good"))
+		_, err := s.StartLastFM(ctx, "key", "shh")
+		require.NoError(steps, err)
+		require.NoError(steps, s.FinishLastFM(ctx))
+
+		steps.Step("plays wait while a server and both accounts fail")
+		down.setDown(true)
+		up.setDown(true)
+		f.setOffline(true)
+		session := secrets(t, dir)[secretsFM+"/session"]
+		secrets(t, dir).forget(secretsFM, "session")
+		s.report(track("down", "one"), false, time.Now())
+		s.report(track("up", "two"), false, time.Now())
+		s.report(track("loc", "three"), false, time.Now())
+		require.Equal(steps, 8, s.Status().Queued)
+
+		steps.Step("what can be sent goes past what can't")
+		up.setDown(false)
+		f.setOffline(false)
+		s.Flush()
+		lb, fm := f.take()
+		assert.Equal(steps, []string{"single one", "single two", "single three"}, lb)
+		assert.Empty(steps, fm)
+		assert.Equal(steps, []string{"two"}, up.taken())
+		assert.Equal(steps, 4, s.Status().Queued, "one for the down server, three for Last.fm")
+
+		steps.Step("a removed library's plays still reach the accounts")
+		f.setOffline(true)
+		s.report(track("up", "four"), false, time.Now())
+		// The play the server took starts a flush of its own.
+		synctest.Wait()
+		l.remove("up")
+		f.setOffline(false)
+		s.Flush()
+		lb, _ = f.take()
+		assert.Equal(steps, []string{"single four"}, lb)
+		l.set("up", up)
+
+		steps.Step("a refused token keeps the plays")
+		f.mu.Lock()
+		f.revoked = true
+		f.mu.Unlock()
+		s.report(track("loc", "five"), false, time.Now())
+		s.Flush()
+		f.mu.Lock()
+		f.revoked = false
+		f.mu.Unlock()
+		f.take()
+		s.Flush()
+		lb, _ = f.take()
+		assert.Equal(steps, []string{"single five"}, lb)
+
+		steps.Step("Last.fm gets its plays once it signs in again, each once")
+		require.NoError(steps, secrets(t, dir).Set(secretsFM, "session", session))
+		s.Flush()
+		_, fm = f.take()
+		assert.Equal(steps, []string{"track.scrobble one", "track.scrobble two", "track.scrobble three", "track.scrobble four", "track.scrobble five"}, fm)
+
+		steps.Step("disconnecting drops that account's plays and no other's")
+		f.setOffline(true)
+		secrets(t, dir).forget(secretsFM, "session")
+		s.report(track("loc", "six"), false, time.Now())
+		queued := s.Status().Queued
+		require.NoError(steps, s.Disconnect(ListenBrainz))
+		assert.Equal(steps, queued-1, s.Status().Queued)
+		f.setOffline(false)
+		s.Flush()
+		lb, _ = f.take()
+		assert.Empty(steps, lb)
+
+		steps.Step("a dead server's play is still there when it returns")
+		down.setDown(false)
+		s.Flush()
+		assert.Equal(steps, []string{"one"}, down.taken())
+	})
+}
+
+// A play the server will never take leaves the queue without reaching either
+// account a second time.
+func TestAPlayTheServerWillNeverTakeLeavesTheQueue(t *testing.T) {
+	ctx := context.Background()
+	steps := testenv.NewSteps(t)
+	f := &fakeServices{}
+	server := &serverSource{localSource: localSource{"srv"}}
+	l := libs{"srv": server}
+	s := newTestService(t, l, f, t.TempDir())
+	require.NoError(steps, s.ConnectListenBrainz(ctx, "good"))
+	_, err := s.StartLastFM(ctx, "key", "shh")
+	require.NoError(steps, err)
+	require.NoError(steps, s.FinishLastFM(ctx))
+
+	var lb, fm []string
+	take := func() {
+		a, b := f.take()
+		lb, fm = append(lb, a...), append(fm, b...)
+	}
+	// drain flushes until queued plays are left, and what reached the accounts is exactly want.
+	drain := func(queued int, want ...string) {
+		assert.Eventually(steps, func() bool { s.Flush(); return s.Status().Queued == queued }, testenv.Wait, 10*time.Millisecond)
+		take()
+		var singles, scrobbles []string
+		for _, w := range want {
+			singles, scrobbles = append(singles, "single "+w), append(scrobbles, "track.scrobble "+w)
+		}
+		assert.Equal(steps, singles, lb)
+		assert.Equal(steps, scrobbles, fm)
+		lb, fm = nil, nil
+	}
+	play := func(title string) { s.report(track("srv", title), false, time.Now()) }
+
+	steps.Step("a track deleted on the server doesn't hold back the next one")
+	server.set(func(s *serverSource) { s.down, s.gone = true, "deleted" })
+	play("deleted")
+	play("kept")
+	server.set(func(s *serverSource) { s.down = false })
+	drain(0, "deleted", "kept")
+	assert.Equal(steps, []string{"kept"}, server.taken())
+
+	steps.Step("a library that is only down keeps its plays")
+	server.set(func(s *serverSource) { s.down = true })
+	play("server down")
+	l.set("srv", nil)
+	play("library down")
+	drain(2, "server down")
+
+	steps.Step("once it is removed, the accounts get what they haven't had, each once")
+	f.setOffline(true) // ListenBrainz only
+	l.remove("srv")
+	assert.Eventually(steps, func() bool {
+		s.Flush()
+		take()
+		return len(fm) == 1 && s.Status().Queued == 1
+	}, testenv.Wait, 10*time.Millisecond)
+	f.setOffline(false)
+	drain(0, "library down")
+
+	steps.Step("a server that turns out not to scrobble doesn't repeat the play")
+	l.set("srv", server)
+	server.set(func(s *serverSource) { s.down, s.mute = false, true })
+	play("unsupported")
+	drain(0, "unsupported")
+}
+
+// slowServer holds every scrobble until release closes.
+type slowServer struct {
+	*serverSource
+	release chan struct{}
+}
+
+func (s slowServer) Scrobble(ctx context.Context, id string, at time.Time) error {
+	<-s.release
+	return s.serverSource.Scrobble(ctx, id, at)
+}
+
+// The network can come back while a resend is still running, past the plays it
+// has already given up on.
+func TestASignalDuringAResendRunsItAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &fakeServices{}
+		srv := &serverSource{localSource: localSource{"srv"}}
+		l := libs{"srv": srv, "loc": localSource{"loc"}}
+		s := newTestService(t, l, f, t.TempDir())
+		require.NoError(t, s.ConnectListenBrainz(context.Background(), "good"))
+		f.setOffline(true)
+		srv.setDown(true)
+		s.report(track("loc", "one"), false, time.Now())
+		s.report(track("srv", "two"), false, time.Now())
+		require.Equal(t, 3, s.Status().Queued)
+
+		srv.setDown(false)
+		release := make(chan struct{})
+		l.set("srv", slowServer{srv, release})
+		go s.Flush()
+		synctest.Wait()
+		f.setOffline(false)
+		s.Flush()
+		close(release)
+		synctest.Wait()
+
+		assert.Zero(t, s.Status().Queued)
+		lb, _ := f.take()
+		assert.Equal(t, []string{"single one", "single two"}, lb)
+	})
 }

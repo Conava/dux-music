@@ -5,6 +5,8 @@ import QtQuick
 import Quickshell
 import qs.Common
 import "Catalog.js" as Catalog
+import "PlaylistEdits.js" as PlaylistEdits
+import "Replies.js" as Replies
 
 // Server and local playlists. Ids are "library:playlistId", local ones ":playlistId"; their tracks load on
 // first open.
@@ -110,7 +112,7 @@ Singleton {
 
     // done(id) runs once the playlist exists; libraryId "" makes a local playlist. tracks: refs to start with
     // (a server playlist takes its own server's)
-    function createPlaylist(name, libraryId, done, tracks) {
+    function createPlaylist(name, libraryId, done, tracks, reason) {
         const created = p => {
             // the playlists event may have listed it already
             root.playlists = root.playlists.filter(o => o.id !== p.id).concat([p]);
@@ -119,36 +121,40 @@ Singleton {
         if (!libraryId) {
             DaemonBridge.request("localPlaylists.create", {
                 "name": name,
-                "tracks": Catalog.refsOf(tracks ?? [])
+                "tracks": Catalog.refsOf(tracks ?? []),
+                "reason": reason ?? ""
             }, I18n.tr("Couldn't create the playlist", "toast when making a new playlist fails"), result => created(Catalog.localPlaylist(result, null)));
             return;
         }
         DaemonBridge.request("playlists.create", {
             "library": libraryId,
             "name": name,
-            "tracks": (tracks ?? []).filter(t => t.library === libraryId).map(t => t.id)
+            "tracks": (tracks ?? []).filter(t => t.library === libraryId).map(t => t.id),
+            "reason": reason ?? ""
         }, I18n.tr("Couldn't create the playlist", "toast when making a new playlist fails"), result => created(Catalog.playlist(result, null)));
     }
 
     // Adds what fits (a server playlist takes only its server's tracks) and returns how many were skipped.
-    function addToPlaylist(id, refs, failed) {
+    function addToPlaylist(id, refs, failed, reason) {
         const target = playlist(id);
         if (!target)
             return 0;
         const parts = CatalogService.partition("playlistAdd", refs.map(r => CatalogService.track(r) ?? r), target);
         if (parts.ok.length > 0) {
-            const undo = _show(id, (target.items ?? []).concat(parts.ok), target.trackCount + parts.ok.length);
+            const undo = _show(id, (target.items ?? []).concat(parts.ok));
             const revert = () => {
                 undo();
                 failed?.();
             };
             if (target.kind === "local")
                 _editLocal(target, "localPlaylists.add", {
-                    "tracks": Catalog.refsOf(parts.ok)
+                    "tracks": Catalog.refsOf(parts.ok),
+                    "reason": reason ?? ""
                 }, revert);
             else
                 _updatePlaylist(target, {
-                    "add": parts.ok.map(t => t.id)
+                    "add": parts.ok.map(t => t.id),
+                    "reason": reason ?? ""
                 }, revert);
         }
         return parts.skipped;
@@ -174,18 +180,18 @@ Singleton {
             }, revert);
     }
 
-    // Shows a playlist's tracks at once (only when they are loaded); returns the function that puts the old ones back.
-    function _show(id, items, trackCount) {
+    // Shows a playlist's tracks at once (only when they are loaded); returns the function that puts the old ones back
+    // and loads what the server has.
+    function _show(id, items) {
         const p = playlist(id);
         if (!p?.loaded)
             return () => {};
-        _patchPlaylist(id, {
-            "items": items,
-            "trackCount": trackCount,
-            "duration": items.reduce((sum, t) => sum + (t.duration ?? 0), 0)
-        });
-        // a failure reloads the playlist: a snapshot could undo an event that refreshed it meanwhile
-        return () => root.loadPlaylist(id);
+        const patch = PlaylistEdits.shown(p, items);
+        _patchPlaylist(id, patch);
+        return () => {
+            root._patchPlaylist(id, PlaylistEdits.rollback(root._find(id), patch, p));
+            root.loadPlaylist(id);
+        };
     }
 
     // cover: {type: "auto"} (mosaic of the first albums) | {type: "art", library, id} | {type: "shape", accent, shape}
@@ -210,9 +216,7 @@ Singleton {
         if (!CatalogService.allows("playlistReorder", p) || !move)
             return;
         // the list view puts its rows back once this returns, so the order changes first
-        const items = (p.items ?? []).slice();
-        items.splice(move.to, 0, items.splice(move.from, 1)[0]);
-        const undo = _show(id, items, p.trackCount);
+        const undo = _show(id, PlaylistEdits.moved(p.items ?? [], move.from, move.to));
         if (p.kind === "local") {
             _editLocal(p, "localPlaylists.move", move, undo);
             return;
@@ -221,7 +225,8 @@ Singleton {
             "library": p.library,
             "id": p.rawId,
             "from": move.from,
-            "to": move.to
+            "to": move.to,
+            "expect": PlaylistEdits.expectMove(p.items, move.from, move.to)
         }, I18n.tr("Couldn't change the playlist", "toast when renaming, adding to, removing from or reordering a playlist fails"), null, undo);
     }
 
@@ -244,23 +249,38 @@ Singleton {
     }
 
     function removeFromPlaylist(id, indexes, failed) {
+        removeEntries(id, entriesAt(id, indexes), failed);
+    }
+
+    // entries: from entriesAt. Returns the removal, for restoreRemoval.
+    function removeEntries(id, entries, failed) {
         const p = playlist(id);
-        if (!p)
-            return;
-        const items = (p.items ?? []).filter((t, i) => indexes.indexOf(i) < 0);
-        const undo = _show(id, items, Math.max(0, p.trackCount - (p.items ?? []).length + items.length));
+        if (!p || entries.length === 0) {
+            failed?.();
+            return null;
+        }
+        const removal = PlaylistEdits.removal(id, p.items, entries);
+        const undo = _show(id, removal.left);
+        const positions = entries.map(e => e.position);
         const revert = () => {
+            PlaylistEdits.settle(removal, false);
             undo();
             failed?.();
         };
+        const done = () => {
+            if (PlaylistEdits.settle(removal, true))
+                root._restore(removal);
+        };
         if (p.kind === "local")
             _editLocal(p, "localPlaylists.remove", {
-                "positions": indexes
-            }, revert);
+                "positions": positions
+            }, revert, done);
         else
             _updatePlaylist(p, {
-                "remove": indexes
-            }, revert);
+                "remove": positions,
+                "expect": PlaylistEdits.expectRemoval(p.items, entries)
+            }, revert, done);
+        return removal;
     }
 
     // finished() runs once the daemon answered, either way
@@ -303,20 +323,24 @@ Singleton {
         hiddenIds = next;
     }
 
-    // [{position, track}] for the entries at these positions, to put back after a removal
-    function entriesAt(id, positions) {
-        const items = playlist(id)?.items ?? [];
-        return positions.slice().sort((a, b) => a - b).filter(i => items[i] !== undefined).map(i => ({
-                    "position": i,
-                    "track": items[i]
-                }));
+    // [{position, track}] for the entries at these positions. tracks: the ones the user saw there, so that a list that
+    // changed since then is noticed.
+    function entriesAt(id, positions, tracks) {
+        return PlaylistEdits.entriesAt(playlist(id)?.items ?? [], positions, tracks);
     }
 
-    // Puts removed entries back where they were, lowest position first, each request after the last.
-    // lengthAfter: the playlist's length right after the removal (a server appends, then moves into place).
-    function restoreEntries(id, entries, lengthAfter) {
+    // Puts removed entries back, once the daemon has removed them: where they were if that place can still be told.
+    function restoreRemoval(removal) {
+        if (removal && PlaylistEdits.requestUndo(removal))
+            _restore(removal);
+    }
+
+    // lowest position first, each request after the last; a server appends the tracks, then moves them into place
+    function _restore(removal) {
+        const id = removal.id;
+        const entries = removal.entries;
         const p = playlist(id);
-        if (!p || entries.length === 0)
+        if (!p)
             return;
         const failText = I18n.tr("Couldn't change the playlist", "toast when renaming, adding to, removing from or reordering a playlist fails");
         if (p.kind === "local") {
@@ -325,63 +349,149 @@ Singleton {
                     DaemonBridge.request("localPlaylists.add", {
                         "id": p.rawId,
                         "tracks": Catalog.refsOf([entries[i].track]),
-                        "at": entries[i].position
+                        "at": entries[i].position,
+                        "reason": "undo"
                     }, failText, () => next(i + 1));
             };
             next(0);
             return;
         }
-        const reorder = CatalogService.allows("playlistReorder", p);
+        const plan = PlaylistEdits.undoPlan(removal, p.items ?? [], CatalogService.allows("playlistReorder", p));
+        const reload = () => root.loadPlaylist(id);
+        // no message for a refused move: the tracks are back by then, at the end
         const move = i => {
-            if (reorder && i < entries.length)
-                DaemonBridge.request("playlists.move", {
+            if (i < plan.moves.length)
+                DaemonBridge.request("playlists.move", Object.assign({
                     "library": p.library,
-                    "id": p.rawId,
-                    "from": lengthAfter + i,
-                    "to": entries[i].position
-                }, failText, () => move(i + 1));
+                    "id": p.rawId
+                }, plan.moves[i]), null, () => move(i + 1), reload);
         };
-        DaemonBridge.request("playlists.update", {
-            "library": p.library,
-            "id": p.rawId,
-            "add": entries.map(e => e.track.id)
-        }, failText, () => move(0));
+        _updatePlaylist(p, {
+            "add": plan.add,
+            "reason": "undo"
+        }, reload, () => move(0));
     }
 
     // every track of a playlist into the queue, at the end or next
-    function enqueuePlaylist(id, next) {
+    function enqueuePlaylist(id, next, from) {
         const p = playlist(id);
         if (!p)
             return;
         const failText = I18n.tr("Couldn't add to the queue", "toast when adding tracks to the play queue fails");
         if (p.kind === "server") {
-            DaemonBridge.request("queue.add", {
+            DaemonBridge.request("queue.add", PlayerService.shelfParams({
                 "playlist": p.id,
                 "next": next === true
-            }, failText);
+            }, from), failText);
             return;
         }
         loadPlaylist(id, () => {
             const refs = Catalog.refsOf(root.playlist(id)?.items ?? []);
             if (refs.length > 0)
-                DaemonBridge.request("queue.add", {
+                DaemonBridge.request("queue.add", PlayerService.shelfParams({
                     "tracks": refs,
                     "next": next === true
-                }, failText);
+                }, from), failText);
         });
     }
 
-    // path: an absolute .m3u, .m3u8 or .pls file; done(id) with the new playlist
+    // path: an absolute playlist file or Metrolist backup, told apart by the daemon; done(id) with the new playlist
+    // of a file
     function importPlaylist(path, done) {
+        // reading a large backup takes a while
+        root._importing++;
         DaemonBridge.request("localPlaylists.import", {
             "path": path
-        }, I18n.tr("Couldn't import the playlist", "toast when reading a playlist file fails"), result => {
+        }, reply => _importFailure(reply.code), result => {
+            root._importing--;
+            if (result.backup) {
+                DaemonBridge.notice(_backupNotice(result.backup));
+                summaryShown.restart();
+                return;
+            }
+            _flushImportNotices();
             const created = Catalog.localPlaylist(result.playlist, null);
             root.playlists = root.playlists.filter(o => o.id !== created.id).concat([created]);
             if (result.missed > 0)
                 DaemonBridge.notice(I18n.tr("Imported. %1 tracks not found.", "snackbar after a playlist import, %1 is a count").arg(result.missed));
             done?.(created.id);
-        });
+        }, () => {
+            root._importing--;
+            _flushImportNotices();
+        }, 120000);
+    }
+
+    property int _importing: 0
+    property var _heldNotices: []
+
+    // There is one snackbar: what the background work reports waits for the summary of the reply.
+    function _importNotice(text) {
+        _heldNotices = _heldNotices.concat([text]);
+        _flushImportNotices();
+    }
+
+    function _flushImportNotices() {
+        if (_importing > 0 || summaryShown.running || _heldNotices.length === 0)
+            return;
+        DaemonBridge.notice(_heldNotices.join(" "));
+        _heldNotices = [];
+    }
+
+    Timer {
+        id: summaryShown
+        interval: PlayerMetrics.snackbarDuration
+        onTriggered: root._flushImportNotices()
+    }
+
+    function _importFailure(code) {
+        switch (code) {
+        case "needsYouTubeMusic":
+            return I18n.tr("Add a YouTube Music library first.", "why a playlist or backup with YouTube songs can't be imported");
+        case "notABackup":
+            return I18n.tr("This isn't a Metrolist backup", "toast when an imported zip file is something else");
+        case "importRunning":
+            return I18n.tr("An import is still running", "toast when a second backup import is started");
+        case "backupUnreadable":
+            return I18n.tr("The backup is damaged or too large", "toast when a Metrolist backup can't be read");
+        }
+        return I18n.tr("Couldn't import the file", "toast when reading a playlist file or backup fails");
+    }
+
+    // what the reply already has; account playlists, likes and follows follow
+    function _backupNotice(sum) {
+        const parts = [sum.playsFailed ? I18n.tr("Backup imported without listening history. Playlists: %1.", "snackbar after a backup import, %1 is a count").arg(sum.playlists) : I18n.tr("Backup imported. Playlists: %1, plays: %2.", "snackbar after a backup import, both are counts").arg(sum.playlists).arg(sum.plays)];
+        if (sum.pending > 0)
+            parts.push(I18n.tr("Checking account playlists: %1.", "snackbar after a backup import, %1 is a count").arg(sum.pending));
+        if (sum.likes + sum.follows > 0)
+            parts.push(I18n.tr("Adding likes and follows: %1.", "snackbar after a backup import, %1 is a count").arg(sum.likes + sum.follows));
+        if (sum.unavailable.length > 0)
+            parts.push(_emptyPlaylists(sum.unavailable.length));
+        return parts.join(" ");
+    }
+
+    function _emptyPlaylists(count) {
+        return I18n.tr("Playlists without tracks: %1.", "snackbar after a backup import, %1 is a count").arg(count);
+    }
+
+    function _onLocalEvent(e) {
+        switch (e.type) {
+        case "likesNotSent":
+            _importNotice(I18n.tr("Likes and follows not sent: %1. Import again later.", "snackbar after a backup import, %1 is a count").arg(e.count));
+            break;
+        case "importedPlaylists":
+            {
+                const parts = [];
+                if (e.unavailable > 0)
+                    parts.push(_emptyPlaylists(e.unavailable));
+                if (e.incomplete > 0)
+                    parts.push(I18n.tr("Playlists only partly imported: %1. Import again later.", "snackbar after a backup import, %1 is a count").arg(e.incomplete));
+                if (parts.length > 0)
+                    _importNotice(parts.join(" "));
+                break;
+            }
+        default:
+            _refreshLocal(e.id);
+        }
     }
 
     // path: an absolute .m3u8 or .pls file to write
@@ -420,8 +530,14 @@ Singleton {
             params.first = true;
         if (first === true && !local)
             forgetEnd(p.library, p.rawId);
+        const ticket = Replies.issue(_loadTickets, id);
         DaemonBridge.call(local ? "localPlaylists.get" : "playlists.get", params, result => {
             if (result.error) {
+                // a newer request has brought the whole list meanwhile
+                if (!Replies.isLatest(root._loadTickets, id, ticket) && Catalog.holdsWhole(root.playlist(id))) {
+                    then?.();
+                    return;
+                }
                 root.log.warn("playlist", id, result.error);
                 if (!quiet)
                     DaemonBridge.notice(I18n.tr("Couldn't load the playlist", "toast when a playlist's tracks can't be loaded"));
@@ -433,7 +549,8 @@ Singleton {
             // holds everything is never replaced by the first page of it
             const cut = result.partial === true && first !== true;
             const partial = result.partial === true && first === true;
-            if (partial && Catalog.holdsWhole(old)) {
+            const stale = !Replies.apply(root._loadTickets, id, ticket, !partial && !cut, Catalog.holdsWhole(old));
+            if (stale || partial && Catalog.holdsWhole(old)) {
                 then?.();
                 return;
             }
@@ -471,26 +588,23 @@ Singleton {
         listFailures = next;
     }
 
-    // the newest playlists.list request per library, and the newest one that brought a list
-    property var _listTickets: ({})
-    property var _listAnswers: ({})
+    property var _loadTickets: Replies.tickets()
+    property var _listTickets: Replies.tickets()
 
     function _listServer(libraryId, then) {
         if (!CatalogService.hasCapability(libraryId, "playlists"))
             return;
-        const ticket = (_listTickets[libraryId] ?? 0) + 1;
-        _listTickets[libraryId] = ticket;
+        const ticket = Replies.issue(_listTickets, libraryId);
         DaemonBridge.call("playlists.list", {
             "library": libraryId
         }, list => {
             if (list.error) {
-                if (ticket === root._listTickets[libraryId])
+                if (Replies.isLatest(root._listTickets, libraryId, ticket))
                     root._setListFailure(libraryId, list);
                 return;
             }
             // a list older than the one shown changes nothing, but its caller still waits for then
-            if (ticket > (root._listAnswers[libraryId] ?? 0)) {
-                root._listAnswers[libraryId] = ticket;
+            if (Replies.apply(root._listTickets, libraryId, ticket, false, false)) {
                 root._setListFailure(libraryId, undefined);
                 root.playlists = root.playlists.filter(p => p.library !== libraryId).concat(list.map(p => Catalog.playlist(p, root.playlist(p.library + ":" + p.id))));
                 root.listedLibraries = Object.assign({}, root.listedLibraries, {
@@ -580,25 +694,25 @@ Singleton {
     }
 
     // the playlists and localPlaylists events reload the playlist afterwards
-    function _updatePlaylist(p, params, failed) {
+    function _updatePlaylist(p, params, failed, done) {
         if (!p)
             return;
         DaemonBridge.request("playlists.update", Object.assign({
             "library": p.library,
             "id": p.rawId
-        }, params), I18n.tr("Couldn't change the playlist", "toast when renaming, adding to, removing from or reordering a playlist fails"), null, failed);
+        }, params), I18n.tr("Couldn't change the playlist", "toast when renaming, adding to, removing from or reordering a playlist fails"), done, failed);
     }
 
-    function _editLocal(p, method, params, failed) {
+    function _editLocal(p, method, params, failed, done) {
         if (!p)
             return;
         DaemonBridge.request(method, Object.assign({
             "id": p.rawId
-        }, params), I18n.tr("Couldn't change the playlist", "toast when renaming, adding to, removing from or reordering a playlist fails"), null, failed);
+        }, params), I18n.tr("Couldn't change the playlist", "toast when renaming, adding to, removing from or reordering a playlist fails"), done, failed);
     }
 
     Component.onCompleted: {
-        DaemonBridge.subscribeTopic("localPlaylists", e => root._refreshLocal(e.id));
+        DaemonBridge.subscribeTopic("localPlaylists", e => root._onLocalEvent(e));
         DaemonBridge.subscribeTopic("playlists", e => root._onPlaylistsEvent(e));
         DaemonBridge.subscribeTopic("playlistLoad", e => root._onLoadEvent(e));
         if (DaemonBridge.subscribed)
@@ -618,6 +732,12 @@ Singleton {
 
         function onLibraryLoaded(id) {
             root._listServer(id);
+        }
+
+        // only a list that couldn't be read is asked again
+        function onLibraryUnchanged(id) {
+            if (root.listFailures[id] || !root.listedLibraries[id])
+                root._listServer(id);
         }
 
         function onLibraryDropped(id) {

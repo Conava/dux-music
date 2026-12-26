@@ -132,6 +132,11 @@ func (s *Source) assemble(id string, first innertube.Node, tracks []source.Track
 		p.Owner = source.Clean(firstText(hdr.Get("straplineTextOne").Runs(), hdr.Get("facepile", "avatarStackViewModel", "text", "content").Str()))
 	}
 	s.remember(tracks)
+	if !p.ReadOnly {
+		for _, t := range tracks {
+			s.inOwnPlaylist.Store(t.ID, true)
+		}
+	}
 	return p, nil
 }
 
@@ -283,7 +288,14 @@ func (s *Source) PlaylistFirst(ctx context.Context, id string, catalog bool, don
 	pre, early := s.prefetchedPlaylist(id)
 	f, started := s.joinPlaylistRead(id, done, early)
 	if started {
-		go s.readPlaylistFlight(context.WithoutCancel(ctx), id, f)
+		read, done := s.work.Detach(ctx)
+		run := func() {
+			defer done()
+			s.readPlaylistFlight(read, id, f)
+		}
+		if !s.work.Go(run) {
+			run() // a closed library: the read is cancelled and ends at once
+		}
 		if early {
 			// the first page a prefetch read answers at once; the rest follows
 			return pre, nil

@@ -28,7 +28,8 @@ Names: binary and XDG dirs `dmusic`, app id `io.github.conava.DuxMusic`, icon `d
 
 ### Commands
 
-- `make check`: what CI runs: `lint` (Go, qmllint, qmlformat, settings index; changes nothing), `test`, `test-race`, `build`.
+- `make check`: `lint` (Go, qmllint, qmlformat, settings index; changes nothing), `test`, `test-race`, `build`. CI runs them as parallel jobs, with the Go tests shuffled and uncached.
+- `make test` and `make test-race` reuse cached results of unchanged packages, which don't notice a new mpv or ffmpeg or a file outside `core/`. `TESTFLAGS=-count=1` runs everything, `TESTFLAGS=-shuffle=on` also reorders, `make test-stress COUNT=n` repeats shuffled.
 - `make fmt`, `make settings-index`, `make i18n-extract`: format, regenerate the settings search index, extract strings.
 - `make headless`, `make headless-affected`, `make headless-all`: the sandboxed real app, see below.
 - `make run`: dev build and window with QML hot reload, for the developer. `run-default` and `run-setup` start with fresh settings, the latter with no libraries. `make help` lists the rest.
@@ -37,14 +38,20 @@ Names: binary and XDG dirs `dmusic`, app id `io.github.conava.DuxMusic`, icon `d
 
 The developer's desktop session keeps running while you work. Never restart session services, never `make install`, never use `make run` or `make quit` for tests (`quit` can stop the real player), never write to the real config, and read a script before running it if it touches system state. Don't pick PIDs with `pgrep -f` (it matches your own shell); start test processes yourself and use `$!`.
 
-`make headless` runs the real daemon, window and player in an invisible nested Hyprland with private `HOME`, XDG dirs, session bus and a generated library. It writes screenshots and `ui.log` to a temp folder, prints the path and fails on QML errors. A clean run says nothing about the look: read the screenshots.
+`make headless` runs the real daemon, window and player in an invisible nested Hyprland with private `HOME`, XDG dirs, session bus and a generated library. It writes screenshots and `ui.log` to a folder, prints the path and fails on QML errors. A clean run says nothing about the look: read the screenshots.
 
-- `make headless-affected` runs the scenarios covering the files changed since `BASE=` (default: merge-base with `origin/master`) with the environment each needs; `DRY=1` only prints the pick. The file-to-scenario table is in `scripts/headless/sweep.sh`: a new scenario needs a row, and a scenario that covers new files an update.
+- Three levels:
+  - `make headless-quick`, about two minutes: every change.
+  - `make headless-affected`, the scenarios covering the files changed since `BASE=` (default: merge-base with `origin/master`) with the environment each needs: before a handover. `DRY=1` only prints the pick.
+  - `make headless-all`, every scenario: before a release or a large merge.
+- The file-to-scenario table is in `scripts/headless/sweep.sh`: a new scenario needs a row, and a scenario that covers new files an update. `make lint` fails on a UI file no row covers.
 - `make headless SCENARIO=scripts/headless/NAME.sh` runs one. The script's header says what it checks. Set the environment its row in `sweep.sh` lists: `SERVER=1` (fake Subsonic server), `YTM=1` (fake YouTube Music), `DMUSIC_BACKEND=builtin` (built-in player on a private PipeWire). Run `YTM=1` scenarios with both backends when their header says so.
 - `HEADLESS_SCALE=1.5` tests a fractional scale like the developer's screen. Use it for anything about sharpness, edges or covers (`stacks.sh`).
 - `lib.sh` lists the helpers for scenarios; add to the `headless` IPC target in `run.sh` what they lack. Wait for a state (`settle`, `wait_until`), not a time. Pointer feel goes through `pointer`/`click`, since QtTest events hide lag.
 - What the table can't know: a new settings page joins `corners.sh`; a new navigation style or player look `navstyles.sh`; a new field, popup or overlay `keys.sh`; anything new that covers the window `cursors.sh`; a new page's scrolling view declares a `PageScroll` and joins `scroll.sh`. After changing a motion, run `feel.sh` (`FEEL_LEGS="queue press"` for some legs) and report `gaps.txt` before and after. `readme.sh` regenerates `docs/screenshots/` when the look changes.
-- All sessions on the machine share `JOBS_MAX` (4) slots, and a sweep can take them all: run single scenarios while others work.
+- All sessions on the machine share `JOBS_MAX` slots (default: a third of the CPU threads, at least 4). A timing run that waits for all of them lets others in between tries and gives up after `SLOT_WAIT` seconds (default 3600), naming the holders.
+- A scenario marked `# headless-timing` measures frame gaps or click timing. It takes every slot and runs apart from the rest. A check of a time goes through `within`; a run that fails only on such limits is run again, and only a limit missed twice fails.
+- Output goes to `~/.cache/dmusic-headless/<worktree>/<scenario>/`, `latest` pointing at the newest. The last 3 runs and the last failed one stay, nothing older than 14 days; a file named `keep` protects a run.
 - A scenario's call timeout must exceed its own (`# headless-timeout`, default 420 s). Past 590 s, start it detached: `setsid make headless SCENARIO=… > "$log" 2>&1 & echo $!`, then check on the PID with `timeout 590 tail --pid=PID -f /dev/null; tail -5 "$log"`.
 
 ## Architecture rules
@@ -60,7 +67,7 @@ The developer's desktop session keeps running while you work. Never restart sess
 ## Dux ecosystem
 
 - Never patch or fork a shared widget here. Fix it in dux-qml-common as its own upstream PR, then bump the submodule (`make update-common`).
-- A widget the library lacks is built in `quickshell/Widgets/` in its style (`D` prefix, reads only `DC.Style` and its contract), so it can move upstream unchanged; delete the local copy after the bump that brings it. Some local widgets replace a shared one of the same name (`DButton`, `DIconButton`, `DActionButton`, `DFab`, `DListItem`, `DMenu`): a file that uses one imports `qs.Widgets` after `qs.DCommon.Widgets`.
+- A widget the library lacks is built in `quickshell/Widgets/` in its style (`D` prefix, reads only `DC.Style` and its contract), so it can move upstream unchanged; delete the local copy after the bump that brings it. `DMenu` replaces the shared one of the same name: a file that uses it imports `qs.Widgets` after `qs.DCommon.Widgets`.
 - Use dux-go (`ipc`, `log`, `lyrics`, `paths`, `portal`, …) before writing your own.
 - Before building something a sibling app or the shell already has (settings pages, media controls, about page), read theirs and match it.
 - The app follows the shell's colors and style settings, and must also look right without the shell.
@@ -164,13 +171,20 @@ Write like a shipped desktop app: correct, concise, neutral. Agent-written text 
 ## Tests
 
 - A test must fail on the broken code; prove it by breaking the guard once.
-- Test what loses data or breaks a user flow: parsers, the IPC protocol, queue and playlist logic, migrations, source adapters against recorded responses. One table per behavior, outcomes only. Small fixes don't add tests.
-- Go tests use testify and run sandboxed: no network, no system services, `t.TempDir()`.
+- Test what loses data or breaks a user flow: parsers, the IPC protocol, queue and playlist logic, migrations, source adapters against recorded responses. Outcomes only. Small fixes don't add tests.
+- Independent cases are one table with `t.Run`.
+- One feature step by step is one test: `s := testenv.NewSteps(t)`, `s.Step("what should happen")`, and `s` passed to `assert` and `require`, so a failure names its step. Under `synctest`, make `s` inside the bubble.
+- Merge tests of one feature into steps, up to about 80 lines and 6 steps, with `require` where later steps need the result. Keep tests with different fakes or start states apart.
+- Before deleting a merged test, check that coverage doesn't drop and that breaking its guard fails the new one at the right step.
+- Go tests use testify, with no network or system services. Files go in `t.TempDir()`, unix sockets in `testenv.SocketDir(t)`.
+- A test package's `TestMain` calls `testenv.Main(m)`: own `TMPDIR` (removed afterwards) and runtime dir, no session or system bus, display or sound server, C.UTF-8 and UTC.
+- `testenv.NotUnderRace(t, reason)` only where the code starts no goroutine and shares nothing, or another named test runs the same goroutines under race; the reason says which.
+- Wait for what should happen with `testenv.Wait` as the limit, as in `assert.Eventually`.
 - QML tests call `.js` modules and `Services/`/`Common/` logic directly; never load `Modules/` or spawn a compositor.
 
 ## Commits and pull requests
 
-- Commit messages: `area: short lowercase explanation`, e.g. `player: keep position when the queue is reordered`. A body only when the why isn't obvious, wrapped at ~72 columns.
+- Commit messages are Conventional Commits: `kind(area): what and why`, e.g. `fix(player): keep the position when the queue is reordered, so the song doesn't start over`. Someone who has never seen the code should understand what changed. A breaking change gets a `!` after the area and a `BREAKING CHANGE:` footer that explains it. A body only for important things, wrapped at ~72 columns.
 - One PR does one thing; a shared-widget fix goes to dux-qml-common.
 - Once a branch is pushed, add commits instead of rewriting it, and merge `master` instead of rebasing.
 - Before a PR, read the whole diff: the PR explains every removed line, every moved call site keeps its old behavior, and `git log -S` shows whether something you remove was an earlier fix.

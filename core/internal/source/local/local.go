@@ -3,10 +3,12 @@
 package local
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -20,6 +22,7 @@ import (
 	"go.senan.xyz/taglib"
 
 	"github.com/Conava/dux-music/core/internal/library"
+	"github.com/Conava/dux-music/core/internal/lifecycle"
 	"github.com/Conava/dux-music/core/internal/loudness"
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/tagwrite"
@@ -36,20 +39,28 @@ type Source struct {
 	coverDir string
 	meter    *loudness.Meter
 	measure  *loudness.Loop
-	// ctx ends at Close; work holds the goroutines Close waits for.
-	ctx    context.Context
-	cancel context.CancelFunc
-	workMu sync.Mutex // keeps spawn from racing Close's wait
-	work   sync.WaitGroup
-	// gone holds the library folders that are missing right now.
-	gone atomic.Pointer[map[string]bool]
+	// ctx is the context of work, which holds the goroutines Close waits for.
+	ctx  context.Context
+	work *lifecycle.Group
+	// gone holds the library folders that are missing right now, unknown
+	// those that haven't answered since Start. Only Start and then the watch
+	// loop write them.
+	gone    atomic.Pointer[map[string]bool]
+	unknown atomic.Pointer[map[string]bool]
 	// polled holds the library folders checked on a timer instead of watched.
 	polled map[string]bool
+	// indexing holds a token while a scan or the watcher writes the index.
+	indexing chan struct{}
+	// open reads the folders looksGone checks; tests make it hang.
+	open func(string) (*os.File, error)
+	// read reads a file's tags; tests make it hang.
+	read func(string) (library.IndexedTrack, error)
 	// unread holds the files of polled folders the last check offered that
 	// weren't in the index, with their size and mtime.
 	unread      map[string][2]int64
 	watchNotice atomic.Value
-	// watching closes once the folders are watched or watching them failed.
+	// watching closes once every folder has answered and is watched, or
+	// watching failed.
 	// Only tests wait on it, so they don't have to sleep until the watcher is ready.
 	watching chan struct{}
 }
@@ -60,6 +71,7 @@ var (
 	_ source.CoverArt     = (*Source)(nil)
 	_ source.Loudness     = (*Source)(nil)
 	_ source.Notices      = (*Source)(nil)
+	_ source.FileLyrics   = (*Source)(nil)
 	_ source.RandomTracks = (*Source)(nil)
 	_ source.TrackPager   = (*Source)(nil)
 	_ source.Ratings      = (*Source)(nil)
@@ -71,6 +83,8 @@ var (
 
 // Factory builds local sources on top of the shared index.
 func Factory(store *library.Store) source.Factory {
+	// One lock per library, shared with the source a rebuild replaces.
+	var locks sync.Map
 	return func(lib source.Library, env source.Env) (source.Source, error) {
 		if len(Folders(lib)) == 0 {
 			return nil, errors.New("a local library needs at least one folder")
@@ -79,20 +93,118 @@ func Factory(store *library.Store) source.Factory {
 		if err != nil {
 			return nil, err
 		}
-		ctx, cancel := context.WithCancel(context.Background())
+		work := lifecycle.New()
 		s := &Source{lib: lib, deep: deep, store: store, coverDir: filepath.Join(env.CacheDir, "covers", lib.ID),
-			meter: env.Meter, ctx: ctx, cancel: cancel, watching: make(chan struct{}), polled: map[string]bool{}}
+			meter: env.Meter, ctx: work.Context(), work: work, watching: make(chan struct{}), polled: map[string]bool{}, open: os.Open, read: readTrack}
+		lock, _ := locks.LoadOrStore(lib.ID, make(chan struct{}, 1))
+		s.indexing = lock.(chan struct{})
 		for _, root := range Folders(lib) {
 			if isPolled(root) {
 				s.polled[root] = true
 			}
 		}
-		s.measure = &loudness.Loop{Meter: env.Meter, Pending: s.pendingMeasure, Save: s.saveMeasure, Spawn: s.spawn}
-		s.checkRoots(ctx)
-		s.spawn(s.watch)
-		// Picks up measurements an earlier run didn't finish.
-		s.startMeasuring()
+		s.measure = &loudness.Loop{Meter: env.Meter, Pending: s.pendingMeasure, Save: s.saveMeasure, Spawn: s.work.Go}
 		return s, nil
+	}
+}
+
+// rootState is a folder's answer to Start's check.
+type rootState struct {
+	root string
+	gone bool
+}
+
+// Start notes the folders that are gone, watches the others and picks up
+// measurements an earlier run didn't finish. It implements library.Starter.
+// A folder on a hung share may never answer: Start waits startWait at most,
+// and the watcher takes later answers.
+func (s *Source) Start() {
+	roots := Folders(s.lib)
+	answers := make(chan rootState, len(roots))
+	unknown := map[string]bool{}
+	for _, root := range roots {
+		unknown[root] = true
+		// Not spawned: Close must not wait for a check that hangs.
+		go func() { answers <- rootState{root, s.looksGone(s.ctx, root)} }()
+	}
+	s.unknown.Store(&unknown)
+	var present []string
+	deadline := time.After(startWait)
+wait:
+	for pending := len(roots); pending > 0; pending-- {
+		select {
+		case a := <-answers:
+			s.answered(a.root)
+			if a.gone {
+				s.markGone(s.ctx, a.root)
+			} else {
+				present = append(present, a.root)
+			}
+		case <-deadline:
+			break wait
+		}
+	}
+	s.work.Go(func() { s.watch(present, answers) })
+	s.startMeasuring()
+}
+
+// lockIndex keeps a scan and the watcher from indexing at once: a scan drops
+// every row it didn't list, also one the watcher added since.
+func (s *Source) lockIndex(ctx context.Context) (unlock func(), err error) {
+	select {
+	case s.indexing <- struct{}{}:
+		return func() { <-s.indexing }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// locked runs f holding the index lock. A hung file system call can't be cancelled, so once ctx ends or the source
+// closes, an f that gets nowhere for stall is left behind with a cancelled context.
+func (s *Source) locked(ctx context.Context, f func(context.Context)) error {
+	unlock, err := s.lockIndex(ctx)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	var beats atomic.Int64
+	work, cancel := context.WithCancel(context.WithValue(ctx, beatsKey{}, &beats))
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		f(work)
+	}()
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+	case <-s.ctx.Done():
+	}
+	tick := time.NewTicker(stall)
+	defer tick.Stop()
+	for last := beats.Load(); ; {
+		select {
+		case <-done:
+			return nil
+		case <-tick.C:
+		}
+		now := beats.Load()
+		if now == last {
+			return cmp.Or(ctx.Err(), errHung)
+		}
+		last = now
+	}
+}
+
+var errHung = errors.New("a folder of the library stopped responding")
+
+type beatsKey struct{}
+
+// beat tells locked that the work under ctx is getting on.
+func beat(ctx context.Context) {
+	if n, ok := ctx.Value(beatsKey{}).(*atomic.Int64); ok {
+		n.Add(1)
 	}
 }
 
@@ -131,17 +243,11 @@ func (s *Source) IndexChanged(before, after map[string]any) bool {
 
 func (s *Source) Library() source.Library { return s.lib }
 
-// spawn runs f in the background for Close to wait on, and reports false
-// without running it once the source has closed.
-func (s *Source) spawn(f func()) bool {
-	s.workMu.Lock()
-	defer s.workMu.Unlock()
-	if s.ctx.Err() != nil {
-		return false
-	}
-	s.work.Go(f)
-	return true
-}
+// stall is how long a scan of a closed or cancelled source may get nowhere.
+var stall = time.Second
+
+// startWait is how long Start waits for the folders to answer.
+var startWait = 500 * time.Millisecond
 
 // closeWait bounds Close: the file a rescan is reading doesn't stop when cancelled.
 const closeWait = 3 * time.Second
@@ -149,17 +255,7 @@ const closeWait = 3 * time.Second
 // Close stops the watcher and the measuring and waits up to closeWait for
 // them, so neither writes to the store after it.
 func (s *Source) Close() error {
-	s.workMu.Lock()
-	s.cancel()
-	s.workMu.Unlock()
-	done := make(chan struct{})
-	go func() {
-		s.work.Wait()
-		close(done)
-	}()
-	select {
-	case <-done:
-	case <-time.After(closeWait):
+	if !s.work.Close(closeWait) {
 		log.Infof("library %s: stopped waiting for background work after %s", s.lib.Name, closeWait)
 	}
 	return nil
@@ -207,6 +303,15 @@ func (s *Source) Cover(ctx context.Context, coverID string, _ int) (string, erro
 // tracks, marked missing: an unmounted drive must not empty the library.
 func (s *Source) Scan(ctx context.Context, progress func(done, total int)) (source.ScanStats, error) {
 	var stats source.ScanStats
+	var scanErr error
+	if err := s.locked(ctx, func(ctx context.Context) { stats, scanErr = s.scan(ctx, progress, nil) }); err != nil {
+		return source.ScanStats{}, err
+	}
+	return stats, scanErr
+}
+
+func (s *Source) scan(ctx context.Context, progress func(done, total int), startRead map[string]bool) (source.ScanStats, error) {
+	var stats source.ScanStats
 	var files, gone []string
 	for _, root := range Folders(s.lib) {
 		if s.looksGone(ctx, root) {
@@ -218,6 +323,9 @@ func (s *Source) Scan(ctx context.Context, progress func(done, total int)) (sour
 			return stats, err
 		}
 		files = append(files, found...)
+		if startRead[root] {
+			gone = append(gone, s.stillAway(ctx, root, found)...)
+		}
 		// Their tracks stay, as missing: they may only be out of reach for now.
 		gone = append(gone, unreadable...)
 	}
@@ -227,7 +335,8 @@ func (s *Source) Scan(ctx context.Context, progress func(done, total int)) (sour
 // looksGone is true for a folder that doesn't exist, or that is empty while
 // the index has tracks in it: an unmounted drive leaves its empty mount point.
 func (s *Source) looksGone(ctx context.Context, dir string) bool {
-	f, err := os.Open(dir)
+	defer beat(ctx)
+	f, err := s.open(dir)
 	if err != nil {
 		return true
 	}
@@ -238,11 +347,24 @@ func (s *Source) looksGone(ctx context.Context, dir string) bool {
 	return s.store.HasTracksUnder(ctx, s.lib.ID, dir)
 }
 
+// A scan writes what it read once it has writeMax files or writeEvery passed.
+const (
+	writeMax   = 500
+	writeEvery = 250 * time.Millisecond
+)
+
+// readFile is a file read and not yet written; track is nil for an unchanged one.
+type readFile struct {
+	path  string
+	track *library.IndexedTrack
+	cover string
+}
+
 // index stores files and drops what's gone below scope; d, when set, gets
 // the ids of the tracks it added, changed and removed.
 func (s *Source) index(ctx context.Context, files, gone, scope []string, progress func(done, total int), d *library.Delta) (source.ScanStats, error) {
 	var stats source.ScanStats
-	stamps, err := s.store.FileStamps(ctx, s.lib.ID)
+	stamps, err := s.stamps(ctx, scope)
 	if err != nil {
 		return stats, err
 	}
@@ -256,12 +378,54 @@ func (s *Source) index(ctx context.Context, files, gone, scope []string, progres
 			return stats, err
 		}
 	}
+	// Files are read with no transaction open, as one on a hung share never returns and every library shares the
+	// database. The last transaction stays open for the regrouping, so readers see the files with their final albums.
+	var read []readFile
+	wrote := time.Now()
+	write := func() error {
+		for _, f := range read {
+			beat(ctx)
+			if f.track == nil {
+				if err := batch.Touch(ctx, f.path); err != nil {
+					return err
+				}
+				continue
+			}
+			if err := batch.PutTrack(ctx, *f.track, f.cover); err != nil {
+				return err
+			}
+			stats.Updated++
+			if d != nil {
+				if _, ok := stamps[f.path]; ok {
+					d.Changed = append(d.Changed, f.track.ID)
+				} else {
+					d.Added = append(d.Added, f.track.ID)
+				}
+			}
+		}
+		read = read[:0]
+		return nil
+	}
+	if err := batch.Commit(); err != nil {
+		return stats, err
+	}
 	covered := make(map[string]bool)
 	kept := make(map[string]bool, len(files))
 	for i, path := range files {
+		beat(ctx)
 		if err := ctx.Err(); err != nil {
-			batch.Abort()
 			return stats, err
+		}
+		if len(read) >= writeMax || len(read) > 0 && time.Since(wrote) >= writeEvery {
+			err := write()
+			if err == nil {
+				err = batch.Commit()
+			}
+			if err != nil {
+				batch.Abort()
+				return stats, err
+			}
+			wrote = time.Now()
 		}
 		if progress != nil && i%50 == 0 {
 			progress(i, len(files))
@@ -274,14 +438,11 @@ func (s *Source) index(ctx context.Context, files, gone, scope []string, progres
 		}
 		stamp := [2]int64{info.Size(), info.ModTime().UnixNano()}
 		if old, ok := stamps[path]; ok && old == stamp {
-			if err := batch.Touch(ctx, path); err != nil {
-				batch.Abort()
-				return stats, err
-			}
+			read = append(read, readFile{path: path})
 			kept[path] = true
 			continue
 		}
-		t, err := readTrack(path)
+		t, err := s.read(path)
 		if err != nil {
 			stats.Failed++
 			continue
@@ -294,19 +455,12 @@ func (s *Source) index(ctx context.Context, files, gone, scope []string, progres
 			covered[t.AlbumID] = cover != ""
 		}
 		t.Size, t.MTime = stamp[0], stamp[1]
-		if err := batch.PutTrack(ctx, t, cover); err != nil {
-			batch.Abort()
-			return stats, err
-		}
+		read = append(read, readFile{path: path, track: &t, cover: cover})
 		kept[path] = true
-		stats.Updated++
-		if d != nil {
-			if _, ok := stamps[path]; ok {
-				d.Changed = append(d.Changed, t.ID)
-			} else {
-				d.Added = append(d.Added, t.ID)
-			}
-		}
+	}
+	if err := write(); err != nil {
+		batch.Abort()
+		return stats, err
 	}
 	if err := batch.Sweep(ctx, scope...); err != nil {
 		batch.Abort()
@@ -330,7 +484,8 @@ func (s *Source) index(ctx context.Context, files, gone, scope []string, progres
 			}
 		}
 	}
-	if progress != nil {
+	// A scan left behind fails here, and reports nothing more.
+	if progress != nil && err == nil {
 		progress(len(files), len(files))
 	}
 	if err == nil {
@@ -338,6 +493,22 @@ func (s *Source) index(ctx context.Context, files, gone, scope []string, progres
 		s.startMeasuring()
 	}
 	return stats, err
+}
+
+// stamps are the indexed files of scope, or of the whole library without one.
+func (s *Source) stamps(ctx context.Context, scope []string) (map[string][2]int64, error) {
+	if len(scope) == 0 {
+		return s.store.FileStamps(ctx, s.lib.ID)
+	}
+	out := map[string][2]int64{}
+	for _, p := range scope {
+		under, err := s.store.FileStampsUnder(ctx, s.lib.ID, p)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(out, under)
+	}
+	return out, nil
 }
 
 // regroup groups the albums of every folder with a file added, changed or
@@ -353,6 +524,7 @@ func (s *Source) regroup(ctx context.Context, batch *library.Batch) ([]string, e
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
+		beat(ctx)
 		tracks, err := batch.FolderTracks(ctx, dir)
 		if err != nil {
 			return nil, err
@@ -577,6 +749,7 @@ func walkAudio(ctx context.Context, root string, deep bool, visit func(path stri
 			}
 			return nil
 		}
+		beat(ctx)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}

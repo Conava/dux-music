@@ -145,22 +145,13 @@ Item {
                     spacing: Theme.spacingM
 
                     SurfaceCard.Preview {
-                        id: viewPreview
                         objectName: "fullViewPreview"
                         width: parent.width
                         height: playerCard.previewHeight
-                        // built after the page's first frame, so the page opens no slower for it
-                        property bool ready: false
-                        preview: ready ? fullPreview : null
+                        preview: fullPreview
                         previewSize: Qt.size(PlayerMetrics.fullPreviewWidth, PlayerMetrics.fullPreviewHeight)
-
-                        FrameAnimation {
-                            running: viewPreview.showing && !viewPreview.ready
-                            onTriggered: {
-                                if (currentFrame > 1)
-                                    viewPreview.ready = true;
-                            }
-                        }
+                        // it takes several frames to build
+                        asynchronous: true
                     }
 
                     StyledText {
@@ -216,18 +207,21 @@ Item {
                 keywords: "defaults"
                 iconName: "restart_alt"
                 clickable: true
-                onClicked: resetDialog.ask()
+                onClicked: (resetDialog.get() as ConfirmDialog).ask()
             }
         }
     }
 
-    ConfirmDialog {
+    OnDemand {
         id: resetDialog
-        host: root
-        title: I18n.tr("Reset now playing?", "reset now playing confirmation title")
-        supportingText: I18n.tr("Resets the player and the full view.", "reset now playing confirmation")
-        confirmText: I18n.tr("Reset", "button that restores the defaults")
-        onConfirmed: root.resetAll()
+
+        ConfirmDialog {
+            host: root
+            title: I18n.tr("Reset now playing?", "reset now playing confirmation title")
+            supportingText: I18n.tr("Resets the player and the full view.", "reset now playing confirmation")
+            confirmText: I18n.tr("Reset", "button that restores the defaults")
+            onConfirmed: root.resetAll()
+        }
     }
 
     Loader {

@@ -217,3 +217,15 @@ func TestSetKeepsUnknownKeysInsideNestedSettings(t *testing.T) {
 		assert.Equal(t, true, nested["enabled"], key)
 	}
 }
+
+func TestTheCheckForNewReleasesIsOnUntilTurnedOff(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	require.NoError(t, err)
+	assert.True(t, s.Get().CheckNewReleases)
+	_, err = s.Set(map[string]any{"checkNewReleases": "false"})
+	require.NoError(t, err)
+	s, err = Open(dir)
+	require.NoError(t, err)
+	assert.False(t, s.Get().CheckNewReleases)
+}

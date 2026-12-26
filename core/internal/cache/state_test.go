@@ -12,7 +12,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/Conava/dux-music/core/internal/holdoff"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 	"github.com/Conava/dux-music/core/internal/transfer"
 )
 
@@ -128,13 +130,16 @@ func (e *env) track(t *testing.T, lib, id string) transfer.Track {
 func (e *env) eventually(t *testing.T, want transfer.Item) {
 	t.Helper()
 	require.EventuallyWithT(t, func(ct *assert.CollectT) { assert.Equal(ct, want, e.item(t, want.Library, want.Kind, want.ID)) },
-		10*time.Second, 5*time.Millisecond)
+		testenv.Wait, 5*time.Millisecond)
 }
 
 func TestALibraryWithoutAnAccountKeepsAlbumsPlaylistsAndArtists(t *testing.T) {
+	s := testenv.NewSteps(t)
 	ctx := context.Background()
 	e := setup(t, "", nil, nil)
 	lib := e.addOnline(t)
+
+	s.Step("each kind of rule keeps its tracks and says so, and lets go of them")
 	for _, tt := range []struct {
 		kind, id, name string
 		tracks         []string
@@ -143,21 +148,31 @@ func TestALibraryWithoutAnAccountKeepsAlbumsPlaylistsAndArtists(t *testing.T) {
 		{KindPlaylist, "P", "List P", []string{"b", "d"}},
 		{KindArtist, "R", "Artist R", []string{"a", "c", "x"}},
 	} {
-		require.NoError(t, e.c.AddRule(ctx, lib, Rule{Kind: tt.kind, ID: tt.id}))
-		e.settle(t)
-		assert.ElementsMatch(t, tt.tracks, cached(t, e.c), tt.kind)
-		assert.Equal(t, transfer.Item{Ref: transfer.Ref{Library: lib, Kind: tt.kind, ID: tt.id}, Name: tt.name, State: transfer.Done,
-			Done: len(tt.tracks), Total: len(tt.tracks), Limited: tt.kind == KindArtist}, e.item(t, lib, tt.kind, tt.id))
-		require.NoError(t, e.c.RemoveRule(ctx, lib, Rule{Kind: tt.kind, ID: tt.id}))
-		e.settle(t)
-		assert.Equal(t, transfer.Idle, e.item(t, lib, tt.kind, tt.id).State)
+		require.NoError(s, e.c.AddRule(ctx, lib, Rule{Kind: tt.kind, ID: tt.id}))
+		e.settle(s.T)
+		assert.ElementsMatch(s, tt.tracks, cached(s.T, e.c), tt.kind)
+		assert.Equal(s, transfer.Item{Ref: transfer.Ref{Library: lib, Kind: tt.kind, ID: tt.id}, Name: tt.name, State: transfer.Done,
+			Done: len(tt.tracks), Total: len(tt.tracks), Limited: tt.kind == KindArtist}, e.item(s.T, lib, tt.kind, tt.id))
+		require.NoError(s, e.c.RemoveRule(ctx, lib, Rule{Kind: tt.kind, ID: tt.id}))
+		e.settle(s.T)
+		assert.Equal(s, transfer.Idle, e.item(s.T, lib, tt.kind, tt.id).State)
 	}
-	assert.Error(t, e.c.AddRule(ctx, lib, Rule{Kind: KindEverything}), "there is no library to keep")
+	assert.Error(s, e.c.AddRule(ctx, lib, Rule{Kind: KindEverything}), "there is no library to keep")
+
+	s.Step("a playlist of this device has a state too")
+	e.c.cfg.LocalPlaylist = func(context.Context, string) ([]source.Track, error) {
+		return []source.Track{{Library: e.lib, ID: "a"}, {Library: lib, ID: "x"}}, nil
+	}
+	require.NoError(s, e.c.AddRule(ctx, "", playlist("mix")))
+	e.settle(s.T)
+	assert.Equal(s, transfer.Item{Ref: transfer.Ref{Kind: KindPlaylist, ID: "mix"}, State: transfer.Done, Done: 2, Total: 2}, e.item(s.T, "", KindPlaylist, "mix"))
 }
 
 // No sync brings news of a library without an account, so time does. A list
 // that couldn't be read is read again sooner, and nothing is lost meanwhile.
+// A library that syncs is left to its sync.
 func TestRulesOfALibraryThatNeverSyncsAreCheckedAgain(t *testing.T) {
+	s := testenv.NewSteps(t)
 	ctx := context.Background()
 	e := setup(t, "", nil, nil)
 	lib := e.addOnline(t)
@@ -166,18 +181,30 @@ func TestRulesOfALibraryThatNeverSyncsAreCheckedAgain(t *testing.T) {
 	e.drain(t)
 	check := func(after time.Duration) []string {
 		e.c.recheck(ctx, time.Now().Add(after))
-		e.drain(t)
-		return cached(t, e.c)
+		e.drain(s.T)
+		return cached(s.T, e.c)
 	}
-	e.cat.set(func(c *catalog) { c.playlists["P"] = []string{"b", "d", "n"} })
-	assert.ElementsMatch(t, []string{"b", "d"}, check(recheckEvery-time.Minute))
-	assert.ElementsMatch(t, []string{"b", "d", "n"}, check(recheckEvery+time.Minute))
 
+	s.Step("the list is read again once its time has come")
+	e.cat.set(func(c *catalog) { c.playlists["P"] = []string{"b", "d", "n"} })
+	assert.ElementsMatch(s, []string{"b", "d"}, check(holdoff.RecheckEvery-time.Minute))
+	assert.ElementsMatch(s, []string{"b", "d", "n"}, check(holdoff.RecheckEvery+time.Minute))
+
+	s.Step("a list that fails loses nothing and is read again sooner")
 	e.cat.set(func(c *catalog) { c.playlists["P"] = []string{"z"}; c.fail = true })
-	assert.ElementsMatch(t, []string{"b", "d", "n"}, check(recheckEvery+time.Minute))
+	assert.ElementsMatch(s, []string{"b", "d", "n"}, check(holdoff.RecheckEvery+time.Minute))
 	e.cat.set(func(c *catalog) { c.fail = false })
-	assert.ElementsMatch(t, []string{"b", "d", "n"}, check(recheckTick-time.Minute))
-	assert.Equal(t, []string{"z"}, check(recheckTick+time.Minute))
+	assert.ElementsMatch(s, []string{"b", "d", "n"}, check(holdoff.RecheckTick-time.Minute))
+	assert.Equal(s, []string{"z"}, check(holdoff.RecheckTick+time.Minute))
+
+	s.Step("a library that syncs is not read again")
+	synced, err := e.m.Add(ctx, "syncing", "Syncing", map[string]any{}, nil)
+	require.NoError(s, err)
+	e.setRules(s.T, Rule{Kind: KindPlaylist, ID: "A1", Library: synced.ID})
+	e.c.Sync(ctx, synced.ID, all)
+	require.Equal(s, 1, e.cat.reads("A1"))
+	e.c.recheck(ctx, time.Now().Add(48*time.Hour))
+	assert.Equal(s, 1, e.cat.reads("A1"))
 }
 
 // Nobody gets an age-restricted track without an account: it is left out, the
@@ -194,7 +221,7 @@ func TestATrackOutOfReachIsSkippedWithItsReason(t *testing.T) {
 	e.c.Start()
 	require.NoError(t, e.c.AddRule(ctx, lib, album("A1")))
 	it := transfer.Item{Ref: transfer.Ref{Library: lib, Kind: KindAlbum, ID: "A1"}, Name: "Album A1", State: transfer.Done, Done: 1, Total: 3}
-	require.Eventually(t, func() bool { return len(e.item(t, lib, KindAlbum, "A1").Skipped) == 2 }, 10*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return len(e.item(t, lib, KindAlbum, "A1").Skipped) == 2 }, testenv.Wait, 5*time.Millisecond)
 	got := e.item(t, lib, KindAlbum, "A1")
 	assert.ElementsMatch(t, []transfer.Skip{{Code: "ageRestricted", Count: 1}, {Code: "trackUnavailable", Count: 1}}, got.Skipped)
 	got.Skipped = nil
@@ -230,7 +257,10 @@ func TestStateFollowsTheQueue(t *testing.T) {
 	e.c.Start()
 	require.NoError(t, e.c.AddRule(ctx, e.lib, album("A1")))
 	ref := transfer.Ref{Library: e.lib, Kind: KindAlbum, ID: "A1"}
-	require.Eventually(t, func() bool { return e.track(t, e.lib, "a").State == transfer.Active }, 5*time.Second, time.Millisecond)
+	// Once the server has the request: a is Active before its stream is looked up,
+	// which the refusal below would still reach.
+	require.Eventually(t, func() bool { return e.hits("a") == 1 }, testenv.Wait, time.Millisecond)
+	assert.Equal(t, transfer.Active, e.track(t, e.lib, "a").State)
 	assert.Equal(t, transfer.Item{Ref: ref, State: transfer.Active, Total: 2}, e.item(t, e.lib, KindAlbum, "A1"))
 	assert.Equal(t, transfer.Pending, e.track(t, e.lib, "b").State)
 	assert.Equal(t, transfer.Idle, e.track(t, e.lib, "c").State)
@@ -245,11 +275,11 @@ func TestStateFollowsTheQueue(t *testing.T) {
 		return slices.ContainsFunc(seen, func(x transfer.Item) bool { return assert.ObjectsAreEqual(it, x) })
 	}
 	waits := transfer.Item{Ref: ref, State: transfer.Waiting, Code: "botCheck", Done: 1, Total: 2}
-	require.Eventually(t, func() bool { return told(waits) }, 5*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return told(waits) }, testenv.Wait, time.Millisecond)
 	e.cat.set(func(c *catalog) { c.refuse, c.wait = nil, 0 })
 	done := transfer.Item{Ref: ref, State: transfer.Done, Done: 2, Total: 2}
 	e.eventually(t, done)
-	require.Eventually(t, func() bool { return told(done) }, 5*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return told(done) }, testenv.Wait, time.Millisecond)
 	time.Sleep(200 * time.Millisecond) // the last event
 	mu.Lock()
 	events := len(at)
@@ -261,18 +291,6 @@ func TestStateFollowsTheQueue(t *testing.T) {
 	mu.Lock()
 	assert.Len(t, at, events, "nothing is reported while nothing changes")
 	mu.Unlock()
-}
-
-func TestAPlaylistOfThisDeviceHasAState(t *testing.T) {
-	ctx := context.Background()
-	e := setup(t, "", nil, nil)
-	lib := e.addOnline(t)
-	e.c.cfg.LocalPlaylist = func(context.Context, string) ([]source.Track, error) {
-		return []source.Track{{Library: e.lib, ID: "a"}, {Library: lib, ID: "x"}}, nil
-	}
-	require.NoError(t, e.c.AddRule(ctx, "", playlist("mix")))
-	e.settle(t)
-	assert.Equal(t, transfer.Item{Ref: transfer.Ref{Kind: KindPlaylist, ID: "mix"}, State: transfer.Done, Done: 2, Total: 2}, e.item(t, "", KindPlaylist, "mix"))
 }
 
 // A server that went away holds its downloads up and loses none.
@@ -296,7 +314,8 @@ func TestDownloadsWaitForAServerThatIsAway(t *testing.T) {
 func TestAnOutageFailsNoTrackAndABadFileAlone(t *testing.T) {
 	e := setup(t, "", nil, nil)
 	lib, _ := e.addPlain(t)
-	e.c.board.Plain, e.c.tally.First = 2*time.Millisecond, 2*time.Millisecond
+	// The wait doubles with each failure, of which the outage makes a dozen or so.
+	e.c.board.Plain, e.c.tally.First = 2*time.Millisecond, 20*time.Microsecond
 	e.cat.set(func(c *catalog) { c.albums["A1"] = []string{"a", "b", "c", "d"}; c.down = true })
 	e.setRules(t, Rule{Kind: KindAlbum, ID: "A1", Library: lib})
 	e.c.Start()
@@ -309,23 +328,23 @@ func TestAnOutageFailsNoTrackAndABadFileAlone(t *testing.T) {
 		})
 		return n
 	}
-	require.Eventually(t, func() bool { return hits() > 8 }, 10*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return hits() > 8 }, testenv.Wait, time.Millisecond)
 	ref := transfer.Ref{Library: lib, Kind: KindAlbum, ID: "A1"}
 	e.eventually(t, transfer.Item{Ref: ref, State: transfer.Waiting, Code: "noConnection", Total: 4})
 	// One that gets through doesn't end the outage for the others.
 	e.cat.set(func(c *catalog) { c.spared = "b" })
-	require.Eventually(t, func() bool { return len(cached(t, e.c)) == 1 }, 10*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return len(cached(t, e.c)) == 1 }, testenv.Wait, time.Millisecond)
 	before := hits()
-	require.Eventually(t, func() bool { return hits() > before+12 }, 20*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return hits() > before+12 }, 20*testenv.Wait, time.Millisecond)
 	assert.Empty(t, e.item(t, lib, KindAlbum, "A1").Skipped)
 	e.cat.set(func(c *catalog) { c.down, c.bad = false, map[string]bool{"a": true} })
 	e.eventually(t, transfer.Item{Ref: ref, State: transfer.Done, Done: 3, Total: 4, Skipped: []transfer.Skip{{Code: codeFailed, Count: 1}}})
 
 	e.cat.set(func(c *catalog) { c.bad = nil })
 	ctx := context.Background()
-	e.c.recheck(ctx, time.Now().Add(recheckTick-time.Minute))
+	e.c.recheck(ctx, time.Now().Add(holdoff.RecheckTick-time.Minute))
 	assert.Len(t, cached(t, e.c), 3)
-	e.c.recheck(ctx, time.Now().Add(recheckTick+time.Minute))
+	e.c.recheck(ctx, time.Now().Add(holdoff.RecheckTick+time.Minute))
 	e.eventually(t, transfer.Item{Ref: ref, State: transfer.Done, Done: 4, Total: 4})
 }
 
@@ -339,10 +358,10 @@ func TestAFaultOfOneFileHoldsNoServiceWithAGate(t *testing.T) {
 	e.setRules(t, Rule{Kind: KindAlbum, ID: "A1", Library: lib})
 	e.c.Start()
 	e.c.Sync(context.Background(), lib, all)
-	require.Eventually(t, func() bool { return len(cached(t, e.c)) == 1 && e.track(t, lib, "a").State == transfer.Skipped }, 5*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return len(cached(t, e.c)) == 1 && e.track(t, lib, "a").State == transfer.Skipped }, testenv.Wait, time.Millisecond)
 	e.cat.set(func(c *catalog) { c.bad = nil })
-	e.c.recheck(context.Background(), time.Now().Add(recheckTick+time.Minute))
-	require.Eventually(t, func() bool { return len(cached(t, e.c)) == 2 }, 5*time.Second, time.Millisecond)
+	e.c.recheck(context.Background(), time.Now().Add(holdoff.RecheckTick+time.Minute))
+	require.Eventually(t, func() bool { return len(cached(t, e.c)) == 2 }, testenv.Wait, time.Millisecond)
 }
 
 // The first empty answer for a playlist can be a fault of the service; the
@@ -356,16 +375,16 @@ func TestAPlaylistIsEmptyOnlyTheSecondTime(t *testing.T) {
 	e.drain(t)
 	full := []string{"b", "d"}
 	e.cat.set(func(c *catalog) { c.playlists["P"] = nil })
-	e.c.recheck(ctx, time.Now().Add(recheckEvery+time.Minute))
+	e.c.recheck(ctx, time.Now().Add(holdoff.RecheckEvery+time.Minute))
 	assert.ElementsMatch(t, full, cached(t, e.c))
 	e.c.Sync(ctx, lib, all)
 	assert.ElementsMatch(t, full, cached(t, e.c), "an edit right after is no look")
 	e.cat.set(func(c *catalog) { c.playlists["P"] = full })
-	e.c.recheck(ctx, time.Now().Add(recheckEvery))
+	e.c.recheck(ctx, time.Now().Add(holdoff.RecheckEvery))
 	e.cat.set(func(c *catalog) { c.playlists["P"] = nil })
-	e.c.recheck(ctx, time.Now().Add(recheckEvery))
+	e.c.recheck(ctx, time.Now().Add(holdoff.RecheckEvery))
 	assert.ElementsMatch(t, full, cached(t, e.c), "it had tracks in between")
-	e.c.recheck(ctx, time.Now().Add(recheckEvery))
+	e.c.recheck(ctx, time.Now().Add(holdoff.RecheckEvery))
 	assert.Empty(t, cached(t, e.c))
 }
 
@@ -376,7 +395,7 @@ func TestAnIndexFromBeforeSkippedTracksKeepsTheGivenUp(t *testing.T) {
 		_, err := e.c.db.Exec(q)
 		require.NoError(t, err)
 	}
-	_, err := e.c.db.Exec(migrations[len(migrations)-1])
+	_, err := e.c.db.Exec(migrations[len(migrations)-2])
 	require.NoError(t, err)
 	codes, err := column(ctx, e.c.db, "SELECT code FROM skipped WHERE library_id = 'l' AND id = 'old'")
 	require.NoError(t, err)
@@ -392,7 +411,7 @@ func TestAnEmptyAnswerDeletesNoCopies(t *testing.T) {
 	e.c.Sync(ctx, lib, all)
 	e.drain(t)
 	e.cat.set(func(c *catalog) { c.albums["A1"] = nil })
-	e.c.recheck(ctx, time.Now().Add(recheckEvery+time.Minute))
+	e.c.recheck(ctx, time.Now().Add(holdoff.RecheckEvery+time.Minute))
 	e.drain(t)
 	assert.ElementsMatch(t, []string{"a", "b"}, cached(t, e.c))
 }
@@ -408,7 +427,7 @@ func TestAFailingRuleIsReadLessAndLessOften(t *testing.T) {
 	good := e.cat.reads("P")
 	var runs []time.Duration
 	last := time.Duration(0)
-	for at := recheckTick; at < recheckEvery; at += recheckTick {
+	for at := holdoff.RecheckTick; at < holdoff.RecheckEvery; at += holdoff.RecheckTick {
 		before := e.cat.reads("gone")
 		// Every read is noted at the time of the test, so ages count from the last.
 		e.c.recheck(ctx, time.Now().Add(at-last+time.Second))
@@ -418,18 +437,6 @@ func TestAFailingRuleIsReadLessAndLessOften(t *testing.T) {
 	}
 	assert.Equal(t, []time.Duration{15 * time.Minute, 45 * time.Minute, 105 * time.Minute, 225 * time.Minute, 465 * time.Minute}, runs)
 	assert.Equal(t, good, e.cat.reads("P"))
-}
-
-func TestOnlyLibrariesThatNeverSyncAreReadAgain(t *testing.T) {
-	ctx := context.Background()
-	e := setup(t, "", nil, nil)
-	lib, err := e.m.Add(ctx, "syncing", "Syncing", map[string]any{}, nil)
-	require.NoError(t, err)
-	e.setRules(t, Rule{Kind: KindPlaylist, ID: "P", Library: lib.ID})
-	e.c.Sync(ctx, lib.ID, all)
-	require.Equal(t, 1, e.cat.reads("P"))
-	e.c.recheck(ctx, time.Now().Add(48*time.Hour))
-	assert.Equal(t, 1, e.cat.reads("P"))
 }
 
 // Every read of a catalog takes its turn among the downloads.
@@ -450,21 +457,42 @@ func TestListingForARuleIsPaced(t *testing.T) {
 	}
 }
 
-// A rule that is removed while its tracks are being listed downloads none.
-func TestARuleRemovedDuringItsSyncKeepsNothing(t *testing.T) {
+// A rule that is removed while its tracks are being listed or queued
+// downloads none, and removing the library drops its copies.
+func TestARemovedRuleOrLibraryStopsItsDownloads(t *testing.T) {
+	s := testenv.NewSteps(t)
 	ctx := context.Background()
 	e := setup(t, "", nil, nil)
+
+	s.Step("a rule removed during its sync keeps nothing")
 	e.setRules(t, album("A1"))
 	listing, removed := make(chan struct{}), make(chan struct{})
 	e.cat.set(func(c *catalog) { c.atList = func() { close(listing); <-removed } })
 	done := make(chan struct{})
 	go func() { e.c.Sync(ctx, e.lib, all); close(done) }()
 	<-listing
-	require.NoError(t, e.c.RemoveRule(ctx, e.lib, album("A1")))
+	require.NoError(s, e.c.RemoveRule(ctx, e.lib, album("A1")))
 	close(removed)
 	<-done
-	e.drain(t)
-	assert.Empty(t, cached(t, e.c))
+	e.drain(s.T)
+	assert.Empty(s, cached(s.T, e.c))
+
+	s.Step("removing a rule empties its queue")
+	e.cat.set(func(c *catalog) { c.atList = nil })
+	e.setRules(s.T, album("A1"))
+	e.c.Sync(ctx, e.lib, all)
+	require.NoError(s, e.c.RemoveRule(ctx, e.lib, album("A1")))
+	e.c.mu.Lock()
+	assert.Empty(s, e.c.queue)
+	e.c.mu.Unlock()
+
+	s.Step("removing the library drops its copies")
+	require.NoError(s, e.c.fetch(ctx, job{track: source.Track{Library: e.lib, ID: "a"}}))
+	st, ok := e.c.Cached(ctx, source.Ref{Library: e.lib, ID: "a"})
+	require.True(s, ok)
+	require.NoError(s, e.m.Remove(ctx, e.lib))
+	assert.Empty(s, cached(s.T, e.c))
+	assert.NoFileExists(s, st.URL)
 }
 
 // A list of favorites that failed is read again without a change of them.
@@ -475,11 +503,11 @@ func TestFailedFavoritesAreReadAgain(t *testing.T) {
 	e.cat.set(func(c *catalog) { c.fail = true })
 	e.c.Sync(ctx, e.lib, all)
 	e.cat.set(func(c *catalog) { c.fail = false })
-	e.c.recheck(ctx, time.Now().Add(recheckTick+time.Minute))
+	e.c.recheck(ctx, time.Now().Add(holdoff.RecheckTick+time.Minute))
 	e.drain(t)
 	require.Equal(t, []string{"e"}, cached(t, e.c))
 	e.cat.set(func(c *catalog) { c.favs = []string{"e", "f"} })
-	e.c.recheck(ctx, time.Now().Add(recheckEvery+time.Minute))
+	e.c.recheck(ctx, time.Now().Add(holdoff.RecheckEvery+time.Minute))
 	e.drain(t)
 	assert.Equal(t, []string{"e"}, cached(t, e.c), "one that worked isn't")
 }
@@ -500,7 +528,7 @@ func TestWholeLibrariesAndFavoritesAreReadInTurns(t *testing.T) {
 			failed := 2 // the list and A2, and A1 when it came first
 			e.cat.set(func(c *catalog) { failed = len(c.listedAt); c.refused = "" })
 			read := e.cat.reads("A1")
-			e.c.recheck(ctx, time.Now().Add(recheckTick+time.Minute))
+			e.c.recheck(ctx, time.Now().Add(holdoff.RecheckTick+time.Minute))
 			e.cat.mu.Lock()
 			at := e.cat.listedAt
 			e.cat.mu.Unlock()
@@ -540,7 +568,7 @@ func TestARemovedRuleLeavesNothingBehind(t *testing.T) {
 	e.setRules(t, Rule{Kind: KindFavorites})
 	e.c.Sync(ctx, e.lib, all)
 	e.setRules(t, Rule{Kind: KindFavorites, Library: two})
-	e.c.recheck(ctx, time.Now().Add(recheckTick+time.Minute))
+	e.c.recheck(ctx, time.Now().Add(holdoff.RecheckTick+time.Minute))
 	assert.Empty(t, e.c.lists)
 
 	ref := source.Ref{Library: e.lib, ID: "a"}
@@ -567,7 +595,7 @@ func TestAFilterOnTheScreenPrunesNoOfflineCopyOfAnArtist(t *testing.T) {
 	src, err := e.m.Get(lib)
 	require.NoError(t, err)
 	src.(*online).hidden.Store("c")
-	e.c.recheck(ctx, time.Now().Add(recheckEvery+time.Minute))
+	e.c.recheck(ctx, time.Now().Add(holdoff.RecheckEvery+time.Minute))
 	e.drain(t)
 	assert.ElementsMatch(t, []string{"a", "c", "x"}, cached(t, e.c), "the rule read the whole list")
 }

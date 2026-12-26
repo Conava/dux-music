@@ -2,8 +2,11 @@ package main
 
 import (
 	"context"
+	"errors"
 	"math"
 	"path/filepath"
+	"strconv"
+	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
 
@@ -20,41 +23,30 @@ import (
 // Caching of server tracks: copies in $XDG_CACHE_HOME/dmusic/tracks play
 // before the stream and while the server is unreachable.
 func init() {
+	f, _ := cacheFeature()
+	addFeature(f)
+}
+
+// cacheFeature is the feature, and the cache once it has started.
+func cacheFeature() (feature, func() *cache.Cache) {
 	var c *cache.Cache
 	favorites := cache.Burst{Run: func(ctx context.Context, lib string) { c.Favorited(ctx, lib) },
 		Spawn: func(f func()) bool { return c.Spawn(f) }}
-	addFeature(feature{
+	return feature{
 		register: func(r *ipc.Registry, d *daemon) { cache.Register(r, func() *cache.Cache { return c }) },
 		start: func(d *daemon) error {
 			opened, err := cache.Open(d.Ctx, cache.Config{Dir: filepath.Join(d.CacheDir, "tracks"), ConfigDir: d.ConfigDir,
-				Libraries: d.Libraries, Meter: d.Libraries.Meter(), Publish: d.Bus.Publish,
-				LocalPlaylist: func(ctx context.Context, id string) ([]source.Track, error) {
-					svc := localPlaylists.Load()
-					if svc == nil {
-						return nil, nil
-					}
-					p, err := svc.Get(ctx, id)
-					return p.Tracks, err
-				},
-				MostPlayed: func(ctx context.Context) ([]source.Track, error) {
-					h, ok := d.Stats.(*history.Store)
-					if !ok {
-						return nil, nil
-					}
-					top, err := h.Top(ctx, source.ItemTrack, math.MaxInt, false)
-					out := make([]source.Track, 0, len(top))
-					for _, c := range top {
-						out = append(out, *c.Track)
-					}
-					return out, err
-				},
+				Libraries: d.Libraries, Meter: d.Libraries.Meter(), Publish: d.Bus.Publish, HasSubscriber: d.Bus.HasSubscriber,
+				LocalPlaylist:  localPlaylistTracks,
+				MostPlayed:     mostPlayedTracks,
+				CountsComplete: countsComplete,
 				Prefetched: func(ref source.Ref) {
 					if err := d.Player.StreamReady(d.Ctx, ref); err != nil {
 						log.Debugf("prefetch: %v", err)
 					}
 				},
 				CopyLoaded:   d.Player.CopyLoaded,
-				WatchMetered: library.WatchMetered})
+				WatchMetered: d.Metered.Watch})
 			if err != nil {
 				log.Warnf("track cache unavailable: %v", err)
 				return nil
@@ -64,6 +56,9 @@ func init() {
 			c.Start()
 			prefs := d.Settings.Get()
 			c.SetPrefetch(d.Ctx, prefs.PrefetchOnMetered)
+			// Closed as the first sync begins, which covers the library changes
+			// before it: one synced earlier, without all lists, isn't synced again.
+			begun := make(chan struct{})
 			var last source.Ref
 			haveQueue := false
 			d.Bus.On(d.Ctx, func(topic string, data any) {
@@ -99,10 +94,11 @@ func init() {
 					}
 				case ipc.TopicPlaylists:
 					m := data.(map[string]string)
-					c.Spawn(func() { c.PlaylistChanged(d.Ctx, m["library"], m["id"]) })
+					removed, _ := strconv.Atoi(m["removed"])
+					c.Spawn(func() { c.PlaylistChanged(d.Ctx, m["library"], m["id"], removed) })
 				case history.Topic:
-					if t, ok := data.(map[string]any)["track"].(source.Track); ok {
-						c.Spawn(func() { c.HistoryChanged(d.Ctx, t.Library) })
+					if lib := countedIn(data); lib != "" {
+						c.Spawn(func() { c.HistoryChanged(d.Ctx, lib) })
 					}
 				case playlists.Topic:
 					if id, _ := data.(map[string]any)["id"].(string); id != "" {
@@ -112,7 +108,11 @@ func init() {
 					ev := data.(map[string]any)
 					switch ev["type"] {
 					case "changed":
-						c.Spawn(func() { c.LibrariesChanged(d.Ctx) })
+						select {
+						case <-begun:
+							c.Spawn(func() { c.LibrariesChanged(d.Ctx) })
+						default:
+						}
 					case "signedIn":
 						if lib, _ := ev["library"].(string); lib != "" {
 							c.SignedIn(d.Ctx, lib)
@@ -127,7 +127,28 @@ func init() {
 				}
 			}, player.TopicStatus, player.TopicLoaded, player.TopicQueue, ipc.TopicSettings, ipc.TopicMarks, library.TopicLibraries,
 				playlists.Topic, ipc.TopicPlaylists, history.Topic)
-			c.Spawn(func() { c.LibrariesChanged(d.Ctx) })
+			wait := cacheStartWait
+			c.Spawn(func() {
+				// The lists the cache reads come with features that start after it.
+				late := false
+				select {
+				case <-d.ready:
+				case <-time.After(wait):
+					late = true
+				case <-d.Ctx.Done():
+					return
+				}
+				close(begun)
+				c.LibrariesChanged(d.Ctx)
+				if !late {
+					return
+				}
+				select {
+				case <-d.ready:
+					c.Resync(d.Ctx)
+				case <-d.Ctx.Done():
+				}
+			})
 			return nil
 		},
 		stop: func() {
@@ -135,7 +156,7 @@ func init() {
 				c.Close()
 			}
 		},
-	})
+	}, func() *cache.Cache { return c }
 }
 
 // favoritesChange is the library whose favorites a marks event changed, empty
@@ -150,3 +171,46 @@ func favoritesChange(data any) (lib string, reset bool) {
 	}
 	return lib, reset && lib != ""
 }
+
+// An error, never an empty list: the cache deletes what an empty list no longer holds.
+func localPlaylistTracks(ctx context.Context, id string) ([]source.Track, error) {
+	svc := localPlaylists.Load()
+	if svc == nil {
+		return nil, errors.New("the local playlists aren't available")
+	}
+	p, err := svc.Get(ctx, id)
+	return p.Tracks, err
+}
+
+func mostPlayedTracks(ctx context.Context) ([]source.Track, error) {
+	h := historyStore.Load()
+	if h == nil {
+		return nil, errors.New("the play history isn't available")
+	}
+	top, err := h.Top(ctx, source.ItemTrack, math.MaxInt, false)
+	out := make([]source.Track, 0, len(top))
+	for _, c := range top {
+		out = append(out, *c.Track)
+	}
+	return out, err
+}
+
+// countsComplete says whether the history's top list holds a server's own play
+// counts. Ask before mostPlayedTracks, which starts the read.
+func countsComplete(ctx context.Context, library string) bool {
+	h := historyStore.Load()
+	return h != nil && h.Counted(ctx, library)
+}
+
+// countedIn is the library whose play counts a history event moved, "" for none.
+func countedIn(data any) string {
+	m, _ := data.(map[string]any)
+	if t, ok := m["track"].(source.Track); ok {
+		return t.Library
+	}
+	lib, _ := m["library"].(string)
+	return lib
+}
+
+// cacheStartWait is how long the first sync waits for a start that hangs.
+var cacheStartWait = 30 * time.Second

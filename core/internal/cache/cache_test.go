@@ -21,6 +21,8 @@ import (
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/loudness"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
+	"github.com/Conava/dux-music/core/internal/transfer"
 )
 
 // server is a remote library whose every track is 40 bytes of its id.
@@ -38,6 +40,8 @@ type catalog struct {
 	playlists map[string][]string
 	favs      []string
 	fail      bool
+	// answered runs after the favorites were read, before the answer is sent.
+	answered func()
 	// audio maps a track id to a file served instead of the 40 bytes.
 	audio map[string]string
 	// hits counts the downloads of each track; a track in hold is sent
@@ -131,12 +135,16 @@ func (s *server) SetFavorite(context.Context, string, string, bool) error { retu
 func (s *server) Favorites(context.Context) (source.SearchResult, error) {
 	s.list("favorites")
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	res := source.SearchResult{Tracks: s.tracks(s.favs)}
 	for _, id := range s.favAlbums {
 		res.Albums = append(res.Albums, source.Album{ID: id})
 	}
-	return res, s.err()
+	answered, err := s.answered, s.err()
+	s.mu.Unlock()
+	if answered != nil {
+		answered()
+	}
+	return res, err
 }
 func (s *server) Artists(context.Context) ([]source.Artist, error) { return nil, nil }
 func (s *server) Albums(_ context.Context, artist string) ([]source.Album, error) {
@@ -241,7 +249,9 @@ func setup(t *testing.T, dir string, libCfg map[string]any, prep func(e *env)) *
 		_, _ = w.Write([]byte(strings.Repeat(r.URL.Path[1:], 40)[:40]))
 	}))
 	t.Cleanup(srv.Close)
-	store, err := library.Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	libraryDB := filepath.Join(t.TempDir(), "library.db")
+	testenv.Template(t, "library", libraryDB, func(path string) (*library.Store, error) { return library.Open(ctx, path) })
+	store, err := library.Open(ctx, libraryDB)
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	reg := source.Registry{"fake": func(lib source.Library, _ source.Env) (source.Source, error) {
@@ -266,6 +276,10 @@ func setup(t *testing.T, dir string, libCfg map[string]any, prep func(e *env)) *
 	}
 	if dir == "" {
 		dir = filepath.Join(t.TempDir(), "tracks")
+		require.NoError(t, os.Mkdir(dir, 0o700))
+		testenv.Template(t, "cache", filepath.Join(dir, "index.db"), func(path string) (*library.DB, error) {
+			return library.OpenDB(ctx, path, migrations)
+		})
 	}
 	e := &env{m: m, lib: lib.ID, cat: cat, cfgDir: t.TempDir()}
 	if prep != nil {
@@ -371,23 +385,36 @@ func TestKeepNeedsNoRoomOrEveryTrack(t *testing.T) {
 	}
 }
 
-// A copy no download finished is fetched by the next sync; clearing ends it.
+// A copy no download finished is fetched by the next sync; letting a track go
+// makes room again, and clearing ends it.
 func TestKeptTrackSurvivesASyncAndClear(t *testing.T) {
+	s := testenv.NewSteps(t)
 	ctx := context.Background()
 	e := setup(t, "", nil, nil)
-	_, err := e.c.db.ExecContext(ctx, "INSERT INTO covers (library_id, id, rule, static) VALUES (?, 'a', ?, 1)", e.lib, keptKey)
-	require.NoError(t, err)
-	e.sync(t)
-	e.drain(t)
-	assert.Equal(t, []string{"a"}, cached(t, e.c))
-	st, err := e.c.KeepState(ctx, []source.Ref{{Library: e.lib, ID: "a"}, {Library: e.lib, ID: "b"}})
-	require.NoError(t, err)
-	assert.Equal(t, KeepState{Kept: 1}, st)
+	_, err := e.c.db.ExecContext(ctx, "INSERT INTO covers (library_id, id, rule, static) VALUES (?, 'b', ?, 1)", e.lib, keptKey)
+	require.NoError(s, err)
 
-	require.NoError(t, e.c.Clear(ctx, e.lib))
-	e.sync(t)
-	e.drain(t)
-	assert.Empty(t, cached(t, e.c))
+	s.Step("removing a kept track makes room: what didn't fit is fetched")
+	e.c.full = true
+	require.NoError(s, keep(e, false, "a"))
+	require.Eventually(s, func() bool { e.drain(s.T); return len(cached(s.T, e.c)) == 1 }, testenv.Wait, 20*time.Millisecond)
+	assert.Equal(s, []string{"b"}, cached(s.T, e.c))
+
+	s.Step("a kept track without a copy is fetched by the next sync")
+	_, err = e.c.db.ExecContext(ctx, "INSERT INTO covers (library_id, id, rule, static) VALUES (?, 'a', ?, 1)", e.lib, keptKey)
+	require.NoError(s, err)
+	e.sync(s.T)
+	e.drain(s.T)
+	assert.ElementsMatch(s, []string{"a", "b"}, cached(s.T, e.c))
+	st, err := e.c.KeepState(ctx, []source.Ref{{Library: e.lib, ID: "a"}, {Library: e.lib, ID: "c"}})
+	require.NoError(s, err)
+	assert.Equal(s, KeepState{Kept: 1}, st)
+
+	s.Step("clearing ends it")
+	require.NoError(s, e.c.Clear(ctx, e.lib))
+	e.sync(s.T)
+	e.drain(s.T)
+	assert.Empty(s, cached(s.T, e.c))
 }
 
 // Removing a rule, or a track leaving a rule's scope, deletes only the
@@ -472,10 +499,12 @@ func TestRuleCoverage(t *testing.T) {
 func TestEviction(t *testing.T) {
 	ctx := context.Background()
 	tests := []struct {
-		name     string
-		limit    int64
-		rules    []Rule
-		plays    []string
+		name  string
+		limit int64
+		rules []Rule
+		plays []string
+		// lower is a limit set after the plays.
+		lower    int64
 		want     []string
 		full     bool
 		overPins bool
@@ -490,6 +519,8 @@ func TestEviction(t *testing.T) {
 			plays: []string{"a"}, want: []string{"a", "b"}},
 		{name: "a played track a rule pins stays over the limit", limit: 80, rules: []Rule{album("A1"), album("A2"), played(Limit{Songs: 10})},
 			plays: []string{"c"}, want: []string{"a", "b", "c"}, full: true},
+		{name: "a lowered limit keeps the pinned ones", limit: 1000, rules: []Rule{album("A1"), played(Limit{Songs: 10})},
+			plays: []string{"x"}, lower: 40, want: []string{"a", "b"}, overPins: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -502,26 +533,19 @@ func TestEviction(t *testing.T) {
 				_, err := e.c.db.Exec("UPDATE entries SET played = played - 10 WHERE played > 0")
 				require.NoError(t, err)
 			}
+			if tt.lower > 0 {
+				e.c.limit = tt.lower
+				require.NoError(t, e.c.evict(ctx, source.Ref{}, false))
+			}
 			assert.ElementsMatch(t, tt.want, cached(t, e.c))
 			st, err := e.c.Status(ctx)
 			require.NoError(t, err)
 			assert.Equal(t, tt.full, st.Full)
+			if tt.overPins {
+				assert.True(t, st.PinnedOverLimit)
+			}
 		})
 	}
-}
-
-func TestLowerLimitKeepsPinned(t *testing.T) {
-	ctx := context.Background()
-	e := setup(t, "", nil, nil)
-	e.setRules(t, album("A1"), played(Limit{Songs: 10}))
-	e.sync(t)
-	e.play(t, "x")
-	e.c.limit = 40
-	require.NoError(t, e.c.evict(ctx, source.Ref{}, false))
-	assert.ElementsMatch(t, []string{"a", "b"}, cached(t, e.c))
-	st, err := e.c.Status(ctx)
-	require.NoError(t, err)
-	assert.True(t, st.PinnedOverLimit)
 }
 
 // insert adds a copy without a file, size and last play given.
@@ -669,27 +693,6 @@ func TestSweepDropsLeftovers(t *testing.T) {
 	assert.False(t, ok, "a copy deleted behind our back is forgotten")
 }
 
-// Removing a rule stops its queued downloads, and removing the library
-// drops its copies.
-func TestRemoveStopsQueueAndLibrary(t *testing.T) {
-	ctx := context.Background()
-	e := setup(t, "", nil, nil)
-	e.setRules(t, album("A1"))
-	e.c.Sync(ctx, e.lib, all)
-	require.NoError(t, e.c.RemoveRule(ctx, e.lib, album("A1")))
-	e.c.mu.Lock()
-	assert.Empty(t, e.c.queue)
-	e.c.mu.Unlock()
-
-	require.NoError(t, e.c.fetch(ctx, job{track: source.Track{Library: e.lib, ID: "a"}}))
-	st, ok := e.c.Cached(ctx, source.Ref{Library: e.lib, ID: "a"})
-	require.True(t, ok)
-	f := st.URL
-	require.NoError(t, e.m.Remove(ctx, e.lib))
-	assert.Empty(t, cached(t, e.c))
-	assert.NoFileExists(t, f)
-}
-
 // Server tracks without ReplayGain values that aren't cached: the first
 // play has no gain, so a loud and a quiet track play as they are; a probe
 // of the stream's start gives each its gain for the rest of the track and
@@ -736,17 +739,17 @@ func TestProbeEvensOutUncachedServerTracks(t *testing.T) {
 	assert.InDelta(t, 12, gains["quiet"]-gains["loud"], 1, "the quiet track is raised by what it lacks")
 }
 
-// Dropping stale coverage needs the library's rules: one that went away
-// mid-sync keeps what its rules hold.
+// Releasing coverage needs the library's rules: one that went away mid-sync
+// keeps what its rules hold. No copy is deleted either way.
 func TestDropStaleNeedsTheRules(t *testing.T) {
 	ctx := context.Background()
 	tests := []struct {
 		name   string
 		change func(t *testing.T, e *env)
-		lost   []string
+		held   []string
 	}{
-		{"library disabled", func(t *testing.T, e *env) { require.NoError(t, e.m.SetEnabled(ctx, e.lib, false)) }, nil},
-		{"rule removed", func(t *testing.T, e *env) { e.setRules(t) }, []string{"a", "b"}},
+		{"library disabled", func(t *testing.T, e *env) { require.NoError(t, e.m.SetEnabled(ctx, e.lib, false)) }, []string{"a", "b"}},
+		{"rule gone", func(t *testing.T, e *env) { e.setRules(t) }, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -754,9 +757,11 @@ func TestDropStaleNeedsTheRules(t *testing.T) {
 			e.setRules(t, album("A1"))
 			e.sync(t)
 			tt.change(t, e)
-			lost, err := e.c.dropStale(ctx, e.lib)
+			require.NoError(t, e.c.dropStale(ctx, e.lib))
+			held, err := column(ctx, e.c.db, "SELECT id FROM covers")
 			require.NoError(t, err)
-			assert.ElementsMatch(t, tt.lost, lost)
+			assert.ElementsMatch(t, tt.held, held)
+			assert.ElementsMatch(t, []string{"a", "b"}, cached(t, e.c))
 		})
 	}
 }
@@ -791,9 +796,9 @@ func TestUnreadableRulesKeepCopies(t *testing.T) {
 			e.sync(t)
 			assert.ElementsMatch(t, []string{"a", "b", "c"}, cached(t, e.c))
 
-			e.setRules(t)
-			e.sync(t)
-			assert.Empty(t, cached(t, e.c), "written rules are known again")
+			require.NoError(t, e.c.RemoveRule(context.Background(), e.lib, album("A1")))
+			e.drain(t)
+			assert.ElementsMatch(t, []string{"c"}, cached(t, e.c), "a removed rule's copies go")
 		})
 	}
 }
@@ -812,7 +817,7 @@ func TestStalledDownloadGivesUp(t *testing.T) {
 	src := &server{lib: source.Library{ID: e.lib}, url: srv.URL, catalog: e.cat}
 	start := time.Now()
 	_, err := e.c.download(context.Background(), src, "a", filepath.Join(t.TempDir(), "a"), 0)
-	require.ErrorIs(t, err, errStalled)
+	require.ErrorIs(t, err, transfer.ErrStalled)
 	assert.Less(t, time.Since(start), 5*time.Second)
 }
 
@@ -826,18 +831,6 @@ func TestUnreadableSettingsAreKept(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, `{"localPlaylists": ["L"`, string(bad))
 	assert.Equal(t, int64(minLimit), loadLimit(e.c.cfg.ConfigDir))
-}
-
-// Removing a kept track makes room again: what didn't fit before is fetched.
-func TestRemovingAKeptTrackClearsFull(t *testing.T) {
-	ctx := context.Background()
-	e := setup(t, "", nil, nil)
-	_, err := e.c.db.ExecContext(ctx, "INSERT INTO covers (library_id, id, rule, static) VALUES (?, 'b', ?, 1)", e.lib, keptKey)
-	require.NoError(t, err)
-	e.c.full = true
-	require.NoError(t, keep(e, false, "a"))
-	require.Eventually(t, func() bool { e.drain(t); return len(cached(t, e.c)) == 1 }, 5*time.Second, 20*time.Millisecond)
-	assert.Equal(t, []string{"b"}, cached(t, e.c))
 }
 
 // Has answers "unknown" when it can't tell, so a lookup failure never reads as
@@ -874,57 +867,48 @@ type heldError struct{ error }
 func (heldError) HeldFor() time.Duration { return time.Millisecond }
 func (e heldError) Unwrap() error        { return e.error }
 
-// A short wait the service asks for ends no download.
-func TestAHoldKeepsTheDownloadQueue(t *testing.T) {
-	e := setup(t, "", nil, nil)
-	e.setRules(t, album("A1"), album("A2"))
-	e.cat.set(func(c *catalog) { c.refuse = heldError{source.ErrRateLimited} })
-	e.c.Start()
-	e.c.Sync(context.Background(), e.lib, all)
-	require.Eventually(t, func() bool {
-		var n int
-		e.cat.set(func(c *catalog) { n = c.lookups })
-		return n >= 1
-	}, 5*time.Second, time.Millisecond)
-	e.cat.set(func(c *catalog) { c.refuse = nil })
-	require.Eventually(t, func() bool { return len(cached(t, e.c)) == 3 }, 10*time.Second, 10*time.Millisecond)
-}
-
-// A service that refuses the connection is asked for one track, not for every
-// track a rule holds. The others wait and go on by themselves.
-func TestDownloadsWaitOutARefusal(t *testing.T) {
-	e := setup(t, "", nil, nil)
-	e.c.poll = 5 * time.Millisecond
-	e.setRules(t, album("A1"), album("A2"))
-	e.cat.set(func(c *catalog) { c.refuse, c.wait = source.ErrBotCheck, time.Hour })
-	e.c.Start()
-	e.c.Sync(context.Background(), e.lib, all)
-	waiting := func() string {
-		st, err := e.c.Status(context.Background())
-		require.NoError(t, err)
-		return st.Waiting
+// A service that refuses holds the downloads up and loses none: a short hold
+// ends none, a refused connection is asked for one track, and a track that only
+// waits for its turn holds nothing else up.
+func TestARefusalHoldsDownloadsUpAndLosesNone(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		setUp func(c *catalog)
+		// held checks what goes on while the refusal stands.
+		held func(t *testing.T, e *env)
+	}{
+		{"a short hold", func(c *catalog) { c.refuse = heldError{source.ErrRateLimited} }, func(t *testing.T, e *env) {
+			require.Eventually(t, func() bool {
+				var n int
+				e.cat.set(func(c *catalog) { n = c.lookups })
+				return n >= 1
+			}, testenv.Wait, time.Millisecond)
+		}},
+		{"a refused connection", func(c *catalog) { c.refuse, c.wait = source.ErrBotCheck, time.Hour }, func(t *testing.T, e *env) {
+			require.Eventually(t, func() bool { return e.waits(t) == source.ErrBotCheck.Code }, testenv.Wait, time.Millisecond)
+			time.Sleep(50 * time.Millisecond)
+			e.cat.set(func(c *catalog) { assert.Equal(t, 1, c.lookups, "one track is asked for, not every one") })
+		}},
+		{"an age-restricted track", func(c *catalog) {
+			c.wait = time.Hour
+			c.later = map[string]error{"a": heldError{source.ErrAgeRestricted}}
+		}, func(t *testing.T, e *env) {
+			require.Eventually(t, func() bool { return len(cached(t, e.c)) == 2 }, testenv.Wait, 10*time.Millisecond, "the others pass")
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			e := setup(t, "", nil, nil)
+			e.c.poll = 5 * time.Millisecond
+			e.setRules(t, album("A1"), album("A2"))
+			e.cat.set(tt.setUp)
+			e.c.Start()
+			e.c.Sync(context.Background(), e.lib, all)
+			tt.held(t, e)
+			e.cat.set(func(c *catalog) { c.refuse, c.wait, c.later = nil, 0, nil })
+			require.Eventually(t, func() bool { return len(cached(t, e.c)) == 3 }, testenv.Wait, 10*time.Millisecond)
+			assert.Empty(t, e.waits(t))
+		})
 	}
-	require.Eventually(t, func() bool { return waiting() == source.ErrBotCheck.Code }, 5*time.Second, time.Millisecond)
-	time.Sleep(50 * time.Millisecond)
-	e.cat.set(func(c *catalog) { assert.Equal(t, 1, c.lookups); c.refuse, c.wait = nil, 0 })
-	require.Eventually(t, func() bool { return len(cached(t, e.c)) == 3 }, 5*time.Second, 10*time.Millisecond)
-	assert.Empty(t, waiting())
-}
-
-// One that only waits for its turn holds nothing else up.
-func TestAnAgeRestrictedDownloadLetsTheOthersPass(t *testing.T) {
-	e := setup(t, "", nil, nil)
-	e.c.poll = 5 * time.Millisecond
-	e.setRules(t, album("A1"), album("A2"))
-	e.cat.set(func(c *catalog) {
-		c.wait = time.Hour
-		c.later = map[string]error{"a": heldError{source.ErrAgeRestricted}}
-	})
-	e.c.Start()
-	e.c.Sync(context.Background(), e.lib, all)
-	require.Eventually(t, func() bool { return len(cached(t, e.c)) == 2 }, 5*time.Second, 10*time.Millisecond)
-	e.cat.set(func(c *catalog) { c.wait, c.later = 0, nil })
-	require.Eventually(t, func() bool { return len(cached(t, e.c)) == 3 }, 5*time.Second, 10*time.Millisecond)
 }
 
 // A rule over many age-restricted tracks asks the service at a steady pace,
@@ -937,7 +921,7 @@ func TestDownloadsFromAServiceWithAGateAreSpacedOut(t *testing.T) {
 	start := time.Now()
 	e.c.Start()
 	e.c.Sync(context.Background(), e.lib, all)
-	require.Eventually(t, func() bool { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return e.cat.lookups == 3 }, 5*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return e.cat.lookups == 3 }, testenv.Wait, time.Millisecond)
 	assert.GreaterOrEqual(t, time.Since(start), 3*e.c.pause)
 	short, cancel := context.WithTimeout(context.Background(), time.Millisecond)
 	defer cancel()
@@ -966,7 +950,7 @@ func TestRulesLeaveGivenUpTracksAlone(t *testing.T) {
 			e.c.mu.Lock()
 			defer e.c.mu.Unlock()
 			return len(e.c.queued) == 0
-		}, 5*time.Second, time.Millisecond)
+		}, testenv.Wait, time.Millisecond)
 	}
 	e.c.Sync(ctx, e.lib, all)
 	idle()

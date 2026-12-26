@@ -295,7 +295,7 @@ Item {
         shown: root.shown
     }
 
-    DLoadingIndicator {
+    LoadingIndicator {
         anchors.centerIn: lines
         visible: root.controller.pending
         contained: true

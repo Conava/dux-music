@@ -1,7 +1,6 @@
 package devices
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -12,7 +11,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -20,6 +18,7 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 
 	"github.com/Conava/dux-music/core/internal/atomicfile"
+	"github.com/Conava/dux-music/core/internal/capture"
 	"github.com/Conava/dux-music/core/internal/player"
 )
 
@@ -211,7 +210,7 @@ func (m *multi) stop() {
 func pwRun(ctx context.Context, name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, execTimeout)
 	defer cancel()
-	var out limited
+	out := capture.Head{Max: maxOutput}
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Stdout, cmd.Stderr = &out, &out
 	err := cmd.Run()
@@ -308,7 +307,7 @@ func (c *child) rewrite(conf string) error {
 
 func (c *child) spawn() (*exec.Cmd, chan error, error) {
 	cmd := exec.Command("pipewire", "-c", c.conf)
-	var tail limited
+	tail := capture.Head{Max: maxOutput}
 	cmd.Stdout, cmd.Stderr = &tail, &tail
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
 	if err := player.StartLocked(cmd); err != nil {
@@ -375,27 +374,6 @@ func (c *child) close() {
 	close(c.stop)
 	<-c.done
 	_ = os.Remove(c.conf)
-}
-
-// limited keeps the first maxOutput bytes written to it.
-type limited struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
-}
-
-func (l *limited) Write(p []byte) (int, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if room := maxOutput - l.buf.Len(); room > 0 {
-		l.buf.Write(p[:min(len(p), room)])
-	}
-	return len(p), nil
-}
-
-func (l *limited) String() string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.buf.String()
 }
 
 var errNoPipeWire = errors.New("several outputs at once need PipeWire (pipewire and pw-cli)")

@@ -10,6 +10,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 func (e *env) ref(id string) source.Ref { return source.Ref{Library: e.lib, ID: id} }
@@ -76,39 +77,49 @@ func TestDeleteAndExclude(t *testing.T) {
 	}
 }
 
-// Including a track that isn't excluded starts no sync.
-func TestIncludeWithoutExclusionSyncsNothing(t *testing.T) {
+// Only a copy can be excluded, and including a track that isn't excluded
+// starts no sync.
+func TestExcludingAndIncludingNeedSomethingToDo(t *testing.T) {
 	e := setup(t, "", nil, nil)
 	e.setRules(t, album("A1"))
+	require.Error(t, e.c.Delete(context.Background(), e.ref("a"), true))
+	total, _ := e.page(t, 0, 0, true)
+	assert.Zero(t, total)
 	require.NoError(t, e.c.Include(context.Background(), e.ref("a")))
 	e.settle(t)
 	assert.Empty(t, cached(t, e.c))
 }
 
-func TestExcludeNeedsACopy(t *testing.T) {
-	e := setup(t, "", nil, nil)
-	require.Error(t, e.c.Delete(context.Background(), e.ref("a"), true))
-	total, _ := e.page(t, 0, 0, true)
-	assert.Zero(t, total)
-}
-
-// Clearing keeps the exclusions; keeping the track by hand lifts one.
+// Clearing keeps the exclusions; keeping the track by hand lifts one, and a
+// removed library takes its own with it.
 func TestExclusionOutlivesClearUntilKept(t *testing.T) {
+	s := testenv.NewSteps(t)
 	ctx := context.Background()
 	e := setup(t, "", nil, nil)
 	e.setRules(t, album("A1"))
 	e.sync(t)
 	require.NoError(t, e.c.Delete(ctx, e.ref("a"), true))
 
-	require.NoError(t, e.c.Clear(ctx, e.lib))
-	e.sync(t)
-	assert.Equal(t, []string{"b"}, cached(t, e.c))
+	s.Step("clearing keeps the exclusion")
+	require.NoError(s, e.c.Clear(ctx, e.lib))
+	e.sync(s.T)
+	assert.Equal(s, []string{"b"}, cached(s.T, e.c))
 
-	require.NoError(t, keep(e, true, "a"))
-	e.drain(t)
-	assert.ElementsMatch(t, []string{"a", "b"}, cached(t, e.c))
-	total, _ := e.page(t, 0, 0, true)
-	assert.Zero(t, total)
+	s.Step("keeping the track by hand lifts it")
+	require.NoError(s, keep(e, true, "a"))
+	e.drain(s.T)
+	assert.ElementsMatch(s, []string{"a", "b"}, cached(s.T, e.c))
+	total, _ := e.page(s.T, 0, 0, true)
+	assert.Zero(s, total)
+
+	s.Step("a removed library loses its exclusions")
+	require.NoError(s, e.c.Delete(ctx, e.ref("a"), true))
+	require.NoError(s, e.m.Remove(ctx, e.lib))
+	e.c.LibrariesChanged(ctx)
+	n := -1
+	require.NoError(s, e.c.db.QueryRow("SELECT count(*) FROM excluded").Scan(&n))
+	assert.Zero(s, n)
+	assert.Empty(s, e.c.excluded)
 }
 
 func TestTracksPaging(t *testing.T) {
@@ -148,20 +159,6 @@ func TestTracksPaging(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, st.Libraries, 1)
 	assert.Equal(t, 2, st.Libraries[0].Excluded)
-}
-
-func TestRemovedLibraryLosesItsExclusions(t *testing.T) {
-	ctx := context.Background()
-	e := setup(t, "", nil, nil)
-	e.setRules(t, album("A1"))
-	e.sync(t)
-	require.NoError(t, e.c.Delete(ctx, e.ref("a"), true))
-	require.NoError(t, e.m.Remove(ctx, e.lib))
-	e.c.LibrariesChanged(ctx)
-	n := -1
-	require.NoError(t, e.c.db.QueryRow("SELECT count(*) FROM excluded").Scan(&n))
-	assert.Zero(t, n)
-	assert.Empty(t, e.c.excluded)
 }
 
 // The prefetch leaves excluded tracks to stream.

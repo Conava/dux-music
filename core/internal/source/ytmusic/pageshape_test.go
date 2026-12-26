@@ -22,59 +22,44 @@ func shapeServer(t *testing.T, routes map[string]string) *Source {
 	return coreSource(t, srv)
 }
 
-func TestTheMixesShapeNamesEachCardsMixKindAndWhatTheParserTakes(t *testing.T) {
+func TestAShapeReportsARecordedPagesStructureAndWhatTheParserTakes(t *testing.T) {
 	t.Setenv("LC_ALL", "de_DE.UTF-8")
-	s := shapeServer(t, map[string]string{mixedForYou: "mixed-for-you.json"})
-	out, err := s.PageShape(t.Context(), "mixes")
-	require.NoError(t, err)
-
-	assert.Contains(t, out, "page: mixes (FEmusic_mixed_for_you)")
-	assert.Contains(t, out, "logged_in: 1")
-	assert.Contains(t, out, "hl: de  auth_user: 0  brand_page: no")
-	assert.Contains(t, out, "top-level keys: contents, header, maxAgeStoreSeconds, responseContext")
-	assert.Contains(t, out, "gridRenderer header=- items=12 continuation=no")
-	assert.Contains(t, out, "musicTwoRowItemRenderer nav=browseEndpoint{id=VLRDTM")
-	assert.Contains(t, out, "page=MUSIC_PAGE_TYPE_PLAYLIST")
-	assert.Contains(t, out, "mix=13")
-	assert.Contains(t, out, "mix=22")
-	assert.Contains(t, out, "parse=playlist")
-	assert.Contains(t, out, "parser: 11 mixes (kinds 13 15 8 8 8 8 8 7 1 6 22), discover mix yes")
+	for _, tc := range []struct {
+		page, browse, file string
+		want               []string
+	}{
+		{"mixes", mixedForYou, "mixed-for-you.json", []string{"page: mixes (FEmusic_mixed_for_you)", "logged_in: 1", "hl: de  auth_user: 0  brand_page: no",
+			"top-level keys: contents, header, maxAgeStoreSeconds, responseContext", "gridRenderer header=- items=12 continuation=no",
+			"musicTwoRowItemRenderer nav=browseEndpoint{id=VLRDTM", "page=MUSIC_PAGE_TYPE_PLAYLIST", "mix=13", "mix=22", "parse=playlist",
+			"parser: 11 mixes (kinds 13 15 8 8 8 8 8 7 1 6 22), discover mix yes"}},
+		{"songs", browseSongs, "library-songs.json", []string{"page: songs (FEmusic_liked_videos)", "musicShelfRenderer header=- items=5 continuation=yes",
+			"musicResponsiveListItemRenderer", "video=yes", "parser: 5 rows, 4 tracks, next page yes"}},
+		{"albums", browseSavedAlbums, "library-albums.json", []string{"itemSectionRenderer header=- items=1 continuation=no",
+			"[0] messageRenderer", "parser: 0 rows, 0 albums, next page no"}},
+	} {
+		t.Run(tc.page, func(t *testing.T) {
+			out, err := shapeServer(t, map[string]string{tc.browse: tc.file}).PageShape(t.Context(), tc.page)
+			require.NoError(t, err)
+			for _, want := range tc.want {
+				assert.Contains(t, out, want)
+			}
+		})
+	}
 }
 
-func TestTheSongsShapeReportsTheShelfItsContinuationAndTheTracksParsed(t *testing.T) {
-	s := shapeServer(t, map[string]string{browseSongs: "library-songs.json"})
-	out, err := s.PageShape(t.Context(), "songs")
-	require.NoError(t, err)
-
-	assert.Contains(t, out, "page: songs (FEmusic_liked_videos)")
-	assert.Contains(t, out, "musicShelfRenderer header=- items=5 continuation=yes")
-	assert.Contains(t, out, "musicResponsiveListItemRenderer")
-	assert.Contains(t, out, "video=yes")
-	assert.Contains(t, out, "parser: 5 rows, 4 tracks, next page yes")
-}
-
-func TestTheAlbumsShapeShowsAnEmptyStateAsItsOwnRenderer(t *testing.T) {
-	s := shapeServer(t, map[string]string{browseSavedAlbums: "library-albums.json"})
-	out, err := s.PageShape(t.Context(), "albums")
-	require.NoError(t, err)
-
-	assert.Contains(t, out, "itemSectionRenderer header=- items=1 continuation=no")
-	assert.Contains(t, out, "[0] messageRenderer")
-	assert.Contains(t, out, "parser: 0 rows, 0 albums, next page no")
-}
-
-func TestAShapeAnswersForAPageTheAccountSeesLoggedOut(t *testing.T) {
-	srv := newCoreServer(t)
-	srv.browse[browseSongs] = []byte(coreSignedOut)
-	_, err := coreSource(t, srv).PageShape(t.Context(), "songs")
-	assert.ErrorIs(t, err, innertube.ErrSignedOut)
-}
-
-func TestAShapeRefusesAPageItDoesNotKnow(t *testing.T) {
-	_, err := shapeServer(t, nil).PageShape(t.Context(), "nope")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "songs")
-	assert.Contains(t, err.Error(), "mixes")
+func TestAShapeRefusesWhatItCannotDescribe(t *testing.T) {
+	t.Run("a page seen logged out is a sign-out", func(t *testing.T) {
+		srv := newCoreServer(t)
+		srv.browse[browseSongs] = []byte(coreSignedOut)
+		_, err := coreSource(t, srv).PageShape(t.Context(), "songs")
+		assert.ErrorIs(t, err, innertube.ErrSignedOut)
+	})
+	t.Run("an unknown page names the known ones", func(t *testing.T) {
+		_, err := shapeServer(t, nil).PageShape(t.Context(), "nope")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "songs")
+		assert.Contains(t, err.Error(), "mixes")
+	})
 }
 
 func TestAShapeNeverHoldsTheTextOrTheFullIdsOfThePage(t *testing.T) {

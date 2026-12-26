@@ -4,7 +4,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 import qs.Modules
 
 SettingsPage {
@@ -53,12 +52,33 @@ SettingsPage {
         }
 
         SettingsToggleRow {
+            visible: SettingsService.canFade
+            text: I18n.tr("Fade on pause", "playback setting")
+            keywords: "resume soft"
+            checked: root.settings.fadeOnPause
+            onToggled: value => PlayerService.setSetting("fadeOnPause", value)
+        }
+
+        SettingsToggleRow {
             text: I18n.tr("Skip silence", "playback setting")
             keywords: "trim start end"
             description: SettingsService.ffmpeg ? "" : root.ffmpegNote
             enabled: SettingsService.ffmpeg
             checked: root.settings.skipSilence
             onToggled: value => PlayerService.setSetting("skipSilence", value)
+        }
+    }
+
+    SettingsCard {
+        visible: SettingsService.sleepInhibit
+        title: I18n.tr("Power", "playback settings section label")
+
+        SettingsToggleRow {
+            text: I18n.tr("Prevent suspend while playing", "playback setting")
+            keywords: "sleep inhibit awake"
+            description: I18n.tr("The screen can still turn off.", "playback setting description")
+            checked: root.settings.keepAwake
+            onToggled: value => PlayerService.setSetting("keepAwake", value)
         }
     }
 
@@ -146,62 +166,64 @@ SettingsPage {
             keywords: "eq bass treble"
             subtitle: I18n.tr("Changing a band switches the preset to Custom.", "equalizer setting description")
 
-            body: Column {
-                width: parent.width
-                spacing: Theme.spacingXS
+            body: SettingsSection {
+                Column {
+                    width: parent.width
+                    spacing: Theme.spacingXS
 
-                Repeater {
-                    model: PlayerService.eqBands
+                    Repeater {
+                        model: PlayerService.eqBands
 
-                    Row {
-                        id: band
-                        required property int modelData
-                        required property int index
-                        readonly property string label: modelData >= 1000 ? I18n.tr("%1 kHz", "equalizer band").arg(modelData / 1000) : I18n.tr("%1 Hz", "equalizer band").arg(modelData)
-                        width: parent.width
-                        spacing: Theme.spacingM
+                        Row {
+                            id: band
+                            required property int modelData
+                            required property int index
+                            readonly property string label: modelData >= 1000 ? I18n.tr("%1 kHz", "equalizer band").arg(modelData / 1000) : I18n.tr("%1 Hz", "equalizer band").arg(modelData)
+                            width: parent.width
+                            spacing: Theme.spacingM
 
-                        StyledText {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: PlayerMetrics.eqBandLabelWidth
-                            text: band.label
-                            font.pixelSize: Theme.fontSizeSmall
-                            color: Theme.surfaceVariantText
-                        }
-
-                        DSlider {
-                            id: bandSlider
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: parent.width - PlayerMetrics.eqBandLabelWidth - gain.width - parent.spacing * 2
-                            size: "s"
-                            minimum: -12
-                            maximum: 12
-                            unit: I18n.tr(" dB", "unit suffix for decibels")
-                            enabled: root.eqUsable
-                            wheelEnabled: false
-                            showValue: false
-                            Accessible.name: band.label
-                            // the daemon applies changes live, so the band is heard while dragging
-                            onSliderValueChanged: newValue => PlayerService.setEqualizerBand(band.index, newValue)
-
-                            Binding on value {
-                                value: root.settings.equalizer.bands[band.index]
-                                when: !bandSlider.isDragging
-                                restoreMode: Binding.RestoreNone
+                            StyledText {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: PlayerMetrics.eqBandLabelWidth
+                                text: band.label
+                                font.pixelSize: Theme.fontSizeSmall
+                                color: Theme.surfaceVariantText
                             }
-                        }
 
-                        NumericText {
-                            id: gain
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: Math.ceil(reservedWidth)
-                            isMonospace: false
-                            text: (bandSlider.value > 0 ? "+" : "") + bandSlider.formatValue(bandSlider.value)
-                            reserveText: "+" + bandSlider.formatValue(bandSlider.maximum)
-                            font.pixelSize: Theme.fontSizeSmall
-                            color: Theme.surfaceVariantText
-                            opacity: bandSlider.enabled ? 1 : Theme.disabledOpacity
-                            horizontalAlignment: Text.AlignRight
+                            DSlider {
+                                id: bandSlider
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - PlayerMetrics.eqBandLabelWidth - gain.width - parent.spacing * 2
+                                size: "s"
+                                minimum: -12
+                                maximum: 12
+                                unit: I18n.tr(" dB", "unit suffix for decibels")
+                                enabled: root.eqUsable
+                                wheelEnabled: false
+                                showValue: false
+                                Accessible.name: band.label
+                                // the daemon applies changes live, so the band is heard while dragging
+                                onSliderValueChanged: newValue => PlayerService.setEqualizerBand(band.index, newValue)
+
+                                Binding on value {
+                                    value: root.settings.equalizer.bands[band.index]
+                                    when: !bandSlider.isDragging
+                                    restoreMode: Binding.RestoreNone
+                                }
+                            }
+
+                            NumericText {
+                                id: gain
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: Math.ceil(reservedWidth)
+                                isMonospace: false
+                                text: (bandSlider.value > 0 ? "+" : "") + bandSlider.formatValue(bandSlider.value)
+                                reserveText: "+" + bandSlider.formatValue(bandSlider.maximum)
+                                font.pixelSize: Theme.fontSizeSmall
+                                color: Theme.surfaceVariantText
+                                opacity: bandSlider.enabled ? 1 : Theme.disabledOpacity
+                                horizontalAlignment: Text.AlignRight
+                            }
                         }
                     }
                 }

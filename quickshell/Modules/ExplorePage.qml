@@ -4,7 +4,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // What an online library offers to browse: charts, new releases, moods and genres. A mood or genre opens its
 // shelves in place; Back or Escape returns to the overview. The route's id is "" for the first library that offers
@@ -116,7 +115,7 @@ Item {
     component Loading: Row {
         spacing: Theme.spacingM
 
-        DLoadingIndicator {
+        LoadingIndicator {
             anchors.verticalCenter: parent.verticalCenter
             size: Theme.iconSizeLarge
         }
@@ -175,6 +174,9 @@ Item {
         readonly property PageScroll _scroll: PageScroll {
             view: flick
         }
+        readonly property SeenArea _seen: SeenArea {
+            view: flick
+        }
         anchors.top: header.bottom
         anchors.topMargin: PlayerMetrics.sectionSpacing
         anchors.left: parent.left
@@ -216,6 +218,7 @@ Item {
                     model: root.overview?.charts ?? []
 
                     TileRow {
+                        shelfId: "explore-charts"
                         required property var modelData
                         title: modelData.title
                         entries: root.entriesOf(modelData)
@@ -223,6 +226,7 @@ Item {
                 }
 
                 TileRow {
+                    shelfId: "explore-new-releases"
                     title: I18n.tr("New releases", "explore section of recently released albums")
                     entries: (root.overview?.newReleases ?? []).map(a => ({
                                 "type": "album",
@@ -252,6 +256,7 @@ Item {
                     model: root.shelves
 
                     TileRow {
+                        shelfId: "explore-category"
                         required property var modelData
                         title: modelData.title
                         entries: root.entriesOf(modelData)

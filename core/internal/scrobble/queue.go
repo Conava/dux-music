@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -35,9 +36,19 @@ type Listen struct {
 type pending struct {
 	Target string `json:"target"`
 	Listen
+	// Loved is a heart set, not removed (targetHeart).
+	Loved bool `json:"loved,omitempty"`
 }
 
 const targetLibrary = "library"
+
+// route is what fails as one: an account, or one library's server.
+func (p pending) route() string {
+	if p.Target == targetLibrary {
+		return targetLibrary + ":" + p.Library
+	}
+	return p.Target
+}
 
 // targetUnknown is a play whose library was down: it goes wherever that
 // library's plays go once it is back.
@@ -98,6 +109,30 @@ func (q *queue) snapshot() []pending {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	return append([]pending(nil), q.items...)
+}
+
+// count is how many wait for target.
+func (q *queue) count(target string) int {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	n := 0
+	for _, p := range q.items {
+		if p.Target == target {
+			n++
+		}
+	}
+	return n
+}
+
+// drop removes every play waiting for target.
+func (q *queue) drop(target string) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	n := len(q.items)
+	if q.items = slices.DeleteFunc(q.items, func(p pending) bool { return p.Target == target }); len(q.items) == n {
+		return
+	}
+	q.saveLocked()
 }
 
 // remove drops the given entries (compared by value) and saves.

@@ -168,6 +168,23 @@ type SearchResult struct {
 	Tracks  []Track  `json:"tracks"`
 }
 
+// Links is optional: a source that knows its service's links and pictures, so
+// a list that names tracks by link is imported without asking the service.
+type Links interface {
+	// LinkedTrack is the track a link names, as far as the link alone tells:
+	// its id and, where the service has an address for it, a cover. ok is
+	// false for a link of another service.
+	LinkedTrack(link string) (t Track, ok bool)
+	// LinkedCover is the cover id of a picture address of the service.
+	LinkedCover(url string) (coverID string, ok bool)
+}
+
+// TrackBatch describes many tracks in one request; ids the service doesn't
+// know are left out.
+type TrackBatch interface {
+	TracksByID(ctx context.Context, ids []string) ([]Track, error)
+}
+
 // Source is what every library kind must do: describe a track and say what
 // mpv should open to play it.
 type Source interface {
@@ -271,6 +288,19 @@ type ScanStats struct {
 	Updated int `json:"updated"`
 	Removed int `json:"removed"`
 	Failed  int `json:"failed"`
+	// Changed is false when the scan left the library's content as it was; nil
+	// when the source doesn't say.
+	Changed *bool `json:"changed,omitempty"`
+	// Items is what the library's lists show differently, nil when that isn't
+	// known or too much.
+	Items *Items `json:"-"`
+}
+
+// Items names items of a library by id.
+type Items struct {
+	Tracks  []string `json:"tracks"`
+	Albums  []string `json:"albums"`
+	Artists []string `json:"artists"`
 }
 
 // Playlists lists the playlists the library itself stores (server playlists).
@@ -303,7 +333,41 @@ type PlaylistEdit struct {
 	Add  []string
 	// RemoveIndexes are positions in the playlist before this edit.
 	RemoveIndexes []int
+	Expect        PlaylistRows
 }
+
+// PlaylistRows are rows an edit relies on, track ids by position in the
+// playlist before the edit. An empty id says the playlist ends before that
+// position. The editor reads the playlist and refuses the whole edit with
+// ErrPlaylistChanged when a row differs; without rows it trusts positions.
+type PlaylistRows map[int]string
+
+// Check compares the rows with the playlist's track ids, at least the first
+// Reach of them.
+func (r PlaylistRows) Check(ids []string) error {
+	for at, want := range r {
+		got := ""
+		if at < len(ids) {
+			got = ids[at]
+		}
+		if got != want {
+			return ErrPlaylistChanged
+		}
+	}
+	return nil
+}
+
+// Reach is how many rows of the playlist Check needs.
+func (r PlaylistRows) Reach() int {
+	n := 0
+	for at := range r {
+		n = max(n, at+1)
+	}
+	return n
+}
+
+// ErrPlaylistChanged refuses an edit made for an older state of a playlist.
+var ErrPlaylistChanged = CodeError{"playlistChanged", "the playlist has changed on the server, reload it and try again"}
 
 // PlaylistDeleter deletes a server playlist.
 type PlaylistDeleter interface {
@@ -313,7 +377,7 @@ type PlaylistDeleter interface {
 // PlaylistReorderer moves one track within a server playlist; from and to
 // are positions.
 type PlaylistReorderer interface {
-	MovePlaylistTrack(ctx context.Context, id string, from, to int) error
+	MovePlaylistTrack(ctx context.Context, id string, from, to int, expect PlaylistRows) error
 }
 
 // RandomTracks feeds a shuffle over the whole library. TrackCount weighs
@@ -532,6 +596,12 @@ type ServerLyrics interface {
 	Lyrics(ctx context.Context, id string) (*duxlyrics.Lyrics, error)
 }
 
+// FileLyrics is a source whose track files can carry lyrics of their own.
+// Nil lyrics mean the file has none.
+type FileLyrics interface {
+	FileLyrics(ctx context.Context, id string) (*duxlyrics.Lyrics, error)
+}
+
 // CodeError is an error the UI words itself, by code.
 type CodeError struct{ Code, Message string }
 
@@ -737,6 +807,40 @@ func ValidHomeShelf(id string) bool {
 // have comes back with no items and no error.
 type HomeShelves interface {
 	HomeShelf(ctx context.Context, id string) (Shelf, error)
+}
+
+// ReleaseWatcher is a source whose followed artists can be checked for new
+// releases.
+type ReleaseWatcher interface {
+	// FollowedArtists are the artists the account follows.
+	FollowedArtists(ctx context.Context) ([]Artist, error)
+	// ListedReleases are the albums and singles an artist's page lists. An
+	// artist without any has an empty list; a page that wasn't understood is
+	// an error.
+	ListedReleases(ctx context.Context, artistID string) ([]Album, error)
+}
+
+// ReleaseCheck is what the last check of a followed artist found.
+type ReleaseCheck struct {
+	At     int64 // unix s
+	Albums []Album
+	// New is when each release that came out since the first check showed
+	// up, by album id.
+	New map[string]int64
+}
+
+// ReleaseStore keeps the releases of followed artists.
+type ReleaseStore interface {
+	// Followed is the stored followed list of a library, nil while none is.
+	Followed(ctx context.Context, library string) ([]string, error)
+	SetFollowed(ctx context.Context, library string, ids []string) error
+	// ReleaseChecks are the checked artists of a library, by artist id.
+	ReleaseChecks(ctx context.Context, library string) (map[string]ReleaseCheck, error)
+	// SeenReleases notes what an artist's page listed just now.
+	SeenReleases(ctx context.Context, library, artistID string, albums []Album) error
+	// StaleAfter is the age from which a check is read again when its
+	// releases are shown; zero is never.
+	StaleAfter() time.Duration
 }
 
 // HomeShelfPager reads the rest of a Home shelf that doesn't come whole: the
@@ -1011,6 +1115,7 @@ const (
 	CapHomeShelves     = "homeShelves"     // HomeShelves: Home shelves built one by one
 	CapArtistSongs     = "artistSongs"     // ArtistSongs: all songs of an artist, paged
 	CapSubscribe       = "subscribe"       // an artist's heart follows it on the service's account
+	CapShareLinks      = "shareLinks"      // ShareLinks: items have public web addresses
 )
 
 // Capabilities names what src can do: the optional interfaces it
@@ -1045,6 +1150,7 @@ func Capabilities(src Source) []string {
 		{CapArtistReleases, is[ArtistReleases](src)},
 		{CapHomeShelves, is[HomeShelves](src)},
 		{CapArtistSongs, is[ArtistSongs](src)},
+		{CapShareLinks, is[ShareLinks](src)},
 	}
 	caps := []string{}
 	for _, c := range checks {
@@ -1092,6 +1198,12 @@ type Env struct {
 	// Metered says whether the connection is metered; background downloads
 	// wait then. Nil means never.
 	Metered func() bool
+	// Releases keeps what was found on followed artists' pages; nil keeps
+	// nothing.
+	Releases ReleaseStore
+	// Saved says whether a track is in favorites or a playlist of the app,
+	// which no filter may hide. Nil knows none.
+	Saved func(library, trackID string) bool
 }
 
 type Factory func(lib Library, env Env) (Source, error)

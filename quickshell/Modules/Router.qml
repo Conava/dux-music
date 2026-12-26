@@ -72,6 +72,8 @@ Singleton {
     property var forwardHistory: []
     // the route of the last page that has its own navigation entry, null without one; every step carries its own
     property var navFrom: null
+    // the shelf the shown page was opened from, "" for none; every step carries its own
+    property string fromShelf: ""
     // the main window's side panel beside the pages: "" | "queue" | "lyrics"
     property string panel: ""
     property bool nowPlayingOpen: false
@@ -166,10 +168,13 @@ Singleton {
 
     // tracks waiting for the add-to-playlist dialog
     property var playlistPick: []
+    property string playlistPickReason: ""
     // tracks being dragged, for drop targets (queue, playlists)
     property var dragTracks: []
     // the playlist a drag started in, so dropping back onto it doesn't duplicate tracks
     property string dragSource: ""
+    // the shelf a drag started on, "" for none
+    property string dragShelf: ""
 
     // the snackbar's text, "" when none shows
     property string notice: ""
@@ -290,8 +295,9 @@ Singleton {
         _seedOrder = order;
     }
 
-    // seed: the item the click came from (a tile's), shown as the page's header while its data loads
-    function go(target, id, seed) {
+    // seed: the item the click came from (a tile's), shown as the page's header while its data loads. shelf: the id of
+    // the shelf it was on, which a play from the page is recorded under
+    function go(target, id, seed, shelf) {
         if (seed && id)
             _plant(target, id, seed);
         if (target === page && (id ?? "") === itemId)
@@ -302,7 +308,7 @@ Singleton {
         };
         history = history.concat([_here()]);
         forwardHistory = [];
-        _show(target, id ?? "", from, -1);
+        _show(target, id ?? "", from, -1, false, shelf);
         nowPlayingOpen = false;
     }
 
@@ -319,13 +325,15 @@ Singleton {
             "page": page,
             "itemId": itemId,
             "from": navFrom,
+            "shelf": fromShelf,
             "offset": pageOffset()
         };
     }
 
-    function _show(target, id, from, offset, step) {
+    function _show(target, id, from, offset, step, shelf) {
         _historyStep = step === true;
         navFrom = from;
+        fromShelf = shelf ?? "";
         restoreOffset = offset;
         arrivalOffset = offset;
         switching = true;
@@ -391,8 +399,36 @@ Singleton {
         nowPlayingOpen = false;
     }
 
-    function openItem(kind, item) {
-        go(kind, item.id, item);
+    // what a web link names: a song plays, the rest opens its page
+    function openLink(reply) {
+        const lib = reply.library;
+        switch (reply.kind) {
+        case "track":
+            PlayerService.playTracks([Catalog.liveTrack(reply.item, lib)], 0);
+            break;
+        case "album":
+            openItem("album", Catalog.liveAlbum(reply.item, lib));
+            break;
+        case "artist":
+            openItem("artist", Catalog.liveArtist(reply.item, lib).artist);
+            break;
+        case "playlist":
+            openItem("playlist", Catalog.livePlaylist(reply.item, lib));
+            break;
+        }
+    }
+
+    readonly property Connections _links: Connections {
+        target: SearchService
+
+        function onLinkRequested(reply) {
+            root.openLink(reply);
+        }
+    }
+
+    function openItem(kind, item, shelf) {
+        SuggestionService.act("opened", shelf ?? "", kind, item);
+        go(kind, item.id, item, shelf);
     }
 
     // the album of a track, opened with its title: the one fact the page repeats as it is
@@ -407,51 +443,17 @@ Singleton {
 
     // an artist named by a link: ref is {id, name}, library the one it belongs to. A name that isn't one artist's
     // (a track's joined "A & B") stays out of ref.
-    function openArtist(ref, library) {
+    function openArtist(ref, library, shelf) {
         go("artist", ref.id, {
             "id": ref.id,
             "library": library ?? ref.library ?? _libraryOf(ref.id),
             "name": ref.name ?? "",
             "coverId": ref.coverId ?? ""
-        });
+        }, shelf);
     }
 
     function _libraryOf(id) {
         return id.slice(0, Math.max(0, id.indexOf(":")));
-    }
-
-    // the page a play context (what the queue plays from) stands for; closes the full view like any page change
-    function openContext(context) {
-        switch (context?.type) {
-        case "album":
-            go("album", context.id, (context.name ?? "") === "" ? null : {
-                "id": context.id,
-                "library": _libraryOf(context.id),
-                "title": context.name,
-                "name": context.name
-            });
-            return;
-        case "artist":
-            go("artist", context.id, (context.name ?? "") === "" ? null : {
-                "id": context.id,
-                "library": _libraryOf(context.id),
-                "name": context.name,
-                "coverId": ""
-            });
-            return;
-        case "playlist":
-        case "genre":
-        case "library":
-        case "view":
-            go(context.type, context.id);
-            return;
-        case "tracks":
-        case "favorites":
-        case "history":
-        case "search":
-            go(context.type);
-            return;
-        }
     }
 
     // closes the full view first, then steps back through the pages. Closing it leaves a step in the forward history
@@ -477,7 +479,7 @@ Singleton {
         const last = history[history.length - 1];
         history = history.slice(0, -1);
         forwardHistory = forwardHistory.concat([_here()]);
-        _show(last.page, last.itemId, last.from, last.offset, true);
+        _show(last.page, last.itemId, last.from, last.offset, true, last.shelf);
     }
 
     function forward() {
@@ -493,7 +495,7 @@ Singleton {
             return;
         }
         history = history.concat([_here()]);
-        _show(next.page, next.itemId, next.from, next.offset, true);
+        _show(next.page, next.itemId, next.from, next.offset, true, next.shelf);
         nowPlayingOpen = false;
     }
 
@@ -676,7 +678,9 @@ Singleton {
         }
     }
 
-    function pickPlaylist(tracks) {
+    // reason: "queue" when the tracks are the queue being saved, which is no add by hand
+    function pickPlaylist(tracks, reason) {
+        playlistPickReason = reason ?? "";
         playlistPick = tracks;
     }
 
@@ -709,15 +713,15 @@ Singleton {
         };
     }
 
-    // Removes playlist entries (positions in the playlist) and offers Undo, which puts them back.
-    function removeFromPlaylist(id, positions) {
+    // Removes playlist entries (positions in the playlist and the tracks shown there) and offers Undo, which puts them
+    // back.
+    function removeFromPlaylist(id, positions, tracks) {
         const p = PlaylistService.playlist(id);
-        const entries = PlaylistService.entriesAt(id, positions);
+        const entries = PlaylistService.entriesAt(id, positions, tracks);
         if (!p || entries.length === 0 || !PlayerService.allows("playlistRemove", p))
             return;
-        const lengthAfter = p.items.length - entries.length;
-        PlaylistService.removeFromPlaylist(id, entries.map(e => e.position));
-        offerUndo(I18n.tr("Removed from %1", "toast after removing tracks from a playlist, %1 is the playlist").arg(p.name), () => PlaylistService.restoreEntries(id, entries, lengthAfter));
+        const removal = PlaylistService.removeEntries(id, entries);
+        offerUndo(I18n.tr("Removed from %1", "toast after removing tracks from a playlist, %1 is the playlist").arg(p.name), () => PlaylistService.restoreRemoval(removal));
     }
 
     // Removes a queue entry and offers Undo, which puts the track back at its place.
@@ -734,8 +738,10 @@ Singleton {
             PlayerService.queueRemove(at[k]);
         if (done)
             done();
+        // "at" past the end appends, and only then do the tracks get back where they were queued from
         offerUndo(I18n.tr("Removed from the queue", "toast after removing a track from the queue"), () => DaemonBridge.request("queue.add", {
-                "tracks": refs
+                "tracks": refs,
+                "at": 1000000000
             }, I18n.tr("Couldn't add to the queue", "toast when adding tracks to the play queue fails"), q => {
                 // appended in queue order; moving each back in that order leaves the later ones in place
                 const start = (q.items ?? []).length - refs.length;
@@ -839,7 +845,7 @@ Singleton {
 
     // stops the player and the window; a held-back removal is saved first
     function quitPlayer() {
-        flushUndo(() => DaemonBridge.request("daemon.quit", null, I18n.tr("Couldn't quit the player", "toast when quitting the player fails")));
+        flushUndo(() => SuggestionService.finish(() => DaemonBridge.request("daemon.quit", null, I18n.tr("Couldn't quit the player", "toast when quitting the player fails"))));
     }
 
     function _settle(done) {
@@ -858,10 +864,11 @@ Singleton {
     }
 
     // a daemon that doesn't answer mustn't keep the window open
+    readonly property int quitFallbackDelay: 2000
     readonly property Timer _quitFallback: Timer {
         id: quitFallback
         property var callback: null
-        interval: 2000
+        interval: root.quitFallbackDelay
         onTriggered: callback?.()
     }
 

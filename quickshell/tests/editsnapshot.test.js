@@ -5,7 +5,7 @@ const assert = require("assert");
 
 const load = (file, names) => new Function(fs.readFileSync(path.join(__dirname, "../Common", file), "utf8").replace(".pragma library", "") + "; return { " + names + " };")();
 const S = load("EditSnapshot.js", "restore, changed");
-const L = load("Layouts.js", "setPageOptions, setKindDefault, resetKindDefault, setItem, setSurface, setList, setNowPlaying, effective, kindDefault");
+const L = load("Layouts.js", "setPageOptions, setKindDefault, setItem, setSurface, setList, setNowPlaying, effective, kindDefault");
 
 const options = (layout, kind, patch) => Object.assign({}, L.kindDefault(L.effective(layout), kind), patch);
 const home = {
@@ -44,7 +44,6 @@ const edits = [
     ["home", l => L.setSurface(l, "home", { "zones": { "shelves": [] } })],
     ["a page's own list options", l => L.setPageOptions(l, "album", "lib:1", options(l, "album", { "lines": ["genre"] }))],
     ["a kind's list options", l => L.setKindDefault(l, "tracks", options(l, "tracks", { "layout": "list", "rules": { "match": "all", "list": [{ "field": "title", "op": "contains", "value": "x" }] } }))],
-    ["options back to the defaults", l => L.resetKindDefault(l, "tracks")],
     ["rows and menus", l => L.setItem(l, "track", { "zones": { "hover": [] } })],
     ["custom pages", l => L.setList(l, "savedViews", view("Renamed"))],
     ["no custom pages left", l => L.setList(l, "savedViews", [])],

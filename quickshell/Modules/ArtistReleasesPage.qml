@@ -4,7 +4,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // Every album or every single of an online artist as a grid. The route's id is "<artist id>/albums" or
 // "<artist id>/singles".
@@ -137,7 +136,7 @@ Item {
                 spacing: Theme.spacingM
                 topPadding: Theme.spacingL
 
-                DLoadingIndicator {
+                LoadingIndicator {
                     anchors.verticalCenter: parent.verticalCenter
                     size: Theme.iconSizeLarge
                 }

@@ -1,7 +1,6 @@
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // A Home shelf in edit mode: an outlined frame with a bar of its own (drag handle, name, Type, Style, hide, remove)
 // over the live shelf. Outside edit mode it is only the shelf. The shelf goes in as the child; the frame sizes

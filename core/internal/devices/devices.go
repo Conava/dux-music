@@ -200,8 +200,10 @@ type Service struct {
 	// Owned by the loop.
 	prefs prefs
 	// raw is the file as read, for the keys prefs doesn't hold.
-	raw      map[string]json.RawMessage
-	local    []Device
+	raw   map[string]json.RawMessage
+	local []Device
+	// listed says the outputs are known.
+	listed   bool
 	names    map[string]string
 	selected []string
 	// chosen is this session's local choice, what a cast ending or a new
@@ -256,9 +258,6 @@ func (s *Service) Run(ctx context.Context) {
 	defer s.stopEQ()
 	if s.canMulti {
 		go s.defaults.watch(ctx)
-	}
-	if raw, err := s.player.AudioDevices(ctx); err == nil {
-		s.onList(raw)
 	}
 	s.selected = []string{Default}
 	if err := s.apply(ctx, s.chosen); err != nil {
@@ -420,6 +419,27 @@ func (s *Service) do(ctx context.Context, fn func(ctx context.Context) error) er
 		return ctx.Err()
 	}
 	return <-errc
+}
+
+// List is the state with the outputs in it. Playback reports them by itself;
+// before that, the first call asks, which starts mpv.
+func (s *Service) List(ctx context.Context) State {
+	err := s.do(ctx, func(ctx context.Context) error {
+		if s.listed {
+			return nil
+		}
+		raw, err := s.player.AudioDevices(ctx)
+		if err != nil {
+			return err
+		}
+		s.onList(raw)
+		s.follow(ctx)
+		return nil
+	})
+	if err != nil {
+		log.Debugf("devices: list the outputs: %v", err)
+	}
+	return s.State()
 }
 
 // Select plays on ids: one device, or several local outputs at once.
@@ -633,6 +653,7 @@ func kindOf(name, desc string) string {
 // onList takes a new device list and says whether a chosen output that
 // was there is gone and set to pause.
 func (s *Service) onList(raw json.RawMessage) bool {
+	s.listed = true
 	was := map[string]bool{}
 	for _, d := range s.local {
 		was[d.ID] = true

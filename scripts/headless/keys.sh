@@ -1,4 +1,4 @@
-# Player keys: Space, Left, Right, Ctrl+Left, Ctrl+Right and F, with focus on a clicked button, a Tab-focused button, a text field, a dialog, the full view, the volume panel, a menu and a search result while the window widens, then the arrows through search tiles, a group page and a long group.
+# Player keys: Space, Left, Right, Ctrl+Left, Ctrl+Right and F, with focus on a clicked button, a Tab-focused button, a text field, a dialog, the full view, the volume panel, a menu and a search result while the window widens, then the arrows through search suggestions, search tiles, a group page and a long group. Also the keys of the separate Settings window, and Remove on a selection whose row was moved.
 # Real keys through wtype. Fails when a key goes to the wrong place.
 failed=0
 expect() {
@@ -289,8 +289,14 @@ go tracks
 # a track row's menu: Escape closes it and f works again, Space picks the highlighted entry
 queue_size() { rpc queue.list '{}' | python3 -I -c 'import json, sys; print(len(json.load(sys.stdin)["result"]["items"]))'; }
 row_menu() {
-    local x y wx wy
-    read -r x y < <(ask trackPoint)
+    local x y wx wy last=
+    # the rows move down once the column headers are in
+    for _ in $(seq 20); do
+        read -r x y < <(ask trackPoint)
+        [ "$x $y" = "$last" ] && break
+        last="$x $y"
+        sleep 0.4
+    done
     read -r wx wy < <(winat)
     rclick "$((wx + x))" "$((wy + y))"
 }
@@ -360,6 +366,13 @@ for c in T e s t; do
     key "$c"
 done
 settle 1.5
+popup() { [ -n "$(ask rect searchPopup | tr -d '\n')" ] && echo shown || echo none; }
+expect "suggestions show under the field" "$(popup)" shown
+key -k Down
+expect "down moves into the suggestions, the focus stays in the field" "$(inField)" yes
+key -k Escape
+expect "escape closes the suggestions" "$(popup)" none
+expect "and keeps the text" "$(ask searchText | tr -d '\n')" Test
 key -k Down
 top=$(focusName)
 first=""
@@ -412,5 +425,64 @@ expect "the first Escape clears the field" "$(ask settingsPage | tr -d '\n')" ge
 key -k Escape
 expect "the second Escape closes inline settings" "$(ask settingsPage | tr -d '\n')" ""
 ui pref settingsWindow '"window"'
+
+# the separate Settings window keeps its keys: the main window behind it doesn't seek, toggle, open the full view or go back
+dp pause >/dev/null
+dp seek 5 >/dev/null
+sleep 0.5
+go tracks
+route=$(ask route | tr -d '\n')
+s=$(state)
+p=$(pos)
+ui settings pages/track
+settle 2
+expect "a sub-page of Settings is open" "$([ -n "$(ask settingsSub)" ] && echo yes)" yes
+key -M alt -k Left -m alt
+expect "alt+left in Settings leaves its sub-page" "$(ask settingsSub | tr -d '\n')" ""
+expect "alt+left in Settings keeps the main window's page" "$(ask route | tr -d '\n')" "$route"
+ui settingsFocusSearch
+settle 0.5
+field=$(ask settingsFocusName | tr -d '\n')
+key -k Tab
+expect "Tab leaves the settings search field" "$([ "$(ask settingsFocusName | tr -d '\n')" != "$field" ] && echo yes)" yes
+key -k Right
+expect "right in Settings doesn't seek" "$(pos)" "$p"
+key -k Left
+expect "left in Settings doesn't seek" "$(pos)" "$p"
+key -k f
+expect "f in Settings doesn't open the full view" "$(view)" "false"
+key -k space
+expect "space in Settings doesn't toggle playback" "$(state)" "$s"
+key -M ctrl -k f -m ctrl
+expect "ctrl+f in Settings reaches its search field" "$(ask settingsFocusName | tr -d '\n')" "$field"
+ui closeSettings
+settle 1
+
+# a selection follows its tracks: move the selected row, then Remove takes that track and no other
+jsonq() { python3 -I -c 'import json,sys
+d = json.load(sys.stdin).get("result")
+print(eval(sys.argv[1]))' "$1"; }
+refs=$(rpc browse.tracks "{\"library\":\"$library\"}" | jsonq 'json.dumps([{"library": x["library"], "id": x["id"]} for x in (d.get("tracks", d) if isinstance(d, dict) else d)[:6]])')
+list=$(rpc localPlaylists.create "{\"name\":\"Keys\",\"tracks\":$refs}" | jsonq 'd["id"]')
+stored() { rpc localPlaylists.get "{\"id\":\"$list\"}" | jsonq '" ".join(t["id"] for t in d.get("tracks", d.get("items", [])))'; }
+ui open playlist ":$list"
+settle 2
+before=$(stored)
+read -r x y w h <<<"$(ask trackRows | sed -n 3p | cut -d'|' -f2)"
+read -r wx wy < <(winat)
+click "$((wx + x + w / 2))" "$((wy + y + h / 2))"
+settle 1
+dp pause >/dev/null
+key -k Menu
+ask menuTrigger Select >/dev/null
+settle 1
+key -M ctrl -k Down -m ctrl
+expect "ctrl+down moves the selected row" "$([ "$(stored)" != "$before" ] && echo yes)" yes
+pointer m "$((wx + 2))" "$((wy + 2))"
+settle 0.5
+clicknamed "Remove from playlist"
+settle 1.5
+expect "Remove takes the selected track" "$(stored)" "$(python3 -I -c 'import sys; a = sys.argv[1].split(); del a[2]; print(" ".join(a))' "$before")"
+shot keys-selection
 
 [ "$failed" = 0 ]

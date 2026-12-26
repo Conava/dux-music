@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // A check that finds a hundred changes starts one resync, plus one for what
@@ -32,7 +34,7 @@ func TestBurstRunsOncePerBurst(t *testing.T) {
 		b.Trigger(ctx, "lib")
 	}
 	b.Trigger(ctx, "other")
-	require.Eventually(t, func() bool { return other.Load() == 1 }, time.Second, time.Millisecond, "keys don't wait for each other")
+	require.Eventually(t, func() bool { return other.Load() == 1 }, testenv.Wait, time.Millisecond, "keys don't wait for each other")
 	close(release)
 
 	idle := func() bool {
@@ -40,9 +42,9 @@ func TestBurstRunsOncePerBurst(t *testing.T) {
 		defer b.mu.Unlock()
 		return len(b.again) == 0
 	}
-	require.Eventually(t, idle, time.Second, time.Millisecond)
+	require.Eventually(t, idle, testenv.Wait, time.Millisecond)
 	assert.Equal(t, int32(2), runs.Load())
 
 	b.Trigger(ctx, "lib")
-	require.Eventually(t, func() bool { return runs.Load() == 3 }, time.Second, time.Millisecond, "a later change runs again")
+	require.Eventually(t, func() bool { return runs.Load() == 3 }, testenv.Wait, time.Millisecond, "a later change runs again")
 }

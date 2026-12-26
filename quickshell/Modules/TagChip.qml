@@ -1,7 +1,6 @@
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
-import qs.Widgets
 import "../Common/Scheme.js" as Scheme
 
 // A mood or genre: tinted with its colour when it has one. tag is {id, name, color}.

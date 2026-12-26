@@ -32,7 +32,20 @@ type Source struct {
 	// albumPaging is set once search3 with an empty query turned out to
 	// return nothing, so track pages come from the album list instead.
 	albumPaging atomic.Bool
+	// albums is the album list those pages are cut from, listed at offset 0
+	// and kept while the following pages are asked for.
+	albumMu     sync.Mutex
+	sizes       []albumSize
+	albumsAsked time.Time
 }
+
+type albumSize struct {
+	id    string
+	songs int
+}
+
+// albumsKept is how long an unused album list serves a later page.
+const albumsKept = 10 * time.Minute
 
 var (
 	_ source.Browser           = (*Source)(nil)
@@ -281,15 +294,8 @@ func (s *Source) Albums(ctx context.Context, artistID string) ([]source.Album, e
 		return s.albums(a.Album), err
 	}
 	var all []AlbumEntry
-	for offset := 0; offset < maxAlbums; offset += 500 {
-		page, err := s.client.AlbumList(ctx, 500, offset)
-		if err != nil {
-			return nil, err
-		}
-		all = append(all, page...)
-		if len(page) < 500 {
-			break
-		}
+	if err := s.eachAlbum(ctx, func(a AlbumEntry) bool { all = append(all, a); return true }); err != nil {
+		return nil, err
 	}
 	return s.albums(all), nil
 }
@@ -334,16 +340,26 @@ func (s *Source) CreatePlaylist(ctx context.Context, name string, trackIDs []str
 	return s.playlist(p), err
 }
 
-// MovePlaylistTrack rewrites the playlist in the new order: Subsonic has
-// no move call, but createPlaylist with a playlistId replaces the songs.
-func (s *Source) MovePlaylistTrack(ctx context.Context, id string, from, to int) error {
+// expected reads the playlist's track ids and checks the rows an edit expects.
+func (s *Source) expected(ctx context.Context, id string, rows source.PlaylistRows) ([]string, error) {
 	p, err := s.client.Playlist(ctx, id)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	ids := make([]string, len(p.Entry))
 	for i, e := range p.Entry {
 		ids[i] = string(e.ID)
+	}
+	return ids, rows.Check(ids)
+}
+
+// MovePlaylistTrack rewrites the playlist in the new order: Subsonic has no
+// move call, but createPlaylist with a playlistId replaces the songs. A change
+// on another device between the read and the rewrite is lost.
+func (s *Source) MovePlaylistTrack(ctx context.Context, id string, from, to int, expect source.PlaylistRows) error {
+	ids, err := s.expected(ctx, id, expect)
+	if err != nil {
+		return err
 	}
 	if from < 0 || from >= len(ids) || to < 0 || to >= len(ids) {
 		return fmt.Errorf("positions must be 0 to %d", len(ids)-1)
@@ -359,7 +375,11 @@ func (s *Source) NowPlaying(ctx context.Context, id string) error {
 }
 
 func (s *Source) Scrobble(ctx context.Context, id string, playedAt time.Time) error {
-	return s.client.Scrobble(ctx, id, playedAt, true)
+	err := s.client.Scrobble(ctx, id, playedAt, true)
+	if apiCode(err) == 70 { // 70: not found
+		return fmt.Errorf("%w: %w", source.ErrNotFound, err)
+	}
+	return err
 }
 
 func (s *Source) DeletePlaylist(ctx context.Context, id string) error {
@@ -367,7 +387,14 @@ func (s *Source) DeletePlaylist(ctx context.Context, id string) error {
 	return err
 }
 
+// UpdatePlaylist sends positions, the only way Subsonic removes: between the
+// check and the edit another device can still shift them.
 func (s *Source) UpdatePlaylist(ctx context.Context, id string, edit source.PlaylistEdit) error {
+	if len(edit.Expect) > 0 {
+		if _, err := s.expected(ctx, id, edit.Expect); err != nil {
+			return err
+		}
+	}
 	return s.client.UpdatePlaylist(ctx, id, edit.Name, edit.Add, edit.RemoveIndexes)
 }
 
@@ -438,19 +465,8 @@ func (s *Source) TrackCount(ctx context.Context) (int, error) {
 	if n, err := s.client.ScanCount(ctx); err == nil && n > 0 {
 		return n, nil
 	}
-	total := 0
-	for offset := 0; offset < maxAlbums; offset += 500 {
-		page, err := s.client.AlbumList(ctx, 500, offset)
-		if err != nil {
-			break
-		}
-		for _, a := range page {
-			total += max(a.SongCount.int(), 0)
-		}
-		if len(page) < 500 {
-			break
-		}
-	}
+	// A failed page leaves the count of those before it.
+	total := s.albumSongs(ctx)
 	if total > 0 {
 		return total, nil
 	}
@@ -482,6 +498,11 @@ func (s *Source) songTotal(ctx context.Context) int {
 	if n, err := s.client.ScanCount(ctx); err == nil && n > 0 {
 		return n
 	}
+	return s.albumSongs(ctx)
+}
+
+// albumSongs adds up the song counts of the album list, as far as it can be read.
+func (s *Source) albumSongs(ctx context.Context) int {
 	total := 0
 	_ = s.eachAlbum(ctx, func(a AlbumEntry) bool { total += max(a.SongCount.int(), 0); return true })
 	return total
@@ -505,25 +526,42 @@ func (s *Source) eachAlbum(ctx context.Context, f func(AlbumEntry) bool) error {
 	return nil
 }
 
+func (s *Source) albumList(ctx context.Context, anew bool) ([]albumSize, error) {
+	s.albumMu.Lock()
+	defer s.albumMu.Unlock()
+	if anew || s.sizes == nil || time.Since(s.albumsAsked) > albumsKept {
+		list := []albumSize{}
+		err := s.eachAlbum(ctx, func(a AlbumEntry) bool {
+			list = append(list, albumSize{string(a.ID), max(a.SongCount.int(), 0)})
+			return true
+		})
+		if err != nil {
+			return nil, err
+		}
+		s.sizes = list
+	}
+	s.albumsAsked = time.Now()
+	return s.sizes, nil
+}
+
 // pageByAlbums walks the album list (sorted by name) by song counts and
 // fetches only the albums the page overlaps.
 func (s *Source) pageByAlbums(ctx context.Context, q source.TrackQuery) (source.TrackPage, error) {
 	limit := min(max(q.Limit, 1), 500)
+	albums, err := s.albumList(ctx, q.Offset <= 0)
+	if err != nil {
+		return source.TrackPage{}, err
+	}
 	var ids []string
 	total, firstSkip := 0, 0
-	err := s.eachAlbum(ctx, func(a AlbumEntry) bool {
-		n := max(a.SongCount.int(), 0)
-		if total+n > q.Offset && total < q.Offset+limit {
+	for _, a := range albums {
+		if total+a.songs > q.Offset && total < q.Offset+limit {
 			if len(ids) == 0 {
 				firstSkip = q.Offset - total
 			}
-			ids = append(ids, string(a.ID))
+			ids = append(ids, a.id)
 		}
-		total += n
-		return true
-	})
-	if err != nil {
-		return source.TrackPage{}, err
+		total += a.songs
 	}
 	var tracks []source.Track
 	for _, id := range ids {

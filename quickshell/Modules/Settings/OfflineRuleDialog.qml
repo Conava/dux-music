@@ -3,7 +3,6 @@ import qs.Common
 import qs.Services
 import qs.Modules
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // Adds or edits an offline rule: which servers it covers and, for Recently played and Most played, a track count or size limit.
 WindowDialog {
@@ -20,11 +19,11 @@ WindowDialog {
     readonly property bool adding: rule === null
     readonly property bool limited: kind === "played" || kind === "mostPlayed"
     // the edited rule's own library stays a choice while it is turned off
-    readonly property var scopeLibraries: CatalogService.libraries.filter(l => l.id === (rule?.library ?? "") || (l.enabled && CatalogService.isRemote(l.id) && (SettingsService.ruleCapability(kind) === "" || CatalogService.hasCapability(l.id, SettingsService.ruleCapability(kind)))))
+    readonly property var scopeLibraries: CatalogService.libraries.filter(l => l.id === (rule?.library ?? "") || (l.enabled && CatalogService.isRemote(l.id) && (CacheService.ruleCapability(kind) === "" || CatalogService.hasCapability(l.id, CacheService.ruleCapability(kind)))))
     readonly property real gigabyte: 1e9
     readonly property real number: Number(field.text.trim().replace(",", "."))
     // scopes that already hold another rule of this kind; the daemon keeps one per scope
-    readonly property var takenScopes: SettingsService.cacheRules().filter(r => !r.local && !r.id && r.kind === kind && (adding || (r.library ?? "") !== (rule.library ?? ""))).map(r => r.library ?? "")
+    readonly property var takenScopes: CacheService.cacheRules().filter(r => !r.local && !r.id && r.kind === kind && (adding || (r.library ?? "") !== (rule.library ?? ""))).map(r => r.library ?? "")
     readonly property string scopeBlocker: {
         if (takenScopes.indexOf(scope) < 0)
             return "";
@@ -77,7 +76,7 @@ WindowDialog {
             "songs": number
         };
         if (adding) {
-            SettingsService.addCacheRule(scope, kind, "", limited ? limit : undefined);
+            CacheService.addCacheRule(scope, kind, "", limited ? limit : undefined);
         } else {
             const changes = {};
             if (limited && ((rule.limit?.bytes ?? 0) !== (limit.bytes ?? 0) || (rule.limit?.songs ?? 0) !== (limit.songs ?? 0)))
@@ -85,7 +84,7 @@ WindowDialog {
             if (scope !== (rule.library ?? ""))
                 changes.scope = scope;
             if (Object.keys(changes).length > 0)
-                SettingsService.updateCacheRule(rule, changes);
+                CacheService.updateCacheRule(rule, changes);
         }
         opened = false;
     }

@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"syscall"
 
@@ -37,9 +36,16 @@ type Deps struct {
 	Libraries *library.Manager
 	Settings  *settings.Store
 	Window    *window.Launcher
+	// KindOptions are the config keys only some library kinds take, by kind,
+	// declared where the kinds are registered.
+	KindOptions map[string][]string
 	// FFmpeg says whether loudness measuring is possible.
-	FFmpeg  bool
-	Version string
+	FFmpeg bool
+	// CanStayAwake says whether suspend can be held off; nil outside the daemon.
+	CanStayAwake func() bool
+	// SetStartAtLogin adds or removes the login entry; nil outside the daemon.
+	SetStartAtLogin func(ctx context.Context, on bool) error
+	Version         string
 	// Commit is the git commit the binary was built from ("unknown" without one).
 	Commit string
 	// Stats adds play counts to browse replies; nil without history.
@@ -49,6 +55,11 @@ type Deps struct {
 	Marks *pendingmarks.Queue
 	// CacheDir holds derived data such as cover colors.
 	CacheDir string
+	// ApplyProxy follows changed proxy settings and returns the proxy for mpv;
+	// nil outside the daemon.
+	ApplyProxy func(settings.Settings) string
+	// ProxyPassword says whether the keyring holds a password for the proxy.
+	ProxyPassword func() bool
 	// Ctx outlives single requests; library scans run on it.
 	Ctx  context.Context
 	Quit func()
@@ -58,7 +69,7 @@ type Deps struct {
 
 // RegisterCore adds the methods every client needs. ping, subscribe and
 // unsubscribe are answered by Server itself; they are listed here only for
-// the catalog. They are marked Read so they never wait behind a slow write.
+// the catalog.
 func RegisterCore(r *Registry, d *Deps) {
 	builtin := func(ctx context.Context, w *ConnWriter, req Request) {
 		w.RespondError(req.ID, "unknown method: "+req.Method)
@@ -89,10 +100,10 @@ func RegisterCore(r *Registry, d *Deps) {
 	)
 }
 
-// Server is dux-go's socket protocol, except requests on one connection take
-// effect in the order sent: dux-go runs each in its own goroutine, so
-// queue.clear then queue.add could swap. Read methods run in parallel, each
-// after the writes sent before it. Until Ready closes, only core methods run.
+// Server is dux-go's socket protocol, except requests on one connection keep
+// the order they depend on: dux-go runs each in its own goroutine, so
+// queue.clear then queue.add could swap. The lanes table says what waits for
+// what. Until Ready closes, only core methods run.
 type Server struct {
 	reg      *Registry
 	bus      *Bus
@@ -179,13 +190,11 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn) {
 		s.subscriptionsChanged(ctx)
 	}()
 
-	// lastWrite closes when the latest write has taken effect.
-	lastWrite := make(chan struct{})
-	close(lastWrite)
-	// slots bounds the goroutines of a connection; at the limit the loop stops
-	// reading, so a flood waits in the socket buffer. Each slot's request only
-	// waits for earlier ones, which hold slots of their own, so none starves.
-	slots := make(chan struct{}, maxInFlight)
+	var pending order
+	// slots bounds the goroutines of a connection; at the limit the loop stops reading.
+	// Covers have their own and are refused past them, so they never stop the loop.
+	slots, coverSlots := make(chan struct{}, maxInFlight), make(chan struct{}, maxCovers)
+	reading, covers := make(chan struct{}, maxReads), make(chan struct{}, maxReads)
 	sc := bufio.NewScanner(c)
 	sc.Buffer(make([]byte, 64<<10), maxRequestLine)
 	for sc.Scan() {
@@ -194,27 +203,38 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn) {
 			w.RespondError(0, "invalid json: "+err.Error())
 			continue
 		}
-		select {
-		case slots <- struct{}{}:
-		case <-ctx.Done():
-			return
+		held, running := slots, reading
+		if req.Method == "browse.cover" {
+			held, running = coverSlots, covers
+			select {
+			case held <- struct{}{}:
+			default:
+				w.RespondError(req.ID, "too many covers at once")
+				continue
+			}
+		} else {
+			select {
+			case held <- struct{}{}:
+			case <-ctx.Done():
+				return
+			}
 		}
-		after := lastWrite
-		if s.reg.isRead(req.Method) {
-			go func() {
-				defer func() { <-slots }()
-				<-after
-				s.dispatch(ctx, q, w, req, sub)
-			}()
-			continue
-		}
-		done := make(chan struct{})
-		lastWrite = done
-		release := sync.OnceFunc(func() { close(done) })
+		read := s.reg.isRead(req.Method)
+		wait, release := pending.enter(req.Method, req.Params, read)
 		go func() {
-			defer func() { <-slots }()
+			defer func() { <-held }()
 			defer release()
-			<-after
+			for _, earlier := range wait {
+				<-earlier
+			}
+			if read {
+				select {
+				case running <- struct{}{}:
+					defer func() { <-running }()
+				case <-ctx.Done():
+					return
+				}
+			}
 			// A play that waits for its stream has already taken effect.
 			s.dispatch(player.WithApplied(ctx, release), q, w, req, sub)
 		}()
@@ -226,8 +246,12 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn) {
 
 const (
 	maxRequestLine = 1 << 20
-	// maxInFlight is how many requests of one connection run or wait at once.
-	maxInFlight = 64
+	// maxInFlight is how many requests of one connection run or wait at once,
+	// maxReads how many of its reads, or of its covers, run.
+	maxInFlight = 512
+	maxReads    = 64
+	// maxCovers is how many covers of one connection run or wait.
+	maxCovers = 4096
 )
 
 func (s *Server) dispatch(ctx context.Context, q *queuedConn, w *ConnWriter, req Request, sub *Subscriber) {

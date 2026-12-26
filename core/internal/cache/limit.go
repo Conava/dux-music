@@ -61,6 +61,22 @@ func loadLimit(dir string) int64 {
 	return DefaultLimit
 }
 
+// keepEveryCopy raises the limit when cache.json can't be read: the one it held
+// is lost, and the default could evict what the user made room for.
+func (c *Cache) keepEveryCopy(ctx context.Context) error {
+	if _, err := readFile(c.cfg.ConfigDir); err == nil {
+		return nil
+	}
+	var used int64
+	if err := c.db.QueryRowContext(ctx, "SELECT coalesce(sum(size), 0) FROM entries").Scan(&used); err != nil {
+		return err
+	}
+	// Whole gigabytes, as the settings slider has them.
+	c.limit = max(c.limit, (used+1e9-1)/1e9*1e9)
+	log.Warnf("cache: the size limit is lost, using %d GB", c.limit/1e9)
+	return nil
+}
+
 // SetLimit changes the size limit and evicts down to it.
 func (c *Cache) SetLimit(ctx context.Context, bytes int64) error {
 	if bytes < minLimit {
@@ -79,6 +95,12 @@ func (c *Cache) SetLimit(ctx context.Context, bytes int64) error {
 	err := c.evict(ctx, source.Ref{}, false)
 	c.changed()
 	return err
+}
+
+// Resync syncs every library again, for lists that weren't there before.
+func (c *Cache) Resync(ctx context.Context) {
+	c.syncAll(ctx, all)
+	c.changed()
 }
 
 // syncAll syncs every library.
@@ -109,6 +131,9 @@ func (c *Cache) editFile(edit func(m map[string]any)) error {
 			return err
 		}
 		m = map[string]any{}
+		c.mu.Lock()
+		m["limitBytes"] = c.limit
+		c.mu.Unlock()
 	}
 	edit(m)
 	data, err := json.MarshalIndent(m, "", "  ")
@@ -130,7 +155,19 @@ func (c *Cache) readPlaylists() ([]string, error) {
 	c.fileMu.Lock()
 	defer c.fileMu.Unlock()
 	m, err := readFile(c.cfg.ConfigDir)
+	if err == nil {
+		err = wantList(m, "localPlaylists")
+	}
 	return playlistIDs(m), err
+}
+
+// wantList refuses a value of key that is no list: what it names is unknown
+// then, not nothing.
+func wantList(m map[string]any, key string) error {
+	if _, ok := m[key].([]any); !ok && m[key] != nil {
+		return fmt.Errorf("%s in cache.json is not a list", key)
+	}
+	return nil
 }
 
 func playlistIDs(m map[string]any) []string {
@@ -149,6 +186,9 @@ func (c *Cache) keepLocal(ctx context.Context, r Rule, keep bool) error {
 	if r.Kind != KindPlaylist || r.ID == "" {
 		return errors.New("only playlists of this device can be kept without a library")
 	}
+	key := localPrefix + r.ID
+	var unlink func() error
+	c.rulesMu.Lock()
 	err := c.editFile(func(m map[string]any) {
 		list := slices.DeleteFunc(playlistIDs(m), func(x string) bool { return x == r.ID })
 		if keep {
@@ -156,17 +196,23 @@ func (c *Cache) keepLocal(ctx context.Context, r Rule, keep bool) error {
 		}
 		m["localPlaylists"] = list
 	})
+	if err == nil && !keep {
+		unlink, err = c.releaseRule(ctx, "", key)
+	}
+	c.rulesMu.Unlock()
 	if err != nil {
 		return err
 	}
 	c.mu.Lock()
 	c.full = false
 	c.mu.Unlock()
-	key := localPrefix + r.ID
 	if keep {
 		c.Spawn(func() { c.syncAll(c.ctx, func(k string) bool { return k == key }) })
 	} else {
-		c.syncAll(ctx, none)
+		if err := unlink(); err != nil {
+			return err
+		}
+		c.syncAll(context.WithoutCancel(ctx), none)
 	}
 	c.changed()
 	return nil

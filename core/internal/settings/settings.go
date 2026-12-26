@@ -23,6 +23,7 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 
 	"github.com/Conava/dux-music/core/internal/atomicfile"
+	"github.com/Conava/dux-music/core/internal/netproxy"
 	"github.com/Conava/dux-music/core/internal/player"
 )
 
@@ -43,6 +44,8 @@ type Settings struct {
 	MpvIdleExit int `json:"mpvIdleExit"`
 	// ArtistInfoOnline looks up artist images and biographies online.
 	ArtistInfoOnline bool `json:"artistInfoOnline"`
+	// CheckNewReleases looks at followed artists' pages about once a day.
+	CheckNewReleases bool `json:"checkNewReleases"`
 	ShowTrayIcon     bool `json:"showTrayIcon"`
 	// VolumeTarget is what the volume controls drive: the player ("app") or
 	// the default output ("system").
@@ -70,7 +73,40 @@ type Settings struct {
 	// PrefetchOnMetered keeps downloading upcoming server tracks ahead on a
 	// metered connection.
 	PrefetchOnMetered bool `json:"prefetchOnMetered"`
+	// RecordHistory off, no listen, reaction or suggestion count is stored.
+	// Scrobbling and the counts servers keep are separate.
+	RecordHistory bool `json:"recordHistory"`
+	// RecordSuggestions stores what became of suggestions; it needs RecordHistory.
+	RecordSuggestions bool `json:"recordSuggestions"`
+	// SimilarArtistsOnline asks ListenBrainz for similar artists.
+	SimilarArtistsOnline bool `json:"similarArtistsOnline"`
+	// OnlineSearch off, search asks only the own libraries.
+	OnlineSearch bool `json:"onlineSearch"`
+	// ServicesSeen says the notice about online services was confirmed. Only
+	// Confirm sets it.
+	ServicesSeen bool `json:"servicesSeen"`
+	// KeepAwake holds off suspend while something plays.
+	KeepAwake bool `json:"keepAwake"`
+	// FadeOnPause fades out before a pause and in after resuming.
+	FadeOnPause bool `json:"fadeOnPause"`
+	// ProxyURL is the proxy for requests to the internet, without a password;
+	// empty keeps the environment variables'.
+	ProxyURL string `json:"proxyUrl"`
+	// ProxyBypassLocal reaches the home network without the proxy.
+	ProxyBypassLocal bool `json:"proxyBypassLocal"`
+	// StartAtLogin starts the daemon, without a window, when the user logs in.
+	StartAtLogin bool `json:"startAtLogin"`
 }
+
+// Recording says whether listening and what became of suggestions are stored.
+func (s Settings) Recording() (listening, suggestions bool) {
+	return s.RecordHistory, s.RecordHistory && s.RecordSuggestions
+}
+
+// SimilarArtistsAllowed says whether similar artists may be asked for online.
+func (s Settings) SimilarArtistsAllowed() bool { return s.SimilarArtistsOnline && s.ServicesSeen }
+
+const seenKey = "servicesSeen"
 
 // retired lists keys older versions wrote that no setting reads any more.
 // They load without a warning, change nothing and leave the file at the next write.
@@ -122,8 +158,11 @@ var Presets = map[string][10]float64{
 	"electronic": {5, 4, 1, 0, -2, 1, 0, 1, 4, 5},
 }
 
+var offWhenDamaged = []string{"recordHistory", "recordSuggestions", "similarArtistsOnline", "onlineSearch"}
+
 func Defaults() Settings {
 	return Settings{
+		ProxyBypassLocal:   true,
 		GaplessMode:        "weak",
 		ReplayGainMode:     "track",
 		KeepPlayingOnClose: true,
@@ -133,14 +172,20 @@ func Defaults() Settings {
 		AutoContinue:       player.ContinueSimilar,
 		MpvIdleExit:        defaultMpvIdleExit,
 		ArtistInfoOnline:   true,
+		CheckNewReleases:   true,
 		ShowTrayIcon:       true,
 		VolumeTarget:       player.VolumeApp,
 		Lyrics:             true,
 		LyricsAudioTiming:  true,
-		DiscordDetails:     "%title%",
-		DiscordState:       "[by %artist%]",
-		DiscordLargeText:   "%album%",
-		DiscordStatus:      "name",
+
+		RecordHistory:        true,
+		RecordSuggestions:    true,
+		SimilarArtistsOnline: true,
+		OnlineSearch:         true,
+		DiscordDetails:       "%title%",
+		DiscordState:         "[by %artist%]",
+		DiscordLargeText:     "%album%",
+		DiscordStatus:        "name",
 	}
 }
 
@@ -160,6 +205,7 @@ func (s Settings) PlayerOptions() player.Options {
 	o.IdleExit = time.Duration(s.MpvIdleExit) * time.Minute
 	o.VolumeTarget = s.VolumeTarget
 	o.SkipSilence = s.SkipSilence
+	o.FadePause = s.FadeOnPause
 	return o
 }
 
@@ -201,6 +247,10 @@ func Open(configDir string) (*Store, error) {
 		if err != nil {
 			// Unknown keys are kept for newer versions; bad values fall back.
 			log.Warnf("settings: ignoring %s: %v", k, err)
+			// What records or sends stays off when its value can't be read.
+			if slices.Contains(offWhenDamaged, k) {
+				s.cur, _ = apply(s.cur, k, false)
+			}
 			continue
 		}
 		s.cur = next
@@ -237,11 +287,28 @@ func (s *Store) Set(changes map[string]any) (Settings, error) {
 	defer s.mu.Unlock()
 	next := s.cur
 	for k, v := range changes {
+		if k == seenKey {
+			return s.cur, fmt.Errorf("unknown setting %q", k)
+		}
 		var err error
 		if next, err = apply(next, k, v); err != nil {
 			return s.cur, err
 		}
 	}
+	return s.write(next)
+}
+
+// Confirm records that the notice about online services was seen.
+func (s *Store) Confirm() (Settings, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := s.cur
+	next.ServicesSeen = true
+	return s.write(next)
+}
+
+// write saves next and makes it current; mu is held.
+func (s *Store) write(next Settings) (Settings, error) {
 	raw := make(map[string]json.RawMessage, len(s.raw))
 	for k, v := range s.raw {
 		if !slices.Contains(retired, k) {
@@ -302,6 +369,9 @@ func mergeObject(old, next json.RawMessage) json.RawMessage {
 	}
 	return merged
 }
+
+// Bool reads a switch value as Set does.
+func Bool(key string, v any) (bool, error) { return toBool(key, v) }
 
 // The CLI sends strings, the UI JSON types; both are accepted.
 func toBool(key string, v any) (bool, error) {
@@ -368,10 +438,26 @@ func apply(s Settings, key string, v any) (Settings, error) {
 		s.MpvIdleExit = int(f)
 	case "artistInfoOnline":
 		s.ArtistInfoOnline, err = toBool(key, v)
+	case "checkNewReleases":
+		s.CheckNewReleases, err = toBool(key, v)
 	case "showTrayIcon":
 		s.ShowTrayIcon, err = toBool(key, v)
 	case "skipSilence":
 		s.SkipSilence, err = toBool(key, v)
+	case "startAtLogin":
+		s.StartAtLogin, err = toBool(key, v)
+	case "proxyUrl":
+		raw, ok := v.(string)
+		if !ok {
+			return s, errors.New("proxyUrl must be text")
+		}
+		s.ProxyURL, err = netproxy.Check(raw)
+	case "proxyBypassLocal":
+		s.ProxyBypassLocal, err = toBool(key, v)
+	case "fadeOnPause":
+		s.FadeOnPause, err = toBool(key, v)
+	case "keepAwake":
+		s.KeepAwake, err = toBool(key, v)
 	case "prefetchOnMetered":
 		s.PrefetchOnMetered, err = toBool(key, v)
 	case "lyrics":
@@ -398,6 +484,16 @@ func apply(s Settings, key string, v any) (Settings, error) {
 		s.Equalizer, err = toEqualizer(s.Equalizer, v)
 	case "crossfade":
 		s.Crossfade, err = toCrossfade(s.Crossfade, v)
+	case "recordHistory":
+		s.RecordHistory, err = toBool(key, v)
+	case "recordSuggestions":
+		s.RecordSuggestions, err = toBool(key, v)
+	case "similarArtistsOnline":
+		s.SimilarArtistsOnline, err = toBool(key, v)
+	case "onlineSearch":
+		s.OnlineSearch, err = toBool(key, v)
+	case seenKey:
+		s.ServicesSeen, err = toBool(key, v)
 	default: // retired keys land here too
 		err = fmt.Errorf("unknown setting %q", key)
 	}

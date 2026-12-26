@@ -4,7 +4,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // Every song of an online artist, loaded a page at a time as the list nears its end, to play in order or shuffled.
 Item {
@@ -208,7 +207,7 @@ Item {
                     visible: root.loading
                     spacing: Theme.spacingM
 
-                    DLoadingIndicator {
+                    LoadingIndicator {
                         anchors.verticalCenter: parent.verticalCenter
                         size: Theme.iconSizeLarge
                     }

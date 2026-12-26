@@ -114,7 +114,8 @@ type ErrorInfo struct {
 }
 
 type Bridge struct {
-	cfg Config
+	cfg        Config
+	watchEvery time.Duration
 
 	mu       sync.Mutex
 	proc     *proc
@@ -146,6 +147,8 @@ type Bridge struct {
 	// due is the next entry once it starts within a minute (NextDue), else 0.
 	due      uint64
 	tickStop chan struct{}
+	// disk says the queue on the receiver holds files served from here.
+	disk bool
 	// loop is the player's repeat all: the receiver starts over after its
 	// last item, so the whole queue is sent when it fits.
 	loop bool
@@ -155,7 +158,7 @@ func New(cfg Config) *Bridge {
 	if cfg.Find == nil {
 		cfg.Find = FindHelper
 	}
-	return &Bridge{cfg: cfg, pendingSeek: -1}
+	return &Bridge{cfg: cfg, pendingSeek: -1, watchEvery: watchEvery}
 }
 
 // endLocked ends our cast and the stream lookups made for it.
@@ -192,6 +195,15 @@ func (b *Bridge) ensure() error {
 	_ = p.send(map[string]any{"cmd": "hello", "client": clientID, "name": clientName})
 	_ = p.send(map[string]any{"cmd": "check"})
 	return nil
+}
+
+// readyLocked releases what waits for the helper's first check or its exit.
+func (b *Bridge) readyLocked() {
+	select {
+	case <-b.ready:
+	default:
+		close(b.ready)
+	}
 }
 
 // releaseIfIdle ends the attach once nothing needs it. Called with mu held.
@@ -239,7 +251,7 @@ func (b *Bridge) onEvent(p *proc, ev event) {
 	switch ev.Event {
 	case "check":
 		b.protocol, b.version = max(ev.Protocol, 1), ev.Version
-		close(b.ready)
+		b.readyLocked()
 		if b.protocol >= minProtocol && b.discovering {
 			b.send(map[string]any{"cmd": "discover", "on": true})
 		}
@@ -269,13 +281,9 @@ func (b *Bridge) onEvent(p *proc, ev event) {
 		// list is still on screen.
 		b.proc = nil
 		if b.discovering {
-			time.AfterFunc(watchEvery, b.reviveDiscovery)
+			time.AfterFunc(b.watchEvery, b.reviveDiscovery)
 		}
-		select {
-		case <-b.ready:
-		default:
-			close(b.ready)
-		}
+		b.readyLocked()
 		if b.casting {
 			b.endLocked()
 			detach = true
@@ -741,7 +749,7 @@ func (b *Bridge) sendQueue(lookups context.Context, gen int, cmd, device string,
 	defer cancel()
 	var items []map[string]any
 	var sent []uint64
-	insecure := false
+	insecure, disk := false, false
 	for i, it := range window {
 		if lookups.Err() != nil {
 			return
@@ -762,6 +770,7 @@ func (b *Bridge) sendQueue(lookups context.Context, gen int, cmd, device string,
 		switch {
 		case filepath.IsAbs(st.URL):
 			item["path"] = st.URL
+			disk = true
 		case strings.HasPrefix(st.URL, "https://") || homeNetwork(st.URL):
 			item["url"] = st.URL
 		default:
@@ -807,15 +816,25 @@ func (b *Bridge) sendQueue(lookups context.Context, gen int, cmd, device string,
 	}
 	index := max(slices.Index(sent, current), 0)
 	b.sent, b.at = sent, index
+	diskChanged := b.disk != disk
+	b.disk = disk
 	if cmd == "edit" {
 		b.send(map[string]any{"cmd": "edit", "items": items, "index": index})
 	} else {
 		b.send(map[string]any{"cmd": "queue", "device": device, "items": items, "index": index, "loop": loop})
 	}
 	b.mu.Unlock()
-	if insecure {
+	if insecure || diskChanged {
 		b.cfg.Publish(Topic, b.Status())
 	}
+}
+
+// FedFromHere says the cast plays files this computer serves, so it has to
+// stay awake. A server track is fetched by the receiver itself.
+func (b *Bridge) FedFromHere() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.casting && b.disk
 }
 
 // homeNetwork is a plain-http URL whose host is on the home network: a

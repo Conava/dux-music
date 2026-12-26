@@ -4,7 +4,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 import "../Services/Catalog.js" as Catalog
 
 // A library's own page: its sections as shelves, each title opening that list in full. The pen button shows or hides
@@ -186,6 +185,9 @@ Item {
     DFlickable {
         id: flick
         readonly property PageScroll _scroll: PageScroll {
+            view: flick
+        }
+        readonly property SeenArea _seen: SeenArea {
             view: flick
         }
         anchors.top: header.bottom

@@ -1,14 +1,10 @@
 package mpris
 
 import (
-	"bufio"
 	"context"
 	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
+	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -22,17 +18,21 @@ import (
 	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
-func TestMain(m *testing.M) {
-	testenv.ShortTempDir()
-	os.Exit(m.Run())
-}
+func TestMain(m *testing.M) { testenv.Main(m) }
 
 type fakePlayer struct {
 	mu    sync.Mutex
 	calls []string
+	// hold, when set, runs before a call is recorded.
+	hold func(ctx context.Context, call string)
 }
 
-func (f *fakePlayer) rec(c string) error {
+func (f *fakePlayer) rec(c string) error { return f.recCtx(context.Background(), c) }
+
+func (f *fakePlayer) recCtx(ctx context.Context, c string) error {
+	if f.hold != nil {
+		f.hold(ctx, c)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, c)
@@ -54,7 +54,7 @@ func (f *fakePlayer) Resume(context.Context) error   { return f.rec("resume") }
 func (f *fakePlayer) Pause(context.Context) error    { return f.rec("pause") }
 func (f *fakePlayer) Toggle(context.Context) error   { return f.rec("toggle") }
 func (f *fakePlayer) Stop(context.Context) error     { return f.rec("stop") }
-func (f *fakePlayer) Next(context.Context) error     { return f.rec("next") }
+func (f *fakePlayer) Next(ctx context.Context) error { return f.recCtx(ctx, "next") }
 func (f *fakePlayer) Previous(context.Context) error { return f.rec("previous") }
 func (f *fakePlayer) Seek(_ context.Context, pos float64, rel bool) error {
 	if rel {
@@ -72,27 +72,6 @@ func (f *fakePlayer) SetRepeat(_ context.Context, m string) error { return f.rec
 
 func ftoa(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
 
-// privateBus starts a dbus-daemon of its own, without service activation,
-// so the test never reaches the desktop's session or starts a service.
-func privateBus(t *testing.T) string {
-	bin, err := exec.LookPath("dbus-daemon")
-	if err != nil {
-		t.Skip("dbus-daemon not installed")
-	}
-	dir := t.TempDir()
-	conf := filepath.Join(dir, "bus.conf")
-	require.NoError(t, os.WriteFile(conf, []byte(`<busconfig><type>session</type><listen>unix:dir=`+dir+`</listen>
-<policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy></busconfig>`), 0o600))
-	cmd := exec.Command(bin, "--config-file="+conf, "--nofork", "--nopidfile", "--print-address=1")
-	out, err := cmd.StdoutPipe()
-	require.NoError(t, err)
-	require.NoError(t, cmd.Start())
-	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
-	addr, err := bufio.NewReader(out).ReadString('\n')
-	require.NoError(t, err)
-	return strings.TrimSpace(addr)
-}
-
 func connect(t *testing.T, addr string) *dbus.Conn {
 	c, err := dbus.Connect(addr)
 	require.NoError(t, err)
@@ -101,7 +80,7 @@ func connect(t *testing.T, addr string) *dbus.Conn {
 }
 
 func TestMpris(t *testing.T) {
-	addr := privateBus(t)
+	addr := testenv.PrivateBus(t)
 	fp := &fakePlayer{}
 	srv, err := Start(context.Background(), connect(t, addr), Config{Player: fp,
 		Cover: func(context.Context, source.Track) (string, error) { return "/tmp/cover art.jpg", nil }})
@@ -131,7 +110,7 @@ func TestMpris(t *testing.T) {
 	require.Eventually(t, func() bool {
 		md := get("Metadata").(map[string]dbus.Variant)
 		return md["mpris:artUrl"].Value() == "file:///tmp/cover%20art.jpg"
-	}, time.Second, 10*time.Millisecond)
+	}, testenv.Wait, 10*time.Millisecond)
 	md := get("Metadata").(map[string]dbus.Variant)
 	assert.Equal(t, "Dawn", md["xesam:title"].Value())
 	assert.Equal(t, []string{"Alpha"}, md["xesam:artist"].Value())
@@ -144,7 +123,7 @@ func TestMpris(t *testing.T) {
 	select {
 	case sig := <-signals:
 		assert.Equal(t, int64(120e6), sig.Body[0])
-	case <-time.After(time.Second):
+	case <-time.After(testenv.Wait):
 		t.Fatal("no Seeked signal")
 	}
 	assert.Empty(t, signals)
@@ -159,7 +138,7 @@ func TestMpris(t *testing.T) {
 	require.NoError(t, obj.SetProperty(ifacePlayer+".Shuffle", dbus.MakeVariant(true)))
 	require.NoError(t, obj.SetProperty(ifacePlayer+".Volume", dbus.MakeVariant(0.25)))
 	for _, c := range []string{"toggle", "seek+-5", "seek=30", "repeat=all", "shuffle=true", "volume=25"} {
-		assert.Eventually(t, func() bool { return fp.has(c) }, time.Second, 5*time.Millisecond, c)
+		assert.Eventually(t, func() bool { return fp.has(c) }, testenv.Wait, 5*time.Millisecond, c)
 	}
 	assert.False(t, fp.has("seek=40"), "stale track id")
 	assert.False(t, fp.has("seek=300"), "past the end")
@@ -186,7 +165,7 @@ func TestSeekedFollowsRate(t *testing.T) {
 }
 
 func TestRateFollowsSpeedAndWritesGoThrough(t *testing.T) {
-	addr := privateBus(t)
+	addr := testenv.PrivateBus(t)
 	fp := &fakePlayer{}
 	var mu sync.Mutex
 	var rates []float64
@@ -213,12 +192,12 @@ func TestRateFollowsSpeedAndWritesGoThrough(t *testing.T) {
 	require.NoError(t, setRate(3))
 	require.NoError(t, setRate(1.5))
 	require.NoError(t, setRate(0))
-	assert.Eventually(t, func() bool { return fp.has("pause") }, time.Second, 5*time.Millisecond)
-	assert.Eventually(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(rates) == 2 }, time.Second, 5*time.Millisecond)
+	assert.Eventually(t, func() bool { return fp.has("pause") }, testenv.Wait, 5*time.Millisecond)
+	assert.Eventually(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(rates) == 2 }, testenv.Wait, 5*time.Millisecond)
 	mu.Lock()
 	assert.Equal(t, []float64{2, 1.5}, rates)
 	mu.Unlock()
-	assert.Eventually(t, func() bool { return get("Rate") == 1.5 }, time.Second, 5*time.Millisecond, "a write is replaced by the speed in effect")
+	assert.Eventually(t, func() bool { return get("Rate") == 1.5 }, testenv.Wait, 5*time.Millisecond, "a write is replaced by the speed in effect")
 
 	srv.Update(player.Status{State: player.StatePlaying, Speed: 1, CanChangeSpeed: false})
 	assert.Equal(t, 1.0, get("MinimumRate"))
@@ -230,7 +209,7 @@ func TestRateFollowsSpeedAndWritesGoThrough(t *testing.T) {
 // The write-back of a client's rate must not replace a speed the player
 // reported while it was on its way.
 func TestARateWriteBackNeverUndoesANewerSpeed(t *testing.T) {
-	addr := privateBus(t)
+	addr := testenv.PrivateBus(t)
 	entered := make(chan struct{})
 	var srv *Server
 	srv, err := Start(context.Background(), connect(t, addr), Config{Player: &fakePlayer{}, SetRate: func(context.Context, float64) error {
@@ -279,4 +258,92 @@ func TestGenreSendsOneValuePerGenre(t *testing.T) {
 		}
 		assert.Equal(t, tt.want, v.Value(), tt.field)
 	}
+}
+
+// Metadata follows the playing track: a rating given or taken back, and
+// nothing left over from the track before.
+func TestMetadataIsOfThePlayingTrackOnly(t *testing.T) {
+	addr := testenv.PrivateBus(t)
+	srv, err := Start(context.Background(), connect(t, addr), Config{Player: &fakePlayer{}})
+	require.NoError(t, err)
+	obj := connect(t, addr).Object(BusName, path)
+	s := testenv.NewSteps(t)
+	read := func() map[string]any {
+		v, err := obj.GetProperty(ifacePlayer + ".Metadata")
+		require.NoError(s, err)
+		out := map[string]any{}
+		for k, v := range v.Value().(map[string]dbus.Variant) {
+			out[k] = v.Value()
+		}
+		delete(out, "mpris:trackid")
+		var all map[string]dbus.Variant
+		require.NoError(s, obj.Call("org.freedesktop.DBus.Properties.GetAll", 0, ifacePlayer).Store(&all))
+		assert.Len(s, all["Metadata"].Value(), len(out)+1, "GetAll agrees")
+		return out
+	}
+	update := func(t source.Track) {
+		srv.Update(player.Status{State: player.StatePlaying, Track: &t})
+	}
+	track := source.Track{Library: "lib", ID: "1", Title: "Dawn", Album: "Day"}
+
+	s.Step("a rating given to the playing track shows")
+	update(track)
+	rated := track
+	rated.Rating = 5
+	update(rated)
+	assert.Equal(s, map[string]any{"xesam:title": "Dawn", "xesam:album": "Day", "xesam:userRating": 1.0}, read())
+
+	s.Step("a rating taken back goes")
+	update(track)
+	assert.Equal(s, map[string]any{"xesam:title": "Dawn", "xesam:album": "Day"}, read())
+
+	s.Step("the next track brings none of the last one's fields")
+	update(source.Track{Library: "lib", ID: "2", Title: "Dusk"})
+	assert.Equal(s, map[string]any{"xesam:title": "Dusk"}, read())
+}
+
+// Commands reach the player in the order they came, and one that only waits
+// for its track's stream doesn't hold up the next.
+func TestCommandsApplyInOrder(t *testing.T) {
+	addr := testenv.PrivateBus(t)
+	s := testenv.NewSteps(t)
+	release := make(chan struct{})
+	fp := &fakePlayer{}
+	fp.hold = func(ctx context.Context, call string) {
+		if call != "next" {
+			return
+		}
+		fp.mu.Lock()
+		n := len(fp.calls)
+		fp.mu.Unlock()
+		if n == 0 {
+			// A slow command: what follows it must still come after.
+			time.Sleep(50 * time.Millisecond)
+			return
+		}
+		player.Applied(ctx)
+		<-release
+	}
+	_, err := Start(context.Background(), connect(t, addr), Config{Player: fp})
+	require.NoError(t, err)
+	obj := connect(t, addr).Object(BusName, path)
+	call := func(m string) { require.NoError(s, obj.Call(ifacePlayer+"."+m, 0).Err) }
+	calls := func() []string {
+		fp.mu.Lock()
+		defer fp.mu.Unlock()
+		return slices.Clone(fp.calls)
+	}
+
+	s.Step("a slow command is applied before the one after it")
+	call("Next")
+	call("Pause")
+	require.Eventually(s, func() bool { return len(calls()) == 2 }, testenv.Wait, time.Millisecond)
+	assert.Equal(s, []string{"next", "pause"}, calls())
+
+	s.Step("a command waiting for its stream lets the next one through")
+	call("Next")
+	call("Stop")
+	require.Eventually(s, func() bool { return len(calls()) == 3 }, testenv.Wait, time.Millisecond)
+	assert.Equal(s, []string{"next", "pause", "stop"}, calls())
+	close(release)
 }

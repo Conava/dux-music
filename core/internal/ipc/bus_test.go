@@ -3,10 +3,13 @@ package ipc
 import (
 	"context"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // A listener gets the published values in order; one that blocks never
@@ -30,7 +33,7 @@ func TestBusListeners(t *testing.T) {
 	}()
 	select {
 	case <-published:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testenv.Wait):
 		t.Fatal("a blocked listener held up Publish")
 	}
 	close(block)
@@ -38,9 +41,40 @@ func TestBusListeners(t *testing.T) {
 		select {
 		case v := <-got:
 			require.Equal(t, i, v)
-		case <-time.After(5 * time.Second):
+		case <-time.After(testenv.Wait):
 			t.Fatal("event missing")
 		}
 	}
 	assert.Empty(t, got)
+}
+
+// Keep drops nothing, however far its listener is behind, and has passed all
+// on once stop returns.
+func TestKeptEventsAllArriveBeforeStopReturns(t *testing.T) {
+	// Repeated: whether stop or the last events are seen first is up to chance.
+	for range 50 {
+		synctest.Test(t, func(t *testing.T) {
+			b := NewBus()
+			block := make(chan struct{})
+			got := 0
+			stop := b.Keep(func(string, any) {
+				<-block
+				got++
+			}, "a")
+			b.Publish("a", 0)
+			synctest.Wait()
+			for range 2 * maxPending {
+				b.Publish("a", 1)
+			}
+			stopped := make(chan struct{})
+			go func() {
+				stop()
+				close(stopped)
+			}()
+			synctest.Wait()
+			close(block)
+			<-stopped
+			require.Equal(t, 2*maxPending+1, got)
+		})
+	}
 }

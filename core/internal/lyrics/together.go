@@ -2,6 +2,7 @@ package lyrics
 
 import (
 	"cmp"
+	"context"
 	"math"
 	"slices"
 	"strings"
@@ -136,7 +137,8 @@ type span struct{ from, to float64 }
 
 // fitTogether fits the answers to a recording, one result per
 // answer. Answers that share too few words with the others are fitted apart.
-func fitTogether(answers []*duxlyrics.Result, rec heard) []fitResult {
+// It is nil when ctx ends first.
+func fitTogether(ctx context.Context, answers []*duxlyrics.Result, rec heard) []fitResult {
 	out := make([]fitResult, len(answers))
 	// Sources that copy each other count once.
 	var starts [][]float64
@@ -167,7 +169,10 @@ func fitTogether(answers []*duxlyrics.Result, rec heard) []fitResult {
 		if count < fitMinStarts {
 			continue
 		}
-		found, gain := fitGroup(members, rec)
+		found, gain := fitGroup(ctx, members, rec)
+		if ctx.Err() != nil {
+			return nil
+		}
 		found.Group = n
 		for i, j := range copyOf {
 			if at := slices.Index(g.members, j); at >= 0 {
@@ -181,6 +186,9 @@ func fitTogether(answers []*duxlyrics.Result, rec heard) []fitResult {
 				}
 			}
 		}
+	}
+	if ctx.Err() != nil {
+		return nil
 	}
 	return out
 }
@@ -219,8 +227,9 @@ func (t timing) inverse() timing {
 
 // fitGroup finds where a group sits on the recording, on the group's clock,
 // and by how much that beats every other place. The function it returns tells
-// how much better it scores than the group shifted by the given seconds.
-func fitGroup(members []member, rec heard) (fitResult, func(shift float64) float64) {
+// how much better it scores than the group shifted by the given seconds. It
+// stops short when ctx ends, and what it returns then means nothing.
+func fitGroup(ctx context.Context, members []member, rec heard) (fitResult, func(shift float64) float64) {
 	const seconds = float64(fitHop) / FitRate
 	middle := float64(len(rec.attacks)) * seconds / 2
 	// Where the group is likely to sit, and where the search goes from, is up
@@ -249,6 +258,9 @@ func fitGroup(members []member, rec heard) (fitResult, func(shift float64) float
 	}
 	matches := make([][]float64, 0, 2*fitStretches+1)
 	for s := -fitStretches; s <= fitStretches; s++ {
+		if ctx.Err() != nil {
+			return fitResult{}, nil
+		}
 		by := stretchedBy(float64(s)*fitStretchStep, middle, around)
 		matches = append(matches, matchAttacks(members, rec.attacks, by, 0, math.Inf(1), fitReach))
 	}

@@ -172,7 +172,7 @@ RowLayout {
         if (inst.type === "playPause" && playWidth > 0)
             return playWidth;
         if (inst.type === "playPause")
-            return (buttonSize === "m" ? playProbeM : playProbeS).width;
+            return buttonSize === "m" ? playProbes.widthM : playProbes.widthS;
         return button;
     }
 
@@ -182,7 +182,7 @@ RowLayout {
         const menuOnly = i => Overflow.rank(i.type) >= 0 && (i.placement === "overflow" || (minimal && i.placement === "auto"));
         const inRow = shown.filter(i => shows(i.type, i.options) && !menuOnly(i));
         const more = shown.some(menuOnly);
-        return inRow.reduce((sum, i) => sum + elementWidth(i, buttonSize), 0) + Math.max(0, inRow.length - 1) * spacing + (more ? (buttonSize === "m" ? moreProbeM : moreProbeS).implicitWidth + spacing : 0);
+        return inRow.reduce((sum, i) => sum + elementWidth(i, buttonSize), 0) + Math.max(0, inRow.length - 1) * spacing + (more ? (buttonSize === "m" ? moreProbes.widthM : moreProbes.widthS) + spacing : 0);
     }
 
     function menuEntry(type) {
@@ -260,32 +260,42 @@ RowLayout {
     LayoutMirroring.childrenInherit: true
 
     // the ⋮ at each size, so measuring a size doesn't read the button at the current one
-    DIconButton {
-        id: moreProbeM
+    Loader {
+        id: moreProbes
+        readonly property real widthM: (item as Row)?.children[0].implicitWidth ?? 0
+        readonly property real widthS: (item as Row)?.children[1].implicitWidth ?? 0
         visible: false
-        size: "m"
-    }
+        active: root.shown.some(i => Overflow.rank(i.type) >= 0)
+        sourceComponent: Row {
+            DIconButton {
+                size: "m"
+            }
 
-    DIconButton {
-        id: moreProbeS
-        visible: false
-        size: "s"
+            DIconButton {
+                size: "s"
+            }
+        }
     }
 
     // the wide play button at each size, which the transport's other buttons are narrower than
-    DIconButton {
-        id: playProbeM
+    Loader {
+        id: playProbes
+        readonly property real widthM: (item as Row)?.children[0].width ?? 0
+        readonly property real widthS: (item as Row)?.children[1].width ?? 0
         visible: false
-        size: "m"
-        iconSize: Theme.iconSizeLarge
-        widthMode: "wide"
-    }
+        active: root.shown.some(i => i.type === "playPause")
+        sourceComponent: Row {
+            DIconButton {
+                size: "m"
+                iconSize: Theme.iconSizeLarge
+                widthMode: "wide"
+            }
 
-    DIconButton {
-        id: playProbeS
-        visible: false
-        size: "s"
-        widthMode: "wide"
+            DIconButton {
+                size: "s"
+                widthMode: "wide"
+            }
+        }
     }
 
     component Element: NowPlayingElement {
@@ -439,7 +449,7 @@ RowLayout {
             onTriggered: id => {
                 switch (id) {
                 case "volume":
-                    volumePanel.show();
+                    (volumePanel.get() as VolumePanel).show();
                     return;
                 case "rating":
                     root.ratingPending = true;
@@ -463,9 +473,12 @@ RowLayout {
             onTriggered: id => PlayerService.setRating("track", root.track, Number(id) === rating ? 0 : Number(id))
         }
 
-        VolumePanel {
+        OnDemand {
             id: volumePanel
-            anchorItem: moreButton
+
+            VolumePanel {
+                anchorItem: moreButton
+            }
         }
     }
 }

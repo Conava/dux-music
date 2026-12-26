@@ -46,7 +46,7 @@ Dux Music is a music player for Linux in the look and feel of [Dux Shell](https:
 
 ![New from followed artists](docs/screenshots/youtube-music-new-releases.png)
 
-![Tracks page with custom columns](docs/screenshots/tracks.png)
+![Tracks page](docs/screenshots/tracks.png)
 
 ![Navigation styles in Settings](docs/screenshots/navigation-settings.png)
 
@@ -59,12 +59,13 @@ Dux Music is a music player for Linux in the look and feel of [Dux Shell](https:
 ## Highlights
 
 - **Every source, one search.** Search ignores case and accents and asks YouTube Music for what the library lacks. Results from every source land in one list, best match first.
+- **Links both ways.** Paste a YouTube Music link into search, or run `dmusic open <link>`, and copy the link of any song, album, artist or playlist back out.
 - **Download to folder.** Albums, playlists and artists from a server or YouTube Music become tagged Opus, AAC or original files with covers, filed as `Artist/Album/NN Title`.
-- **Synced lyrics.** By word or syllable, in the full view, as large karaoke text or as one line in the player, from several providers, with the timing matched to the audio.
+- **Synced lyrics.** By word or syllable, in the full view, as large karaoke text or as one line in the player, from lyrics files, the music files themselves or several providers, with the timing matched to the audio and, if wanted, a reading in Latin letters for Korean, Chinese, Cyrillic and Greek.
 - **Sound.** Gapless playback, crossfade, loudness normalization, an equalizer and several outputs at once.
 - **Discovery.** When the queue ends it goes on with similar tracks. Mixes, Discover, Explore, and moods and genres come from YouTube Music.
-- **Yours to arrange.** Home shelves, columns from text templates, filter rules, custom pages and the navigation all change to fit how you listen.
-- **Connected.** Chromecast, ListenBrainz and Last.fm scrobbling, Discord Rich Presence, MPRIS and a `dmusic` command for every action.
+- **Yours to arrange.** Home shelves, page columns, custom pages, the navigation and the player, with text lines from a template, all change to fit how you listen.
+- **Connected.** Chromecast, ListenBrainz and Last.fm scrobbling, hearts to ListenBrainz, Discord Rich Presence, MPRIS, an HTTP or SOCKS5 proxy and a `dmusic` command for every action.
 
 The [full feature list](docs/FEATURES.md) has the details, the keyboard shortcuts and the text template syntax.
 
@@ -137,6 +138,7 @@ dmusic next
 dmusic volume +5
 dmusic shuffle favorites
 dmusic sleep 30           # stop in 30 minutes
+dmusic open --queue URL   # queue what a YouTube Music link names
 dmusic quit               # stop playback and the player
 dmusic restart            # restart after an update; the window and playback carry on
 ```
@@ -175,13 +177,14 @@ Optional, picked up when installed:
 
 ## Privacy and online services
 
-Dux Music talks to the servers you add and, for the features below, to a few services. Each one can be turned off in Settings.
+Dux Music talks to the servers you add and, for the features below, to a few services. Settings > Online services turns each one off, or all of them at once.
 
 | Service | When | What is sent | Why |
 |---|---|---|---|
 | Your Subsonic or Jellyfin server | While the library exists | Your login and requests | Browse, stream, sync and scrobble |
-| YouTube Music | Once you add it | Requests, with your session when signed in | Library, Home shelves, search and streams |
+| YouTube Music | Once you add it | Requests, with your session when signed in | Library, Home shelves, search, suggestions while typing and streams |
 | MusicBrainz, Wikidata, Wikipedia, fanart.tv (with your own key) | Opening an artist | The artist's name | Biography and pictures |
+| ListenBrainz, MusicBrainz | Similar artists for suggestions, after the notice about online services is confirmed (on by default) | The artist's MusicBrainz id, or the name to look it up | Suggestions |
 | Lyrics providers | Playing a track (on by default) | Title, artist and length | Synced lyrics |
 | ListenBrainz, Last.fm | Once you connect an account | The tracks you play | Scrobbling |
 | Discord (on this device) | When turned on and Discord runs | The playing track's title, artist and album | Rich Presence |

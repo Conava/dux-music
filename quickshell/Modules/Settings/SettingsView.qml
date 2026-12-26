@@ -130,7 +130,7 @@ FocusScope {
     readonly property var searchEntries: SettingsSearch.merge(tabs.map(t => ({
                 "page": t.id,
                 "title": t.label,
-                "text": t.hint,
+                "text": Phrases.joinAll([t.title, t.hint]),
                 "isPage": true
             })).concat(SettingsSearchIndex.entries.map(e => ({
                 "page": e.page,
@@ -188,8 +188,15 @@ FocusScope {
         liveEntries = [];
     }
 
+    // the parts a page leaves out until they show are needed too
+    function buildAll(page) {
+        if (page?.buildAll === false)
+            page.buildAll = true;
+    }
+
     function recordProbe(page) {
         const id = probePage;
+        buildAll(page);
         const views = [""].concat(page.subViews ?? []);
         let rows = [];
         for (let i = 0; i < views.length; i++) {
@@ -252,6 +259,8 @@ FocusScope {
             return "AppearanceSettings.qml";
         case "integrations":
             return "IntegrationsSettings.qml";
+        case "online":
+            return "OnlineSettings.qml";
         case "about":
             return "AboutSettings.qml";
         }
@@ -306,6 +315,10 @@ FocusScope {
         if (pageLoader.status !== Loader.Ready)
             return;
         let target = findOnPage(pageLoader.item, revealTitle, false);
+        if (!target) {
+            buildAll(pageLoader.item);
+            target = findOnPage(pageLoader.item, revealTitle, false);
+        }
         if (!target && findOnPage(pageLoader.item, revealTitle, true)) {
             revealTimer.stop();
             revealHidden = true;
@@ -390,6 +403,18 @@ FocusScope {
         return true;
     }
 
+    // an add dialog asked for from outside the settings, held until a shown view has loaded the Libraries page
+    readonly property LibrariesSettings addPage: shown && Router.wantAddLibrary !== "" && pageLoader.status === Loader.Ready ? pageLoader.item as LibrariesSettings : null
+    // later: clearing the request here would change addPage inside its own change handler
+    onAddPageChanged: {
+        if (addPage)
+            Qt.callLater(openWantedLibrary);
+    }
+
+    function openWantedLibrary() {
+        addPage?.openWanted();
+    }
+
     // "" returns a page with sub-views to its main view
     function applySubPage() {
         const page = pageLoader.item;
@@ -417,9 +442,28 @@ FocusScope {
             pageLoader.item?.forceActiveFocus();
     }
 
+    // Qt fires the main window's Shortcuts for the keys of its Settings window too, unless the focused item or a
+    // parent claims the key first
+    Keys.onShortcutOverride: event => event.accepted = !inline && claimsKey(event)
+
+    function claimsKey(event) {
+        const mods = event.modifiers & ~Qt.KeypadModifier;
+        if (event.matches(StandardKey.Find) || event.matches(StandardKey.SelectAll))
+            return true;
+        if (mods === Qt.NoModifier)
+            return [Qt.Key_Space, Qt.Key_Left, Qt.Key_Right, Qt.Key_F, Qt.Key_Escape, Qt.Key_Back, Qt.Key_Forward].includes(event.key);
+        return mods === Qt.AltModifier && (event.key === Qt.Key_Left || event.key === Qt.Key_Right);
+    }
+
     Keys.onEscapePressed: root.closeRequested()
     // keys bubble up from the focused item, so a text field keeps its Backspace
     Keys.onPressed: event => {
+        // claimed above, so the Find shortcut below only serves inline
+        if (!inline && event.matches(StandardKey.Find)) {
+            root.focusSearch();
+            event.accepted = true;
+            return;
+        }
         const mods = event.modifiers & ~Qt.KeypadModifier;
         const backKey = I18n.isRtl ? Qt.Key_Right : Qt.Key_Left;
         const typing = (root.focusedItem as TextInput) !== null || (root.focusedItem as TextEdit) !== null;
@@ -878,7 +922,7 @@ FocusScope {
                             anchors.left: backSlot.right
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
-                            text: root.subTitle || root.currentTab.label
+                            text: root.subTitle || (root.currentTab.title ?? root.currentTab.label)
                             font.pixelSize: Theme.fontSizeXXLarge
                             color: Theme.surfaceText
                             elide: Text.ElideRight
@@ -1014,7 +1058,7 @@ FocusScope {
     }
 
     Connections {
-        target: SettingsService
+        target: CacheService
 
         function onCacheChanged() {
             root.markStale("downloads");

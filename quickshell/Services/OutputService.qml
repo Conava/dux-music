@@ -90,9 +90,19 @@ Singleton {
         DaemonBridge.request("devices.testTone", null, I18n.tr("Couldn't play the test tone", "toast when the multi-output test tone fails"));
     }
 
+    // views that list the outputs right now
+    property int _listViews: 0
+
+    function watchOutputs(on) {
+        _listViews = Math.max(0, _listViews + (on ? 1 : -1));
+        if (on)
+            _refreshDevices();
+    }
+
     // the device picker holds this while it shows; cast discovery runs only then
     function watchCastDevices(on) {
         DaemonBridge.watchTopic("castDevices", on);
+        watchOutputs(on);
     }
 
     // error: {code, detail, missing}; the helper's detail is English and stays in the log
@@ -152,8 +162,23 @@ Singleton {
     }
 
     function _refresh() {
+        _refreshDevices();
+        _refreshCast();
+    }
+
+    function _refreshDevices() {
         DaemonBridge.request("devices.list", null, null, d => root._applyDevices(d));
+    }
+
+    function _refreshCast() {
         DaemonBridge.request("cast.status", null, null, s => root._applyCast(s));
+    }
+
+    // at connect the state (chosen output included) comes with the devices event; the list only while it shows
+    function _onLink() {
+        if (_listViews > 0)
+            _refreshDevices();
+        _refreshCast();
     }
 
     function _applyDevices(d) {
@@ -178,14 +203,14 @@ Singleton {
         // the devices event carries the cast devices; this subscription only keeps discovery running
         DaemonBridge.subscribeTopic("castDevices", () => {}, true);
         if (DaemonBridge.subscribed)
-            _refresh();
+            _onLink();
     }
 
     Connections {
         target: DaemonBridge
 
         function onResubscribed() {
-            root._refresh();
+            root._onLink();
         }
     }
 }

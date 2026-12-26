@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // Tiles with a small picture, a label and an optional description, one of them picked, in the look of the window layout tiles of the other Dux apps.
 // A radio group with one Tab stop: the arrows move and pick. Cards are found as "<objectName>-<value>".
@@ -51,9 +50,6 @@ Grid {
     LayoutMirroring.childrenInherit: true
     Accessible.role: Accessible.Grouping
     Accessible.name: name
-
-    // the main window's seek shortcuts fire for the settings window's keys too
-    Keys.onShortcutOverride: event => event.accepted = [Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down].includes(event.key) && event.modifiers === Qt.NoModifier
 
     // Right and Left mean the screen side, so RTL flips the logical step.
     Keys.onPressed: event => {

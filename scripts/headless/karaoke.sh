@@ -216,19 +216,23 @@ expect "a lane moves on when its voice's next line starts" "$(kar 'r(0, -1)["t"]
 
 # 2c. In playback a line being sung is at full size and in full view in every frame, and no line ever goes back down
 sings() { # NAME FROM SECONDS START:END... of the lines
-    local name=$1 from=$2 secs=$3
+    local name=$1 start=$2 secs=$3 from
     shift 3
-    at "$from"
+    at "$start"
     ui trackKaraoke true
     dp resume >/dev/null
     sleep "$secs"
     dp pause >/dev/null
     ui trackKaraoke false
     for from in $(seq 0 300 1500); do ask karaokeTrack "$from" 300; done >"$W/out/$name.json"
-    expect "$name: lines hold while sung and only move up" "$(python3 -I - "$W/out/$name.json" "$@" <<'P'
+    expect "$name: lines hold while sung and only move up" "$(python3 -I - "$W/out/$name.json" "$start" "$@" <<'P'
 import json, sys
 samples = [json.loads(line) for line in open(sys.argv[1]) if line.strip()]
-ends = dict(map(float, a.split(":")) for a in sys.argv[2:])
+# playback resumes a little before the point asked for, while the lines still settle from the jump there
+start = float(sys.argv[2])
+while samples and samples[0]["at"] < start or len(samples) > 1 and samples[1]["at"] < start:
+    samples.pop(0)
+ends = dict(map(float, a.split(":")) for a in sys.argv[3:])
 faults, was, changes = [], {}, set()
 for s in samples:
     rows = {r[0]: r[1:] for r in s["rows"]}

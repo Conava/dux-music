@@ -1,0 +1,463 @@
+package player
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/duxlabs-dev/dux-go/log"
+
+	"github.com/Conava/dux-music/core/internal/source"
+)
+
+// load is a current-track load waiting for its stream URL.
+type load struct {
+	uid   uint64
+	start float64
+	// play unpauses once loaded; otherwise the pause state stays.
+	play bool
+	// goesOn lets another library's track play when this one's is held.
+	goesOn bool
+	// waited is set when a caller waits on done for the result; otherwise
+	// a failure is published as a player error.
+	waited bool
+	// settled is set by who comes first: the caller that stops waiting, after
+	// which a failure is published, or the result.
+	settled atomic.Bool
+	done    chan error
+	// cancel ends the lookup of a load nobody wants any more.
+	cancel context.CancelFunc
+}
+
+// finish reports the result to the waiter; only the first one counts.
+func (l *load) finish(err error) {
+	select {
+	case l.done <- err:
+	default:
+	}
+}
+
+// errLoading is loadCurrent saying it finishes off the loop (see doPlay).
+var errLoading = errors.New("loading")
+
+// loadfile loads it on proc, or on the main mpv when proc is nil; opts are
+// extra per-file options.
+func (p *Player) loadfile(ctx context.Context, proc *process, it Item, st Stream, mode string, start float64, opts ...string) (int64, error) {
+	args := []any{"loadfile", st.URL, mode, "-1"}
+	if start > 0 {
+		opts = append(opts, "start="+strconv.FormatFloat(start, 'f', 3, 64))
+	}
+	if gain := p.loadGain(it.Track, st); gain != nil {
+		// Per-file option: mpv uses it when the file has no ReplayGain tags.
+		opts = append(opts, "replaygain-fallback="+strconv.FormatFloat(*gain, 'f', 2, 64))
+	}
+	if len(opts) > 0 {
+		args = append(args, strings.Join(opts, ","))
+	}
+	send := p.cmd
+	if proc != nil {
+		send = proc.conn.command
+	}
+	data, err := send(ctx, args...)
+	if err != nil {
+		// The error text never includes the URL, which may carry a token.
+		return 0, fmt.Errorf("load %q: %w", it.Track.Title, err)
+	}
+	var reply struct {
+		EntryID int64 `json:"playlist_entry_id"`
+	}
+	if err := json.Unmarshal(data, &reply); err != nil || reply.EntryID == 0 {
+		return 0, errors.New("mpv did not return a playlist entry id (mpv 0.38 or newer is required)")
+	}
+	return reply.EntryID, nil
+}
+
+// stream is the kept stream of an item that can still be opened.
+func (p *Player) stream(uid uint64) (Stream, bool) {
+	st, ok := p.streams[uid]
+	return st, ok && !st.gone
+}
+
+// keepStream keeps a resolved stream; one without any gain is probed, and
+// the gain applies once it is in.
+func (p *Player) keepStream(it Item, st Stream) {
+	if old := p.streams[it.UID]; old.gone && st.GainDB == nil {
+		st.GainDB = old.GainDB
+	}
+	p.streams[it.UID] = st
+	pr, ok := p.cfg.Resolver.(Prober)
+	if !ok || p.opts.ReplayGain == "no" || p.fallbackGain(it.Track, st.GainDB) != nil {
+		return
+	}
+	ref := it.Track.Ref()
+	if p.probes[it.UID] != nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(p.runCtx)
+	p.probes[it.UID] = cancel
+	pr.Probe(ctx, ref, func(gain float64) {
+		_ = p.do(p.runCtx, func(ctx context.Context) error { p.gainProbed(ctx, ref, gain); return nil })
+	})
+}
+
+// StreamReady resolves the next track again once ref's local copy changed:
+// ready, so it plays from that instead of the stream lined up before, or
+// deleted.
+func (p *Player) StreamReady(ctx context.Context, ref source.Ref) error {
+	return p.do(ctx, func(ctx context.Context) error {
+		// The playing track keeps its entry for the gain and silence.
+		cur, playing := p.queue.Current()
+		if playing && cur.Track.Ref() == ref {
+			if st, ok := p.streams[cur.UID]; ok && fileGone(st.URL) {
+				st.gone = true
+				p.streams[cur.UID] = st
+			}
+		}
+		next, ok := p.queue.Peek()
+		if !ok || next.Track.Ref() != ref || !p.active || p.remote != nil {
+			return nil
+		}
+		if _, resolved := p.streams[next.UID]; !resolved {
+			if p.resolving[next.UID] {
+				p.outdated[next.UID] = true
+			}
+			return nil
+		}
+		// With repeat all and one track the next one is the playing one.
+		if st := p.streams[next.UID]; playing && next.UID == cur.UID {
+			st.gone = true
+			p.streams[next.UID] = st
+		} else {
+			delete(p.streams, next.UID)
+		}
+		if p.nextUID == next.UID {
+			if _, err := p.cmd(ctx, "playlist-clear"); err != nil {
+				log.Warnf("mpv playlist-clear: %v", err)
+			}
+			p.nextEntry, p.nextUID = 0, 0
+		}
+		p.prefetch(next)
+		return nil
+	})
+}
+
+func fileGone(path string) bool {
+	if !filepath.IsAbs(path) {
+		return false
+	}
+	_, err := os.Stat(path)
+	return errors.Is(err, fs.ErrNotExist)
+}
+
+// gainProbed gives the current or next track its probed gain: the playing
+// one glides to it, a lined-up one is lined up again.
+func (p *Player) gainProbed(ctx context.Context, ref source.Ref, gain float64) {
+	cur, _ := p.queue.Current()
+	next, _ := p.queue.Peek()
+	for _, it := range []Item{cur, next} {
+		st, ok := p.streams[it.UID]
+		if !ok || st.GainDB != nil || it.Track.Ref() != ref {
+			continue
+		}
+		st.GainDB = &gain
+		p.streams[it.UID] = st
+		switch {
+		case it.UID == cur.UID:
+			p.startGlide(ctx, gain)
+		case p.fadeLinedUp() && p.xf.uid == it.UID && p.xf.in != nil:
+			p.stopFade()
+			p.syncNext(ctx)
+		case p.nextUID == it.UID:
+			p.dropNext(ctx)
+			p.syncNext(ctx)
+		}
+	}
+}
+
+// fallbackGain picks the gain for a file whose own tags may be missing: the
+// server's ReplayGain value for the current mode, else the measured one.
+func (p *Player) fallbackGain(t source.Track, measured *float64) *float64 {
+	if rg := t.ReplayGain; rg != nil {
+		if p.opts.ReplayGain == "album" && rg.Album != nil {
+			return rg.Album
+		}
+		if rg.Track != nil {
+			return rg.Track
+		}
+		if rg.Album != nil {
+			return rg.Album
+		}
+	}
+	return measured
+}
+
+// loadCurrent replaces whatever plays with the queue's current item; play
+// unpauses it. A stream not resolved yet is looked up off the loop, and
+// loadCurrent returns errLoading: the old track stops and the new one
+// starts once its URL is in (doPlay waits for that).
+func (p *Player) loadCurrent(ctx context.Context, start float64, play bool) error {
+	return p.load(ctx, start, play, false)
+}
+
+// reloadCurrent is loadCurrent for the item that stays current: its listen
+// goes on, also from position 0.
+func (p *Player) reloadCurrent(ctx context.Context, start float64, play bool) error {
+	return p.load(ctx, start, play, true)
+}
+
+func (p *Player) load(ctx context.Context, start float64, play, reload bool) error {
+	it, ok := p.queue.Current()
+	if !ok {
+		return errors.New("queue is empty")
+	}
+	picked := it.UID == p.picked || start > 0
+	wait := p.passWait
+	p.picked, p.passWait = 0, 0
+	if p.queue.skip != nil && p.queue.skip(it) {
+		if !p.queue.Advance() {
+			return errNoneCanPlay
+		}
+		it, _ = p.queue.Current()
+		start, picked = 0, false
+	}
+	if !picked && p.remote == nil && !p.stopsAtEnd() && p.isHeld(it) && p.queue.PassHeld() {
+		it, _ = p.queue.Current()
+	}
+	// The old track is over now, also while the new one still resolves.
+	p.reloading = 0
+	if reload && it.UID == p.playUID {
+		p.reloading = it.UID
+	}
+	if it.UID != p.playUID || start == 0 && p.reloading == 0 {
+		p.endListen(p.turn.end)
+	}
+	p.clearEnded()
+	p.settle(ctx)
+	p.stopFade()
+	p.cancelLoad()
+	p.cueing = false
+	if p.remote != nil {
+		p.tellDue(it)
+		p.loadRemote(start)
+		if play {
+			p.setProp(ctx, "pause", false)
+		}
+		return nil
+	}
+	if st, ok := p.stream(it.UID); ok {
+		p.tellDue(it)
+		return p.open(ctx, it, st, start, play)
+	}
+	// A lookup already made for this track goes on: the load below joins it.
+	ahead := p.ahead
+	if ahead.uid == it.UID {
+		p.ahead = dueLookup{}
+	}
+	if p.active {
+		p.stop(ctx)
+	}
+	if ahead.uid == it.UID {
+		p.ahead = ahead
+	}
+	p.tellDue(it)
+	lctx, cancel := context.WithCancel(source.WithUrgency(p.runCtx, source.Due))
+	l := &load{uid: it.UID, start: start, play: play, goesOn: !picked, done: make(chan error, 1), cancel: cancel}
+	p.loading = l
+	p.pos, p.dur = start, it.Track.Duration
+	// Clients show the new queue and its origin now, not once the stream is in.
+	p.publishQueue()
+	go func() {
+		defer cancel()
+		select {
+		case <-time.After(wait):
+		case <-lctx.Done():
+		}
+		st, err := p.resolve(lctx, it)
+		if p.do(p.runCtx, func(ctx context.Context) error { p.finishLoad(ctx, l, it, st, err); return nil }) != nil {
+			l.finish(errors.New("player stopped"))
+		}
+	}()
+	p.publishStatus()
+	return errLoading
+}
+
+// startPending says a play still waits for its stream: a skip meanwhile takes
+// its place and keeps its wish to play.
+func (p *Player) startPending() bool { return p.loading != nil && p.loading.play }
+
+// loadCurrentOrStop is loadCurrent for a current item that just changed: when
+// nothing can be loaded it stops, so the old track does not keep playing.
+func (p *Player) loadCurrentOrStop(ctx context.Context, play bool) error {
+	return p.stopOnLoadError(ctx, p.loadCurrent(ctx, 0, play))
+}
+
+// stopOnLoadError stops and publishes the changed queue when err is a failed load.
+func (p *Player) stopOnLoadError(ctx context.Context, err error) error {
+	if err != nil && !errors.Is(err, errLoading) {
+		p.stop(ctx)
+		p.pos = 0
+		p.publishQueue()
+		p.publishStatus()
+	}
+	return err
+}
+
+func (p *Player) resolve(ctx context.Context, it Item) (Stream, error) {
+	timeout := resolveTimeout
+	if source.UrgencyOf(ctx) == source.Due {
+		timeout = DueTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	st, err := p.cfg.Resolver.Stream(ctx, it.Track.Ref())
+	if errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, source.ErrTimedOut) {
+		err = fmt.Errorf("%w (%w)", source.ErrTimedOut, err)
+	}
+	if err != nil {
+		return st, fmt.Errorf("resolve %q: %w", it.Track.Title, err)
+	}
+	return st, nil
+}
+
+func (p *Player) finishLoad(ctx context.Context, l *load, it Item, st Stream, err error) {
+	if p.loading != l {
+		return
+	}
+	p.loading = nil
+	cueing := p.cueing
+	if err == nil {
+		p.streamWorked(it)
+		p.keepStream(it, st)
+		err = p.open(ctx, it, st, l.start, l.play)
+	} else if cueing {
+		p.cueing = false
+	} else if h, ok := p.cfg.Resolver.(StreamHolder); ok && h.StreamFailed(it.Track.Ref(), err) {
+		if l.goesOn && !p.stopsAtEnd() && p.queue.PassHeld() {
+			p.tellHeld(it, err)
+			if next := p.loadCurrent(ctx, 0, l.play); next != nil && !errors.Is(next, errLoading) {
+				p.publishFailure(next)
+			}
+			p.publishQueue()
+			p.publishStatus()
+			l.finish(nil)
+			return
+		}
+		p.toldHeld[it.Track.Library] = true
+	} else if l.goesOn && p.passRestricted(ctx, it, err, l.play) {
+		l.finish(nil)
+		return
+	}
+	if err != nil {
+		p.haltListen(EndFailed)
+		p.publishStatus()
+		if cueing || p.toldPassed && !l.waited {
+			log.Warnf("playback: %v", err)
+		} else if !l.waited || l.settled.Swap(true) {
+			p.publishFailure(err)
+		} else {
+			log.Warnf("playback: %v", err)
+		}
+	}
+	l.finish(err)
+}
+
+// passRestricted goes on with the next track when it is age-restricted and
+// can't play; the others of its library can. Every track gets one try until
+// something plays, so a queue of such tracks ends, also when it repeats.
+func (p *Player) passRestricted(ctx context.Context, it Item, err error, play bool) bool {
+	if !errors.Is(err, source.ErrAgeRestricted) && !errors.Is(err, source.ErrAgeNotConfirmed) || p.stopsAtEnd() {
+		return false
+	}
+	p.passed[it.UID] = true
+	next := p.queue.find(true)
+	if next < 0 || p.passed[p.queue.items[next].UID] || !p.queue.PassHeld() {
+		return false
+	}
+	if !p.toldAge {
+		p.toldAge, p.toldPassed = true, true
+		p.publishFailure(err)
+	}
+	if cur, _ := p.queue.Current(); cur.Track.Library == it.Track.Library {
+		p.passWait = p.passPause
+	}
+	if err := p.loadCurrent(ctx, 0, play); err != nil && !errors.Is(err, errLoading) {
+		p.publishFailure(err)
+	}
+	p.publishQueue()
+	p.publishStatus()
+	return true
+}
+
+// tellHeld says once why a library's tracks are passed over, until one of them
+// plays again.
+func (p *Player) tellHeld(it Item, err error) {
+	if p.toldHeld[it.Track.Library] {
+		return
+	}
+	p.toldHeld[it.Track.Library] = true
+	p.publishFailure(err)
+}
+
+func (p *Player) streamWorked(it Item) {
+	if h, ok := p.cfg.Resolver.(StreamHolder); ok && h.StreamWorked(it.Track.Ref()) {
+		delete(p.toldHeld, it.Track.Library)
+	}
+}
+
+// pick marks the current item as the user's own choice: it is asked for
+// whatever is known of its library, and nothing plays instead if it fails.
+func (p *Player) pick() { p.picked = p.queue.currentUID() }
+
+// cancelLoad drops a pending load; its waiter gets nil.
+func (p *Player) cancelLoad() {
+	if l := p.loading; l != nil {
+		p.loading = nil
+		l.cancel()
+		l.settled.Store(true)
+		l.finish(nil)
+	}
+}
+
+// open plays it on the main mpv from start, replacing what plays there. On
+// failure nothing plays, so the queue and mpv agree.
+func (p *Player) open(ctx context.Context, it Item, st Stream, start float64, play bool) error {
+	head, _ := trimmed(p.opts, st.Silence, false, false)
+	from := start
+	if from == 0 {
+		from = head
+	}
+	id, err := p.loadfile(ctx, nil, it, st, "replace", from)
+	if err != nil {
+		p.stop(ctx)
+		p.haltListen(EndFailed)
+		return err
+	}
+	p.curEntry, p.endedInto = id, 0
+	p.nextEntry, p.nextUID = 0, 0
+	p.dropGlide()
+	p.gain, p.gainWritten = p.appliedGain(it.Track, st), false
+	clear(p.passed)
+	p.toldPassed = false
+	p.active = true
+	p.loaded, p.noSeek = false, false
+	p.dropSeek()
+	p.placeAt(from, -1)
+	p.startAt, p.endAt = head, 0
+	p.dur = it.Track.Duration
+	p.beginPlay(it.UID, start, from)
+	if play {
+		p.setProp(ctx, "pause", false)
+	}
+	p.syncNext(ctx)
+	p.publishQueue()
+	p.publishStatus()
+	return nil
+}

@@ -4,14 +4,15 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // Home: the user's shelves, the large search field among them. Edit mode frames each shelf with a bar to drag it,
 // change what it is, set its layout and size, hide or remove it, and ends with a tile that adds one.
 Item {
     id: root
 
-    readonly property bool editing: Router.editing
+    // a kept page stays built under other pages, whose pen must not rebuild it in edit mode
+    readonly property bool current: Router.page === "home"
+    readonly property bool editing: Router.editing && current
     readonly property var shelves: UiConfig.surface("home").zones.shelves
     readonly property bool hasLibraries: CatalogService.libraries.length > 0
     // the shelves that read from the daemon ask only while Home is on screen; it stays built while hidden
@@ -28,6 +29,12 @@ Item {
     // the shown service shelves without a library share one setup card, drawn in place of the first of them; before the
     // daemon's library list arrives every shelf is unserved, so the card waits for it
     readonly property string cardShelf: sessionKind && CatalogService.librariesLoaded && !serviceAdded ? shown.find(s => unserved(s))?.id ?? "" : ""
+
+    Binding {
+        target: RecommendationService
+        property: "active"
+        value: root.onScreen && root.shown.some(s => s.type === "suggested")
+    }
 
     function unserved(shelf) {
         return shelf.type === "serviceShelf" && OnlineCatalogService.homeShelfLibrary(shelf.options.source ?? "") === "";
@@ -153,6 +160,9 @@ Item {
     DFlickable {
         id: flick
         readonly property PageScroll _scroll: PageScroll {
+            view: flick
+        }
+        readonly property SeenArea _seen: SeenArea {
             view: flick
         }
         anchors.top: header.bottom

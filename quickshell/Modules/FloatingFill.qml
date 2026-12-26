@@ -12,9 +12,12 @@ Rectangle {
     property real ratio: 0
     property bool rtl: false
 
+    // the art scheme holds strings, which blend can't read
+    readonly property color base: ArtColors.nowPlaying?.surfaceContainerHighest ?? Theme.surfaceContainerHighest
+
     x: Fill.fillX(ratio, parent.width, parent.height, rtl)
     width: Fill.fillWidth(ratio, parent.width, parent.height)
     height: parent.height
     radius: Theme.fullRadius(parent.width, parent.height)
-    color: Theme.blend(ArtColors.nowPlaying?.surfaceContainerHighest ?? Theme.surfaceContainerHighest, ArtColors.accent, Theme.isLightMode ? PlayerMetrics.floatingFillMixLight : PlayerMetrics.floatingFillMixDark)
+    color: Theme.blend(base, ArtColors.accent, Theme.isLightMode ? PlayerMetrics.floatingFillMixLight : PlayerMetrics.floatingFillMixDark)
 }

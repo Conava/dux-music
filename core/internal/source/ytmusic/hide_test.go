@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/source/ytmusic/aifilter"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 const (
@@ -121,6 +123,9 @@ func newHideRig(t *testing.T, routes map[string]string, labelled ...string) *hid
 	require.NoError(t, list.Refresh(t.Context()))
 	checks := aifilter.NewChecker(aifilter.CheckerOptions{Client: labels.Client(), Base: labels.URL, Dir: t.TempDir(), Timeout: time.Second})
 	d.hide = &hider{sharedFilter: &sharedFilter{list: list, checks: checks}}
+	// before the servers close: they wait for the requests in flight
+	t.Cleanup(list.Close)
+	t.Cleanup(checks.Close)
 	d.SetHideAI(true)
 	return &hideRig{d: d, tube: f, labels: labels, list: list}
 }
@@ -200,21 +205,27 @@ func TestSearchPageChecksTracksBeforeShowingThem(t *testing.T) {
 	assert.NotContains(t, discIDs(page.Tracks, discTrackID), all.Tracks[0].ID, "never shown on the first answer")
 }
 
-func TestATrackStillUnknownAtTheBudgetIsShownAndItsLateVerdictAppliesNextTime(t *testing.T) {
-	rig := newHideRig(t, map[string]string{"search q": discFixture(t, "search-all.json")}, "khnokW3Mw24")
-	rig.labels.delay = 400 * time.Millisecond
-	rig.d.hide.budget = 100 * time.Millisecond
+// A check that isn't back in time holds nothing up, and counts the next time.
+func TestASearchDoesNotWaitPastItsBudgetForLabels(t *testing.T) {
+	st := testenv.NewSteps(t)
+	rig := newHideRig(t, map[string]string{"search q": discFixture(t, "search-all.json")}, daftTracks...)
+	rig.labels.delay = 900 * time.Millisecond
+	rig.d.hide.budget = 200 * time.Millisecond
 
-	start := time.Now()
+	st.Step("what isn't decided by the budget is shown")
 	res, err := rig.d.CatalogSearch(t.Context(), "q", 10)
-	require.NoError(t, err)
-	assert.Less(t, time.Since(start), 350*time.Millisecond, "the answer didn't wait for the slow checks")
-	assert.Contains(t, discIDs(res.Tracks, discTrackID), "khnokW3Mw24", "shown when the check isn't back in time")
+	require.NoError(st, err)
+	assert.Len(st, res.Artists, 2)
+	assert.Len(st, res.Tracks, 6, "waiting for the verdicts would have hidden them")
 
-	require.Eventually(t, func() bool { return rig.d.hide.checks.Known("khnokW3Mw24") == aifilter.AI }, 3*time.Second, 10*time.Millisecond)
+	st.Step("the late verdicts apply to the next answer")
+	require.Eventually(st, func() bool {
+		return !slices.ContainsFunc(daftTracks, func(id string) bool { return rig.d.hide.checks.Known(id) != aifilter.AI })
+	}, testenv.Wait, 10*time.Millisecond)
 	res, err = rig.d.CatalogSearch(t.Context(), "q", 10)
-	require.NoError(t, err)
-	assert.NotContains(t, discIDs(res.Tracks, discTrackID), "khnokW3Mw24", "the stored verdict applies to the next answer")
+	require.NoError(st, err)
+	assert.Empty(st, res.Tracks)
+	assert.Len(st, res.Artists, 1)
 }
 
 func TestAFailingLabelServiceShowsTracksAtOnce(t *testing.T) {
@@ -260,25 +271,30 @@ func TestARadioKeepsItsSeedAndLeavesOutListedArtistsAndLabelledTracks(t *testing
 	assert.Len(t, all, 5)
 }
 
-func TestARadioDoesntWaitLongerThanItsBudgetForLabels(t *testing.T) {
-	rig := newHideRig(t, map[string]string{"next IluRBvnYMoY RDAMVMIluRBvnYMoY": discFixture(t, "next-radio.json")}, "D-NvQ6VJYtE")
-	rig.labels.delay = 5 * time.Second
-	rig.d.hide.budget = 150 * time.Millisecond
-	start := time.Now()
-	got, err := rig.d.Radio(t.Context(), "IluRBvnYMoY", 50)
-	require.NoError(t, err)
-	assert.Less(t, time.Since(start), 2*time.Second)
-	assert.Len(t, got, 5, "what isn't known by then is let through")
-}
-
-func TestRadioFollowsTheCallersDeadline(t *testing.T) {
-	rig := newHideRig(t, map[string]string{"next IluRBvnYMoY RDAMVMIluRBvnYMoY": discFixture(t, "next-radio.json")})
-	rig.labels.delay = 5 * time.Second
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	defer cancel()
-	got, err := rig.d.Radio(ctx, "IluRBvnYMoY", 50)
-	require.NoError(t, err, "labels never fail the radio")
-	assert.Len(t, got, 5)
+// Labels never fail a radio or hold it longer than the budget or the caller allows.
+func TestARadioDoesntWaitPastItsBudgetForLabels(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		budget, deadline time.Duration
+	}{
+		{"its own budget", 150 * time.Millisecond, time.Minute},
+		{"the caller's deadline", 0, time.Second},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rig := newHideRig(t, map[string]string{"next IluRBvnYMoY RDAMVMIluRBvnYMoY": discFixture(t, "next-radio.json")}, "D-NvQ6VJYtE")
+			rig.labels.delay = 5 * time.Second
+			if tc.budget > 0 {
+				rig.d.hide.budget = tc.budget
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), tc.deadline)
+			defer cancel()
+			start := time.Now()
+			got, err := rig.d.Radio(ctx, "IluRBvnYMoY", 50)
+			require.NoError(t, err)
+			assert.Less(t, time.Since(start), 2*time.Second)
+			assert.Len(t, got, 5, "what isn't known by then is let through")
+		})
+	}
 }
 
 func TestAnArtistPageLeavesOutListedSimilarArtistsAndCollaborations(t *testing.T) {
@@ -309,19 +325,41 @@ func TestAnArtistPageLeavesOutListedSimilarArtistsAndCollaborations(t *testing.T
 	assert.Contains(t, ids, listedArtist, "off shows them again")
 }
 
-func TestAListedArtistsOwnPageStaysWholeButItsSimilarArtistsFollowTheList(t *testing.T) {
-	page := asListed(discFixture(t, "artist.json"))
-	rig := newHideRig(t, map[string]string{"browse " + listedArtist: page})
-	got, err := rig.d.CatalogArtist(t.Context(), listedArtist)
+// The page the user opened shows everything, a labelled song too.
+func TestAListedArtistsOwnPageStaysWhole(t *testing.T) {
+	rig := newHideRig(t, map[string]string{"browse " + listedArtist: asListed(discFixture(t, "artist.json"))}, "khnokW3Mw24")
+	rig.d.hide.checks.Check(t.Context(), []string{"khnokW3Mw24"}, time.Second)
+	require.Equal(t, aifilter.AI, rig.d.hide.checks.Known("khnokW3Mw24"))
+	on, err := rig.d.CatalogArtist(t.Context(), listedArtist)
 	require.NoError(t, err)
-	assert.Len(t, got.TopTracks, 5, "an artist opened directly keeps its songs")
-	require.NotEmpty(t, got.Sections)
-	assert.Len(t, got.Sections[0].Albums, 5)
+	assert.Len(t, on.TopTracks, 5)
+	assert.Contains(t, discIDs(on.TopTracks, discTrackID), "khnokW3Mw24")
+	require.NotEmpty(t, on.Sections)
+	assert.Len(t, on.Sections[0].Albums, 5)
+
+	rig.d.SetHideAI(false)
+	whole, err := rig.d.CatalogArtist(t.Context(), listedArtist)
+	require.NoError(t, err)
+	assert.Len(t, on.Related, len(whole.Related))
 }
 
-func TestShelvesAndExploreLeaveOutListedArtistsAndKnownLabelledTracks(t *testing.T) {
-	rig := newHideRig(t, nil, "labelled001")
-	rig.d.hide.checks.Check(t.Context(), []string{"labelled001"}, 0)
+func TestHidingCoversShelvesFromTheBackgroundBuildToWhatIsShown(t *testing.T) {
+	st := testenv.NewSteps(t)
+	rig := newHideRig(t, map[string]string{}, "labelled001")
+
+	st.Step("a shelf built in the background is checked before it is opened")
+	track := func(id, artist string) source.ShelfItem {
+		return source.ShelfItem{Type: "track", Track: &source.Track{ID: id, ArtistID: artist}}
+	}
+	rig.d.hide.prefetch(source.Shelf{Items: []source.ShelfItem{
+		track("labelled001", realArtist), track("cleantrack1", realArtist), track("listedtrack", listedArtist),
+	}})
+	require.Eventually(st, func() bool {
+		return rig.d.hide.checks.Known("labelled001") == aifilter.AI && rig.d.hide.checks.Known("cleantrack1") == aifilter.Clean
+	}, testenv.Wait, 5*time.Millisecond)
+	assert.Equal(st, 2, rig.labels.requests(), "the listed artist's track needs no check")
+
+	st.Step("an opened shelf leaves out listed artists and labelled tracks, until switched off")
 	byListed := source.Track{ID: "listedtrk01", ArtistID: listedArtist}
 	collab := source.Track{ID: "collabtrk001", ArtistID: "UCfine", Artists: []source.ArtistRef{{ID: "UCfine"}, {ID: listedArtist}}}
 	fine := source.Track{ID: "finetrack001", ArtistID: "UCfine"}
@@ -350,11 +388,16 @@ func TestShelvesAndExploreLeaveOutListedArtistsAndKnownLabelledTracks(t *testing
 			kept = append(kept, it.Playlist.ID)
 		}
 	}
-	assert.Equal(t, []string{"finetrack001", "al2", "UCfine", "pl"}, kept)
-	assert.Len(t, shelf.Items, 9, "the answer the cache holds isn't changed")
+	assert.Equal(st, []string{"finetrack001", "al2", "UCfine", "pl"}, kept)
+	assert.Len(st, shelf.Items, 9, "the answer the cache holds isn't changed")
 
 	rig.d.SetHideAI(false)
-	assert.Len(t, rig.d.hide.shelf(t.Context(), shelf).Items, 9)
+	assert.Len(st, rig.d.hide.shelf(t.Context(), shelf).Items, 9)
+
+	st.Step("nothing is asked while the option is off")
+	rig.d.hide.prefetch(source.Shelf{Items: []source.ShelfItem{{Type: "track", Track: &source.Track{ID: "othertrack1", ArtistID: realArtist}}}})
+	time.Sleep(50 * time.Millisecond)
+	assert.Equal(st, 2, rig.labels.requests())
 }
 
 func TestWhatTheUserOpensOrOwnsIsNeverHidden(t *testing.T) {
@@ -380,7 +423,10 @@ func TestNoListAndNoLabelsLeaveEverythingVisible(t *testing.T) {
 	down := httptest.NewServer(http.NotFoundHandler())
 	down.Close()
 	list := aifilter.NewList(aifilter.ListOptions{URL: down.URL, Dir: t.TempDir(), MinIDs: 1})
-	d.hide = &hider{sharedFilter: &sharedFilter{list: list, checks: aifilter.NewChecker(aifilter.CheckerOptions{Base: down.URL})}}
+	checks := aifilter.NewChecker(aifilter.CheckerOptions{Base: down.URL})
+	t.Cleanup(list.Close)
+	t.Cleanup(checks.Close)
+	d.hide = &hider{sharedFilter: &sharedFilter{list: list, checks: checks}}
 	d.SetHideAI(true)
 	res, err := d.CatalogSearch(t.Context(), "q", 10)
 	require.NoError(t, err)
@@ -406,34 +452,13 @@ func TestTheNextSearchPageIsReadAndCheckedWhileTheFirstIsShown(t *testing.T) {
 	rig.labels.delay = 300 * time.Millisecond
 	first, err := rig.d.CatalogSearchPage(t.Context(), "q", source.CatalogTracks, "")
 	require.NoError(t, err)
-	require.Eventually(t, func() bool { return rig.labels.requests() >= len(first.Tracks)+len(p2.Tracks) }, 3*time.Second, 10*time.Millisecond,
+	require.Eventually(t, func() bool { return rig.labels.requests() >= len(first.Tracks)+len(p2.Tracks) }, testenv.Wait, 10*time.Millisecond,
 		"the next page's tracks are asked about before it is requested")
 	time.Sleep(400 * time.Millisecond)
 
-	start := time.Now()
 	next, err := rig.d.CatalogSearchPage(t.Context(), "q", source.CatalogTracks, first.Cursor)
 	require.NoError(t, err)
-	assert.Less(t, time.Since(start), 100*time.Millisecond, "paging found the page ready")
 	assert.NotContains(t, discIDs(next.Tracks, discTrackID), labelled)
 	assert.Len(t, next.Tracks, len(p2.Tracks)-1)
 	assert.Equal(t, 1, rig.tube.count("search"), "the page was read once")
-}
-
-func TestAShelfBuiltInTheBackgroundIsCheckedBeforeItIsOpened(t *testing.T) {
-	rig := newHideRig(t, map[string]string{}, "labelled001")
-	track := func(id, artist string) source.ShelfItem {
-		return source.ShelfItem{Type: "track", Track: &source.Track{ID: id, ArtistID: artist}}
-	}
-	rig.d.hide.prefetch(source.Shelf{Items: []source.ShelfItem{
-		track("labelled001", realArtist), track("cleantrack1", realArtist), track("listedtrack", listedArtist),
-	}})
-	require.Eventually(t, func() bool {
-		return rig.d.hide.checks.Known("labelled001") == aifilter.AI && rig.d.hide.checks.Known("cleantrack1") == aifilter.Clean
-	}, 2*time.Second, 5*time.Millisecond)
-	assert.Equal(t, 2, rig.labels.requests(), "the listed artist's track needs no check")
-
-	rig.d.SetHideAI(false)
-	rig.d.hide.prefetch(source.Shelf{Items: []source.ShelfItem{track("othertrack1", realArtist)}})
-	time.Sleep(50 * time.Millisecond)
-	assert.Equal(t, 2, rig.labels.requests(), "nothing is asked while the option is off")
 }

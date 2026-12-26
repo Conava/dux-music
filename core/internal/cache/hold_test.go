@@ -13,6 +13,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // told records what the player is asked to resolve again.
@@ -52,7 +53,7 @@ func (e *env) kept(t *testing.T, ids ...string) {
 			b := e.c.pre.buf[source.Ref{Library: e.lib, ID: id}]
 			return b == nil || !b.kept
 		})
-	}, 5*time.Second, 5*time.Millisecond)
+	}, testenv.Wait, 5*time.Millisecond)
 }
 
 // lined is what the player would hold for id: the file or address it plays.
@@ -107,7 +108,7 @@ func TestEvictionSparesTheWindow(t *testing.T) {
 			assert.FileExists(t, next)
 
 			e.at(ctx, player.StateStopped, 1, q)
-			assert.Eventually(t, func() bool { return len(cached(t, e.c)) <= tt.want }, 5*time.Second, 5*time.Millisecond,
+			assert.Eventually(t, func() bool { return len(cached(t, e.c)) <= tt.want }, testenv.Wait, 5*time.Millisecond,
 				"cached %v", cached(t, e.c))
 		})
 	}

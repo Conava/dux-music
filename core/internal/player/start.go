@@ -1,0 +1,149 @@
+package player
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/Conava/dux-music/core/internal/source"
+)
+
+// newQueue forgets what belonged to the queue being replaced.
+func (p *Player) newQueue() {
+	p.queueGen++
+	p.feed, p.refeed = nil, false
+	p.feedDropped = nil
+	p.contMode, p.cleared = "", nil
+	p.session, p.sessionUID = nil, 0
+	clear(p.passed)
+	p.toldPassed, p.toldAge = false, false
+	p.turn = turnPick
+	p.clearEnded()
+}
+
+// clearEnded forgets that the queue played out and publishes the status.
+func (p *Player) clearEnded() {
+	if !p.ended {
+		return
+	}
+	p.ended = false
+	p.publishStatus()
+}
+
+var errNoneCanPlay = errors.New("none of the remaining tracks can play right now")
+
+// canStart says whether a new list would play from start (-1: a random
+// item) with the rule loadCurrent uses, so a refused play leaves the queue
+// alone.
+func (p *Player) canStart(tracks []source.Track, start int) bool {
+	skip := p.queue.skip
+	if skip == nil {
+		return true
+	}
+	from := max(start, 0)
+	if start < 0 || p.queue.repeat == RepeatAll {
+		from = 0
+	}
+	for _, t := range tracks[from:] {
+		if !skip(Item{Track: t}) {
+			return true
+		}
+	}
+	return false
+}
+
+// Play replaces the queue with tracks and starts at index start.
+func (p *Player) Play(ctx context.Context, tracks []source.Track, start int, origin Origin) error {
+	if len(tracks) == 0 {
+		return errors.New("nothing to play")
+	}
+	if start < 0 || start >= len(tracks) {
+		return fmt.Errorf("index %d is out of range for %d tracks", start, len(tracks))
+	}
+	return p.doPlay(ctx, func(ctx context.Context) error {
+		if !p.canStart(tracks, start) {
+			return errNoneCanPlay
+		}
+		// Plain play is in order: only the shuffle entry points turn shuffle on.
+		p.queue.SetShuffle(false)
+		p.newQueue()
+		p.queue.Replace(tracks, start, origin)
+		p.pick()
+		return p.loadCurrent(ctx, 0, true)
+	})
+}
+
+// StartMode is how far a new shuffled or fed queue is started.
+type StartMode int
+
+const (
+	StartPlaying StartMode = iota
+	// StartPaused loads the first track and leaves it paused.
+	StartPaused
+	// StartStaged loads nothing: no stream is looked up until the first Play.
+	StartStaged
+)
+
+// PlayShuffled replaces the queue with tracks in shuffled order.
+func (p *Player) PlayShuffled(ctx context.Context, tracks []source.Track, origin Origin, mode StartMode) error {
+	if len(tracks) == 0 {
+		return errors.New("nothing to play")
+	}
+	return p.doPlay(ctx, func(ctx context.Context) error {
+		if !p.canStart(tracks, -1) {
+			return errNoneCanPlay
+		}
+		p.queue.SetShuffle(true)
+		p.newQueue()
+		p.queue.Replace(tracks, -1, origin)
+		return p.startQueue(ctx, mode)
+	})
+}
+
+// PlayFeed starts a shuffled queue from feed and keeps topping it up.
+func (p *Player) PlayFeed(ctx context.Context, feed Feed, origin Origin, mode StartMode) error {
+	first, err := feed.Next(ctx, feedBatch)
+	if err != nil {
+		return err
+	}
+	if len(first) == 0 {
+		return errors.New("nothing to play")
+	}
+	return p.doPlay(ctx, func(ctx context.Context) error {
+		if !p.canStart(first, -1) {
+			return errNoneCanPlay
+		}
+		p.queue.SetShuffle(false)
+		p.newQueue()
+		p.queue.Replace(first, -1, origin)
+		p.queue.SetShuffle(true)
+		p.feed = feed
+		return p.startQueue(ctx, mode)
+	})
+}
+
+// startQueue starts the queue's current item. A staged one is left selected and
+// stopped, as a restored queue is: Play loads it. open() only unpauses, never
+// pauses, so a paused start pauses first, before a cached stream can start;
+// Pause does the same while loading.
+func (p *Player) startQueue(ctx context.Context, mode StartMode) error {
+	switch mode {
+	case StartStaged:
+		p.endListen(EndPick)
+		p.stop(ctx)
+		p.pos = 0
+		p.publishQueue()
+		p.publishStatus()
+		p.markDirty()
+		return nil
+	case StartPaused:
+		p.setProp(ctx, "pause", true)
+	}
+	return p.loadCurrent(ctx, 0, mode == StartPlaying)
+}
+
+// everQueued says a queue was loaded at some point, now or earlier.
+func (p *Player) everQueued() bool {
+	p.started = p.started || p.queue.Len() > 0
+	return p.started
+}

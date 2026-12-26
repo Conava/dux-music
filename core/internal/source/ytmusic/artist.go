@@ -56,16 +56,40 @@ func (d *discovery) catalogArtist(ctx context.Context, id string) (source.Artist
 	if !catalogID(id) {
 		return source.ArtistPage{}, errors.New("invalid artist id")
 	}
-	return cachedLoad(d, "artist|"+id, func() (source.ArtistPage, error) {
-		n, err := d.c.BrowseAnon(ctx, id, "")
-		if err != nil {
-			return source.ArtistPage{}, notFoundErr(err, "artist "+id)
-		}
-		return d.parseArtist(id, n)
-	})
+	return cachedLoad(d, "artist|"+id, func() (source.ArtistPage, error) { return d.readArtistPage(ctx, id, true) })
 }
 
-func (d *discovery) parseArtist(id string, n innertube.Node) (source.ArtistPage, error) {
+// peekArtist is catalogArtist for a page nobody opened: a kept one is used, a
+// read one isn't kept, so going through many artists leaves the kept pages of
+// the user's own visits alone. A page without sections is an error, not an
+// artist without releases.
+func (d *discovery) peekArtist(ctx context.Context, id string) (source.ArtistPage, error) {
+	if v, ok := d.fresh("artist|" + id); ok {
+		if page, isPage := v.(source.ArtistPage); isPage {
+			return page, nil
+		}
+	}
+	if !catalogID(id) {
+		return source.ArtistPage{}, errors.New("invalid artist id")
+	}
+	n, err := d.c.BrowseAnon(ctx, id, "")
+	if err != nil {
+		return source.ArtistPage{}, notFoundErr(err, "artist "+id)
+	}
+	return d.parseArtist(id, n, false)
+}
+
+// readArtistPage reads an artist page; keep also keeps where its long
+// sections continue.
+func (d *discovery) readArtistPage(ctx context.Context, id string, keep bool) (source.ArtistPage, error) {
+	n, err := d.c.BrowseAnon(ctx, id, "")
+	if err != nil {
+		return source.ArtistPage{}, notFoundErr(err, "artist "+id)
+	}
+	return d.parseArtist(id, n, keep)
+}
+
+func (d *discovery) parseArtist(id string, n innertube.Node, keep bool) (source.ArtistPage, error) {
 	h := n.Get("header").First("musicImmersiveHeaderRenderer")
 	if !h.Has() {
 		h = n.Get("header").First("musicVisualHeaderRenderer")
@@ -92,7 +116,11 @@ func (d *discovery) parseArtist(id string, n innertube.Node) (source.ArtistPage,
 	ref := source.ArtistRef{ID: id, Name: name}
 	used := map[string]bool{}
 	var tracks []source.Track
-	for _, sec := range n.First("sectionListRenderer").Get("contents").Arr() {
+	sections := n.First("sectionListRenderer").Get("contents")
+	if !sections.Has() {
+		return source.ArtistPage{}, fmt.Errorf("artist %s: the page wasn't understood", id)
+	}
+	for _, sec := range sections.Arr() {
 		if shelf := sec.Get("musicShelfRenderer"); shelf.Has() {
 			if len(page.TopTracks) > 0 {
 				continue
@@ -145,7 +173,9 @@ func (d *discovery) parseArtist(id string, n innertube.Node) (source.ArtistPage,
 		sec := source.ArtistSection{ID: shelfSlug(title), Title: title, Albums: albums}
 		if more := head.Get("moreContentButton", "buttonRenderer", "navigationEndpoint", "browseEndpoint"); more.Get("params").Str() != "" {
 			sec.More, sec.ID = true, more.Get("params").Str()
-			d.store("section|"+id+"|"+sec.ID, more.Get("browseId").Str())
+			if keep {
+				d.store("section|"+id+"|"+sec.ID, more.Get("browseId").Str())
+			}
 		}
 		for used[sec.ID] {
 			sec.ID += "-2"
@@ -422,7 +452,11 @@ func (d *discovery) artistSongs(ctx context.Context, artistID string) ([]source.
 			d.songReads = map[string]*songsRead{}
 		}
 		d.songReads[artistID] = r
-		go d.runSongsRead(ctx, artistID, r)
+		if !d.work.Go(func() { d.runSongsRead(ctx, artistID, r) }) {
+			delete(d.songReads, artistID)
+			r.err = errClosed
+			close(r.done)
+		}
 	}
 	d.mu.Unlock()
 	select {
@@ -436,7 +470,9 @@ func (d *discovery) artistSongs(ctx context.Context, artistID string) ([]source.
 // runSongsRead keeps the first caller's context values but not its
 // cancellation, so one caller giving up doesn't fail the others.
 func (d *discovery) runSongsRead(ctx context.Context, artistID string, r *songsRead) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), songsBudget)
+	ctx, done := d.work.Detach(ctx)
+	defer done()
+	ctx, cancel := context.WithTimeout(ctx, songsBudget)
 	defer cancel()
 	tracks, err := d.readArtistSongs(ctx, artistID)
 	if err == nil {

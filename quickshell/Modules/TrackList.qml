@@ -18,7 +18,7 @@ Item {
 
     property var tracks: []
     property var lines: ["artist", "album"]
-    // each custom line's title, template, sort and width, and the other columns' sort and width
+    // each column's sort and width
     property var lineOptions: ({})
     // "list" | "compact"
     property string layout: "list"
@@ -65,8 +65,11 @@ Item {
     property real dragY: 0
     property real dragGrab: 0
 
-    property var selectedIndexes: []
-    property int anchorIndex: -1
+    readonly property Selection selection: Selection {
+        items: root.tracks
+        keyOf: t => CatalogService.key(t)
+    }
+    readonly property var selectedIndexes: selection.indexes
 
     readonly property CountWidth countWidth: CountWidth {
         item: root
@@ -179,17 +182,11 @@ Item {
     readonly property bool sortMenu: sortable && !columns && tracks.length > 0
     readonly property var sortEntries: Layouts.sortKeys(columnOptions, orderKey, UiConfig.sortChoices("tracks"), sortKey).map(key => ({
                 "key": key,
-                "label": UiConfig.sortLabel(key === titleSort ? "title" : key, sizedLineOptions)
+                "label": UiConfig.sortLabel(key === titleSort ? "title" : key)
             }))
-    readonly property var selectedSet: {
-        const set = {};
-        for (const i of selectedIndexes)
-            set[i] = true;
-        return set;
-    }
-    readonly property var selectedTracks: selectedIndexes.slice().sort((a, b) => a - b).map(i => tracks[i]).filter(t => t !== undefined)
+    readonly property var selectedTracks: selectedIndexes.map(i => tracks[i]).filter(t => t !== undefined)
     readonly property var selectedPositions: positionsOf(selectedIndexes)
-    readonly property bool selecting: selectedIndexes.length > 0
+    readonly property bool selecting: selection.active
     readonly property var vanishing: ({
             "library": "",
             "id": "",
@@ -301,36 +298,28 @@ Item {
     }
 
     function clearSelection() {
-        selectedIndexes = [];
-        anchorIndex = -1;
+        selection.clear();
     }
 
     function select(index, modifiers) {
         Router.selectionOwner = root;
         selectionLayer.raise();
-        if (modifiers & Qt.ShiftModifier && anchorIndex >= 0) {
-            const low = Math.min(anchorIndex, index);
-            const high = Math.max(anchorIndex, index);
-            const next = selectedIndexes.filter(i => i < low || i > high);
-            for (let i = low; i <= high; i++)
-                next.push(i);
-            selectedIndexes = next;
-            return;
-        }
-        anchorIndex = index;
-        selectedIndexes = selectedSet[index] ? selectedIndexes.filter(i => i !== index) : selectedIndexes.concat([index]);
+        selection.select(index, modifiers & Qt.ShiftModifier);
     }
 
     function selectAll() {
         Router.selectionOwner = root;
-        selectedIndexes = tracks.map((_, i) => i);
+        selection.selectAll();
         selectionLayer.raise();
     }
 
-    // a reloaded list keeps the selection; a different one (other length or ends) clears it
-    readonly property string signature: tracks.length === 0 ? "" : tracks.length + "|" + CatalogService.key(tracks[0]) + "|" + CatalogService.key(tracks[tracks.length - 1])
-    onSignatureChanged: clearSelection()
+    // the same list keeps its selection while tracks come and go; another one starts without
+    readonly property string listKey: JSON.stringify([context.type, context.id ?? "", playlistId])
+    onListKeyChanged: clearSelection()
+    property var followedTracks: []
     onTracksChanged: {
+        selection.follow(followedTracks, tracks);
+        followedTracks = tracks;
         // an edit from elsewhere makes the drag's indexes stale
         endReorder(false);
         applyTracks();
@@ -502,7 +491,7 @@ Item {
                     id: hiddenSort
                     anchors.right: parent.right
                     anchors.rightMargin: Theme.spacingL
-                    label: UiConfig.sortLabel(root.sortKey, root.lineOptions)
+                    label: UiConfig.sortLabel(root.sortKey)
                     key: root.sortKey
                 }
             }
@@ -712,7 +701,7 @@ Item {
                 if (!root.rowEdit)
                     list.fadeIn(row, index);
             }
-            readonly property bool inSelection: root.selectedSet[index] === true
+            readonly property bool inSelection: root.selection.marked[index] === true
             width: list.width
             z: reordering ? 2 : 1
             // the model only moves a row between slots; this keeps it under the pointer on the way
@@ -746,7 +735,6 @@ Item {
             reservesMark: root.reservesMark
             compact: root.layout === "compact"
             lines: root.lines
-            lineOptions: root.lineOptions
             sortKey: root.sortKey
             columnSpecs: root.columnList
             titleWeight: root.titleWeight
@@ -785,7 +773,7 @@ Item {
         playlistId: root.playlistId
         context: root.context
         onRemoveRequested: {
-            Router.removeFromPlaylist(root.playlistId, root.selectedPositions);
+            Router.removeFromPlaylist(root.playlistId, root.selectedPositions, root.selectedTracks);
             root.clearSelection();
         }
         onDone: root.clearSelection()

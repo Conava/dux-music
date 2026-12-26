@@ -7,7 +7,7 @@ import qs.Common
 import "Catalog.js" as Catalog
 
 // The daemon's settings and accounts: playback settings and the equalizer, lyrics providers, scrobbling,
-// the offline cache, and the desktop's color scheme.
+// marks written to files, and the desktop's color scheme.
 Singleton {
     id: root
 
@@ -46,8 +46,22 @@ Singleton {
             "skipSilence": false,
             "prefetchOnMetered": false,
             "lyrics": true,
-            "lyricsAudioTiming": true
+            "lyricsAudioTiming": true,
+            "keepAwake": false,
+            "startAtLogin": false,
+            "fadeOnPause": false,
+            "proxyUrl": "",
+            "proxyBypassLocal": true
         })
+    // switches an older daemon doesn't report: they are in settings only once this one has
+    readonly property var laterSwitches: ["recordHistory", "recordSuggestions", "similarArtistsOnline", "onlineSearch", "checkNewReleases"]
+    // the notice about online services was seen; true until the daemon says otherwise
+    property bool servicesSeen: true
+
+    function has(name) {
+        return settings[name] !== undefined;
+    }
+
     property var eqBands: [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
     property var eqPresets: ({})
     readonly property var eqPresetIds: Object.keys(eqPresets)
@@ -55,8 +69,14 @@ Singleton {
     property bool systemVolume: false
     // status.ffmpeg: silence and loudness can be measured
     property bool ffmpeg: true
+    // status.sleepInhibit: logind or the desktop portal can hold off suspend
+    property bool sleepInhibit: false
+    // status.proxyPassword: the keyring holds one for the proxy
+    property bool proxyPassword: false
     // the player's status: mpv plays and can crossfade and change the speed; the built-in player can't
     property bool canCrossfade: true
+    // the player can fade around pause; an mpv without volume-gain can't
+    property bool canFade: true
     property bool canChangeSpeed: true
     property bool canRoute: true
     // the daemon's volume ceiling, 1.3 with the boost on
@@ -72,15 +92,6 @@ Singleton {
             "noAccountsLibraries": [],
             "queued": 0
         })
-    // cache.status: {limit, used, count, queued, downloading, full, pinned, pinnedOverLimit,
-    // libraries: [{library, used, count, excluded}], rules}; a rule: {library ("" = all servers), kind, id,
-    // limit, key, local (a local playlist), tracks, cached, size}
-    property var cache: ({
-            "libraries": [],
-            "rules": []
-        })
-    // "library|key" of rules removed but held back by an Undo toast
-    property var hiddenRules: ({})
     // marks.fileStatus: {pending, job: {library, done, total, written, failed}, last, waiting, problems: [{path, code, reason, skipped}]}
     property var markFiles: ({
             "problems": []
@@ -93,9 +104,9 @@ Singleton {
     // the daemon reports these settings (an older core doesn't)
     property bool artistInfoKnown: false
     property bool trayKnown: false
-    // artistInfo.status: {online, providers: [{id, name, uses, needsKey, hasKey}]}
     // the daemon's build: {version, commit}; empty until it answers
     property var daemonBuild: ({})
+    // artistInfo.status: {online, providers: [{id, name, uses, needsKey, hasKey}]}
     property var artistInfo: ({
             "providers": []
         })
@@ -103,6 +114,9 @@ Singleton {
     // detail}]; checked only while the about page asks
     property var components: []
     property bool componentsChecking: false
+
+    // made with this service, so the cache status is read at connect: lists reserve room for cache marks by it
+    readonly property var _cacheService: CacheService
 
     // provider: "fanarttv"; "" clears the key
     function setArtistInfoKey(provider, key) {
@@ -165,6 +179,16 @@ Singleton {
         case "prefetchOnMetered":
         case "lyrics":
         case "lyricsAudioTiming":
+        case "keepAwake":
+        case "startAtLogin":
+        case "fadeOnPause":
+        case "proxyUrl":
+        case "proxyBypassLocal":
+        case "recordHistory":
+        case "recordSuggestions":
+        case "similarArtistsOnline":
+        case "onlineSearch":
+        case "checkNewReleases":
             params[name] = value;
             break;
         default:
@@ -187,6 +211,12 @@ Singleton {
         });
     }
 
+    function setProxyPassword(password) {
+        DaemonBridge.request("proxy.setPassword", {
+            "password": password
+        }, I18n.tr("Couldn't save the password", "toast when the keyring refuses the proxy password"), r => root.proxyPassword = r.stored === true);
+    }
+
     // settings.set requests in flight
     property int _settingsBusy: 0
 
@@ -207,6 +237,21 @@ Singleton {
             "preset": "custom",
             "bands": bands
         });
+    }
+
+    // enabled: {id: bool}; providers it doesn't name stay as they are
+    function setLyricsProvidersEnabled(enabled) {
+        _setProviders(lyricsProviders.map(p => enabled[p.id] === undefined ? p : Object.assign({}, p, {
+                "enabled": enabled[p.id]
+            })));
+    }
+
+    // after this similar artists may be asked for online
+    function confirmServices() {
+        if (servicesSeen)
+            return;
+        servicesSeen = true;
+        DaemonBridge.request("services.confirm", null, null, null, () => root._refreshSettings());
     }
 
     function setLyricsProviderEnabled(id, enabled) {
@@ -270,6 +315,14 @@ Singleton {
         }));
     }
 
+    function setScrobbleHearts(enabled) {
+        _scrobbleSwitch("scrobble.setHearts", {
+            "enabled": enabled
+        }, Object.assign({}, scrobble, {
+            "listenbrainzHearts": enabled
+        }));
+    }
+
     function setScrobbleLibraryAccounts(libraryId, enabled) {
         _scrobbleSwitch("scrobble.setLibraryAccounts", {
             "library": libraryId,
@@ -292,173 +345,11 @@ Singleton {
         return (list ?? []).filter(i => i !== id).concat(present ? [id] : []);
     }
 
-    // shows `shown` at once; the reply replaces it, a refusal puts the old status back
-    // a failure reads the status again: a snapshot from before could undo a newer scrobble event
+    // shows `shown` at once; the reply replaces it. A failure reads the status again, since putting the old one back
+    // could undo a newer scrobble event
     function _scrobbleSwitch(method, params, shown) {
         scrobble = shown;
         DaemonBridge.request(method, params, I18n.tr("Couldn't save the setting", "toast when the daemon refuses a settings change"), r => root._applyScrobble(r), () => DaemonBridge.request("scrobble.status", null, null, s => root._applyScrobble(s)));
-    }
-
-    // Cache for server libraries
-
-    // every offline rule, server and local, without those held back
-    function cacheRules() {
-        return (cache.rules ?? []).filter(r => !hiddenRules[(r.library ?? "") + "|" + r.key]);
-    }
-
-    // the rules that apply to one server library: scoped to it, or to all servers
-    function rulesFor(libraryId) {
-        return cacheRules().filter(r => !r.local && (r.library === libraryId || (r.library ?? "") === ""));
-    }
-
-    // a server library's status entry {library, used, count, excluded}, or {}
-    function cacheLibrary(libraryId) {
-        return (cache.libraries ?? []).find(c => c.library === libraryId) ?? {};
-    }
-
-    // the capability a server needs to list a rule kind's tracks; "" when any server can
-    function ruleCapability(kind) {
-        switch (kind) {
-        case "everything":
-        case "album":
-        case "artist":
-            return "browse";
-        case "playlist":
-            return "playlists";
-        case "favorites":
-            return "favorites";
-        }
-        return "";
-    }
-
-    // scope: a server library, "" for all servers (or, with kind playlist, a local playlist);
-    // limit: {songs} or {bytes}, for played and mostPlayed
-    function addCacheRule(scope, kind, id, limit) {
-        const params = {
-            "library": scope,
-            "kind": kind
-        };
-        if (id)
-            params.id = id;
-        if (limit)
-            params.limit = limit;
-        const key = scope === "" ? "all:" + kind : id ? kind + ":" + id : kind;
-        _setRules(cacheRules().filter(r => !((r.library ?? "") === scope && r.key === key)).concat([
-            {
-                "library": scope,
-                "kind": kind,
-                "id": id ?? "",
-                "limit": limit,
-                "key": key,
-                "local": scope === "" && !!id,
-                "tracks": 0,
-                "cached": 0,
-                "size": 0
-            }
-        ]));
-        DaemonBridge.request("cache.addRule", params, I18n.tr("Couldn't add it to the cache", "toast when adding an offline rule fails"), null, () => root._refreshCache());
-    }
-
-    // the rules as shown until the next cache status replaces them
-    function _setRules(rules) {
-        cache = Object.assign({}, cache, {
-            "rules": rules
-        });
-    }
-
-    function _refreshCache() {
-        DaemonBridge.request("cache.status", null, null, s => root.cache = s);
-    }
-
-    // changes: {limit} and/or {scope}
-    function updateCacheRule(rule, changes) {
-        const params = {
-            "library": rule.library ?? "",
-            "kind": rule.kind
-        };
-        if (rule.id)
-            params.id = rule.id;
-        if (changes.limit !== undefined)
-            params.limit = changes.limit;
-        if (changes.scope !== undefined)
-            params.scope = changes.scope;
-        const scope = changes.scope ?? rule.library ?? "";
-        _setRules((cache.rules ?? []).map(r => (r.library ?? "") === (rule.library ?? "") && r.kind === rule.kind && (r.id ?? "") === (rule.id ?? "") ? Object.assign({}, r, {
-                "library": scope,
-                "limit": changes.limit ?? r.limit
-            }) : r));
-        DaemonBridge.request("cache.updateRule", params, I18n.tr("Couldn't save the cache setting", "toast when an offline cache setting is refused"), null, () => root._refreshCache());
-    }
-
-    // done() once the status without the rule is in, or the removal failed
-    function removeCacheRule(libraryId, kind, id, done) {
-        DaemonBridge.request("cache.removeRule", {
-            "library": libraryId,
-            "kind": kind,
-            "id": id ?? ""
-        }, I18n.tr("Couldn't remove it from the cache", "toast when removing an offline rule fails"), () => DaemonBridge.request("cache.status", null, null, st => {
-                root.cache = st;
-                done?.();
-            }, () => done?.()), () => done?.());
-    }
-
-    function keepTracks(tracks, keep, then) {
-        DaemonBridge.request("cache.keep", {
-            "tracks": Catalog.refsOf(tracks),
-            "keep": keep
-        }, keep ? I18n.tr("Couldn't add it to the cache", "toast when adding an offline rule fails") : I18n.tr("Couldn't remove it from the cache", "toast when removing an offline rule fails"), then);
-    }
-
-    // hidden while an Undo toast holds the removal back
-    function hideRule(libraryId, key, hidden) {
-        const next = Object.assign({}, hiddenRules);
-        if (hidden)
-            next[libraryId + "|" + key] = true;
-        else
-            delete next[libraryId + "|" + key];
-        hiddenRules = next;
-    }
-
-    // "Add to cache" of a playlist, album or artist: {shown, kept, blocker}. Ids are "library:id",
-    // local playlists ":id".
-    function keepState(kind, item) {
-        const id = item?.id ?? "";
-        const cut = id.indexOf(":");
-        if (cut < 0)
-            return {
-                "shown": false,
-                "kept": false,
-                "blocker": ""
-            };
-        const lib = id.substring(0, cut);
-        const raw = id.substring(cut + 1);
-        const rules = lib === "" ? cacheRules().filter(r => r.local) : rulesFor(lib);
-        const kept = rules.some(r => r.kind === kind && r.id === raw);
-        if (lib === "")
-            return {
-                "shown": CatalogService.libraries.some(l => CatalogService.isRemote(l.id)),
-                "kept": kept,
-                "blocker": ""
-            };
-        const everything = rules.some(r => r.kind === "everything") && CatalogService.hasCapability(lib, "browse");
-        return {
-            "shown": CatalogService.isRemote(lib) && (CatalogService.hasCapability(lib, ruleCapability(kind)) || CatalogService.hasCapability(lib, "onlineCatalog")),
-            "kept": kept || everything,
-            "blocker": everything ? I18n.tr("All of %1 is cached", "why Add to cache is locked on, %1 is the library").arg(CatalogService.libraryName(lib)) : ""
-        };
-    }
-
-    function setKept(kind, item, keep) {
-        const id = item.id;
-        const cut = id.indexOf(":");
-        const lib = id.substring(0, cut);
-        const raw = id.substring(cut + 1);
-        if (keep) {
-            addCacheRule(lib, kind, raw);
-            return;
-        }
-        _setRules((cache.rules ?? []).filter(r => !((r.library ?? "") === lib && r.kind === kind && r.id === raw)));
-        removeCacheRule(lib, kind, raw);
     }
 
     // Ratings and favorites in files (local libraries with writeMarks)
@@ -470,7 +361,7 @@ Singleton {
             markFilesDone = null;
             markFilesFailed = null;
         }
-        CatalogService._patchLibrary(libraryId, {
+        CatalogService.patchLibrary(libraryId, {
             "writeMarks": enabled
         });
         DaemonBridge.request("marks.setWriteToFiles", {
@@ -479,7 +370,7 @@ Singleton {
         }, I18n.tr("Couldn't save the setting", "toast when the daemon refuses a settings change"), () => {
             CatalogService.refreshLibraries(false);
             root._refreshMarkFiles();
-        }, () => CatalogService._patchLibrary(libraryId, {
+        }, () => CatalogService.patchLibrary(libraryId, {
                 "writeMarks": before
             }));
     }
@@ -498,51 +389,6 @@ Singleton {
                 root.markFilesDone = null;
             }
         });
-    }
-
-    function setCacheLimit(mb) {
-        const limit = Math.max(100, Math.round(mb));
-        cache = Object.assign({}, cache, {
-            "limit": limit * 1e6
-        });
-        DaemonBridge.request("cache.setLimit", {
-            "mb": limit
-        }, I18n.tr("Couldn't save the cache setting", "toast when an offline cache setting is refused"), null, () => root._refreshCache());
-    }
-
-    // failed() on an error; done({total, items}); items are {track, size, added, used, played, rules, excluded}, the excluded tracks
-    // first when excludedOnly is off, then the copies most recently used first
-    function cacheTracks(libraryId, offset, limit, excludedOnly, done, failed) {
-        DaemonBridge.request("cache.tracks", {
-            "library": libraryId,
-            "offset": offset,
-            "limit": limit,
-            "excluded": excludedOnly
-        }, I18n.tr("Couldn't load cached tracks", "toast when the offline cache's track list can't be read"), r => done({
-                "total": r.total,
-                "items": (r.items ?? []).map(c => Object.assign({}, c, {
-                        "track": Catalog.track(c.track)
-                    }))
-            }), failed);
-    }
-
-    function deleteDownload(track, exclude, then, failed) {
-        DaemonBridge.request("cache.delete", {
-            "track": Catalog.refsOf([track])[0],
-            "exclude": exclude
-        }, I18n.tr("Couldn't remove the track", "toast when deleting one downloaded track fails"), then, failed);
-    }
-
-    function includeDownload(track, then, failed) {
-        DaemonBridge.request("cache.include", {
-            "track": Catalog.refsOf([track])[0]
-        }, I18n.tr("Couldn't cache it again", "toast when lifting a track's exclusion fails"), then, failed);
-    }
-
-    function clearCache(libraryId) {
-        DaemonBridge.request("cache.clear", libraryId ? {
-            "library": libraryId
-        } : null, I18n.tr("Couldn't remove the cached tracks", "toast when emptying the offline cache fails"));
     }
 
     // the last gapless mode other than "no"
@@ -570,7 +416,12 @@ Singleton {
             if (r.error) {
                 root.log.warn("settings.set equalizer", r.error);
                 DaemonBridge.notice(I18n.tr("Couldn't save the setting", "toast when the daemon refuses a settings change"));
-            } else
+            } else if (root._settingsBusy > 0)
+                // the rest of this reply may predate settings still on their way
+                root.settings = Object.assign({}, root.settings, {
+                    "equalizer": r.settings?.equalizer ?? root.settings.equalizer
+                });
+            else
                 root._applySettings(r);
             const next = root._eqQueued;
             root._eqQueued = null;
@@ -618,18 +469,37 @@ Singleton {
             "skipSilence": s.skipSilence === true,
             "prefetchOnMetered": s.prefetchOnMetered === true,
             "lyrics": s.lyrics !== false,
-            "lyricsAudioTiming": s.lyricsAudioTiming !== false
-        });
+            "lyricsAudioTiming": s.lyricsAudioTiming !== false,
+            "keepAwake": s.keepAwake === true,
+            "startAtLogin": s.startAtLogin === true,
+            "fadeOnPause": s.fadeOnPause === true,
+            "proxyUrl": s.proxyUrl ?? "",
+            "proxyBypassLocal": s.proxyBypassLocal !== false
+        }, _laterSettings(s));
+        servicesSeen = s.servicesSeen !== false;
         artistInfoKnown = s.artistInfoOnline !== undefined;
         trayKnown = s.showTrayIcon !== undefined;
         if (status.systemVolume !== undefined)
             systemVolume = status.systemVolume === true;
         if (status.ffmpeg !== undefined)
             ffmpeg = status.ffmpeg === true;
+        if (status.sleepInhibit !== undefined)
+            sleepInhibit = status.sleepInhibit === true;
+        if (status.proxyPassword !== undefined)
+            proxyPassword = status.proxyPassword === true;
         if (status.equalizerBands)
             eqBands = status.equalizerBands;
         if (status.equalizerPresets)
             eqPresets = status.equalizerPresets;
+    }
+
+    function _laterSettings(s) {
+        const out = {};
+        for (const name of laterSwitches) {
+            if (typeof s[name] === "boolean")
+                out[name] = s[name];
+        }
+        return out;
     }
 
     function _applyScrobble(s) {
@@ -659,7 +529,6 @@ Singleton {
         _refreshSettings();
         DaemonBridge.request("lyrics.providers", null, null, list => root.lyricsProviders = list);
         DaemonBridge.request("scrobble.status", null, null, s => root._applyScrobble(s));
-        DaemonBridge.request("cache.status", null, null, s => root.cache = s);
         _refreshMarkFiles();
         DaemonBridge.call("version", null, r => {
             if (!r.error)
@@ -689,7 +558,6 @@ Singleton {
         });
         DaemonBridge.subscribeTopic("lyricsProviders", list => root.lyricsProviders = list);
         DaemonBridge.subscribeTopic("scrobble", s => root._applyScrobble(s));
-        DaemonBridge.subscribeTopic("cache", () => DaemonBridge.request("cache.status", null, null, s => root.cache = s));
         DaemonBridge.subscribeTopic("markFiles", e => {
             if (e.type === "done")
                 root.markFilesDone = e.job;

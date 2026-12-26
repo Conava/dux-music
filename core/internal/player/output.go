@@ -23,13 +23,18 @@ func (p *Player) restart(ctx context.Context) error {
 	p.dropProc()
 	if err := p.ensureProc(ctx); err != nil {
 		p.active = false
+		// A receiver keeps playing.
+		if p.remote == nil {
+			p.haltListen(EndFailed)
+		}
 		return err
 	}
 	if !p.active || p.remote != nil {
 		return nil
 	}
-	if err := p.loadCurrent(ctx, p.pos, false); err != nil && !errors.Is(err, errLoading) {
+	if err := p.reloadCurrent(ctx, p.pos, false); err != nil && !errors.Is(err, errLoading) {
 		p.active = false
+		p.haltListen(EndFailed)
 		return err
 	}
 	return nil
@@ -38,11 +43,19 @@ func (p *Player) restart(ctx context.Context) error {
 func (p *Player) dropProc() {
 	p.stopFade()
 	p.dropGlide()
+	p.dropRamp()
 	if p.proc != nil {
-		p.proc.kill()
+		p.retire(p.proc)
 	}
 	p.proc = nil
 	p.curEntry, p.nextEntry, p.nextUID = 0, 0, 0
+}
+
+// retire ends a backend without holding up the loop: an mpv that hangs takes
+// two seconds to kill. Run waits for them before it returns.
+func (p *Player) retire(proc *process) {
+	proc.release()
+	p.retiring.Go(proc.wait)
 }
 
 // AudioDevices returns mpv's audio-device-list; changes arrive as
@@ -121,6 +134,7 @@ func (p *Player) SetRemote(ctx context.Context, r Remote, resume bool) error {
 			p.active = false
 			p.volume = p.localVolume
 			if !resume {
+				p.haltListen(EndStopped)
 				p.tellDue()
 				p.publishStatus()
 				return nil
@@ -139,7 +153,7 @@ func (p *Player) SetRemote(ctx context.Context, r Remote, resume bool) error {
 		}
 		// The remote starts playing on load.
 		p.paused = false
-		return p.loadCurrent(ctx, pos, false)
+		return p.reloadCurrent(ctx, pos, false)
 	})
 }
 
@@ -155,6 +169,7 @@ func (p *Player) RemoteRanOut(ctx context.Context, uid uint64) error {
 		_, more := p.queue.Peek()
 		p.ended = !more
 		p.placeAt(0, 0)
+		p.endListen(EndPlayed)
 		p.stop(ctx)
 		p.finishAtStop()
 		p.publishStatus()
@@ -170,14 +185,24 @@ func (p *Player) RemoteUpdate(ctx context.Context, uid uint64, pos float64, paus
 		if p.remote == nil {
 			return nil
 		}
-		if uid != 0 && uid != p.queue.currentUID() {
+		if uid != p.queue.currentUID() && p.queue.Has(uid) {
+			at := p.queue.Index()
 			p.queue.selectUID(uid)
+			// Near the end the receiver moved on by itself, else someone at it did.
+			switch {
+			case p.listen.Duration > 0 && p.listen.To >= p.listen.Duration-castEndSlack:
+				p.turn = turnPlayed
+			case p.queue.Index() < at:
+				p.turn = turnPrevious
+			default:
+				p.turn = turnNext
+			}
 			if it, ok := p.queue.Current(); ok {
 				p.tellDue(it)
 				p.dur = it.Track.Duration
 			}
 			p.lastPos = -1
-			p.beginPlay(uid, 0)
+			p.beginPlay(uid, 0, 0)
 			p.publishQueue()
 		}
 		p.paused = paused
@@ -232,7 +257,7 @@ func (p *Player) loadRemote(start float64) {
 	p.loaded = true
 	p.dropSeek()
 	p.placeAt(start, -1)
-	p.beginPlay(p.queue.currentUID(), start)
+	p.beginPlay(p.queue.currentUID(), start, start)
 	if it, ok := p.queue.Current(); ok {
 		p.dur = it.Track.Duration
 	}
@@ -242,6 +267,10 @@ func (p *Player) loadRemote(start float64) {
 	p.publishQueue()
 	p.publishStatus()
 }
+
+// castEndSlack is how close to the end a receiver's last report counts as
+// played out; it reports only every so often.
+const castEndSlack = 10.0
 
 // A crossfade runs a second mpv: fadeLead seconds early it comes up paused
 // with the next track and a per-file fade-in, and the main mpv gets the
@@ -341,9 +370,9 @@ func (p *Player) crossfade() {
 	if p.proc.socket == socket {
 		socket = p.cfg.Socket
 	}
-	ctx, env, args := p.runCtx, p.audioEnv, p.mpvArgs
+	ctx, env, args, start := p.runCtx, p.audioEnv, p.mpvArgs, p.start
 	go func() {
-		proc, err := startProcess(ctx, p.cfg.Binary, socket, args, env)
+		proc, err := start(ctx, p.cfg.Binary, socket, args, env)
 		if p.do(ctx, func(ctx context.Context) error { p.fadeReady(ctx, xf, proc, err); return nil }) != nil && proc != nil {
 			proc.kill()
 		}
@@ -353,7 +382,7 @@ func (p *Player) crossfade() {
 func (p *Player) fadeReady(ctx context.Context, xf *fade, proc *process, err error) {
 	if p.xf != xf {
 		if proc != nil {
-			proc.kill()
+			p.retire(proc)
 		}
 		return
 	}
@@ -367,7 +396,7 @@ func (p *Player) fadeReady(ctx context.Context, xf *fade, proc *process, err err
 	if err != nil {
 		log.Warnf("crossfade: %v; playing gapless", err)
 		if proc != nil {
-			proc.kill()
+			p.retire(proc)
 		}
 		xf.skip = true
 		p.syncNext(ctx)
@@ -423,8 +452,8 @@ func (p *Player) startFade() {
 	p.gain, p.gainWritten = xf.gain, false
 	p.placeAt(xf.start, -1)
 	p.startAt, p.endAt = xf.start, 0
-	p.beginPlay(xf.uid, 0)
-	p.heardPos = xf.start
+	p.turn = turnPlayed
+	p.beginPlay(xf.uid, 0, xf.start)
 	if it, ok := p.queue.Current(); ok {
 		p.tellDue(it)
 		p.dur = it.Track.Duration
@@ -458,7 +487,7 @@ func (p *Player) onFadeEvents() {
 
 func (p *Player) endFade() {
 	if p.xf != nil && p.xf.out != nil {
-		p.xf.out.kill()
+		p.retire(p.xf.out)
 	}
 	p.xf = nil
 }
@@ -472,13 +501,13 @@ func (p *Player) stopFade() {
 	}
 	p.xf = nil
 	if xf.in != nil {
-		xf.in.kill()
+		p.retire(xf.in)
 		if p.proc != nil {
 			p.setProp(context.Background(), "af", "")
 		}
 	}
 	if xf.out != nil {
-		xf.out.kill()
+		p.retire(xf.out)
 	}
 }
 
@@ -489,7 +518,7 @@ func (p *Player) mirror(ctx context.Context, name string, value any) {
 		return
 	}
 	switch name {
-	case "volume", "volume-max", "mute", "speed", "replaygain", "gapless-audio":
+	case "volume", "volume-max", "mute", "speed", "replaygain", "gapless-audio", propGain:
 	case "pause":
 		if p.xf.out == nil {
 			return

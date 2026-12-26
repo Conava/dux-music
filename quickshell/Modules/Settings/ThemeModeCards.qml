@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // Three cards that pick the color mode (System, Light, Dark), each a small window painted in its mode with the
 // colors in use. A radio group with one Tab stop: the arrows move and pick. The cards shrink to fit one row and

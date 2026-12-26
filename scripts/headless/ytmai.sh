@@ -3,8 +3,8 @@
 # song YouTube Music labels as AI, a song by an artist on the blocklist (with that artist and its album) and a song
 # that is neither. While the option is on (the default) the labelled song and the listed artist never appear in the
 # search page, not even while the labels are being checked (sampled during the loading), and a row that is shown never
-# leaves it again; a check that takes longer than the page's budget lets the song through; the saved library keeps the
-# labelled song; off shows everything again, on hides it again, all without a restart; the checks carry no session. A
+# leaves it again; a check that takes longer than the page's budget lets the song through; a saved labelled song stays
+# in the library and in search results; off shows everything again, on hides it again, all without a restart; the checks carry no session. A
 # CLI toggle reaches an open artist page and the library page's switch, and a search left before its answer comes ends quietly.
 # Needs YTM=1; run it with both backends (DMUSIC_BACKEND=builtin).
 failed=0
@@ -33,7 +33,7 @@ search_tracks() { rpc catalog.search "{\"query\":\"$1\"}" | jsonq 'sorted(t["id"
 search_albums() { rpc catalog.search "{\"query\":\"$1\"}" | jsonq 'sorted(a["name"] for r in d for a in r.get("albums", []))'; }
 search_artists() { rpc catalog.search "{\"query\":\"$1\"}" | jsonq 'sorted(a["name"] for r in d for a in r.get("artists", []))'; }
 labels() { ytstate "d['calls'].get('aiLabel', 0)"; }
-labelled_rows() { row_ids | grep -c "headlessAI[14]"; }
+labelled_rows() { row_ids | grep -c "headlessAI1"; }
 no_labelled_rows() { [ "$(labelled_rows)" -eq 0 ]; }
 some_labelled_rows() { [ "$(labelled_rows)" -ge 1 ]; }
 switch_is() { [ "$(ask props HideAIRow checked | tr -d '[:space:]')" = "[$1]" ]; }
@@ -97,7 +97,7 @@ fact "no check carried a session" "$(ytstate "d['calls'].get('aiLabelWithSession
 
 # 2. the daemon's answers: the labelled song, the listed artist, its song and album are left out
 echo 0 >"$W/ytm/aidelay"
-fact "search leaves out the labelled song and the listed artist's" "$(search_tracks quartz)" "['headlessAI2']"
+fact "search leaves out the labelled and the listed artist's song, not the saved labelled one" "$(search_tracks quartz)" "['headlessAI2', 'headlessAI4']"
 fact "search leaves out the listed artist's album" "$(search_albums quartz)" "['Quartz Glass']"
 fact "search leaves out the listed artist" "$(search_artists quartz)" "[]"
 fact "a repeat asks no check again" "$(($(labels) - before))" "$asked"
@@ -109,7 +109,7 @@ fact "the option shows off" "$(libfield 'l.get("hideAI")')" False
 fact "off finds the labelled and the listed artist's songs" "$(search_tracks quartz)" "['headlessAI1', 'headlessAI2', 'headlessAI3', 'headlessAI4']"
 fact "off finds the listed artist" "$(search_artists quartz)" "['Quartz Static']"
 set_hide true
-fact "on hides them again" "$(search_tracks quartz)" "['headlessAI2']"
+fact "on hides them again" "$(search_tracks quartz)" "['headlessAI2', 'headlessAI4']"
 
 # 3b. a toggle from the CLI reaches the open pages: the library page's switch and an open artist page
 ui open artist "$lib:UCheadlessAurora0001"

@@ -2,8 +2,10 @@ package player
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -11,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // A long list plays once the played ref and the next few resolve; the rest
@@ -66,7 +69,7 @@ func TestPlayRefsStartsBeforeTheListResolves(t *testing.T) {
 			select {
 			case err := <-done:
 				require.NoError(t, err)
-			case <-time.After(2 * time.Second):
+			case <-time.After(testenv.Wait):
 				once.Do(func() { close(release) })
 				t.Fatal("play waited for the whole list")
 			}
@@ -77,7 +80,7 @@ func TestPlayRefsStartsBeforeTheListResolves(t *testing.T) {
 			assert.Eventually(t, func() bool {
 				q, err := p.Queue(ctx)
 				return err == nil && len(q.Items) == tt.want
-			}, 2*time.Second, 5*time.Millisecond)
+			}, testenv.Wait, 5*time.Millisecond)
 			q, _ = p.Queue(ctx)
 			ids := make([]string, len(q.Items))
 			for i, it := range q.Items {
@@ -98,4 +101,38 @@ func TestPlayRefsStartsBeforeTheListResolves(t *testing.T) {
 
 func pad(i int) string {
 	return string(rune('0'+i/10)) + string(rune('0'+i%10))
+}
+
+// A long list reaches the queue in a few events that grow, not one per 50
+// tracks: each event carries the whole queue.
+func TestPlayRefsPublishesALongListInAFewSteps(t *testing.T) {
+	var events atomic.Int32
+	p, ctx := castPlayer(t, Config{Publish: func(topic string, _ any) {
+		if topic == TopicQueue {
+			events.Add(1)
+		}
+	}})
+	refs := make([]source.Ref, 2000)
+	for i := range refs {
+		refs[i] = source.Ref{Library: "l", ID: fmt.Sprint(i)}
+	}
+	resolve := func(_ context.Context, rs []source.Ref) ([]source.Track, int) {
+		out := make([]source.Track, len(rs))
+		for i, r := range rs {
+			out[i] = source.Track{Library: r.Library, ID: r.ID}
+		}
+		return out, 0
+	}
+	require.NoError(t, p.PlayRefs(ctx, refs, 1000, Origin{Kind: "adhoc"}, false, resolve))
+	require.Eventually(t, func() bool {
+		q, err := p.Queue(ctx)
+		return err == nil && len(q.Items) == len(refs)
+	}, testenv.Wait, 5*time.Millisecond)
+	q, err := p.Queue(ctx)
+	require.NoError(t, err)
+	for i, it := range q.Items {
+		require.Equal(t, refs[i].ID, it.Track.ID, "list order")
+	}
+	// The head, then batches of 50, 100, 200 and so on on each side.
+	assert.LessOrEqual(t, events.Load(), int32(12))
 }

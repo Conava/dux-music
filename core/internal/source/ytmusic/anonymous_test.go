@@ -15,6 +15,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // sessionWatch is a server that answers from fixtures and remembers every
@@ -61,23 +62,28 @@ func anonymousSource(t *testing.T, srv *sessionWatch) source.Source {
 	return src
 }
 
-func TestAnonymousLibraryReportsOnlyWhatNeedsNoAccount(t *testing.T) {
-	src := anonymousSource(t, newSessionWatch(t))
+func TestAnAnonymousLibraryOffersOnlyWhatNeedsNoAccount(t *testing.T) {
+	t.Run("it reports no capability that needs an account", func(t *testing.T) {
+		src := anonymousSource(t, newSessionWatch(t))
 
-	assert.ElementsMatch(t, []string{
-		source.CapPing, source.CapCover, source.CapDetails, source.CapLyrics, source.CapSaveFiles, source.CapSaveFormat,
-		source.CapFavorites, source.CapOnlineCatalog, source.CapRecommendations, source.CapExplore,
-		source.CapRadio, source.CapCatalogPages, source.CapArtistReleases, source.CapArtistSongs,
-	}, source.Capabilities(src))
-	_, syncs := src.(source.CatalogSync)
-	_, ownPlaylists := src.(source.Playlists)
-	_, favorites := src.(source.Favorites)
-	_, reportsSignIn := src.(source.SignInReporter)
-	assert.False(t, syncs || ownPlaylists || favorites || reportsSignIn)
-}
-
-func TestASignedInLibraryCanSubscribe(t *testing.T) {
-	assert.Contains(t, source.Capabilities(coreSource(t, newCoreServer(t))), source.CapSubscribe)
+		assert.ElementsMatch(t, []string{
+			source.CapPing, source.CapCover, source.CapDetails, source.CapLyrics, source.CapSaveFiles, source.CapSaveFormat,
+			source.CapFavorites, source.CapOnlineCatalog, source.CapRecommendations, source.CapExplore,
+			source.CapRadio, source.CapCatalogPages, source.CapArtistReleases, source.CapArtistSongs, source.CapShareLinks,
+		}, source.Capabilities(src))
+		_, syncs := src.(source.CatalogSync)
+		_, ownPlaylists := src.(source.Playlists)
+		_, favorites := src.(source.Favorites)
+		_, reportsSignIn := src.(source.SignInReporter)
+		assert.False(t, syncs || ownPlaylists || favorites || reportsSignIn)
+	})
+	t.Run("it needs no keyring", func(t *testing.T) {
+		t.Setenv("DMUSIC_YTMUSIC_BASE", "")
+		src, err := Factory(source.Library{ID: "yt", Kind: Kind, Name: "YouTube Music", Enabled: true,
+			Config: map[string]any{source.ConfigAnonymous: true}}, source.Env{Secrets: &coreBrokenSecrets{}, CacheDir: t.TempDir()})
+		require.NoError(t, err)
+		_ = src.Close()
+	})
 }
 
 func TestAnonymousCallsNeverCarryTheSession(t *testing.T) {
@@ -99,14 +105,6 @@ func TestAnonymousCallsNeverCarryTheSession(t *testing.T) {
 	defer srv.mu.Unlock()
 	assert.Positive(t, srv.requests)
 	assert.Empty(t, srv.signed, "requests that carried the stored session")
-}
-
-func TestAnonymousLibraryNeedsNoKeyring(t *testing.T) {
-	t.Setenv("DMUSIC_YTMUSIC_BASE", "")
-	src, err := Factory(source.Library{ID: "yt", Kind: Kind, Name: "YouTube Music", Enabled: true,
-		Config: map[string]any{source.ConfigAnonymous: true}}, source.Env{Secrets: &coreBrokenSecrets{}, CacheDir: t.TempDir()})
-	require.NoError(t, err)
-	_ = src.Close()
 }
 
 func anonymousManager(t *testing.T, srv *coreServer) (*library.Manager, *coreSecrets) {
@@ -161,7 +159,7 @@ func TestAnAnonymousLibraryKeepsItsHeartsInTheAppAndSignsInWithoutLosingThem(t *
 	require.NoError(t, fav.SetFavorite(ctx, source.ItemTrack, liked, true))
 	yes := true
 	m.MarkChanged(ctx, lib.ID, source.ItemTrack, liked, &yes, nil)
-	require.Eventually(t, func() bool { return slices.Contains(favoriteIDs(t, m), liked) }, 5*time.Second, 20*time.Millisecond)
+	require.Eventually(t, func() bool { return slices.Contains(favoriteIDs(t, m), liked) }, testenv.Wait, 20*time.Millisecond)
 	assert.Zero(t, srv.count("like"), "nothing is sent")
 
 	// Signing in turns the same library into the account's.

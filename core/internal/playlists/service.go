@@ -8,9 +8,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
+	"time"
 
 	"github.com/Conava/dux-music/core/internal/atomicfile"
+	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
@@ -31,6 +34,17 @@ type Service struct {
 	Libraries *library.Manager
 	Player    *player.Player
 	Publish   func(topic string, data any)
+	// Unclaimed says why a link no library knows can't be imported; nil for
+	// a link no library would take.
+	Unclaimed func(link string) error
+	// Backup imports another app's backup.
+	Backup func(ctx context.Context, path string) (BackupSummary, error)
+	// Ctx bounds what goes on after a reply, Pause is the wait between two of
+	// its requests.
+	Ctx   context.Context
+	Pause time.Duration
+
+	background sync.WaitGroup
 }
 
 func (s *Service) changed(id string) {
@@ -45,20 +59,12 @@ func (s *Service) Get(ctx context.Context, id string) (Playlist, error) {
 	if err != nil {
 		return p, err
 	}
-	idx := s.Libraries.Store()
-	for i, t := range p.Tracks {
-		if fresh, err := idx.Track(ctx, t.Library, t.ID); err == nil {
-			p.Tracks[i] = fresh.Track
-		}
-		if p.Tracks[i].Unavailable == "" {
-			r := s.Libraries.Unavailable(ctx, t.Ref())
-			p.Tracks[i].Unavailable, p.Tracks[i].UnavailableCode = r.Message, r.Code
-		}
-	}
+	s.Libraries.Refresh(ctx, p.Tracks)
 	return p, nil
 }
 
-func (s *Service) Create(ctx context.Context, name string, refs []source.Ref) (Playlist, error) {
+// reason is one of the ipc.Edit reasons, empty for an add by hand.
+func (s *Service) Create(ctx context.Context, name string, refs []source.Ref, reason string) (Playlist, error) {
 	tracks, err := s.Libraries.Tracks(ctx, refs)
 	if err != nil {
 		return Playlist{}, err
@@ -66,8 +72,21 @@ func (s *Service) Create(ctx context.Context, name string, refs []source.Ref) (P
 	p, err := s.Store.Create(ctx, name, tracks)
 	if err == nil {
 		s.changed(p.ID)
+		s.edited(true, tracks, reason)
 	}
 	return p, err
+}
+
+// edited tells of tracks the user put into or took out of a playlist by hand.
+func (s *Service) edited(added bool, tracks []source.Track, reason string) {
+	if len(tracks) == 0 || reason == ipc.EditQueueSaved {
+		return
+	}
+	refs := make([]source.Ref, len(tracks))
+	for i, t := range tracks {
+		refs[i] = t.Ref()
+	}
+	s.Publish(ipc.TopicReaction, ipc.PlaylistChange{Added: added, Undo: reason == ipc.EditUndo, Tracks: refs, Told: time.Now()})
 }
 
 // SaveQueue stores the current queue, in queue order, as a new playlist.
@@ -90,12 +109,16 @@ func (s *Service) SaveQueue(ctx context.Context, name string) (Playlist, error) 
 	return p, err
 }
 
-func (s *Service) Add(ctx context.Context, id string, refs []source.Ref, at int) error {
+func (s *Service) Add(ctx context.Context, id string, refs []source.Ref, at int, reason string) error {
 	tracks, err := s.Libraries.Tracks(ctx, refs)
 	if err != nil {
 		return err
 	}
-	return s.done(id, s.Store.Add(ctx, id, tracks, at))
+	err = s.done(id, s.Store.Add(ctx, id, tracks, at))
+	if err == nil {
+		s.edited(true, tracks, reason)
+	}
+	return err
 }
 
 func (s *Service) Rename(ctx context.Context, id, name string) error {
@@ -107,7 +130,12 @@ func (s *Service) SetCover(ctx context.Context, id string, c Cover) error {
 }
 
 func (s *Service) Remove(ctx context.Context, id string, positions []int) error {
-	return s.done(id, s.Store.Remove(ctx, id, positions))
+	gone, err := s.Store.Remove(ctx, id, positions)
+	if err = s.done(id, err); err != nil {
+		return err
+	}
+	s.edited(false, gone, "")
+	return nil
 }
 
 func (s *Service) Move(ctx context.Context, id string, from, to int) error {
@@ -160,14 +188,14 @@ func (s *Service) Duplicate(ctx context.Context, lib, id, name string) (Playlist
 
 // Play replaces the queue with the playlist from index; tracks that can't
 // play are passed over by the queue.
-func (s *Service) Play(ctx context.Context, id string, index int, shuffle bool) error {
+func (s *Service) Play(ctx context.Context, id string, index int, shuffle bool, shelf string) error {
 	p, err := s.Get(ctx, id)
 	if err != nil {
 		return err
 	}
-	origin := player.Origin{Kind: "playlist", ID: p.ID, Name: p.Name}
+	origin := player.Origin{Kind: "playlist", ID: p.ID, Name: p.Name, Shelf: shelf}
 	if shuffle {
-		return s.Player.PlayShuffled(ctx, p.Tracks, origin)
+		return s.Player.PlayShuffled(ctx, p.Tracks, origin, player.StartPlaying)
 	}
 	return s.Player.Play(ctx, p.Tracks, index, origin)
 }
@@ -246,81 +274,30 @@ func (s *Service) file(ctx context.Context, ref source.Ref) string {
 	return p
 }
 
-// readPlaylistFile reads a regular file of bounded size. Non-blocking, so a
-// FIFO fails instead of hanging the request.
-func readPlaylistFile(path string) ([]byte, error) {
+// OpenRegular opens a regular file to read. Non-blocking, so a FIFO fails
+// instead of hanging the request.
+func OpenRegular(path string) (*os.File, error) {
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
 	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
+		f.Close()
 		return nil, fmt.Errorf("%s is not a playlist file", path)
 	}
+	return f, nil
+}
+
+// readPlaylistFile reads a regular file of bounded size.
+func readPlaylistFile(path string) ([]byte, error) {
+	f, err := OpenRegular(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, maxFileBytes+1))
 	if err == nil && len(data) > maxFileBytes {
 		err = fmt.Errorf("the playlist file is larger than %d MB", maxFileBytes>>20)
 	}
 	return data, err
-}
-
-// ImportResult is the new playlist and the entries that matched no track.
-type ImportResult struct {
-	Playlist   Playlist `json:"playlist"`
-	Unresolved []string `json:"unresolved"`
-	// Missed counts all unresolved entries; Unresolved lists the first ones.
-	Missed int `json:"missed"`
-}
-
-// Import reads an .m3u/.m3u8/.pls file into a new playlist. Each path
-// becomes the indexed track of that file, or a loose file when no library
-// has it; URLs and files that don't exist are reported.
-func (s *Service) Import(ctx context.Context, path, name string) (ImportResult, error) {
-	if !filepath.IsAbs(path) {
-		return ImportResult{}, errors.New("the playlist path must be absolute")
-	}
-	data, err := readPlaylistFile(path)
-	if err != nil {
-		return ImportResult{}, err
-	}
-	entries, err := Parse(data, filepath.Dir(path))
-	if err != nil {
-		return ImportResult{}, err
-	}
-	res := ImportResult{Unresolved: []string{}}
-	var tracks []source.Track
-	for _, e := range entries {
-		t, ok := s.resolve(ctx, e)
-		if !ok {
-			res.Missed++
-			if len(res.Unresolved) < maxUnresolved {
-				res.Unresolved = append(res.Unresolved, source.Clean(e.String()))
-			}
-			continue
-		}
-		tracks = append(tracks, t)
-	}
-	if name == "" {
-		name = strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-	}
-	if res.Playlist, err = s.Store.Create(ctx, name, tracks); err != nil {
-		return res, err
-	}
-	s.changed(res.Playlist.ID)
-	return res, nil
-}
-
-func (s *Service) resolve(ctx context.Context, e Entry) (source.Track, bool) {
-	if e.Path == "" {
-		return source.Track{}, false
-	}
-	ref, ok := s.Libraries.Store().TrackByPath(ctx, e.Path)
-	if !ok {
-		ref = source.Ref{Library: local.FilesLibrary, ID: e.Path}
-	}
-	tracks, err := s.Libraries.Tracks(ctx, []source.Ref{ref})
-	if err != nil || len(tracks) == 0 {
-		return source.Track{}, false
-	}
-	return tracks[0], true
 }

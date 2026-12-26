@@ -16,6 +16,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
+	"github.com/Conava/dux-music/core/internal/lifecycle"
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/source/ytmusic/innertube"
 )
@@ -524,7 +525,7 @@ func (s *Source) HomeShelf(ctx context.Context, id string) (source.Shelf, error)
 		}
 		return shelf, err
 	}
-	shelf, err := s.home.get(ctx, id, ttl, s.discovery.now, build)
+	shelf, err := s.home.get(ctx, id, ttl, s.now, build)
 	if source.IsSeeAll(ctx) {
 		return s.hide.page(ctx, shelf), s.fail(err)
 	}
@@ -539,6 +540,7 @@ func (s *Source) Explore(ctx context.Context) (source.ExplorePage, error) {
 
 // homeShelves holds the Home shelves built last and the builds running.
 type homeShelves struct {
+	work    *lifecycle.Group
 	mu      sync.Mutex
 	built   map[string]builtShelf
 	flights map[string]*shelfFlight
@@ -578,7 +580,11 @@ func (h *homeShelves) get(ctx context.Context, id string, ttl time.Duration, now
 			h.flights, h.built = map[string]*shelfFlight{}, map[string]builtShelf{}
 		}
 		h.flights[id] = f
-		go h.run(ctx, id, f, now, build)
+		if !h.work.Go(func() { h.run(ctx, id, f, now, build) }) {
+			delete(h.flights, id)
+			f.err = errClosed
+			close(f.done)
+		}
 	}
 	if built && age < homeShelfStale {
 		h.mu.Unlock()
@@ -594,7 +600,9 @@ func (h *homeShelves) get(ctx context.Context, id string, ttl time.Duration, now
 }
 
 func (h *homeShelves) run(ctx context.Context, id string, f *shelfFlight, now func() time.Time, build func(context.Context) (source.Shelf, error)) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), homeShelfBudget)
+	ctx, done := h.work.Detach(ctx)
+	defer done()
+	ctx, cancel := context.WithTimeout(ctx, homeShelfBudget)
 	defer cancel()
 	shelf, err := build(ctx)
 	h.mu.Lock()
@@ -605,6 +613,16 @@ func (h *homeShelves) run(ctx context.Context, id string, f *shelfFlight, now fu
 	f.shelf, f.err = shelf, err
 	h.mu.Unlock()
 	close(f.done)
+}
+
+// expire makes the next request rebuild a shelf behind the one kept.
+func (h *homeShelves) expire(id string, ttl time.Duration) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if b, ok := h.built[id]; ok {
+		b.at = b.at.Add(-ttl)
+		h.built[id] = b
+	}
 }
 
 // mixCard is a playlist card of the Mixed for you page and its mix kind.
@@ -795,42 +813,66 @@ func (s *Source) trendingShelf(ctx context.Context) (source.Shelf, error) {
 // newFromArtistsShelf lists the releases of this year, and of last year
 // through April, on the pages of every followed artist. YouTube Music gives
 // a release year only, so later in the year last year's would be up to two
-// years old. An artist releasing an album often has its
+// years old. A page is read only for an artist never checked; with the
+// background checks off, old ones are read again behind the shelf. An artist releasing an album often has its
 // songs out as singles too, so each artist leads with at most
-// newFromPerArtist releases, artists taking turns within a year; the rest
-// fills the shelf after them.
+// newFromPerArtist releases, artists taking turns within a year, what showed
+// up last first; the rest fills the shelf after them.
 func (s *Source) newFromArtistsShelf(ctx context.Context) (source.Shelf, error) {
-	artists, err := s.readArtists(ctx, browseSubscriptions, true)
-	if err != nil {
-		return source.Shelf{}, s.fail(err)
+	stored := s.storedFollowed(ctx)
+	artists := stored
+	if stored == nil {
+		var err error
+		if artists, err = s.readFollowed(ctx); err != nil {
+			return source.Shelf{}, err
+		}
 	}
-	now := s.discovery.now()
+	checks := s.releaseChecks(ctx)
+	var staleAfter time.Duration
+	if s.releases != nil {
+		staleAfter = s.releases.StaleAfter()
+	}
+	now := s.now()
 	year := now.Year()
 	lastYearCounts := now.Month() <= time.April
 	var releases []newRelease
+	var stale []string
 	seen := map[string]bool{}
 	failed := 0
 	var lastErr error
-	for i, a := range artists {
-		page, err := s.catalogArtist(ctx, a.ID)
-		if err != nil {
-			failed, lastErr = failed+1, err
-			continue
+	for i, id := range artists {
+		check, checked := checks[id]
+		switch {
+		case !checked:
+			albums, err := s.ListedReleases(ctx, id)
+			if err != nil {
+				failed, lastErr = failed+1, err
+				continue
+			}
+			s.noteReleases(ctx, id, albums)
+			check.Albums = albums
+		case staleAfter > 0 && now.Sub(time.Unix(check.At, 0)) >= staleAfter:
+			stale = append(stale, id)
 		}
-		var own []source.Album
-		for _, sec := range page.Sections {
-			for _, al := range sec.Albums {
-				if (al.Year == year || al.Year == year-1 && lastYearCounts) && !seen[al.ID] && isBy(al, a.ID) {
-					seen[al.ID] = true
-					own = append(own, al)
-				}
+		var own []newRelease
+		for _, al := range check.Albums {
+			r := newRelease{album: al, artist: i, year: al.Year, seen: check.New[al.ID]}
+			if r.year == 0 && r.seen > 0 {
+				r.year = time.Unix(r.seen, 0).Year()
+			}
+			if (r.year == year || r.year == year-1 && lastYearCounts) && !seen[al.ID] {
+				seen[al.ID] = true
+				own = append(own, r)
 			}
 		}
 		// The page lists albums before singles, so a new album leads its year.
-		slices.SortStableFunc(own, func(x, y source.Album) int { return y.Year - x.Year })
-		for rank, al := range own {
-			releases = append(releases, newRelease{album: al, artist: i, rank: rank})
+		slices.SortStableFunc(own, func(x, y newRelease) int {
+			return cmp.Or(cmp.Compare(y.year, x.year), cmp.Compare(y.seen, x.seen))
+		})
+		for rank := range own {
+			own[rank].rank = rank
 		}
+		releases = append(releases, own...)
 	}
 	// A build cut short by its budget must not be kept as the whole list.
 	if err := ctx.Err(); err != nil {
@@ -839,10 +881,12 @@ func (s *Source) newFromArtistsShelf(ctx context.Context) (source.Shelf, error) 
 	if len(artists) > 0 && failed == len(artists) {
 		return source.Shelf{}, fmt.Errorf("couldn't read the followed artists' pages: %w", lastErr)
 	}
+	s.refreshReleases(stale, stored)
 	slices.SortStableFunc(releases, func(a, b newRelease) int {
 		return cmp.Or(
 			cmp.Compare(a.rank/newFromPerArtist, b.rank/newFromPerArtist),
-			cmp.Compare(b.album.Year, a.album.Year),
+			cmp.Compare(b.year, a.year),
+			cmp.Compare(b.seen, a.seen),
 			cmp.Compare(a.rank, b.rank),
 			cmp.Compare(a.artist, b.artist),
 		)
@@ -855,10 +899,13 @@ func (s *Source) newFromArtistsShelf(ctx context.Context) (source.Shelf, error) 
 }
 
 // newRelease is a recent release, its artist's place among the followed
-// artists and its place among that artist's recent releases, newest first.
+// artists, its place among that artist's recent releases, newest first, and
+// when it showed up if that was after the artist's first check.
 type newRelease struct {
 	album        source.Album
 	artist, rank int
+	year         int
+	seen         int64
 }
 
 // mixKind reads the mix kind from a mixart cover URL: field 6, sub-field 1

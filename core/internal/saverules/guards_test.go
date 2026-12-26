@@ -1,20 +1,20 @@
 package saverules
 
 import (
-	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strconv"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/Conava/dux-music/core/internal/holdoff"
 	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 	"github.com/Conava/dux-music/core/internal/transfer"
 )
 
@@ -57,7 +57,7 @@ func TestASaveWaitsOutABusyServer(t *testing.T) {
 				require.Eventually(t, func() bool {
 					it := e.state(t, ref)
 					return it.State == transfer.Waiting && it.Code == "noConnection"
-				}, 5*time.Second, time.Millisecond)
+				}, testenv.Wait, time.Millisecond)
 				e.cat.set(func() { set(e.cat, nil) })
 				e.idle(t)
 				assert.Len(t, e.files(t), 3)
@@ -84,22 +84,6 @@ func TestAServersFaultWithOneTrackIsThatTracksAlone(t *testing.T) {
 	assert.Equal(t, []transfer.Skip{{Code: "saveFailed", Count: 3}}, e.state(t, ref).Skipped)
 }
 
-func TestARefusedSignInHoldsTheLibrary(t *testing.T) {
-	e := setup(t)
-	lib := e.add(t, "server")
-	e.originals()
-	e.cat.set(func() { e.cat.refuseAll = source.ErrSignInNeeded })
-	ref := transfer.Ref{Library: lib, Kind: source.ItemAlbum, ID: "A1"}
-	_, err := e.r.SaveItem(t.Context(), ref, e.folder)
-	require.NoError(t, err)
-	e.reaches(t, transfer.Item{Ref: ref, Name: "Album A1", State: transfer.Waiting, Code: "signInExpired", Total: 3, Folder: e.folder})
-	assert.Equal(t, 1, e.asked(), "the others don't ask")
-	e.cat.set(func() { e.cat.refuseAll = nil })
-	e.r.board.Drop(lib)
-	e.idle(t)
-	assert.Len(t, e.files(t), 3)
-}
-
 // One item that is gone runs alone again, less and less often, and is
 // reported once.
 func TestAFailingRuleRunsAloneAndEverLessOften(t *testing.T) {
@@ -121,7 +105,7 @@ func TestAFailingRuleRunsAloneAndEverLessOften(t *testing.T) {
 	e.idle(t)
 	good, _ := asks()
 	var runs []time.Duration
-	for at := recheckTick; at <= 12*time.Hour-recheckTick; at += recheckTick {
+	for at := holdoff.RecheckTick; at <= 12*time.Hour-holdoff.RecheckTick; at += holdoff.RecheckTick {
 		_, before := asks()
 		// The failure is noted at the time of the test: move it on to the look's.
 		e.r.mu.Lock()
@@ -152,52 +136,75 @@ func TestAFailingRuleRunsAloneAndEverLessOften(t *testing.T) {
 	assert.Equal(t, 1, failed)
 }
 
-// What a sync brings needs no look of its own, and neither does anything else
-// of a library that syncs.
+// An item left while its library didn't work is taken up without a sync. What
+// a sync brings needs no look of its own, and neither does anything else of a
+// library that syncs.
 func TestOnlyLibrariesThatNeverSyncAreLookedAt(t *testing.T) {
+	s := testenv.NewSteps(t)
 	e := setup(t)
-	lib := e.add(t, "syncing")
-	e.originals()
-	_, err := e.r.AddRule(t.Context(), Rule{Library: lib, Kind: KindAlbum, ItemID: "A1", Folder: e.folder})
-	require.NoError(t, err)
-	e.idle(t)
-	e.cat.mu.Lock()
-	before := e.cat.albumAsks
-	e.cat.mu.Unlock()
-	e.r.recheck(time.Now().Add(48 * time.Hour))
-	e.idle(t)
-	e.cat.mu.Lock()
-	defer e.cat.mu.Unlock()
-	assert.Equal(t, before, e.cat.albumAsks)
-}
 
-// An item left while its library didn't work is taken up without a sync.
-func TestALookTakesUpWhatWasLeft(t *testing.T) {
-	e := setup(t)
+	s.Step("an item left over is taken up without a sync")
 	lib := e.add(t, "online")
 	_, err := e.r.db.Exec("INSERT INTO items (library, kind, item, folder, mount) VALUES (?, 'album', 'A1', ?, '')", lib, e.folder)
-	require.NoError(t, err)
+	require.NoError(s, err)
 	e.r.recheck(time.Now())
 	e.idle(t)
-	assert.Len(t, e.files(t), 3)
+	assert.Len(s, e.files(t), 3)
+
+	s.Step("a rule of a library that syncs is left to its sync")
+	synced := e.add(t, "syncing")
+	e.originals()
+	_, err = e.r.AddRule(t.Context(), Rule{Library: synced, Kind: KindAlbum, ItemID: "A1", Folder: t.TempDir()})
+	require.NoError(s, err)
+	e.idle(s.T)
+	asks := func() (n int) { e.cat.set(func() { n = e.cat.albumAsks }); return n }
+	before := asks()
+	require.Positive(s, before)
+	e.r.recheck(time.Now().Add(48 * time.Hour))
+	e.idle(s.T)
+	assert.Equal(s, before, asks())
 }
 
-// Every read of a catalog takes its turn among the downloads.
+// Every read of a catalog takes its turn among the downloads. Before its first
+// sync a service is read itself, a turn for every read.
 func TestListingForASaveIsPaced(t *testing.T) {
-	e := setup(t)
-	lib := e.add(t, "online")
-	e.cat.set(func() { e.cat.songs = []string{"a"} })
-	e.r.pause = 100 * time.Millisecond
-	start := time.Now()
-	require.NoError(t, e.r.turn(t.Context(), lib, func() error { return nil }))
-	_, err := e.r.SaveItem(t.Context(), transfer.Ref{Library: lib, Kind: source.ItemArtist, ID: "R"}, e.folder)
-	require.NoError(t, err)
-	e.idle(t)
-	e.cat.mu.Lock()
-	defer e.cat.mu.Unlock()
-	require.Len(t, e.cat.listedAt, 2, "the page and the songs")
-	for i, at := range e.cat.listedAt {
-		assert.GreaterOrEqual(t, at.Sub(start), time.Duration(i+1)*e.r.pause-5*time.Millisecond)
+	// spaced wants n reads of the catalog, each a pause after the one before.
+	spaced := func(t *testing.T, e *env, start time.Time, n int) {
+		t.Helper()
+		e.cat.mu.Lock()
+		defer e.cat.mu.Unlock()
+		require.Len(t, e.cat.listedAt, n)
+		for i, at := range e.cat.listedAt {
+			assert.GreaterOrEqual(t, at.Sub(start), time.Duration(i+1)*e.r.pause-5*time.Millisecond)
+		}
+	}
+	t.Run("an artist's page and songs", func(t *testing.T) {
+		e := setup(t)
+		lib := e.add(t, "online")
+		e.cat.set(func() { e.cat.songs = []string{"a"} })
+		e.r.pause = 100 * time.Millisecond
+		start := time.Now()
+		require.NoError(t, e.r.turn(t.Context(), lib, func() error { return nil }))
+		_, err := e.r.SaveItem(t.Context(), transfer.Ref{Library: lib, Kind: source.ItemArtist, ID: "R"}, e.folder)
+		require.NoError(t, err)
+		e.idle(t)
+		spaced(t, e, start, 2)
+	})
+	for _, kind := range []string{KindEverything, KindFavorites} {
+		t.Run(kind, func(t *testing.T) {
+			e := setup(t)
+			e.cat.set(func() {
+				e.cat.favAlbums, e.cat.library = []string{"A1", "A2"}, []string{"A1", "A2"}
+				e.cat.albums["A2"], e.cat.favs = []string{"a"}, nil
+			})
+			e.r.pause = 60 * time.Millisecond
+			start := time.Now()
+			require.NoError(t, e.r.turn(t.Context(), e.lib, func() error { return nil }))
+			list, err := e.r.scope(t.Context(), Rule{Library: e.lib, Kind: kind})
+			require.NoError(t, err)
+			assert.Len(t, list.Tracks, 4)
+			spaced(t, e, start, 3)
+		})
 	}
 }
 
@@ -217,7 +224,7 @@ func TestOthersAreSavedWhileAListWaits(t *testing.T) {
 	_, err = e.r.SaveItem(t.Context(), transfer.Ref{Library: other, Kind: source.ItemAlbum, ID: "A1"}, e.folder)
 	require.NoError(t, err)
 	e.r.work.Go(e.r.run)
-	require.Eventually(t, func() bool { return len(e.files(t)) == 3 }, 5*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return len(e.files(t)) == 3 }, testenv.Wait, 5*time.Millisecond)
 }
 
 func TestTheSaveLocationRemembersItsShare(t *testing.T) {
@@ -279,37 +286,6 @@ func TestAHangingShareIsWaitedForOnce(t *testing.T) {
 	}
 }
 
-func TestTwoRequestsForAnItemAreOneSave(t *testing.T) {
-	e := setup(t)
-	e.refuse(source.ErrBotCheck, time.Hour)
-	ref := transfer.Ref{Library: e.lib, Kind: source.ItemAlbum, ID: "A1"}
-	var wg sync.WaitGroup
-	start := make(chan struct{})
-	for range 12 {
-		wg.Go(func() {
-			<-start
-			_, err := e.r.SaveItem(context.Background(), ref, e.folder)
-			assert.NoError(t, err)
-		})
-	}
-	close(start)
-	wg.Wait()
-	e.refuse(nil, 0)
-	e.idle(t)
-	assert.Len(t, e.files(t), 3)
-}
-
-func TestAnArtistWithTooManySongsSaysSo(t *testing.T) {
-	e := setup(t)
-	lib := e.add(t, "online")
-	e.cat.set(func() { e.cat.songs, e.cat.limited = []string{"a"}, true })
-	ref := transfer.Ref{Library: lib, Kind: source.ItemArtist, ID: "R"}
-	_, err := e.r.SaveItem(t.Context(), ref, e.folder)
-	require.NoError(t, err)
-	e.idle(t)
-	assert.Equal(t, transfer.Item{Ref: ref, Name: "Singer", State: transfer.Done, Done: 1, Total: 1, Folder: e.folder, Limited: true}, e.state(t, ref))
-}
-
 // Opening a folder can take seconds: the requests after it don't wait.
 func TestOpeningAFolderHoldsUpNoRequest(t *testing.T) {
 	reg := ipc.NewRegistry()
@@ -335,7 +311,7 @@ func TestABadListHoldsNothingUp(t *testing.T) {
 		_, err := e.r.SaveItem(t.Context(), ref, e.folder)
 		require.NoError(t, err)
 	}
-	require.Eventually(t, func() bool { return e.state(t, good).State == transfer.Done }, 5*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return e.state(t, good).State == transfer.Done }, testenv.Wait, time.Millisecond)
 	assert.Equal(t, 3, e.state(t, good).Done)
 	e.idle(t)
 	it := e.state(t, bad)
@@ -343,7 +319,7 @@ func TestABadListHoldsNothingUp(t *testing.T) {
 
 	// The rule isn't lost: it runs again when the list loads.
 	e.cat.set(func() { e.cat.bad = nil })
-	e.r.recheck(time.Now().Add(recheckTick + time.Minute))
+	e.r.recheck(time.Now().Add(holdoff.RecheckTick + time.Minute))
 	e.idle(t)
 	assert.FileExists(t, filepath.Join(rules, "Band", "Record", "01 One.flac"))
 }
@@ -385,17 +361,17 @@ func TestAnOutageLosesNothing(t *testing.T) {
 	require.NoError(t, err)
 	asked := func(n int) {
 		t.Helper()
-		require.Eventually(t, func() bool { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return e.cat.albumAsks+len(e.cat.served) >= n }, 10*time.Second, time.Millisecond)
+		require.Eventually(t, func() bool { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return e.cat.albumAsks+len(e.cat.served) >= n }, testenv.Wait, time.Millisecond)
 	}
 	asked(8)
 	e.reaches(t, transfer.Item{Ref: ref, State: transfer.Waiting, Code: "noConnection", Folder: e.folder})
 	e.cat.set(func() { // the list loads, the files don't yet
 		e.cat.down, e.cat.bad = false, map[string]bool{"k": true, "l": true, "m": true, "n": true, "o": true, "p": true}
 	})
-	require.Eventually(t, func() bool { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return len(e.cat.served) >= 6 }, 10*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return len(e.cat.served) >= 6 }, testenv.Wait, time.Millisecond)
 	// One gets through, and the server is away again for the others.
 	e.cat.set(func() { e.cat.down, e.cat.spared, e.cat.bad = true, "k", nil })
-	require.Eventually(t, func() bool { return e.track(t, lib, "k").State == transfer.Done }, 10*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return e.track(t, lib, "k").State == transfer.Done }, testenv.Wait, time.Millisecond)
 	e.cat.mu.Lock()
 	before := e.cat.albumAsks + len(e.cat.served)
 	e.cat.mu.Unlock()
@@ -420,10 +396,10 @@ func TestARuleThatCantBeListedRunsAgainLater(t *testing.T) {
 	e.idle(t)
 	assert.NotContains(t, e.eventTypes(), "failed", "the server may be away")
 	e.cat.set(func() { e.cat.bad = nil })
-	e.r.recheck(time.Now().Add(recheckTick - time.Minute))
+	e.r.recheck(time.Now().Add(holdoff.RecheckTick - time.Minute))
 	e.idle(t)
 	assert.Empty(t, e.files(t))
-	e.r.recheck(time.Now().Add(recheckTick + time.Minute))
+	e.r.recheck(time.Now().Add(holdoff.RecheckTick + time.Minute))
 	e.idle(t)
 	assert.Len(t, e.files(t), 3)
 }
@@ -503,29 +479,6 @@ func TestSavedFilesStaySavedWhileTheirShareIsAway(t *testing.T) {
 	_, err = e.r.db.Exec("UPDATE items SET mount = ?", share)
 	require.NoError(t, err)
 	check()
-}
-
-// Before its first sync a service is read itself, a turn for every read.
-func TestWholeLibrariesAndFavoritesAreReadInTurns(t *testing.T) {
-	for _, kind := range []string{KindEverything, KindFavorites} {
-		t.Run(kind, func(t *testing.T) {
-			e := setup(t)
-			e.cat.set(func() {
-				e.cat.favAlbums, e.cat.library = []string{"A1", "A2"}, []string{"A1", "A2"}
-				e.cat.albums["A2"], e.cat.favs = []string{"a"}, nil
-			})
-			e.r.pause = 60 * time.Millisecond
-			start := time.Now()
-			require.NoError(t, e.r.turn(t.Context(), e.lib, func() error { return nil }))
-			list, err := e.r.scope(t.Context(), Rule{Library: e.lib, Kind: kind})
-			require.NoError(t, err)
-			assert.Len(t, list.Tracks, 4)
-			require.Len(t, e.cat.listedAt, 3)
-			for i, at := range e.cat.listedAt {
-				assert.GreaterOrEqual(t, at.Sub(start), time.Duration(i+1)*e.r.pause-5*time.Millisecond)
-			}
-		})
-	}
 }
 
 func TestWorkThatIsTakenOutIsForgotten(t *testing.T) {

@@ -655,27 +655,16 @@ Singleton {
         _paging = {};
     }
 
-    // Plays the radio of a track, the track first.
-    function startRadio(track) {
-        _ask("radio", "catalog.radio", {
+    function startRadio(track, shelf) {
+        PlayerService.playRadio(track, shelf);
+    }
+
+    // then([track]) with the radio of a track, the track first, or {error, code}
+    function radio(track, then) {
+        DaemonBridge.call("catalog.radio", {
             "library": track.library,
             "id": track.id
-        }, reply => reply.map(t => Catalog.liveTrack(t, track.library)), tracks => {
-            if (tracks.error || tracks.length === 0) {
-                DaemonBridge.notice(I18n.tr("Couldn't start the radio", "toast when a song's radio can't be played"));
-                return;
-            }
-            DaemonBridge.request("player.play", {
-                "tracks": Catalog.refsOf(tracks),
-                "index": 0,
-                "origin": {
-                    "kind": "radio",
-                    "library": track.library,
-                    "id": track.id,
-                    "name": track.title
-                }
-            }, PlayerService.startFailText);
-        });
+        }, reply => then(reply.error ? reply : reply.map(t => Catalog.liveTrack(t, track.library))));
     }
 
     // Sign-in with a browser session

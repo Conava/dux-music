@@ -5,20 +5,61 @@
 # then adds no Test and no server library before the window opens, so the window starts with an empty library list.
 # The session has no offline rule, as an install from before the default one; "# headless-new-install" keeps that rule.
 set -u
+# The whole script is one group, so bash reads all of it before running any: editing it doesn't disturb a run.
+{
 here=$(cd "$(dirname "$0")" && pwd)
-repo=$(cd "$here/../.." && pwd)
+repo=${HEADLESS_REPO:-$(cd "$here/../.." && pwd)}
 scenario=$(realpath "${1:-$here/smoke.sh}")
+. "$here/outputs.sh"
+# A scenario marked "# headless-timing" measures the machine as much as the app: a missed limit is measured again.
+if [ -z "${HEADLESS_ONCE:-}" ] && head -n 10 "$scenario" | grep -q '^# headless-timing'; then
+    . "$here/timing.sh"
+    measure_twice "$scenario"
+    exit
+fi
 # Held until this script ends: at most JOBS_MAX sessions run on the machine at once, whichever sweep they belong to.
 . "$here/slots.sh"
-take_slots "$scenario"
+take_slots "$scenario" || exit 1
 # Short on purpose: Hyprland's socket path below it has to fit in 108 bytes.
+links="$repo/core/bin/.runs"
+remove_dead_runs "$links"
 W=$(mktemp -d /tmp/dph.XXXXXX)
-# Only the screenshots and logs stay: the rest, mostly generated music, is up to 230 MB a run in a /tmp that is often
-# RAM. The document portal may still be mounted below rt.
-trap 'find "$W" -xdev -mindepth 1 -maxdepth 1 ! -name out -exec rm -rf --one-file-system {} +' EXIT
-trap 'exit 130' INT TERM HUP
+# Only the screenshots and logs stay, moved out of /tmp: the rest, mostly generated music, is up to 230 MB a run in a
+# /tmp that is often RAM.
+name=$(basename "$scenario" .sh)
+runs="$(output_root)/$(basename "$repo")/$name"
+out="$runs/$(date +%Y%m%d-%H%M%S)-$$"
+status=1
+saved=
+finish() {
+    [ -n "$saved" ] && return
+    saved=1
+    stop_sandbox "$W"
+    mkdir -p "$out" && proc_id $$ >"$out/$MARK" && cp -a "$W/out/." "$out/" 2>/dev/null
+    [ "$status" = 0 ] || touch "$out/failed"
+    ln -sfn "$out" "$runs/latest"
+    remove_tree "$W"
+    rm -rf "$links/$$"
+    prune_runs "$runs"
+    prune_old
+}
+trap finish EXIT
+# timeout passes the signal to its group, so the session's own cleanup stops the daemon, mpv and the window
+stop_session() {
+    [ -n "${session:-}" ] && kill -TERM "$session" 2>/dev/null && wait "$session" 2>/dev/null
+    exit 130
+}
+trap stop_session INT TERM HUP
+proc_id $$ >"$W/$MARK"
 mkdir -p "$W"/{bin,home,out,rt,music,tree,config/qtengine,state,cache,data}
 chmod 700 "$W/rt"
+# The run keeps its own scripts and binary: an edit or a rebuild meanwhile doesn't change what it runs.
+mkdir -p "$W/scripts" "$links/$$"
+cp -a "$here/." "$W/scripts/"
+case $scenario in "$here"/*) scenario="$W/scripts/${scenario#"$here"/}" ;; esac
+here="$W/scripts"
+proc_id $$ >"$links/$$/$MARK"
+ln "$repo/core/bin/dmusic-dev" "$links/$$/dmusic-dev" || exit 1
 # Flatpak makes this folder for an app, and the daemon's socket goes into it.
 [ -n "${FLATPAK_ID:-}" ] && mkdir -p "$W/rt/app/$FLATPAK_ID"
 
@@ -92,6 +133,9 @@ cat >>"$W/tree/shell.qml" <<'Q'
             return texts;
         }
         function framed() {
+            // still listening from the last click: this frame comes before the new route
+            if (routedAt === 0)
+                return;
             const texts = snapshot();
             const ms = Date.now() - routedAt;
             const n = frames.length;
@@ -183,6 +227,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 "side": x < at ? "left" : "right",
                 "width": view.width,
                 "opacity": pane.shownOpacity,
+                "drawn": list?.opacity ?? 0,
                 "overlap": Math.min(x + pane.width, at + player.width) - Math.max(x, at)
             });
         }
@@ -368,7 +413,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 SettingsData.libraryTab = arg;
                 return true;
             case "railLabels":
-                windowLoader.item.toggleRailLabels();
+                frameProbe.firstIn(frameProbe.window().contentItem, i => i.objectName === "navRail").toggleRailLabels();
                 return true;
             case "prompt":
                 Router.prompt(arg, "", arg, () => {});
@@ -909,7 +954,8 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 if (item.modelData?.type !== undefined && item.sourceComponent !== undefined) {
                     // shelves name their content differently: items, tiles (speed dial) or genres (chips)
                     const items = item.item?.items ?? item.item?.tiles ?? item.item?.genres ?? [];
-                    out.push([item.modelData.type, item.visible ? "shown" : "hidden", items.length, items.map(i => i.id ?? i.name ?? i).join(",")].join(" "));
+                    const name = item.modelData.type === "suggested" ? "suggested:" + item.modelData.options.shelf : item.modelData.type;
+                    out.push([name, item.visible ? "shown" : "hidden", items.length, items.map(i => i.id ?? i.name ?? i).join(",")].join(" "));
                     return;
                 }
                 for (const child of item.children)
@@ -981,6 +1027,12 @@ cat >>"$W/tree/shell.qml" <<'Q'
         // forgets what Home's online shelves were told, so the next ones wait for the service
         function forgetHomeShelves(): void {
             OnlineCatalogService._homeShelves = ({});
+        }
+        // shows these suggestions as if the daemon had answered recs.home with them
+        function suggestions(json: string): void {
+            RecommendationService._answer = JSON.parse(json);
+            RecommendationService.loaded = true;
+            RecommendationService._apply();
         }
         // asks the daemon again for what the shelves of Home read from the play history
         function refreshStats(): void {
@@ -1068,7 +1120,8 @@ cat >>"$W/tree/shell.qml" <<'Q'
         function nav(): string {
             const w = windowLoader.item;
             const bar = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && (i.objectName === "topNavigation" || i.objectName === "bottomNavigation"));
-            const rail = !w.railNav ? "-" : w.railMix === 0 ? "narrow" : w.railMix < 1 ? "moving" : w.railOver ? "over" : "wide";
+            const r = frameProbe.firstIn(frameProbe.window().contentItem, i => i.objectName === "navRail");
+            const rail = !w.railNav ? "-" : r.mix === 0 ? "narrow" : r.mix < 1 ? "moving" : r.over ? "over" : "wide";
             return [w.navMode, bar?.form ?? "-", rail].join(" ");
         }
         // "X Y" of the middle of each entry of the shown rail or bar, in the navigation's order
@@ -1947,6 +2000,10 @@ cat >>"$W/tree/shell.qml" <<'Q'
             return Router.settingsFocused;
         }
         // removes one queue entry the way a queue row's Remove does: at once, with the Undo toast
+        // removes a playlist's first track the way its row's Remove does: at once, with the Undo toast
+        function removeFirstFromPlaylist(id: string): void {
+            Router.removeFromPlaylist(id, [0], PlaylistService.playlist(id).items.slice(0, 1).map(t => t));
+        }
         function removeFromQueue(index: int): void {
             Router.removeFromQueue([index]);
         }
@@ -2160,6 +2217,10 @@ cat >>"$W/tree/shell.qml" <<'Q'
         function settings(page: string): void {
             Router.openSettings(page);
         }
+        // Add library as Home's empty state and a service's Log in card ask for it; KIND "" lets the dialog ask
+        function addLibrary(kind: string): void {
+            Router.addLibrary(kind);
+        }
         // the open settings sub-page's title in the header, "" on a page's main view
         function settingsSub(): string {
             return frameProbe.settingsView()?.subTitle ?? "";
@@ -2365,11 +2426,11 @@ cat >>"$W/tree/shell.qml" <<'Q'
         }
         // the shelves Home is set to show, space-separated: a type, or serviceShelf:ID for an online shelf
         function homeShelves(): string {
-            return UiConfig.homeShelves().filter(s => !s.hidden).map(s => s.type === "serviceShelf" ? "serviceShelf:" + s.options.shelf : s.type).join(" ");
+            return UiConfig.homeShelves().filter(s => !s.hidden).map(s => ["serviceShelf", "suggested"].indexOf(s.type) >= 0 ? s.type + ":" + s.options.shelf : s.type).join(" ");
         }
         // 1 when the search page is set to show the online catalog's results
         function catalogSearch(): int {
-            return UiConfig.catalogSearchShown() ? 1 : 0;
+            return UiConfig.onlineSearchOn ? 1 : 0;
         }
         // scrolls the view that holds the item with that objectName in the setup's body (the body itself, or a step's
         // own list) so the item shows in the middle of it; 1 when it did
@@ -2634,20 +2695,33 @@ if ! head -n 10 "$scenario" | grep -q '^# headless-new-install[[:space:]]*$'; th
     echo '{"rules":[]}' >"$W/config/dmusic/cache.json"
 fi
 
+# The bus socket goes into the run's runtime dir: the default config leaves it in /tmp when the run is killed.
+sed "s|<listen>[^<]*</listen>|<listen>unix:dir=$W/rt</listen>|" /usr/share/dbus-1/session.conf >"$W/dbus.conf"
+# includedir is relative to the config file
+sed -i 's|<includedir>session.d</includedir>|<includedir>/usr/share/dbus-1/session.d</includedir>|' "$W/dbus.conf"
+
 # The dead proxy keeps lyrics providers and artist lookups off the network (localhost, the fake server, bypasses it). Switching the lyrics setting off instead would drop the menu rows the lyrics scenario checks.
-env -i LANG=C.UTF-8 USER="$USER" HOME="$W/home" PATH="$W/bin:$repo/core/bin:/usr/bin:/bin" XDG_RUNTIME_DIR="$W/rt" \
+# In the background and waited for, so a signal reaches the trap at once; the session holds no slot.
+(
+drop_slots
+exec env -i LANG=C.UTF-8 USER="$USER" HOME="$W/home" PATH="$W/bin:$links/$$:/usr/bin:/bin" XDG_RUNTIME_DIR="$W/rt" \
     XDG_CONFIG_HOME="$W/config" XDG_STATE_HOME="$W/state" XDG_CACHE_HOME="$W/cache" XDG_DATA_HOME="$W/data" \
     HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 ${FLATPAK_ID:+FLATPAK_ID="$FLATPAK_ID"} \
     XDG_DATA_DIRS="${XDG_DATA_DIRS:-/usr/share}" QT_QPA_PLATFORMTHEME=qtengine DMUSIC_WINRULES=off DMUSIC_CAST=off DMUSIC_BACKEND="${DMUSIC_BACKEND:-}" \
     DMUSIC_DISABLE_HOT_RELOAD=1 HYPRLAND_NO_SD_NOTIFY=1 HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_CRASHREPORTER=1 \
-    W="$W" LIB="$here/lib.sh" SCENARIO="$scenario" HEADLESS_NOLIB="$nolib" SERVER="${SERVER:-}" YTM="${YTM:-}" GAP_MAX="${GAP_MAX:-}" SEEN_MAX="${SEEN_MAX:-}" DELAY="${DELAY:-}" SETTLE="${SETTLE:-}" FEEL_LEGS="${FEEL_LEGS:-}" FEEL_SPEED="${FEEL_SPEED:-}" FEEL_COST="${FEEL_COST:-}" HEADLESS_PROFILE="${HEADLESS_PROFILE:-}" HEADLESS_SCALE="${HEADLESS_SCALE:-}" \
-    timeout -k 30 "${HEADLESS_TIMEOUT:-$limit}" dbus-run-session -- bash "$here/session.sh"
+    W="$W" LIB="$here/lib.sh" HEADLESS_REPO="$repo" SCENARIO="$scenario" HEADLESS_NOLIB="$nolib" SERVER="${SERVER:-}" YTM="${YTM:-}" GAP_MAX="${GAP_MAX:-}" SEEN_MAX="${SEEN_MAX:-}" DELAY="${DELAY:-}" SETTLE="${SETTLE:-}" FEEL_LEGS="${FEEL_LEGS:-}" FEEL_SPEED="${FEEL_SPEED:-}" FEEL_COST="${FEEL_COST:-}" HEADLESS_PROFILE="${HEADLESS_PROFILE:-}" HEADLESS_SCALE="${HEADLESS_SCALE:-}" \
+    timeout -k 30 "${HEADLESS_TIMEOUT:-$limit}" dbus-run-session --config-file="$W/dbus.conf" -- bash "$here/session.sh"
+) &
+session=$!
+wait "$session"
 status=$?
 
 log="$W/out/ui.log"
 # without the lines of a window that closes, whose bindings go one by one
 errors=$(sed '/Exiting due to IPC request/,/Launching config/d' "$log" 2>/dev/null | grep -hE 'TypeError|ReferenceError|Cannot assign|is not a function|Cannot instantiate|Cannot specify anchors for items inside|\.qml[:[][0-9]+.*(rror|nable)' | sort -u)
 [ -n "$errors" ] && { echo "QML errors:"; echo "$errors" | cut -c1-200 | head -20; status=1; }
-echo "output: $W/out"
-ls "$W/out"
+finish
+echo "output: $out"
+ls "$out"
 exit "$status"
+}

@@ -1,4 +1,4 @@
-# headless-alone: measures frame gaps and click timing, which a loaded machine fails; takes every session slot
+# headless-timing: measures frame gaps or click timing, which a loaded machine fails; runs alone, a missed limit is measured again
 # Pages and popups feel instant: frame gaps while an album page opens and closes and the full view opens and closes,
 # a menu and a dialog that open at their settled size, and a rating, a playlist reorder and a settings switch that
 # show their new value while the server (or the daemon) hasn't answered yet. Needs SERVER=1.
@@ -34,12 +34,7 @@ leg() {
     sleep 1.5
     qs ipc -p "$W/tree" call headless timedStop >"$W/out/$name.frames"
     worst=$(tr ' ' '\n' <"$W/out/$name.frames" | sort -n | tail -1)
-    fact "gap $name: worst ${worst:--} ms of $(wc -w <"$W/out/$name.frames") frames"
-    if [ -z "$worst" ]; then
-        fail "gap $name: no frames"
-    elif [ "$worst" -gt "$GAP_MAX" ]; then
-        fail "gap $name: a wait of $worst ms between frames, over $GAP_MAX"
-    fi
+    within "gap $name" "$worst" "$GAP_MAX"
 }
 
 # sizes KIND NAME LABEL: the popups sampled since popupsStart held one size from their first sample on, and a dialog
@@ -66,7 +61,11 @@ seen() {
     shift 2
     sleep "$(python3 -c "print($SEEN_MAX / 1000)")"
     got=$("$@")
-    if [ "$got" = "$wanted" ]; then fact "ok   $name shows '$got' within $SEEN_MAX ms"; else fail "$name shows '$got' after $SEEN_MAX ms, wanted '$wanted'"; fi
+    if [ "$got" = "$wanted" ]; then
+        fact "ok   timing seen $name: '$got' within $SEEN_MAX ms"
+    else
+        fail "timing seen $name: '$got' after $SEEN_MAX ms, wanted '$wanted'"
+    fi
 }
 settles() { # NAME WANTED CMD...: the value is still right once the server has answered
     local name=$1 wanted=$2 got

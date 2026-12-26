@@ -1,3 +1,4 @@
+# headless-timing: measures frame gaps or click timing, which a loaded machine fails; runs alone, a missed limit is measured again
 # headless-timeout: 900
 # Every motion of the app, timed: track changes, pages, menus, a dialog, queue edits, tabs, the rail, the floating
 # pill, a shelf, presses, then the idle window, a hidden window and speed 0. Each leg records the frame gaps of its
@@ -53,7 +54,8 @@ named() { # LABEL [N]: "X Y W H" of the Nth item ask namedAll LABEL finds
 }
 # gaps NAME: ends the recording once no frame came for 400 ms, writes NAME.frames and checks the worst gap. At speed 0
 # nothing animates: no frames is fine, and a click's own press and release frames (80 ms apart) are no gap to check
-# (CLICKED=1, set by from)
+# (CLICKED=1, set by from). SPAN=MS leaves out gaps that start later than that: an answer that repaints the resting
+# window is no slow frame
 gaps() {
     local worst n since
     for _ in $(seq 1 60); do
@@ -63,17 +65,15 @@ gaps() {
     done
     ask timedStop >"$W/out/$1.frames"
     LAYOUTS=$(ask timedLayouts)
-    worst=$(tr ' ' '\n' <"$W/out/$1.frames" | sort -n | tail -1)
+    worst=$(tr ' ' '\n' <"$W/out/$1.frames" | awk -v span="${SPAN:-0}" 'span && at > span { exit } NF { print; at += $1 }' | sort -n | tail -1)
     n=$(wc -w <"$W/out/$1.frames")
     echo "$1 ${worst:--} $n" >>"$W/out/gaps.txt"
     if [ "$SPEED" = 0 ] && [ -z "$worst" ]; then
         check "gap $1" 1 "no frames at speed 0"
     elif [ "$SPEED" = 0 ] && [ "${CLICKED:-}" = 1 ]; then
         check "gap $1" 1 "click frames at speed 0, worst $worst ms not checked"
-    elif [ -z "$worst" ]; then
-        check "gap $1" 0 "no frames"
     else
-        check "gap $1" "$(truth [ "$worst" -le "$GAP_MAX" ])" "worst $worst ms of $n frames"
+        within "gap $1" "$worst" "$GAP_MAX"
     fi
 }
 # timed NAME ACTION [ARG]: an action of the headless target's timed, counted from the call
@@ -230,15 +230,11 @@ for _ in $(seq 1 60); do
 done
 # plays on earlier days, so Statistics has bars and rings
 rpc browse.tracks "{\"library\":\"$library\"}" | python3 -I -c '
-import json, sqlite3, sys, time
+import json, sys, time
 tracks = json.load(sys.stdin)["result"]
 tracks = tracks.get("tracks", tracks) if isinstance(tracks, dict) else tracks
-db = sqlite3.connect(sys.argv[1], timeout=10)
 now = int(time.time())
-for d in range(20):
-    for t in tracks[d % len(tracks):][:1 + d % 4]:
-        db.execute("INSERT INTO plays VALUES (?, ?, ?, ?, ?)", (t["library"], t["id"], t.get("albumId", ""), now - d * 86400 - 600, json.dumps(t)))
-db.commit()' "$XDG_DATA_HOME/dmusic/history.db"
+print(json.dumps([[now - d * 86400 - 600, t] for d in range(20) for t in tracks[d % len(tracks):][:1 + d % 4]]))' | seed_plays
 playlist=$(rpc localPlaylists.create "{\"name\":\"Feel Mix\",\"tracks\":$(rpc browse.tracks "{\"library\":\"$library\"}" | python3 -I -c '
 import json, sys
 t = json.load(sys.stdin)["result"]
@@ -581,20 +577,18 @@ leg_tabs() {
     # the search field has the focus when the window opens, and its caret blinking would count as frames
     wtype -k Tab
     calm settings
-    local x y
-    # the first visit builds the page
-    read -r x y < <(ask settingsPoint Appearance 0)
-    hover "$x" "$y" settings
-    from tabs-settings-appearance-first settings pointer c
-    read -r x y < <(ask settingsPoint General 0)
-    hover "$x" "$y" settings
-    from tabs-settings-general settings pointer c
-    read -r x y < <(ask settingsPoint Appearance 0)
-    hover "$x" "$y" settings
-    from tabs-settings-appearance settings pointer c
-    read -r x y < <(ask settingsPoint General 0)
-    hover "$x" "$y" settings
-    pointer c
+    local x y page visit
+    # the first visit also loads the page's code
+    for visit in -first ""; do
+        for page in Appearance Libraries Downloads Pages "Now playing" Playback Lyrics Scrobbling "Playback device" Integrations About General; do
+            # the last one is below the window's end
+            [ "$page" = About ] && pointer w 5 && settle 0.5
+            [ "$page" = General ] && pointer w -5 && settle 0.5
+            read -r x y < <(ask settingsPoint "$page" 0)
+            hover "$x" "$y" settings
+            SPAN=250 from "tabs-settings-$(tr 'A-Z ' 'a-z-' <<<"$page")$visit" settings pointer c
+        done
+    done
     slow tabs-settings "ui settings appearance" "ui settings general" settings
     still tabs-settings settings
     # a refused value shakes its field: an invalid hex color in Appearance

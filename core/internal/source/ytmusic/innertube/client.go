@@ -88,6 +88,9 @@ type Options struct {
 	// Transport carries the requests when HTTP is nil; nil is Go's default.
 	Transport http.RoundTripper
 	UserAgent string
+	// Rate is the requests a second the client keeps to; 0 is the rate the
+	// service takes.
+	Rate float64
 }
 
 // BaseFromEnv is the address DMUSIC_YTMUSIC_BASE points the client at, or "".
@@ -155,6 +158,9 @@ func New(o Options) (*Client, error) {
 	}
 	if o.Base != "" {
 		c.base = strings.TrimRight(o.Base, "/")
+	}
+	if o.Rate > 0 {
+		c.lim.rate = o.Rate
 	}
 	if c.http == nil {
 		c.http = &http.Client{Transport: o.Transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -244,10 +250,15 @@ func (c *Client) Search(ctx context.Context, query, params string) (Node, error)
 	return c.Post(ctx, "search", b, AuthNever)
 }
 
+// Queue describes videos in one request, each as a row of a watch queue.
+func (c *Client) Queue(ctx context.Context, videoIDs []string) (Node, error) {
+	return c.Post(ctx, "music/get_queue", map[string]any{"videoIds": videoIDs}, AuthNever)
+}
+
 // Durations reads the length in seconds of videos in one request; a video the
 // service doesn't answer for is left out of the result.
 func (c *Client) Durations(ctx context.Context, videoIDs []string) (map[string]float64, error) {
-	n, err := c.Post(ctx, "music/get_queue", map[string]any{"videoIds": videoIDs}, AuthNever)
+	n, err := c.Queue(ctx, videoIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -589,6 +600,7 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 // opened never queues behind a background load.
 type limiter struct {
 	mu       sync.Mutex
+	rate     float64
 	tokens   float64
 	last     time.Time
 	inflight int
@@ -625,7 +637,7 @@ func rank(p source.Priority) int {
 }
 
 func newLimiter() *limiter {
-	return &limiter{tokens: rateBurst, last: time.Now()}
+	return &limiter{rate: rateLimit, tokens: rateBurst, last: time.Now()}
 }
 
 func (l *limiter) acquire(ctx context.Context) (release func(), err error) {
@@ -666,7 +678,7 @@ func (l *limiter) release() {
 // free, else arms a timer for the next token. The caller holds l.mu.
 func (l *limiter) dispatch() {
 	now := time.Now()
-	l.tokens = min(rateBurst, l.tokens+now.Sub(l.last).Seconds()*rateLimit)
+	l.tokens = min(rateBurst, l.tokens+now.Sub(l.last).Seconds()*l.rate)
 	l.last = now
 	for len(l.queue) > 0 && l.inflight < maxInFlight && l.tokens >= 1 {
 		best := 0
@@ -687,7 +699,7 @@ func (l *limiter) dispatch() {
 	if len(l.queue) == 0 || l.inflight >= maxInFlight || l.timer != nil {
 		return
 	}
-	wait := time.Duration((1 - l.tokens) / rateLimit * float64(time.Second))
+	wait := time.Duration((1 - l.tokens) / l.rate * float64(time.Second))
 	l.timer = time.AfterFunc(wait, func() {
 		l.mu.Lock()
 		l.timer = nil

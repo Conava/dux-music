@@ -38,7 +38,7 @@ connection is reset before its handshake, as a network that is down. While the s
 is answered with Set-Cookie __Secure-3PSIDTS of that value, and from then on only that value is signed in. GET /state
 also reports "session": the value handed out last ("psidts") and the signed-in requests per __Secure-3PSIDTS value
 ("seen") and per SID ("sids").
-While the sibling file "ai" exists, the catalog also holds the "Quartz" songs the AI filter is tested with, found by searching
+music/get_search_suggestions completes any text with " online" and " live" (GET /state counts it, and "suggestionsSigned" the calls that carried a session). While the sibling file "ai" exists, the catalog also holds the "Quartz" songs the AI filter is tested with, found by searching
 "quartz": Quartz Bloom (AI_LABELLED) and Quartz Echo by Aurora Vale, and Glow Saved (AI_LABELLED, a saved song), Quartz Haze and the album Quartz
 Skies by the artist Quartz Static, whose id the list holds (AI_LISTED). Searching "velvet" finds the artist Velvet Static (AI_LEARNED, on no
 list), its album Velvet Skies and its three songs, all AI_LABELLED: the labels alone show the artist as AI. A POST to next with a "fields" query is the AI label
@@ -651,6 +651,12 @@ def playlist_page(pid):
         rows = [track_row(v, "library") for v in state["liked"]]
         head = header("Liked Music", [{"text": "Auto playlist"}], "pl-lm", second=f"{len(rows)} songs")
         return two_column(head, "musicPlaylistShelfRenderer", {"contents": rows})
+    album = next((a for a in albums.values() if a["audio"] == pid), None)
+    if p is None and album:
+        # an album's share link names its audio playlist
+        rows = [track_row(v, "library") for v in album["tracks"]]
+        head = header(album["title"], [{"text": "Album"}], album["key"], second=f"{len(rows)} songs")
+        return two_column(head, "musicPlaylistShelfRenderer", {"contents": rows})
     if p is None:
         return playlist_of_others(pid)
     rows = [track_row(v, "library", set_id=s) for s, v in p["tracks"]]
@@ -1066,6 +1072,13 @@ def player_page(vid):
             "videoDetails": {"videoId": vid, "lengthSeconds": str(t["seconds"])},
             "streamingData": {"expiresInSeconds": "21540", "adaptiveFormats": formats},
             "playerConfig": {"audioConfig": {"loudnessDb": 2.5, "perceptualLoudnessDb": -11.5}}}
+
+
+def suggestions_page(text):
+    """music/get_search_suggestions: the typed text completed two ways."""
+    def row(query):
+        return {"searchSuggestionRenderer": {"navigationEndpoint": {"searchEndpoint": {"query": query}}}}
+    return {"contents": [{"searchSuggestionsSectionRenderer": {"contents": [row(f"{text} online"), row(f"{text} live")]}}]}
 
 
 def browse_page(body):
@@ -1564,6 +1577,10 @@ class Handler(BaseHTTPRequestHandler):
                 key = ":".join(p for p in identity_of(self.headers) if p)
                 session["songReads"][key] = session["songReads"].get(key, 0) + 1
             out = browse_page(body)
+        elif name == "music/get_search_suggestions":
+            out = suggestions_page(str(body.get("input", "")))
+            if signed:
+                calls["suggestionsSigned"] = calls.get("suggestionsSigned", 0) + 1
         elif name == "search" and "continuation" in body:
             out = continued_search(str(body["continuation"]))
         elif name == "search" and body.get("params") in SEARCH_FILTERS:
@@ -1572,6 +1589,8 @@ class Handler(BaseHTTPRequestHandler):
             out = search_page(str(body.get("query", "")))
         elif name == "next":
             out = next_page(body)
+        elif name == "music/get_queue":
+            out = {"queueDatas": [{"content": panel_item(v)} for v in body.get("videoIds", []) if v in tracks]}
         if out is None:
             return {"error": {"code": 404, "message": "not found"}}, 404
         # a search with a session would land in the account's history

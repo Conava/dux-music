@@ -30,21 +30,69 @@ var (
 	_ source.AIFilter = (*discovery)(nil)
 	_ source.AIMarker = (*discovery)(nil)
 
-	// filters are the blocklist and the label checker by cache directory and
+	// filters are the open blocklists and label checkers by cache directory and
 	// base address; saving a library builds a new Source on the same ones.
-	filters sync.Map
+	filters = struct {
+		sync.Mutex
+		byKey map[string]*sharedFilter
+	}{byKey: map[string]*sharedFilter{}}
 )
 
+// sharedFilter is closed when the last Source using it is.
 type sharedFilter struct {
 	list   *aifilter.List
 	checks *aifilter.Checker
+
+	key string
+	// users and closed are guarded by filters; no users means it is closing,
+	// and closed says when it has.
+	users  int
+	closed chan struct{}
 }
 
+// filterFor gives the filter of the cache directory and base address to one
+// more Source, which calls release when it closes.
 func filterFor(env source.Env, base string) *sharedFilter {
 	key := env.CacheDir + "\n" + base
-	if f, ok := filters.Load(key); ok {
-		return f.(*sharedFilter)
+	for {
+		filters.Lock()
+		f := filters.byKey[key]
+		switch {
+		case f == nil:
+			f = newFilter(env, base)
+			f.key, f.closed = key, make(chan struct{})
+			filters.byKey[key] = f
+		case f.users == 0:
+			filters.Unlock()
+			// Its last verdicts are being written; the next one reads them.
+			<-f.closed
+			continue
+		}
+		f.users++
+		filters.Unlock()
+		return f
 	}
+}
+
+func (f *sharedFilter) release() {
+	filters.Lock()
+	f.users--
+	last := f.users == 0
+	filters.Unlock()
+	if !last {
+		return
+	}
+	var wg sync.WaitGroup
+	wg.Go(f.list.Close)
+	wg.Go(f.checks.Close)
+	wg.Wait()
+	filters.Lock()
+	delete(filters.byKey, f.key)
+	filters.Unlock()
+	close(f.closed)
+}
+
+func newFilter(env source.Env, base string) *sharedFilter {
 	dir := ""
 	if env.CacheDir != "" {
 		dir = filepath.Join(env.CacheDir, "aifilter")
@@ -56,12 +104,11 @@ func filterFor(env source.Env, base string) *sharedFilter {
 	// The filter has a link of its own: a rate limit on its requests must not
 	// hold the search, browse and Home requests, and the reverse.
 	lk := link.New()
-	f, _ := filters.LoadOrStore(key, &sharedFilter{
+	return &sharedFilter{
 		list: aifilter.NewList(aifilter.ListOptions{URL: listURL, Dir: dir, Client: &http.Client{Transport: lk, Timeout: 60 * time.Second}, Metered: env.Metered}),
 		checks: aifilter.NewChecker(aifilter.CheckerOptions{Client: &http.Client{Transport: lk}, Base: origin,
-			Lang: systemLanguage(), Region: systemRegion(), Dir: dir, Metered: env.Metered}),
-	})
-	return f.(*sharedFilter)
+			Lang: source.SystemLanguage(), Region: systemRegion(), Dir: dir, Metered: env.Metered}),
+	}
 }
 
 // systemRegion is the upper-case country of the locale ("de_DE.UTF-8"), empty when it has none.
@@ -79,13 +126,15 @@ func systemRegion() string {
 // hider takes what the service suggests or finds out of an answer while
 // hiding AI-generated music is on: artists on the blocklist with their tracks
 // and albums, and tracks the service labels. What isn't known leaves a track
-// in, and saved tracks, likes, playlists and pages opened directly never pass
+// in, saved tracks stay, and playlists and pages opened directly never pass
 // through it.
 type hider struct {
 	enabled atomic.Bool
 	*sharedFilter
 	// budget is how long an answer waits for labels; zero is labelBudget.
 	budget time.Duration
+	// saved says a track is in favorites or a playlist; nil knows none.
+	saved func(id string) bool
 }
 
 func (h *hider) active() bool { return h != nil && h.enabled.Load() }
@@ -108,9 +157,15 @@ func (h *hider) hidesRefs(primary string, refs []source.ArtistRef) bool {
 	return false
 }
 
-// hidesTrack is true for a track known to be labelled, or by a listed artist
-// or one the checks show as AI. Only the primary artist counts for the latter.
+// hidesTrack is aiTrack for what may be left out: a track in favorites or a
+// playlist never is.
 func (h *hider) hidesTrack(t source.Track) bool {
+	return h.aiTrack(t) && (h.saved == nil || !h.saved(t.ID))
+}
+
+// aiTrack is true for a track known to be labelled, or by a listed artist or
+// one the checks show as AI. Only the primary artist counts for the latter.
+func (h *hider) aiTrack(t source.Track) bool {
 	return h.checks.Known(t.ID) == aifilter.AI || h.hidesRefs(t.ArtistID, t.Artists) || h.checks.ArtistAI(t.ArtistID)
 }
 
@@ -413,7 +468,8 @@ func (d *discovery) CheckMarkedAI(ctx context.Context, q source.AIQuery) source.
 	if d.hide == nil || d.hide.active() {
 		return source.AIVerdicts{}
 	}
-	if ask := d.hide.verdicts(q).Unknown; len(ask) > 0 {
+	// A badge isn't worth data on a metered connection.
+	if ask := d.hide.verdicts(q).Unknown; len(ask) > 0 && !d.hide.checks.Metered() {
 		d.hide.checks.CheckAt(ctx, ask, 0, aifilter.Background)
 	}
 	return d.hide.verdicts(q)
@@ -428,7 +484,7 @@ func (h *hider) verdicts(q source.AIQuery) source.AIVerdicts {
 		t := source.Track{ID: r.ID, ArtistID: r.ArtistID, AlbumID: r.AlbumID}
 		h.checks.NoteTrack(t.ID, t.ArtistID, t.AlbumID)
 		switch {
-		case h.hidesTrack(t):
+		case h.aiTrack(t):
 			out.Tracks = append(out.Tracks, t.ID)
 		case h.checks.Known(t.ID) == aifilter.Unknown:
 			out.Unknown = append(out.Unknown, t.ID)

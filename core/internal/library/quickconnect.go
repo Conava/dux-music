@@ -130,7 +130,7 @@ func (m *Manager) QuickConnectStart(ctx context.Context, libID, kind, name strin
 	}
 	m.qc = s
 	m.qcMu.Unlock()
-	if !m.spawn(func() { m.quickConnectRun(rctx, s, src, q, secret, libID == "", lib, vals, code) }) {
+	if !m.work.Go(func() { m.quickConnectRun(rctx, s, src, q, secret, libID == "", lib, vals, code) }) {
 		_ = src.Close()
 		s.cancel()
 		m.qcMu.Lock()

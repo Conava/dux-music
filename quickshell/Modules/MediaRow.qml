@@ -2,21 +2,23 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // A list row for an album, artist, playlist or genre; tracks use TrackRow. Its end, hover buttons and menus are
-// the type's (Edit page → Rows and menus).
+// the type's (Settings → Pages → Buttons and menus).
 DListItem {
     id: root
 
     property string kind: "album"
     required property var item
     property var lines: []
-    property var lineOptions: ({})
+    // the shelf or page it is shown on, which a play or the page opened from it is recorded under
+    property string shelfId: ""
     property bool compact: false
     // a settings preview: the row, its buttons and menus look live and change nothing
     property bool preview: false
-    readonly property string info: UiConfig.infoText(item, lines, lineOptions)
+    // the end of the info line says why the app suggests the item
+    property bool explained: false
+    readonly property string info: Phrases.joinAll([UiConfig.infoText(item, lines), explained ? Phrases.suggestionReason(item?.suggestion) : ""])
 
     implicitHeight: compact ? PlayerMetrics.listRowHeight : PlayerMetrics.listRowTwoLineHeight
     surfaceColor: PlayerMetrics.listRowColor
@@ -25,7 +27,7 @@ DListItem {
     isHovered: hovered || menu.opened
     onClicked: {
         if (!preview)
-            Router.openItem(kind, item);
+            Router.openItem(kind, item, shelfId);
     }
     onContextMenuRequested: (x, y) => menu.open(root, x, y)
     Keys.onPressed: event => {
@@ -47,6 +49,7 @@ DListItem {
         preview: root.preview
         kind: root.kind
         item: root.item
+        shelfId: root.shelfId
     }
 
     MediaArt {

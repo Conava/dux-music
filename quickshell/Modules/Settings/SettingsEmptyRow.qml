@@ -1,7 +1,6 @@
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // What an empty list of a settings group shows: one row of centered muted text. `title` is the text.
 SettingsRow {

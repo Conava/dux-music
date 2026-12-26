@@ -94,7 +94,7 @@ func (s *Service) FinishLastFM(ctx context.Context) error {
 	return s.update(func(st *Settings) { st.LastFM = Account{Connected: true, Enabled: true, User: user} })
 }
 
-// Disconnect forgets a service's credentials.
+// Disconnect forgets a service's credentials and drops the plays waiting for it.
 func (s *Service) Disconnect(service string) error {
 	id := secretsLB
 	switch service {
@@ -110,13 +110,22 @@ func (s *Service) Disconnect(service string) error {
 	if err := s.cfg.Secrets.Delete(id); err != nil {
 		return err
 	}
-	return s.update(func(st *Settings) {
+	err := s.update(func(st *Settings) {
 		if service == ListenBrainz {
 			st.ListenBrainz = Account{}
 		} else {
 			st.LastFM = Account{}
 		}
 	})
+	if err != nil {
+		return err
+	}
+	s.queue.drop(service)
+	if service == ListenBrainz {
+		s.queue.drop(targetHeart)
+	}
+	s.publish()
+	return nil
 }
 
 // Test checks that the stored credentials still work and returns the user.
@@ -154,6 +163,11 @@ func (s *Service) SetEnabled(service string, on bool) error {
 		}
 		a.Enabled = on && a.Connected
 	})
+}
+
+// SetHearts says whether hearts go to ListenBrainz.
+func (s *Service) SetHearts(on bool) error {
+	return s.update(func(st *Settings) { st.Hearts = on })
 }
 
 // SetLibraryServer says whether a library's plays go to its own server.

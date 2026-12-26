@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // sung renders one voice in the centre: every start opens a harmonic tone with
@@ -99,12 +100,17 @@ func listened(t *testing.T, audio []byte) heard {
 
 // Words that start exactly where the vocals do are fitted to within two
 // frames, whether the voice attacks in 5 ms or in 120 ms.
+// pureFit: fit.go and together.go start no goroutine and share nothing; the
+// tests in matched_test.go run them under -race, beside everything around them.
+const pureFit = "arithmetic on one goroutine, run under -race by TestLyricsAreMatchedWheneverTheAudioArrives"
+
 func TestFitLandsOnTheWordStarts(t *testing.T) {
+	testenv.NotUnderRace(t, pureFit)
 	for _, attack := range []float64{0.005, 0.02, 0.05, 0.08, 0.12} {
 		random := rand.New(rand.NewPCG(11, uint64(attack*1000)))
 		starts := wordRhythm(random, 5, 175)
 		found := listened(t, sung(random, starts, 180, attack))
-		f := fitTogether([]*duxlyrics.Result{byWords(duxlyrics.KuGou, starts)}, found)[0]
+		f := fitTogether(context.Background(), []*duxlyrics.Result{byWords(duxlyrics.KuGou, starts)}, found)[0]
 		assert.True(t, f.sure(), "attack %.0f ms", attack*1000)
 		assert.InDelta(t, 5, f.at(5), 0.035, "attack %.0f ms", attack*1000)
 		assert.InDelta(t, 175, f.at(175), 0.035, "attack %.0f ms", attack*1000)
@@ -113,6 +119,7 @@ func TestFitLandsOnTheWordStarts(t *testing.T) {
 
 // Every answer of a song lands on the recording, each by its own way there.
 func TestFitTogetherLandsEveryAnswer(t *testing.T) {
+	testenv.NotUnderRace(t, pureFit)
 	random := rand.New(rand.NewPCG(1, 2))
 	starts := wordRhythm(random, 12, 170)
 	faster := make([]float64, len(starts)) // timed against a slower recording
@@ -137,7 +144,7 @@ func TestFitTogetherLandsEveryAnswer(t *testing.T) {
 	found := listened(t, stereo(starts, later(starts, -1.4), 176))
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			for i, f := range fitTogether(tt.answers, found) {
+			for i, f := range fitTogether(context.Background(), tt.answers, found) {
 				assert.True(t, f.sure(), "answer %d: margin %.2f", i, f.Margin)
 				own := startsOf(tt.answers[i])
 				assert.InDelta(t, starts[0], f.at(own[0]), 0.1, "answer %d, start", i)
@@ -153,6 +160,7 @@ func TestFitTogetherLandsEveryAnswer(t *testing.T) {
 
 // Lyrics the recording doesn't hold are never sure to fit.
 func TestFitIsNotSureOfTheWrongPlace(t *testing.T) {
+	testenv.NotUnderRace(t, pureFit)
 	random := rand.New(rand.NewPCG(5, 6))
 	starts := wordRhythm(random, 5, 170)
 	noise := make([]float64, 9000)
@@ -160,11 +168,11 @@ func TestFitIsNotSureOfTheWrongPlace(t *testing.T) {
 		noise[i] = random.Float64() - 0.5
 	}
 	hum := heard{noise, make([]float64, len(noise)/fitCoarse)}
-	assert.False(t, fitTogether([]*duxlyrics.Result{byWords(duxlyrics.KuGou, starts)}, hum)[0].sure(), "noise")
+	assert.False(t, fitTogether(context.Background(), []*duxlyrics.Result{byWords(duxlyrics.KuGou, starts)}, hum)[0].sure(), "noise")
 	other := listened(t, stereo(wordRhythm(random, 5, 170), nil, 176))
-	assert.False(t, fitTogether([]*duxlyrics.Result{byWords(duxlyrics.KuGou, starts)}, other)[0].sure(), "another song")
+	assert.False(t, fitTogether(context.Background(), []*duxlyrics.Result{byWords(duxlyrics.KuGou, starts)}, other)[0].sure(), "another song")
 	few := []*duxlyrics.Result{byWords(duxlyrics.KuGou, starts[:minRelated-1])}
-	assert.Equal(t, []fitResult{{}}, fitTogether(few, other), "too few words aren't measured")
+	assert.Equal(t, []fitResult{{}}, fitTogether(context.Background(), few, other), "too few words aren't measured")
 
 	// Lines on a steady bar grid look alike at every whole bar. With a short
 	// intro the lyrics don't know, any bar but the right one stays unsure.
@@ -180,7 +188,7 @@ func TestFitIsNotSureOfTheWrongPlace(t *testing.T) {
 		for _, at := range lines {
 			voiced = append(voiced, at+0.3*random.Float64()-0.15)
 		}
-		f := fitTogether([]*duxlyrics.Result{byWords(duxlyrics.KuGou, lines)}, listened(t, stereo(voiced, nil, 210)))[0]
+		f := fitTogether(context.Background(), []*duxlyrics.Result{byWords(duxlyrics.KuGou, lines)}, listened(t, stereo(voiced, nil, 210)))[0]
 		assert.True(t, !f.sure() || math.Abs(f.offAt(100)) < 0.15, "seed %d is sure of %.2f s", seed, f.offAt(100))
 	}
 }
@@ -202,7 +210,7 @@ func TestFitFollowsTheLoudParts(t *testing.T) {
 			rec.level[i] = 1
 		}
 	}
-	fits := fitTogether([]*duxlyrics.Result{byWords(duxlyrics.KuGou, starts), byWords(duxlyrics.LRCLIB, later(starts, 4))}, rec)
+	fits := fitTogether(context.Background(), []*duxlyrics.Result{byWords(duxlyrics.KuGou, starts), byWords(duxlyrics.LRCLIB, later(starts, 4))}, rec)
 	assert.InDelta(t, 4, fits[0].offAt(100), 0.6)
 	assert.InDelta(t, 0, fits[1].offAt(100), 0.6)
 }
@@ -210,6 +218,7 @@ func TestFitFollowsTheLoudParts(t *testing.T) {
 // A recording that lacks a verse in the middle fits the whole song's lyrics up
 // to there, which is told apart from one that fits them all or fades early.
 func TestFitSeesAMissingVerse(t *testing.T) {
+	testenv.NotUnderRace(t, pureFit)
 	starts := wordRhythm(rand.New(rand.NewPCG(15, 16)), 5, 170)
 	answers := []*duxlyrics.Result{byWords(duxlyrics.KuGou, starts), byLines(duxlyrics.LRCLIB, later(starts, 0.4))}
 	var cut []float64
@@ -233,7 +242,7 @@ func TestFitSeesAMissingVerse(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f := fitTogether(answers, listened(t, stereo(tt.sung, nil, tt.seconds)))[0]
+			f := fitTogether(context.Background(), answers, listened(t, stereo(tt.sung, nil, tt.seconds)))[0]
 			assert.InDelta(t, 40, f.at(40), 0.1, "it fits up to there")
 			assert.Equal(t, tt.whole, f.whole())
 			assert.Equal(t, tt.whole, f.sure())
@@ -243,6 +252,7 @@ func TestFitSeesAMissingVerse(t *testing.T) {
 
 // A source close to the recording only moves when all of the song asks for it.
 func TestSmallMovesNeedTheWholeSong(t *testing.T) {
+	testenv.NotUnderRace(t, pureFit)
 	starts := wordRhythm(rand.New(rand.NewPCG(17, 18)), 5, 170)
 	half := slices.Clone(starts) // sung as timed up to the middle, 0.4 s later from there
 	for i := range half {
@@ -251,12 +261,12 @@ func TestSmallMovesNeedTheWholeSong(t *testing.T) {
 		}
 	}
 	answers := []*duxlyrics.Result{byWords(duxlyrics.KuGou, starts)}
-	all := fitTogether(answers, listened(t, stereo(later(starts, 0.4), nil, 176)))[0]
+	all := fitTogether(context.Background(), answers, listened(t, stereo(later(starts, 0.4), nil, 176)))[0]
 	assert.True(t, all.Near)
 	assert.Greater(t, all.Backed, nearSure)
 	assert.InDelta(t, 0.4, all.move().offAt(80), 0.05)
 
-	part := fitTogether(answers, listened(t, stereo(half, nil, 176)))[0]
+	part := fitTogether(context.Background(), answers, listened(t, stereo(half, nil, 176)))[0]
 	assert.InDelta(t, 0.4, part.offAt(80), 0.05, "most of it is later")
 	assert.Less(t, part.Backed, nearStay, "but not all")
 	part.Gain = nearGain - 0.1

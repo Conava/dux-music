@@ -4,7 +4,6 @@ import QtQuick
 import qs.Common
 import qs.Modules
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // Shown in an account list's place when listing the accounts failed; Try again asks once more.
 SettingsRow {

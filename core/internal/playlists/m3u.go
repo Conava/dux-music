@@ -16,15 +16,18 @@ import (
 
 const (
 	maxFileBytes = 8 << 20
-	maxEntries   = maxItems
+	maxEntries   = MaxItems
 )
 
 // Entry is one line of a playlist file: a local path (absolute, resolved
 // against the file's folder) or, when Path is empty, the URL as written.
+// Artist and Album are set for a link whose file names them.
 type Entry struct {
 	Path     string
 	URL      string
 	Title    string
+	Artist   string
+	Album    string
 	Duration float64
 }
 
@@ -35,8 +38,8 @@ func (e Entry) String() string {
 	return e.URL
 }
 
-// Parse reads an .m3u/.m3u8 or .pls file (format by content). dir is the
-// folder relative paths are taken from.
+// Parse reads an .m3u/.m3u8, .pls or Metrolist .csv file (format by
+// content). dir is the folder relative paths are taken from.
 func Parse(data []byte, dir string) ([]Entry, error) {
 	if len(data) > maxFileBytes {
 		return nil, fmt.Errorf("the playlist file is larger than %d MB", maxFileBytes>>20)
@@ -44,6 +47,9 @@ func Parse(data []byte, dir string) ([]Entry, error) {
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	if bytes.HasPrefix(bytes.TrimSpace(data), []byte("[playlist]")) || bytes.HasPrefix(bytes.TrimSpace(data), []byte("[Playlist]")) {
 		return parsePLS(data, dir)
+	}
+	if kind := csvHeader(data); kind != "" {
+		return parseCSV(data, kind)
 	}
 	return parseM3U(data, dir)
 }
@@ -61,29 +67,58 @@ func lines(data []byte) []string {
 func parseM3U(data []byte, dir string) ([]Entry, error) {
 	var out []Entry
 	var pending Entry
+	var how label
+	// The entry of an #YTM line, until a line that names the same song
+	// by its address, or the next song, shows there is none.
+	var byID *Entry
+	add := func(e Entry) error {
+		if len(out) >= maxEntries {
+			return fmt.Errorf("more than %d entries", maxEntries)
+		}
+		if e.URL != "" {
+			how.split(&e)
+		}
+		out = append(out, e)
+		pending, how = Entry{}, label{}
+		return nil
+	}
+	flush := func() error {
+		if byID == nil {
+			return nil
+		}
+		e := *byID
+		byID = nil
+		return add(e)
+	}
 	for _, line := range lines(data) {
+		var err error
 		switch {
 		case line == "":
 		case strings.HasPrefix(line, "#EXTINF:"):
+			err = flush()
 			// #EXTINF:<seconds>[ attrs],<title>
 			info, title, _ := strings.Cut(strings.TrimPrefix(line, "#EXTINF:"), ",")
 			secs, _, _ := strings.Cut(strings.TrimSpace(info), " ")
-			pending.Title = source.Clean(title)
+			pending.Title, pending.Duration = source.Clean(title), 0
 			if d, err := strconv.ParseFloat(secs, 64); err == nil && d > 0 && !math.IsInf(d, 0) {
 				pending.Duration = d
 			}
+		case strings.HasPrefix(line, idLine):
+			err = flush()
+			byID = &Entry{URL: source.Clean(WatchURL + strings.TrimPrefix(line, idLine)), Title: pending.Title, Duration: pending.Duration}
 		case strings.HasPrefix(line, "#"):
+			how.read(line)
 		default:
-			if len(out) >= maxEntries {
-				return out, fmt.Errorf("more than %d entries", maxEntries)
-			}
 			e := locate(line, dir)
 			e.Title, e.Duration = pending.Title, pending.Duration
-			out = append(out, e)
-			pending = Entry{}
+			byID = nil
+			err = add(e)
+		}
+		if err != nil {
+			return out, err
 		}
 	}
-	return out, nil
+	return out, flush()
 }
 
 func parsePLS(data []byte, dir string) ([]Entry, error) {

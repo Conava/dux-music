@@ -5,6 +5,8 @@ import QtQuick
 import Quickshell
 import qs.Common
 import "Catalog.js" as Catalog
+import "SearchPopup.js" as SearchPopup
+import "Replies.js" as Replies
 import "Rules.js" as Rules
 import "../Common/Layouts.js" as Layouts
 
@@ -70,8 +72,25 @@ Singleton {
     property var coverColors: ({})
     // artist id → the image browse.artistImage found (library, artist.jpg or online), "" when there is none
     property var artistImages: ({})
-    // filled from inside bindings, so it is changed in place: a new object would re-run them
-    readonly property var _sortedTracks: ({})
+    // The orders last given out, [{key, value}] as Catalog.lru* keep them: {list: [], …}. Filled from inside bindings, so it is
+    // changed in place: a new object would re-run them.
+    readonly property var _orders: ({
+            "kept": []
+        })
+    // enough for the pages the window keeps built and Home's shelves
+    readonly property int ordersMax: 24
+
+    // `libraries` as lists and covers need it. A scan replaces `libraries` several times, and what depends on this doesn't run
+    // again for it.
+    readonly property string _factsKey: JSON.stringify(Catalog.libraryFacts(libraries))
+    readonly property var _facts: JSON.parse(_factsKey)
+    // lists that mix libraries name each item's
+    readonly property bool manyLibraries: _facts.filter(l => l.enabled).length > 1
+    // logo -> how many enabled libraries show it
+    readonly property var _logoCounts: _facts.filter(l => l.enabled).reduce((out, l) => {
+        out[logoOf(l.kind)] = (out[logoOf(l.kind)] ?? 0) + 1;
+        return out;
+    }, {})
 
     readonly property var genres: {
         const on = _enabledSet();
@@ -96,6 +115,8 @@ Singleton {
     property var quickConnectKinds: []
     // a library's catalog was (re)loaded, or went away (disabled, removed)
     signal libraryLoaded(string id)
+    // a scan left the library as it was, so it isn't loaded again
+    signal libraryUnchanged(string id)
     signal libraryDropped(string id)
     // a library acts as another account now: nothing read from the old one holds
     signal accountChanged(string id)
@@ -163,8 +184,22 @@ Singleton {
         return libraries.find(l => l.id === id) ?? null;
     }
 
+    function _fact(id) {
+        return _facts.find(l => l.id === id) ?? null;
+    }
+
+    // the kinds with a logo of their own; every other one shows the cloud
+    function logoOf(kind) {
+        return ["jellyfin", "ytmusic", "local"].indexOf(kind) >= 0 ? kind : "cloud";
+    }
+
+    // several enabled libraries show this kind's logo, so only the name tells them apart
+    function sharesLogo(kind) {
+        return (_logoCounts[logoOf(kind)] ?? 0) > 1;
+    }
+
     function libraryName(id) {
-        return library(id)?.name ?? "";
+        return _fact(id)?.name ?? "";
     }
 
     // a library that is gone has no name to show
@@ -174,7 +209,7 @@ Singleton {
     }
 
     function hasCapability(libraryId, capability) {
-        return (library(libraryId)?.capabilities ?? []).indexOf(capability) >= 0;
+        return (_fact(libraryId)?.capabilities ?? []).indexOf(capability) >= 0;
     }
 
     // remote sources are the ones that can be pinged
@@ -208,7 +243,7 @@ Singleton {
     }
 
     function enabledLibrary(id) {
-        return library(id)?.enabled ?? false;
+        return _fact(id)?.enabled ?? false;
     }
 
     function isCached(t) {
@@ -325,17 +360,6 @@ Singleton {
         return favoriteTrackList.map(t => track(t) ?? t).filter(t => t.favorite && on[t.library]);
     }
 
-    // the formats of the tracks loaded so far, for a filter rule's picker
-    function trackFormats() {
-        Qt.callLater(root._wantAllTracks);
-        const seen = new Set();
-        for (const t of visibleTracks()) {
-            if (t.format !== "")
-                seen.add(t.format);
-        }
-        return Array.from(seen).sort();
-    }
-
     // Browse query over the loaded catalog (albums, artists, tracks, genres): filters {library, genre,
     // favorites} for what a page is locked to, rules, a sort key, descending.
     function query(type, options) {
@@ -349,10 +373,10 @@ Singleton {
             {
                 // a followed artist needs no album of its own to show; a library that follows artists lists only
                 // those, unless the list asks for all of them
-                const follows = lib !== "" && Catalog.followingLibraries(libraries).indexOf(lib) >= 0;
+                const follows = lib !== "" && Catalog.followingLibraries(_facts).indexOf(lib) >= 0;
                 const wantGenres = Rules.uses(options.rules, type, "genre");
                 if (options.filters?.subscribed || follows && !options.allArtists) {
-                    list = Catalog.subscribedArtists(artists, libraries);
+                    list = Catalog.subscribedArtists(artists, _facts);
                     if (lib !== "")
                         list = list.filter(a => a.library === lib);
                     if (wantGenres)
@@ -365,8 +389,9 @@ Singleton {
                 list = [];
                 for (const a of artists) {
                     const own = (albumsByArtist[a.id] ?? []).filter(al => on[al.library]);
+                    // the same object where nothing is added, so a kept order knows it again
                     if (own.length > 0)
-                        list.push(Object.assign({}, a, {
+                        list.push(own.length === a.albumCount && !wantGenres ? a : Object.assign({}, a, {
                             "albumCount": own.length
                         }, wantGenres ? {
                             "genres": own.map(al => al.genre)
@@ -375,7 +400,7 @@ Singleton {
                 if (lib !== "")
                     list = list.filter(a => a.libraries.indexOf(lib) >= 0);
                 if (follows)
-                    list = Catalog.withFollowed(list, Catalog.subscribedArtists(artists, libraries).filter(a => a.library === lib).map(a => wantGenres ? Object.assign({}, a, {
+                    list = Catalog.withFollowed(list, Catalog.subscribedArtists(artists, _facts).filter(a => a.library === lib).map(a => wantGenres ? Object.assign({}, a, {
                             "genres": (albumsByArtist[a.id] ?? []).map(al => al.genre)
                         }) : a));
                 break;
@@ -401,36 +426,19 @@ Singleton {
         return refine(list, type, options);
     }
 
-    // Sorting 100k tracks takes about 300 ms, too slow for each edit of a rule that keeps most of them, so the
-    // last whole sorted list is kept and filtered instead. A rule that keeps few sorts what it keeps.
+    // Sorting a long list is too slow for each edit of a rule that keeps most of it, so then the order of the whole list, which
+    // refine keeps, is filtered instead. A rule that keeps few sorts what it keeps.
     function _queryAllTracks(list, options) {
-        if (options.sort === "")
+        const passes = options.sort === "" ? null : Rules.compile(options.rules, "tracks", Date.now() / 1000);
+        if (!passes || list.filter(passes).length * 2 < list.length)
             return refine(list, "tracks", options);
-        const sortKey = options.sort ?? "name";
-        const signature = Catalog.sortSignature(list.length, options, sortKey, Layouts.sortTemplate(options, sortKey), libraries);
-        const unruled = Object.assign({}, options, {
+        return refine(list, "tracks", Object.assign({}, options, {
             "rules": null
-        });
-        const memo = _sortedTracks;
-        const fresh = memo.source === tracks && memo.signature === signature;
-        const passes = Rules.compile(options.rules, "tracks", Date.now() / 1000);
-        if (fresh)
-            return passes ? memo.sorted.filter(passes) : memo.sorted.slice();
-        if (passes) {
-            const kept = refine(list, "tracks", Object.assign({}, options, {
-                "sort": ""
-            }));
-            if (kept.length * 2 < list.length)
-                return refine(kept, "tracks", unruled);
-        }
-        memo.source = tracks;
-        memo.signature = signature;
-        memo.sorted = refine(list, "tracks", unruled);
-        return passes ? memo.sorted.filter(passes) : memo.sorted.slice();
+        })).filter(passes);
     }
 
     // The filters, rules and sort of query() over a list from elsewhere (playlists, most played). An empty
-    // sort leaves the order, for callers that only count.
+    // sort leaves the order, for callers that only count. The result may be handed out again: copy it to change it.
     // Sorts and rules use the values the list was loaded with; a new favorite or play shows on the row at
     // once (withMarks) and moves it on the next load, so a play doesn't re-sort a 100k-track list.
     function refine(list, type, options) {
@@ -450,9 +458,11 @@ Singleton {
         const sortKey = options.sort ?? "name";
         if (sortKey === "")
             return list;
-        const template = Layouts.sortTemplate(options, sortKey);
-        const value = template !== null ? i => UiConfig.templateText(template, i) : sortKey === "library" ? i => libraryName(i.library) : sortKey === "name" ? i => i.name ?? i.title : i => i[sortKey];
-        return Catalog.sortBy(list, value, i => String(i.title ?? i.name ?? ""), options.descending === true);
+        const value = sortKey === "library" ? i => libraryName(i.library) : sortKey === "name" ? i => i.name ?? i.title : i => i[sortKey];
+        const key = Catalog.sortSignature(type, options, sortKey, _facts);
+        const memo = Catalog.lruGet(_orders.kept, key) ?? {};
+        _orders.kept = Catalog.lruPut(_orders.kept, key, memo, ordersMax);
+        return Catalog.resort(memo, list, value, i => String(i.title ?? i.name ?? ""), options.descending === true);
     }
 
     // A file URL for an item's cover (album, track, artist, playlist entry), fetched on first use.
@@ -467,8 +477,7 @@ Singleton {
         if (id.indexOf(":") < 0)
             return "";
         const url = artistImages[id];
-        if (url === undefined && !_artistImageAsked[id]) {
-            _artistImageAsked[id] = true;
+        if (url === undefined && Replies.ask(_artistImageLookups, id)) {
             _artistImageQueue.push(artist);
             // asked from bindings: the request goes out later, so the binding doesn't depend on the bridge
             Qt.callLater(root._requestArtistImages);
@@ -568,8 +577,9 @@ Singleton {
         const q = text.trim();
         const run = ++_searchRun;
         _searchPending = 0;
-        // servers match nothing on one letter
-        if (q.length < PlayerMetrics.searchMinLength) {
+        // servers match nothing on one letter, and a pasted link is opened rather than searched for
+        if (q.length < PlayerMetrics.searchMinLength || SearchPopup.isLink(q)) {
+            searchResults = _emptyResults();
             searchResultsQuery = q;
             return;
         }
@@ -769,7 +779,7 @@ Singleton {
             undo[k] = old?.[k];
         }
         if (old)
-            _patchLibrary(id, shown);
+            patchLibrary(id, shown);
         DaemonBridge.call("libraries.update", params, r => {
             if (done)
                 done(r);
@@ -777,7 +787,7 @@ Singleton {
                 // a refusal names the folder or the library that already holds it
                 DaemonBridge.notice(Phrases.reason(r.code, "", r.detail) || I18n.tr("Couldn't save the library", "toast when editing a library's name, folders or server fails"));
                 if (old)
-                    root._patchLibrary(id, undo);
+                    root.patchLibrary(id, undo);
                 return;
             }
             // a rename or a new url doesn't change what the daemon's libraries event compares
@@ -795,7 +805,7 @@ Singleton {
             // a second toggle while the first is out keeps the state from before the first
             if (!_unsettled[id])
                 _unsettled[id] = old;
-            _patchLibrary(id, {
+            patchLibrary(id, {
                 "enabled": enabled
             });
         }
@@ -806,7 +816,7 @@ Singleton {
             if (!root._unsettled[id])
                 return;
             delete root._unsettled[id];
-            root._patchLibrary(id, {
+            root.patchLibrary(id, {
                 "enabled": old.enabled
             });
         });
@@ -857,13 +867,13 @@ Singleton {
         }, null, () => root.refreshLibraries(false));
     }
 
-    // Local libraries rescan their folders; a server that keeps no catalog is fetched again.
     function dropClearAsk(id) {
         const next = Object.assign({}, clearAsks);
         delete next[id];
         clearAsks = next;
     }
 
+    // Local libraries rescan their folders; a server that keeps no catalog is fetched again.
     // confirmed is the clearAsks entry the user agreed to: the sync may clear that much and no more
     function rescanLibrary(id, confirmed) {
         if (!hasCapability(id, "scan")) {
@@ -887,11 +897,11 @@ Singleton {
     }
 
     // every track of an album into the queue, at the end or next
-    function enqueueAlbum(id, next) {
-        DaemonBridge.request("queue.add", {
+    function enqueueAlbum(id, next, from) {
+        DaemonBridge.request("queue.add", PlayerService.shelfParams({
             "album": id,
             "next": next === true
-        }, I18n.tr("Couldn't add to the queue", "toast when adding tracks to the play queue fails"));
+        }, from), I18n.tr("Couldn't add to the queue", "toast when adding tracks to the play queue fails"));
     }
 
     // then(tracks) with the album's tracks in order, fetched when they aren't all here yet
@@ -903,10 +913,13 @@ Singleton {
             then(albumTracks(a.id));
             return;
         }
+        const drops = _drops[a.library];
         DaemonBridge.request("browse.album", {
             "library": a.library,
             "id": a.rawId
         }, root.loadFailedText(a.library), result => {
+            if (root._drops[a.library] !== drops)
+                return;
             const list = (result.tracks ?? []).map(t => Catalog.track(t));
             root._ingest(list);
             root._publishTracks();
@@ -932,11 +945,14 @@ Singleton {
         if (!a || _albumLoads[id] || _paging[a.library]?.done)
             return;
         _albumLoads[id] = true;
+        const drops = _drops[a.library];
         DaemonBridge.call("browse.album", {
             "library": a.library,
             "id": a.rawId
         }, result => {
             delete root._albumLoads[id];
+            if (root._drops[a.library] !== drops)
+                return;
             if (result.error) {
                 root.log.warn("album", id, result.error);
                 root._loadFailed(a.library);
@@ -985,7 +1001,7 @@ Singleton {
         });
     }
 
-    // then(fileUrl): the library's image, a local artist.jpg, or one found online; "" when none
+    // then(fileUrl, failed): the library's image, a local artist.jpg, or one found online; "" when none
     function artistImage(artist, then) {
         DaemonBridge.call("browse.artistImage", {
             "library": artist.library,
@@ -995,7 +1011,7 @@ Singleton {
         }, r => {
             if (r.error)
                 root._reportUnlessGone(artist.library, r.code, () => root.log.warn("browse.artistImage", r.error));
-            then(r.error || !r.path ? "" : "file://" + r.path.split("/").map(encodeURIComponent).join("/"));
+            then(r.error || !r.path ? "" : "file://" + r.path.split("/").map(encodeURIComponent).join("/"), !!r.error);
         }, 0, true);
     }
 
@@ -1015,14 +1031,20 @@ Singleton {
 
     // The first page (trackPage) of the artist's tracks; paging only if an artist outgrows it
     function artistTracks(id, then) {
+        const library = _splitId(id).library;
+        const drops = _drops[library];
         DaemonBridge.call("browse.tracks", {
-            "library": _splitId(id).library,
+            "library": library,
             "artist": _splitId(id).id,
             "limit": PlayerMetrics.trackPage
         }, r => {
+            if (root._drops[library] !== drops) {
+                then([]);
+                return;
+            }
             if (r.error) {
                 root.log.info("artist tracks", id, r.error);
-                root._loadFailed(root._splitId(id).library);
+                root._loadFailed(library);
                 then([]);
                 return;
             }
@@ -1066,10 +1088,22 @@ Singleton {
     property var _coverFailed: ({})
     // per library, so a reply from an older load is dropped
     property var _loadGeneration: ({})
+    // library id -> the generation of the load that is in; behind _loadGeneration while one runs
+    property var _loadedGeneration: ({})
+    // folder libraries read during a scan, which stores files before it groups them into albums
+    property var _loadedMidScan: ({})
+    // library id -> the changed items asked for and not shown yet (Catalog.mergeItems)
+    property var _itemsAsked: ({})
+    // library id -> {named, reply} of a browse.items that came, shown by itemsFlush
+    property var _itemsInbox: ({})
+    // per library, how often its index was dropped: tracks asked for before that don't go back in
+    property var _drops: ({})
+    // libraries whose latest load is missing something
+    property var _loadFailures: ({})
     // track paging per library: {offset, seen, generation, done}
     property var _paging: ({})
     property var _albumLoads: ({})
-    // libraries with an indexChanged waiting for the watcher to settle
+    // library id -> what its indexChanged events name (Catalog.mergeItems), until the watcher settles
     property var _indexChanged: ({})
     // ids that left the daemon's library list; ids are never reused
     property var _removedLibraries: ({})
@@ -1077,14 +1111,14 @@ Singleton {
 
     function _enabledSet() {
         const on = {};
-        for (const l of libraries) {
+        for (const l of _facts) {
             if (l.enabled)
                 on[l.id] = true;
         }
         return on;
     }
 
-    property var _artistImageAsked: ({})
+    property var _artistImageLookups: Replies.lookups()
     property var _artistImageQueue: []
     property var _artistImageInbox: ({})
 
@@ -1092,7 +1126,9 @@ Singleton {
         const queue = _artistImageQueue;
         _artistImageQueue = [];
         for (const a of queue.filter(a => !root._removedLibraries[a.library]))
-            artistImage(a, url => {
+            artistImage(a, (url, failed) => {
+                if (!Replies.keep(root._artistImageLookups, a, failed))
+                    return;
                 root._artistImageInbox[a.id] = url;
                 Qt.callLater(root._publishArtistImages);
             });
@@ -1147,7 +1183,13 @@ Singleton {
         }
     }
 
-    function _retryCovers(libraryId) {
+    // the library is back: the covers and artist images that failed are asked for again
+    function _retryImages(libraryId) {
+        const artistsAgain = Replies.retry(_artistImageLookups, libraryId);
+        if (artistsAgain.length > 0) {
+            _artistImageQueue = _artistImageQueue.concat(artistsAgain);
+            _requestArtistImages();
+        }
         let any = false;
         for (const k in _coverFailed) {
             if (_coverFailed[k].library !== libraryId)
@@ -1160,12 +1202,12 @@ Singleton {
             _requestCovers();
     }
 
-    function _setScanning(id, on) {
+    function _setScanning(id, on, patch) {
         const wasScanning = library(id)?.scanning ?? false;
-        if ((library(id)?.scanning ?? false) !== on)
-            _patchLibrary(id, {
+        if (wasScanning !== on || patch)
+            patchLibrary(id, Object.assign({
                 "scanning": on
-            });
+            }, patch));
         // a finished scan moved the track counts
         if (!on && wasScanning)
             refreshLibraries(false);
@@ -1274,7 +1316,7 @@ Singleton {
             return;
         case "indexChanged":
             // the folder watcher sends one every few seconds while files change; reload once it settles
-            _indexChanged[e.library] = true;
+            _indexChanged[e.library] = Catalog.mergeItems(_indexChanged[e.library], e.items);
             indexSettle.restart();
             return;
         case "quickConnect":
@@ -1290,6 +1332,8 @@ Singleton {
         case "scanProgress":
             {
                 _setScanning(e.library, true);
+                if (_loadedGeneration[e.library] !== _loadGeneration[e.library])
+                    _noteMidScan(e.library);
                 const next = Object.assign({}, scanProgress);
                 next[e.library] = {
                     "done": e.done ?? 0,
@@ -1299,15 +1343,17 @@ Singleton {
                 return;
             }
         case "scanDone":
-            _setScanning(e.library, false);
-            _patchLibrary(e.library, {
+            _setScanning(e.library, false, {
                 "lastScan": Date.now() / 1000,
                 "error": "",
                 "errorCode": ""
             });
-            _loadLibrary(e.library);
-            // a server's sync brings its likes; several libraries' scans ask once
-            Qt.callLater(root._fetchFavorites);
+            // a load that failed or never finished is made up for by any scan
+            if (e.changed === false && albumLibraries[e.library] && !_loadFailures[e.library] && !_loadedMidScan[e.library]) {
+                libraryUnchanged(e.library);
+                return;
+            }
+            _loadChanged(e.library, Catalog.mergeItems(undefined, e.items));
             return;
         case "scanConfirm":
             _setScanning(e.library, false);
@@ -1328,7 +1374,7 @@ Singleton {
             // a sync the daemon started by itself tries again later
             if (e.background)
                 return;
-            _patchLibrary(e.library, {
+            patchLibrary(e.library, {
                 "error": e.error ?? "",
                 "errorCode": e.code ?? ""
             });
@@ -1405,9 +1451,9 @@ Singleton {
             for (const id of now) {
                 if (reloadAll || before.indexOf(id) < 0) {
                     root._loadLibrary(id);
-                    root._retryCovers(id);
+                    root._retryImages(id);
                 } else if (online.indexOf(id) < 0 && root.library(id).available) {
-                    root._retryCovers(id);
+                    root._retryImages(id);
                 }
             }
             if (reloadAll)
@@ -1418,10 +1464,89 @@ Singleton {
         });
     }
 
+    function _noteMidScan(id) {
+        if (!isRemote(id))
+            _loadedMidScan[id] = true;
+    }
+
+    // Brings a library up to date after a scan or a change on disk: only the named items when the rest is in, else all of it.
+    function _loadChanged(id, items) {
+        const whole = albumLibraries[id] === true && _loadedGeneration[id] === _loadGeneration[id] && !_loadFailures[id] && !_loadedMidScan[id] && _paging[id]?.done !== false;
+        const asked = _itemsAsked[id];
+        const named = items ? Catalog.mergeItems(asked, items) : null;
+        if (!named || !whole) {
+            _loadLibrary(id);
+            // a server's sync brings its likes; several libraries' scans ask once
+            Qt.callLater(root._fetchFavorites);
+            return;
+        }
+        // a reply that is still out is older than this change, so its items are asked for again
+        _itemsAsked[id] = named;
+        libraryLoaded(id);
+        if (named.tracks.length + named.albums.length + named.artists.length === 0) {
+            delete _itemsAsked[id];
+            return;
+        }
+        DaemonBridge.call("browse.items", Object.assign({
+            "library": id
+        }, named), r => {
+            if (root._itemsAsked[id] !== named)
+                return;
+            if (r.error) {
+                root._loadChanged(id, null);
+                return;
+            }
+            root._itemsInbox[id] = {
+                "named": named,
+                "reply": r
+            };
+            itemsFlush.restart();
+        }, 0, true);
+    }
+
+    function _applyItems(id, named, r) {
+        delete _itemsAsked[id];
+        if (library(id)?.scanning)
+            _noteMidScan(id);
+        const moves = _withMoves(id, r.moves);
+        if (JSON.stringify(moves) !== JSON.stringify(albumMoves))
+            albumMoves = moves;
+        const oldAlbums = albums;
+        const newAlbums = Catalog.patchRows(albums, id, named.albums, (r.albums ?? []).map(a => Catalog.album(a)));
+        const newArtists = Catalog.patchArtists(artists, id, named, r.artists ?? [], oldAlbums, newAlbums);
+        if (newArtists !== artists)
+            artists = newArtists;
+        if (newAlbums !== albums)
+            albums = newAlbums;
+
+        const left = {};
+        const rows = (r.tracks ?? []).map(t => Catalog.track(t));
+        for (const t of rows)
+            left[key(t)] = true;
+        const gone = named.tracks.map(t => id + ":" + t).filter(k => !left[k] && _trackIndex[k] !== undefined);
+        const liked = rows.some(t => t.favorite) || favoriteTrackList.some(t => t.library === id && named.tracks.indexOf(t.id) >= 0);
+        if (gone.length > 0) {
+            const drop = Catalog.idSet(gone);
+            _forget(t => drop[key(t)] === true);
+        }
+        // before the full list is wanted, only the tracks of albums that were opened are here
+        const mine = _paging[id] !== undefined ? rows : rows.filter(t => _trackIndex[key(t)] !== undefined || tracksByAlbum[t.albumId] !== undefined);
+        _ingest(mine);
+        if (gone.length + mine.length > 0)
+            publishDelay.restart();
+        if (liked)
+            Qt.callLater(root._fetchFavorites);
+    }
+
     function _loadLibrary(id) {
         const generation = (_loadGeneration[id] ?? 0) + 1;
         _loadGeneration[id] = generation;
         const stale = () => root._loadGeneration[id] !== generation;
+        delete _loadFailures[id];
+        delete _itemsAsked[id];
+        delete _loadedMidScan[id];
+        if (library(id)?.scanning)
+            _noteMidScan(id);
         libraryLoaded(id);
         if (!hasCapability(id, "browse"))
             return;
@@ -1443,8 +1568,10 @@ Singleton {
                         root.log.warn(method, id, r.error);
                     if (optional)
                         then(r);
-                    else
+                    else {
+                        root._loadFailures[id] = true;
                         DaemonBridge.notice(failText);
+                    }
                 });
             }, 0, true);
         // the moves come first, so an old id never shows as missing between the albums and their moves
@@ -1456,12 +1583,14 @@ Singleton {
                     const artistList = list(artistReply);
                     const libAlbums = list(albumReply).map(a => Catalog.album(a));
                     const own = Catalog.groupBy(libAlbums, a => a.artistId);
+                    root._orders.kept = []; // they hold the lists this load replaces
                     root.albumMoves = root._withMoves(id, moves);
                     root.artists = root.artists.filter(a => a.library !== id).concat(artistList.map(a => Catalog.artist(a, own[a.library + ":" + a.id])));
                     root.albums = root.albums.filter(a => a.library !== id).concat(libAlbums);
                     root.albumLibraries = Object.assign({}, root.albumLibraries, {
                         [id]: true
                     });
+                    root._loadedGeneration[id] = generation;
                 })));
         if (_paging[id] !== undefined || _allTracksWanted)
             _pageTracks(id);
@@ -1532,12 +1661,14 @@ Singleton {
                         if (root._paging[id] !== state)
                             return;
                         root.log.warn("browse.tracks", id, result.error);
+                        root._loadFailures[id] = true;
                         root._loadFailed(id);
                     });
                 else
                     // a full pass drops tracks the library no longer has
                     root._forget(t => t.library === id && !state.seen[t.id]);
                 state.done = true;
+                root._orders.kept = [];
                 root._publishTracks();
                 root._updateTracksLoading();
             }, 0, true);
@@ -1601,7 +1732,10 @@ Singleton {
     }
 
     function _dropLibrary(id) {
+        _drops[id] = (_drops[id] ?? 0) + 1;
         _loadGeneration[id] = (_loadGeneration[id] ?? 0) + 1;
+        delete _itemsAsked[id];
+        _orders.kept = [];
         artists = artists.filter(a => a.library !== id);
         albums = albums.filter(a => a.library !== id);
         albumMoves = _withMoves(id, null);
@@ -1619,7 +1753,8 @@ Singleton {
     // not confirmed
     property var _unsettled: ({})
 
-    function _patchLibrary(id, patch) {
+    // shows a change of one library at once; the caller sends it, and undoes it here when the daemon refuses
+    function patchLibrary(id, patch) {
         libraries = libraries.map(l => l.id === id ? Object.assign({}, l, patch) : l);
     }
 
@@ -1658,10 +1793,24 @@ Singleton {
         id: indexSettle
         interval: PlayerMetrics.indexSettleDelay
         onTriggered: {
-            const ids = Object.keys(root._indexChanged);
+            const changed = root._indexChanged;
             root._indexChanged = {};
-            for (const id of ids)
-                root._loadLibrary(id);
+            for (const id in changed)
+                root._loadChanged(id, changed[id]);
+        }
+    }
+
+    // The end of a scan already takes the window a frame; the lists change in another one, and the tracks after them.
+    Timer {
+        id: itemsFlush
+        interval: PlayerMetrics.coverFlushDelay
+        onTriggered: {
+            const inbox = root._itemsInbox;
+            root._itemsInbox = {};
+            for (const id in inbox) {
+                if (root._itemsAsked[id] === inbox[id].named)
+                    root._applyItems(id, inbox[id].named, inbox[id].reply);
+            }
         }
     }
 

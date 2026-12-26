@@ -449,7 +449,7 @@ func TestTopUp(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			next, calls := feed(tt.size, tt.dup)
-			got, err := TopUp(context.Background(), tt.n, next, queued)
+			got, err := TopUp(context.Background(), tt.n, next, queued, nil)
 			require.NoError(t, err)
 			assert.Len(t, got, tt.want)
 			assert.Len(t, uniq(got), tt.want)
@@ -457,6 +457,12 @@ func TestTopUp(t *testing.T) {
 			assert.LessOrEqual(t, *calls, maxRounds)
 		})
 	}
+	t.Run("a batch of nothing but unwanted ones isn't the end", func(t *testing.T) {
+		next, _ := feed(20, 1)
+		got, err := TopUp(context.Background(), 3, next, nil, func(t source.Track) bool { return t.ID < "f3" })
+		require.NoError(t, err)
+		assert.Len(t, got, 3)
+	})
 }
 
 func TestPickFindsEachGenreOfASeed(t *testing.T) {
@@ -470,4 +476,87 @@ func TestPickFindsEachGenreOfASeed(t *testing.T) {
 	}
 	got := Pick(context.Background(), Input{Seeds: []source.Track{seed}, Catalog: fakeCatalog{pool}}, 3)
 	assert.NotEmpty(t, got, "a seed of Rock and Pop draws Rock tracks")
+}
+
+type listsOf map[string]Playlist
+
+func (l listsOf) PlaylistsWith(context.Context, []source.Ref, int) (map[string]Playlist, error) {
+	return l, nil
+}
+
+// Each pick says which signal added most to it and the seed behind that.
+func TestPickSaysWhy(t *testing.T) {
+	old, newest := track("a1-0", "a1"), track("a2-0", "a2")
+	genre := func(tr source.Track) source.Track {
+		tr.Genre = "Rock"
+		return tr
+	}
+	why := func(seed source.Track, signal string) Why { return Why{Seed: seed.Ref(), Signal: signal} }
+	for _, tc := range []struct {
+		name string
+		in   Input
+		pick string
+		want Why
+	}{
+		{"the seed by the pick's artist", Input{Seeds: []source.Track{old, newest}, Catalog: fakeCatalog{[]source.Track{track("p", "a1")}}}, "p", why(old, SignalArtist)},
+		{"the newest seed of several by that artist", Input{Seeds: []source.Track{old, track("a1-1", "a1")}, Catalog: fakeCatalog{[]source.Track{track("p", "a1")}}}, "p", why(track("a1-1", "a1"), SignalArtist)},
+		{"the seed whose artist worked with the pick's", Input{Seeds: []source.Track{old, newest},
+			Catalog: fakeCatalog{[]source.Track{track("feat", "a1", "c"), track("p", "c")}}}, "p", why(old, SignalCollaborator)},
+		{"the seed of the same genre", Input{Seeds: []source.Track{genre(old), newest}, Catalog: fakeCatalog{[]source.Track{genre(track("p", "x"))}}}, "p", why(old, SignalGenre)},
+		{"a playlist outweighs the genre", Input{Seeds: []source.Track{genre(old), newest}, Catalog: fakeCatalog{[]source.Track{genre(track("p", "x"))}},
+			Playlists: listsOf{"m": {Len: 2, Seeds: []source.Ref{newest.Ref()}, Tracks: []source.Track{track("p", "x")}}}}, "p", why(newest, SignalPlaylist)},
+		{"the seed the server was asked about", Input{Seeds: []source.Track{old, newest}, Catalog: fakeCatalog{},
+			Server: func(_ context.Context, seed source.Track) ([]source.Track, error) {
+				if seed.ID != old.ID {
+					return nil, nil
+				}
+				return []source.Track{track("p", "x")}, nil
+			}}, "p", why(old, SignalServer)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.in.Rand = rand.New(rand.NewPCG(1, 2))
+			tc.in.Why = map[source.Ref]Why{}
+			got := Pick(context.Background(), tc.in, 10)
+			require.Contains(t, ids(got), tc.pick)
+			assert.Equal(t, tc.want, tc.in.Why[source.Ref{Library: "L", ID: tc.pick}])
+			assert.Len(t, tc.in.Why, len(got), "one for each pick")
+		})
+	}
+}
+
+// Three answers of the server weigh more together than the one artist match,
+// and the seed behind most of the sum is named.
+func TestPickSaysTheSignalAndSeedThatAddedMostInSum(t *testing.T) {
+	first, second := track("s0", "a1"), track("s1", "other")
+	in := Input{Seeds: []source.Track{first, second}, Catalog: fakeCatalog{[]source.Track{track("p", "a1")}},
+		Server: func(_ context.Context, seed source.Track) ([]source.Track, error) {
+			if seed.ID != second.ID {
+				return nil, nil
+			}
+			return []source.Track{track("p", "a1"), track("p", "a1"), track("p", "a1")}, nil
+		}, Rand: rand.New(rand.NewPCG(1, 2)), Why: map[source.Ref]Why{}}
+	require.Contains(t, ids(Pick(context.Background(), in, 10)), "p")
+	assert.Equal(t, Why{Seed: second.Ref(), Signal: SignalServer}, in.Why[source.Ref{Library: "L", ID: "p"}])
+}
+
+func TestPickFollowsWhatTheCallerWeighs(t *testing.T) {
+	var pool []source.Track
+	for i := range 20 {
+		pool = append(pool, track(fmt.Sprintf("p%d", i), "s"))
+	}
+	pick := func(weigh func(source.Track) float64) []source.Track {
+		return Pick(t.Context(), Input{Seeds: []source.Track{track("seed", "s")}, Catalog: fakeCatalog{pool}, Rand: rand.New(rand.NewPCG(1, 1)), Weigh: weigh}, 5)
+	}
+	even := pick(nil)
+	require.Len(t, even, 5)
+	assert.Equal(t, even, pick(func(source.Track) float64 { return 1 }), "1 changes nothing")
+	assert.NotContains(t, pick(func(t source.Track) float64 {
+		if t.ID == even[0].ID {
+			return 0
+		}
+		return 1
+	}), even[0])
+	all := Candidates(t.Context(), Input{Seeds: []source.Track{track("seed", "s")}, Catalog: fakeCatalog{pool}})
+	assert.Len(t, all, 20)
+	assert.Equal(t, SignalArtist, all[0].Why.Signal)
 }

@@ -79,10 +79,6 @@ function fieldKind(type, field) {
     return Object.prototype.hasOwnProperty.call(fields, field) ? fields[field] : "";
 }
 
-function fields(type) {
-    return Object.keys(table(type));
-}
-
 function ops(type, field) {
     const kind = fieldKind(type, field);
     if (kind === "")
@@ -153,36 +149,6 @@ function onlyFavorites(rules, type) {
     return (rules?.match !== "any" || list.length === 1) && list.some(r => r.field === "favorite" && r.value === true);
 }
 
-function newRule(type) {
-    const field = fields(type)[0];
-    return {
-        "field": field,
-        "op": ops(type, field)[0]
-    };
-}
-
-// a rule's value survives a change only while it still means the same kind of thing
-function keepValue(type, before, after) {
-    if (before.value !== undefined && shape(type, before) === shape(type, after))
-        after.value = before.value;
-    return after;
-}
-
-function withField(type, rule, field) {
-    const list = ops(type, field);
-    return keepValue(type, rule, {
-        "field": field,
-        "op": list.indexOf(rule.op) >= 0 ? rule.op : list[0]
-    });
-}
-
-function withOp(type, rule, op) {
-    return keepValue(type, rule, {
-        "field": rule.field,
-        "op": op
-    });
-}
-
 // the item's own field: an artist holds lists, gathered from its albums
 function itemKey(type, field) {
     if (type !== "artists")
@@ -217,9 +183,10 @@ function pickTest(key, field, op, value) {
     const lower = genre ? Catalog.fold : v => String(v).toLowerCase();
     const wanted = op === "contains" ? null : new Set(value.map(lower));
     const needle = op === "contains" ? lower(value.trim()) : "";
-    const judged = new Map();
+    // an object: Qt's Map searches its entries one by one
+    const judged = Object.create(null);
     const hit = s => {
-        let known = judged.get(s);
+        let known = judged[s];
         if (known === undefined) {
             if (!wanted)
                 known = lower(s).indexOf(needle) >= 0;
@@ -227,7 +194,7 @@ function pickTest(key, field, op, value) {
                 known = Catalog.genreKeys(s).some(k => wanted.has(k));
             else
                 known = wanted.has(lower(s));
-            judged.set(s, known);
+            judged[s] = known;
         }
         return known;
     };

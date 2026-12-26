@@ -92,8 +92,10 @@ for _ in $(seq 1 60); do
 done
 sleep 2
 
+# a window taller than the output hangs off it, and clicks on its header miss: HEADLESS_SCALE=1.5 leaves 900 px
+tall=$(hyprctl -j monitors | python3 -I -c 'import json, sys; m = json.load(sys.stdin)[0]; print(min(1000, int(m["height"] / m["scale"]) - 20))')
 hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
-hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
+hyprctl dispatch "hl.dsp.window.resize({x=1600,y=$tall})" >/dev/null
 settle 1
 ui look dark
 ui pageOptions albums '{"sort":"title"}'
@@ -190,7 +192,7 @@ ui act pane queue
 settle 1
 last=init
 for ww in 1500 1300 1200 1150 1100 1060 1020 980 940 900 860; do
-    hyprctl dispatch "hl.dsp.window.resize({x=$ww,y=1000})" >/dev/null
+    hyprctl dispatch "hl.dsp.window.resize({x=$ww,y=$tall})" >/dev/null
     settle 1
     read -r bx by bw bh < <(ask barRect)
     state="$([ -n "$(on_pill Shuffle)" ] && echo s)$([ -n "$(on_pill Favorite)" ] && echo h)"
@@ -213,7 +215,7 @@ for ww in 1500 1300 1200 1150 1100 1060 1020 980 940 900 860; do
 done
 holds "floating: the narrowest pill moved both" "$([ -z "$last" ] && echo 1)" "${last:-none}"
 ui act pane ""
-hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
+hyprctl dispatch "hl.dsp.window.resize({x=1600,y=$tall})" >/dev/null
 settle 1.5
 read -r bx by bw bh < <(ask barRect)
 # quick clicks on Next: Qt takes every second one as a double-click
@@ -381,7 +383,7 @@ holds "card: the queue's ⋮ ends before the close button" "$(ends_before_close 
 read -r px _ < <(rectw sidePanel)
 wclick "$((px + 80))" "$(($(midy queueMore) + 146))"
 settle 1
-read -r sx sy sw sh < <(ask namedAll "Clear selection")
+read -r sx sy sw sh < <(ask namedAll "Select all")
 holds "card, selecting: the actions end before the close button, in its row" "$([ -n "$sx" ] && [ "$((${sx%.*} + ${sw%.*}))" -le "$(num panelClose 1)" ] && [ "$((${sy%.*} + ${sh%.*} / 2))" = "$(midy panelClose)" ] && echo 1)" "$sx $sy $sw $sh | $(rectw panelClose)"
 cap card-panel-selecting
 wtype -k Escape
@@ -420,8 +422,8 @@ ui surface bar "{\"zones\":{\"right\":[{\"type\":\"queue\",\"hidden\":false,\"pl
 settle 1.5
 expect "card without a lyrics button: the header button and the switcher stay" "$(panel_controls)" "1 1 1"
 ui resetSurface bar
-narrow() { hyprctl dispatch 'hl.dsp.window.resize({x=700,y=1000})' >/dev/null && settle 1.5; }
-widen() { hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null && settle 1.5; }
+narrow() { hyprctl dispatch "hl.dsp.window.resize({x=700,y=$tall})" >/dev/null && settle 1.5; }
+widen() { hyprctl dispatch "hl.dsp.window.resize({x=1600,y=$tall})" >/dev/null && settle 1.5; }
 before=$(ask focused)
 narrow
 expect "card, compact: the bar has no buttons, so both stay" "$(panel_controls)" "1 1 1"
@@ -617,6 +619,18 @@ wait_until "queue: Undo brings the entries back" 5 queue_is "$count"
 expect "queue: Undo restores the order and the current track" "$(order | sed 's/^[0-9]* //')" "${whole#* }"
 expect "queue: Undo has it continue again" "$(status continuing)" True
 expect "queue: Undo keeps the playing entry" "$(status index)" "${whole%% *}"
+# the toasts move to the Settings window while it has the focus, and back once it is closed
+ui settings appearance
+wait_until "Settings to take the focus" 10 ask_is true settingsFocused
+ui closeSettings
+wait_until "Settings to close" 10 ask_is "" settingsPage
+settle
+ui removeFromQueue 3
+wait_until "the entry to leave after Settings" 5 queue_is $((count - 1))
+settle
+holds "the Undo toast shows in the main window after Settings closed" "$([ -n "$(ask namedAll Undo)" ] && echo 1)" "no Undo button"
+clicknamed Undo
+wait_until "Undo to bring it back" 5 queue_is "$count"
 queue_menu
 ask menuTrigger "Clear queue" >/dev/null
 settle 1
@@ -740,7 +754,7 @@ inside() {
 }
 for form in integrated card; do
     ui nowPlayingPatch "{\"controls\":\"$form\"}"
-    hyprctl dispatch 'hl.dsp.window.resize({x=640,y=900})' >/dev/null
+    hyprctl dispatch "hl.dsp.window.resize({x=640,y=$((tall < 900 ? tall : 900))})" >/dev/null
     settle 1.5
     read -r ww wh < <(win_size)
     out=$(inside "$ww" "$wh" "$ww x $wh, $form")
@@ -753,7 +767,7 @@ for form in integrated card; do
 done
 
 # 8. Lyrics with nothing to show: wide, the message shows in the area (fullview.sh has the narrow window's sheet)
-hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
+hyprctl dispatch "hl.dsp.window.resize({x=1600,y=$tall})" >/dev/null
 settle 1.5
 # a generated filler track: no lyrics, no cover
 dp play "$W/music/Filler 01" >/dev/null

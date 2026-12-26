@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 func TestAuthModeIsProbedAndRemembered(t *testing.T) {
@@ -92,28 +93,52 @@ func TestVersionIsNegotiatedDown(t *testing.T) {
 	}
 }
 
+// A method the server doesn't have hides its feature; a proxy answering 404
+// while the server restarts must not.
 func TestUnsupportedCallsDropTheirCapability(t *testing.T) {
+	s := testenv.NewSteps(t)
 	ok := strings.Replace(okEnvelope, "%s", "", 1)
-	f := newFake(t, "demo", map[string]string{
-		"star": ok, "unstar": ok, "getStarred2": ok, "getPlaylists": ok,
+	f := newFake(s.T, "demo", map[string]string{
+		"ping": ok, "star": ok, "unstar": ok, "getStarred2": ok, "getPlaylists": ok,
 		// Ampache's way of saying "no such method".
 		"scrobble": `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":30,"message":"unsupported"}}}`,
 	})
-	s := newSource(t, f, "demo")
+	src := newSource(s.T, f, "demo")
 	ctx := context.Background()
-	assert.Contains(t, source.Capabilities(s), source.CapRatings)
+	body := func(method, body string) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.bodies[method] = body
+	}
+	_, err := src.Ping(ctx)
+	require.NoError(s, err)
 
-	// No setRating body: the fake answers 404, as Funkwhale does.
-	err := s.SetRating(ctx, source.ItemTrack, "s1", 3)
-	require.ErrorIs(t, err, ErrUnsupported)
-	require.ErrorIs(t, s.Scrobble(ctx, "s1", time.Unix(0, 0)), ErrUnsupported)
-	caps := source.Capabilities(s)
-	assert.NotContains(t, caps, source.CapRatings)
-	assert.NotContains(t, caps, source.CapScrobble)
-	assert.Contains(t, caps, source.CapFavorites)
+	s.Step("a 404 while the server is away keeps the feature")
+	body("ping", "<html>bad gateway</html>")
+	err = src.SetRating(ctx, source.ItemTrack, "s1", 3)
+	require.Error(s, err)
+	assert.NotErrorIs(s, err, ErrUnsupported)
+	assert.Contains(s, source.Capabilities(src), source.CapRatings)
 
-	f.bodies["setRating"] = ok
-	assert.ErrorIs(t, s.SetRating(ctx, source.ItemTrack, "s1", 3), ErrUnsupported, "not asked again")
+	s.Step("back again, the call goes through")
+	body("ping", ok)
+	body("setRating", ok)
+	assert.NoError(s, src.SetRating(ctx, source.ItemTrack, "s1", 3))
+
+	s.Step("a method the server lacks drops its capability and no other")
+	f.mu.Lock()
+	delete(f.bodies, "setRating") // the fake answers 404, as Funkwhale does
+	f.mu.Unlock()
+	require.ErrorIs(s, src.SetRating(ctx, source.ItemTrack, "s1", 3), ErrUnsupported)
+	require.ErrorIs(s, src.Scrobble(ctx, "s1", time.Unix(0, 0)), ErrUnsupported)
+	caps := source.Capabilities(src)
+	assert.NotContains(s, caps, source.CapRatings)
+	assert.NotContains(s, caps, source.CapScrobble)
+	assert.Contains(s, caps, source.CapFavorites)
+
+	s.Step("it is not asked again")
+	body("setRating", ok)
+	assert.ErrorIs(s, src.SetRating(ctx, source.ItemTrack, "s1", 3), ErrUnsupported)
 }
 
 func TestLenientJSON(t *testing.T) {
@@ -143,36 +168,71 @@ func TestMovePlaylistTrackRewritesTheOrder(t *testing.T) {
 		"createPlaylist": strings.Replace(okEnvelope, "%s", "", 1),
 	})
 	s := newSource(t, f, "demo")
-	require.NoError(t, s.MovePlaylistTrack(context.Background(), "p1", 0, 2))
+	require.NoError(t, s.MovePlaylistTrack(context.Background(), "p1", 0, 2, nil))
 	q := f.query("createPlaylist")
 	assert.Equal(t, "p1", q.Get("playlistId"))
 	assert.Empty(t, q.Get("name"))
 	assert.Equal(t, []string{"b", "c", "a"}, q["songId"])
-	assert.Error(t, s.MovePlaylistTrack(context.Background(), "p1", 0, 3))
+	assert.Error(t, s.MovePlaylistTrack(context.Background(), "p1", 0, 3, nil))
 }
 
-// A proxy answering 404 while the server restarts must not hide a feature
-// for good.
-func TestProxyOutageIsNotUnsupported(t *testing.T) {
-	ok := strings.Replace(okEnvelope, "%s", "", 1)
-	f := newFake(t, "demo", map[string]string{"ping": ok})
-	s := newSource(t, f, "demo")
+// The client saw a b c d a. Whatever another device did to a row the edit
+// names, nothing of the edit is sent.
+func TestAnEditForAnOlderPlaylistIsRefused(t *testing.T) {
 	ctx := context.Background()
-	_, err := s.Ping(ctx)
-	require.NoError(t, err)
-
-	f.mu.Lock()
-	f.bodies["ping"] = "<html>bad gateway</html>"
-	f.mu.Unlock()
-	err = s.SetRating(ctx, source.ItemTrack, "s1", 3)
-	require.Error(t, err)
-	assert.NotErrorIs(t, err, ErrUnsupported)
-	assert.Contains(t, source.Capabilities(s), source.CapRatings)
-
-	f.mu.Lock()
-	f.bodies["ping"], f.bodies["setRating"] = ok, ok
-	f.mu.Unlock()
-	assert.NoError(t, s.SetRating(ctx, source.ItemTrack, "s1", 3))
+	name := "New"
+	removeC := func(s *Source) error {
+		return s.UpdatePlaylist(ctx, "p1", source.PlaylistEdit{Name: &name, Add: []string{"x"}, RemoveIndexes: []int{2}, Expect: source.PlaylistRows{2: "c"}})
+	}
+	removeFirstA := func(s *Source) error {
+		return s.UpdatePlaylist(ctx, "p1", source.PlaylistEdit{RemoveIndexes: []int{0}, Expect: source.PlaylistRows{0: "a", 4: "a"}})
+	}
+	moveCUp := func(s *Source) error {
+		return s.MovePlaylistTrack(ctx, "p1", 2, 0, source.PlaylistRows{2: "c", 0: "a"})
+	}
+	addAtEnd := func(s *Source) error {
+		return s.UpdatePlaylist(ctx, "p1", source.PlaylistEdit{Add: []string{"x"}, Expect: source.PlaylistRows{4: "a", 5: ""}})
+	}
+	for _, tc := range []struct {
+		name, now string
+		edit      func(*Source) error
+		refused   bool
+	}{
+		{"nothing changed, remove", "abcda", removeC, false},
+		{"nothing changed, move", "abcda", moveCUp, false},
+		{"nothing changed, add", "abcda", addAtEnd, false},
+		{"only later rows changed", "abcdna", removeC, false},
+		{"track inserted before, remove", "nabcda", removeC, true},
+		{"track inserted before, move", "nabcda", moveCUp, true},
+		{"track removed before, remove", "bcda", removeC, true},
+		{"track removed before, move", "bcda", moveCUp, true},
+		{"track moved, remove", "abdca", removeC, true},
+		{"track moved, move", "abdca", moveCUp, true},
+		{"other neighbour at the target", "bacda", moveCUp, true},
+		{"one of two copies gone", "abcd", removeFirstA, true},
+		{"track added after the end", "abcdan", addAtEnd, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var entries []string
+			for _, id := range tc.now {
+				entries = append(entries, `{"id":"`+string(id)+`"}`)
+			}
+			ok := strings.Replace(okEnvelope, "%s", "", 1)
+			f := newFake(t, "demo", map[string]string{
+				"getPlaylist":    strings.Replace(okEnvelope, "%s", `,"playlist":{"id":"p1","entry":[`+strings.Join(entries, ",")+`]}`, 1),
+				"createPlaylist": ok, "updatePlaylist": ok,
+			})
+			err := tc.edit(newSource(t, f, "demo"))
+			writes := f.hits["createPlaylist"] + f.hits["updatePlaylist"]
+			if tc.refused {
+				assert.ErrorIs(t, err, source.ErrPlaylistChanged)
+				assert.Zero(t, writes)
+				return
+			}
+			assert.NoError(t, err)
+			assert.Equal(t, 1, writes)
+		})
+	}
 }
 
 func TestServerInputIsChecked(t *testing.T) {
@@ -188,4 +248,14 @@ func TestServerInputIsChecked(t *testing.T) {
 	tr, err := newSource(t, f, "demo").Track(context.Background(), "s1")
 	require.NoError(t, err)
 	assert.Zero(t, tr.Duration)
+}
+
+// A play of a track the server has deleted is told apart from other failures.
+func TestScrobbleOfADeletedTrackIsNotFound(t *testing.T) {
+	f := newFake(t, "demo", map[string]string{
+		"ping":     strings.Replace(okEnvelope, "%s", "", 1),
+		"scrobble": `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":70,"message":"Song not found"}}}`,
+	})
+	err := newSource(t, f, "demo").Scrobble(context.Background(), "s1", time.Unix(0, 0))
+	assert.ErrorIs(t, err, source.ErrNotFound)
 }

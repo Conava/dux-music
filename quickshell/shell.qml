@@ -32,12 +32,16 @@ ShellRoot {
         DC.Log.backend = Log;
         DC.Host.files = FilesService;
         DC.Host.ownWindowDecorations = Qt.binding(() => StyleSource.windowTitleBars);
+        // the daemon holds a quit from the tray or CLI until this is answered
+        DaemonBridge.subscribeTopic("quitting", () => SuggestionService.finish(() => DaemonBridge.acknowledge("quitting")));
     }
 
     // Closing the window keeps the daemon playing when "Keep running" is on; the UI process quits either way.
     function closeWindow() {
+        // asked for again from now on, the daemon opens it anew once this process has ended
+        DaemonBridge.call("ui.closing");
         SettingsData.flush();
-        Router.flushUndo(() => Qt.quit());
+        Router.flushUndo(() => SuggestionService.finish(() => Qt.quit()));
     }
 
     // The daemon stopping (CLI, tray or window menu) can arrive inside the settings write debounce

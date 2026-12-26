@@ -24,6 +24,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 	"github.com/Conava/dux-music/core/internal/transfer"
 )
 
@@ -279,7 +280,9 @@ func setup(t *testing.T) *env {
 	t.Cleanup(srv.Close)
 	cat.url = srv.URL
 
-	store, err := library.Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	libraryDB := filepath.Join(t.TempDir(), "library.db")
+	testenv.Template(t, "library", libraryDB, func(path string) (*library.Store, error) { return library.Open(ctx, path) })
+	store, err := library.Open(ctx, libraryDB)
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	reg := source.Registry{
@@ -308,6 +311,9 @@ func setup(t *testing.T) *env {
 	require.NoError(t, err)
 
 	e := &env{cat: cat, lib: lib.ID, plain: other.ID, folder: t.TempDir(), cfgDir: t.TempDir(), dataDir: t.TempDir()}
+	testenv.Template(t, "saved", filepath.Join(e.dataDir, "saved.db"), func(path string) (*library.DB, error) {
+		return library.OpenDB(ctx, path, migrations)
+	})
 	e.r, err = Open(ctx, Config{DataDir: e.dataDir, ConfigDir: e.cfgDir, Libraries: m,
 		Publish: func(topic string, data any) {
 			e.mu.Lock()
@@ -332,7 +338,7 @@ func (e *env) idle(t *testing.T) {
 		e.r.mu.Lock()
 		defer e.r.mu.Unlock()
 		return !e.r.busy
-	}, 20*time.Second, 5*time.Millisecond)
+	}, 20*testenv.Wait, 5*time.Millisecond)
 }
 
 func (e *env) eventTypes() []string {
@@ -365,92 +371,93 @@ func (e *env) files(t *testing.T) []string {
 }
 
 func TestASaveRuleOnLikedSongsWritesEachLikedTrackOnceAndANewLikeAfterTheNextSync(t *testing.T) {
+	s := testenv.NewSteps(t)
 	e := setup(t)
 	ctx := context.Background()
-	_, err := e.r.AddRule(ctx, Rule{Library: e.lib, Kind: KindFavorites, Folder: e.folder})
-	require.NoError(t, err)
-	e.idle(t)
 
-	assert.ElementsMatch(t, []string{"Band/Record/01 One.opus", "Band/Record/02 Two.opus"}, e.files(t))
+	s.Step("nothing runs without a rule or a request")
+	e.r.LibraryScanned(e.lib)
+	e.idle(t)
+	assert.Empty(s, e.eventTypes())
+	assert.Empty(s, e.files(t))
+	assert.Zero(s, e.hits("a"))
+
+	s.Step("a rule writes the liked tracks with their tags, cover and length")
+	_, err := e.r.AddRule(ctx, Rule{Library: e.lib, Kind: KindFavorites, Folder: e.folder})
+	require.NoError(s, err)
+	e.idle(s.T)
+	assert.ElementsMatch(s, []string{"Band/Record/01 One.opus", "Band/Record/02 Two.opus"}, e.files(s.T))
 	path := filepath.Join(e.folder, "Band", "Record", "01 One.opus")
 	tags, err := taglib.ReadTags(path)
-	require.NoError(t, err)
-	assert.Equal(t, []string{"One"}, tags[taglib.Title])
-	assert.Equal(t, []string{"Band"}, tags[taglib.Artist])
-	assert.Equal(t, []string{"Record"}, tags[taglib.Album])
-	assert.Equal(t, []string{"1"}, tags[taglib.TrackNumber])
-	assert.Equal(t, []string{"2020"}, tags[taglib.Date])
-	assert.Equal(t, []string{"Rock"}, tags[taglib.Genre])
-	img, err := taglib.ReadImage(path)
-	require.NoError(t, err)
-	assert.NotEmpty(t, img)
-	props, err := taglib.ReadProperties(path)
-	require.NoError(t, err)
-	assert.InDelta(t, 0.5, props.Length.Seconds(), 0.1)
-	assert.Equal(t, []string{"progress", "progress", "progress", "done"}, e.eventTypes())
-
-	e.r.LibraryScanned(e.lib)
-	e.idle(t)
-	assert.Equal(t, 1, e.hits("a"))
-	assert.Len(t, e.files(t), 2)
-
-	e.cat.mu.Lock()
-	e.cat.favs = append(e.cat.favs, "c")
-	e.cat.mu.Unlock()
-	e.r.LibraryScanned(e.lib)
-	e.idle(t)
-	assert.Len(t, e.files(t), 3)
-	assert.Equal(t, 1, e.hits("a"))
-	assert.Equal(t, 1, e.hits("c"))
-	for _, f := range e.files(t) {
-		assert.False(t, strings.HasPrefix(filepath.Base(f), "."), "temp file left: %s", f)
+	require.NoError(s, err)
+	for key, want := range map[string]string{taglib.Title: "One", taglib.Artist: "Band", taglib.Album: "Record",
+		taglib.TrackNumber: "1", taglib.Date: "2020", taglib.Genre: "Rock"} {
+		assert.Equal(s, []string{want}, tags[key], key)
 	}
-}
-
-func TestAACWritesAnM4AWithItsLength(t *testing.T) {
-	e := setup(t)
-	require.NoError(t, e.r.SetFormat(source.FormatAAC))
-	_, err := e.r.SaveTracks(context.Background(), []source.Ref{{Library: e.lib, ID: "a"}}, e.folder)
-	require.NoError(t, err)
-	e.idle(t)
-
-	require.Equal(t, []string{"Band/Record/01 One.m4a"}, e.files(t))
-	path := filepath.Join(e.folder, "Band", "Record", "01 One.m4a")
-	props, err := taglib.ReadProperties(path)
-	require.NoError(t, err)
-	assert.Equal(t, "mp4", props.Format)
-	assert.InDelta(t, 1.0, props.Length.Seconds(), 1.0)
-	assert.Greater(t, props.Length, 500*time.Millisecond)
-	tags, err := taglib.ReadTags(path)
-	require.NoError(t, err)
-	assert.Equal(t, []string{"One"}, tags[taglib.Title])
 	img, err := taglib.ReadImage(path)
-	require.NoError(t, err)
-	assert.NotEmpty(t, img)
-}
+	require.NoError(s, err)
+	assert.NotEmpty(s, img)
+	props, err := taglib.ReadProperties(path)
+	require.NoError(s, err)
+	assert.InDelta(s, 0.5, props.Length.Seconds(), 0.1)
+	assert.Equal(s, []string{"progress", "progress", "progress", "done"}, e.eventTypes())
 
-func TestADeletedSavedFileIsNotWrittenAgain(t *testing.T) {
-	e := setup(t)
-	_, err := e.r.AddRule(context.Background(), Rule{Library: e.lib, Kind: KindAlbum, ItemID: "A1", Folder: e.folder})
-	require.NoError(t, err)
-	e.idle(t)
-	require.Len(t, e.files(t), 3)
-
-	require.NoError(t, os.Remove(filepath.Join(e.folder, "Band", "Record", "02 Two.opus")))
+	s.Step("a sync without news writes nothing")
 	e.r.LibraryScanned(e.lib)
-	e.idle(t)
-	assert.Len(t, e.files(t), 2)
-	assert.Equal(t, 1, e.hits("b"))
+	e.idle(s.T)
+	assert.Equal(s, 1, e.hits("a"))
+	assert.Len(s, e.files(s.T), 2)
+
+	s.Step("a new like is written by the next sync, and nothing else")
+	e.cat.set(func() { e.cat.favs = append(e.cat.favs, "c") })
+	e.r.LibraryScanned(e.lib)
+	e.idle(s.T)
+	assert.Len(s, e.files(s.T), 3)
+	assert.Equal(s, 1, e.hits("a"))
+	assert.Equal(s, 1, e.hits("c"))
+	for _, f := range e.files(s.T) {
+		assert.False(s, strings.HasPrefix(filepath.Base(f), "."), "temp file left: %s", f)
+	}
+
+	s.Step("AAC writes an M4A with its length, tags and cover")
+	e.folder = t.TempDir()
+	require.NoError(s, e.r.SetFormat(source.FormatAAC))
+	_, err = e.r.SaveTracks(ctx, []source.Ref{{Library: e.lib, ID: "a"}}, e.folder)
+	require.NoError(s, err)
+	e.idle(s.T)
+	require.Equal(s, []string{"Band/Record/01 One.m4a"}, e.files(s.T))
+	path = filepath.Join(e.folder, "Band", "Record", "01 One.m4a")
+	props, err = taglib.ReadProperties(path)
+	require.NoError(s, err)
+	assert.Equal(s, "mp4", props.Format)
+	assert.InDelta(s, 1.0, props.Length.Seconds(), 1.0)
+	assert.Greater(s, props.Length, 500*time.Millisecond)
+	tags, err = taglib.ReadTags(path)
+	require.NoError(s, err)
+	assert.Equal(s, []string{"One"}, tags[taglib.Title])
+	img, err = taglib.ReadImage(path)
+	require.NoError(s, err)
+	assert.NotEmpty(s, img)
 }
 
 func TestAFailedTrackLeavesNoFileAndIsTriedAgainNextRun(t *testing.T) {
+	s := testenv.NewSteps(t)
 	e := setup(t)
 	e.cat.broken["a"] = true
-	_, err := e.r.AddRule(context.Background(), Rule{Library: e.lib, Kind: KindFavorites, Folder: e.folder})
-	require.NoError(t, err)
-	e.idle(t)
 
-	assert.Equal(t, []string{"Band/Record/02 Two.opus"}, e.files(t))
+	s.Step("a first track that can't be fetched makes no folders")
+	_, err := e.r.SaveTracks(context.Background(), []source.Ref{{Library: e.lib, ID: "a"}}, e.folder)
+	require.NoError(s, err)
+	e.idle(t)
+	entries, err := os.ReadDir(e.folder)
+	require.NoError(s, err)
+	assert.Empty(s, entries)
+
+	s.Step("the others are saved, and the failure is told with its track")
+	_, err = e.r.AddRule(context.Background(), Rule{Library: e.lib, Kind: KindFavorites, Folder: e.folder})
+	require.NoError(s, err)
+	e.idle(s.T)
+	assert.Equal(s, []string{"Band/Record/02 Two.opus"}, e.files(s.T))
 	e.mu.Lock()
 	var failed map[string]any
 	for _, ev := range e.events {
@@ -458,30 +465,33 @@ func TestAFailedTrackLeavesNoFileAndIsTriedAgainNextRun(t *testing.T) {
 			failed = ev
 		}
 	}
-	last := e.events[len(e.events)-1]
 	e.mu.Unlock()
-	require.NotNil(t, failed)
-	assert.Equal(t, "saveFailed", failed["code"])
-	assert.Equal(t, map[string]string{"library": e.lib, "id": "a", "title": "One"}, failed["track"])
-	assert.Equal(t, map[string]any{"type": "done", "saved": 1, "failed": 1}, last)
+	require.NotNil(s, failed)
+	assert.Equal(s, "saveFailed", failed["code"])
+	assert.Equal(s, map[string]string{"library": e.lib, "id": "a", "title": "One"}, failed["track"])
+	assert.Equal(s, map[string]any{"type": "done", "saved": 1, "failed": 1}, e.last())
 
-	e.cat.mu.Lock()
-	e.cat.broken["a"] = false
-	e.cat.mu.Unlock()
+	s.Step("the next run tries it again")
+	e.cat.set(func() { e.cat.broken["a"] = false })
 	e.r.LibraryScanned(e.lib)
-	e.idle(t)
-	assert.Len(t, e.files(t), 2)
+	e.idle(s.T)
+	assert.Len(s, e.files(s.T), 2)
 }
 
-func TestAFailedFirstTrackRemovesItsFolders(t *testing.T) {
+// A file that couldn't be put on record would be saved twice, so it goes again
+// with the artist and album folders made for it.
+func TestATrackThatFailsAtTheLastStepLeavesNoFolders(t *testing.T) {
 	e := setup(t)
-	e.cat.broken["a"] = true
-	_, err := e.r.SaveTracks(context.Background(), []source.Ref{{Library: e.lib, ID: "a"}}, e.folder)
+	_, err := e.r.db.Exec("CREATE TRIGGER no BEFORE INSERT ON saved BEGIN SELECT raise(ABORT, 'no'); END")
+	require.NoError(t, err)
+	_, err = e.r.SaveTracks(context.Background(), e.more(1), e.folder)
 	require.NoError(t, err)
 	e.idle(t)
-	entries, err := os.ReadDir(e.folder)
+
+	assert.Equal(t, 1, e.asked())
+	left, err := os.ReadDir(e.folder)
 	require.NoError(t, err)
-	assert.Empty(t, entries)
+	assert.Empty(t, left)
 }
 
 func TestHostileNamesStayInsideTheFolder(t *testing.T) {
@@ -564,7 +574,7 @@ func (e *env) waitsFor(t *testing.T, code string) {
 	require.Eventually(t, func() bool {
 		st := e.r.Status()
 		return st.Running != nil && st.Running.Waiting == code
-	}, 10*time.Second, time.Millisecond)
+	}, testenv.Wait, time.Millisecond)
 }
 
 func (e *env) last() map[string]any {
@@ -596,7 +606,7 @@ func TestASaveWaitsOutARefusal(t *testing.T) {
 				assert.Equal(t, 1, e.asked())
 				assert.Equal(t, map[string]any{"type": "progress", "done": 0, "total": 4, "waiting": tt.code}, e.last())
 			} else {
-				require.Eventually(t, func() bool { return e.asked() > 0 }, 5*time.Second, time.Millisecond)
+				require.Eventually(t, func() bool { return e.asked() > 0 }, testenv.Wait, time.Millisecond)
 			}
 			e.refuse(nil, 0)
 			e.idle(t)
@@ -660,7 +670,7 @@ func TestRemovingTheRuleOrTheLibraryEndsWhatWaits(t *testing.T) {
 			}
 		}
 		return false
-	}, 5*time.Second, time.Millisecond)
+	}, testenv.Wait, time.Millisecond)
 	require.NoError(t, e.r.RemoveRule(rule.ID))
 	assert.Equal(t, 1, e.r.Status().Running.Total)
 
@@ -672,15 +682,32 @@ func TestRemovingTheRuleOrTheLibraryEndsWhatWaits(t *testing.T) {
 	assert.Empty(t, e.files(t))
 }
 
+// A saved track between refusals starts the count again, so the run goes on;
+// refusal after refusal makes the library wait.
 func TestALibraryThatRefusesStreamAfterStreamWaits(t *testing.T) {
+	s := testenv.NewSteps(t)
 	e := setup(t)
+
+	s.Step("a saved track between refusals keeps the run going")
+	e.cat.refused = map[string]bool{"k": true, "l": true, "m": true, "n": true, "p": true, "q": true}
+	var refs []source.Ref
+	for i, id := range []string{"k", "l", "m", "n", "a", "p", "q"} {
+		e.cat.tracks[id] = track(id, "T"+id, i+1)
+		refs = append(refs, source.Ref{Library: e.lib, ID: id})
+	}
+	_, err := e.r.SaveTracks(context.Background(), refs, e.folder)
+	require.NoError(s, err)
+	e.idle(t)
+	assert.Equal(s, map[string]any{"type": "done", "saved": 1, "failed": 6}, e.last())
+
+	s.Step("stream after stream refused makes the library wait")
 	e.refuse(source.ErrStreamRefused, 0)
-	_, err := e.r.SaveTracks(context.Background(), e.more(9), e.folder)
-	require.NoError(t, err)
-	e.waitsFor(t, codeRefused)
+	_, err = e.r.SaveTracks(context.Background(), e.more(9), t.TempDir())
+	require.NoError(s, err)
+	e.waitsFor(s.T, codeRefused)
 	st := e.r.Status()
-	assert.Equal(t, refusedLimit, st.Running.Done)
-	assert.Equal(t, 9, st.Running.Total)
+	assert.Equal(s, refusedLimit, st.Running.Done)
+	assert.Equal(s, 9, st.Running.Total)
 }
 
 // A folder that takes nothing is no track's fault.
@@ -793,69 +820,90 @@ func TestATrackGetsItsPlaceFromItsAlbum(t *testing.T) {
 	assert.Equal(t, []string{"2020"}, tags[taglib.Date])
 }
 
-func TestASavedTrackBetweenRefusalsKeepsTheRunGoing(t *testing.T) {
-	e := setup(t)
-	e.cat.refused = map[string]bool{"k": true, "l": true, "m": true, "n": true, "p": true, "q": true}
-	var refs []source.Ref
-	for i, id := range []string{"k", "l", "m", "n", "a", "p", "q"} {
-		e.cat.tracks[id] = track(id, "T"+id, i+1)
-		refs = append(refs, source.Ref{Library: e.lib, ID: id})
-	}
-	_, err := e.r.SaveTracks(context.Background(), refs, e.folder)
-	require.NoError(t, err)
-	e.idle(t)
-
-	e.mu.Lock()
-	last := e.events[len(e.events)-1]
-	e.mu.Unlock()
-	assert.Equal(t, map[string]any{"type": "done", "saved": 1, "failed": 6}, last)
-}
-
 func TestTracksAreSpacedOutByThePause(t *testing.T) {
+	s := testenv.NewSteps(t)
 	e := setup(t)
 	e.r.pause = 150 * time.Millisecond
+
+	s.Step("each track waits its turn after the one before")
 	start := time.Now()
 	_, err := e.r.SaveTracks(context.Background(), []source.Ref{{Library: e.lib, ID: "a"}, {Library: e.lib, ID: "b"}, {Library: e.lib, ID: "c"}}, e.folder)
-	require.NoError(t, err)
+	require.NoError(s, err)
 	e.idle(t)
+	assert.Len(s, e.files(t), 3)
+	assert.GreaterOrEqual(s, time.Since(start), 2*e.r.pause)
 
-	assert.Len(t, e.files(t), 3)
-	assert.GreaterOrEqual(t, time.Since(start), 2*e.r.pause)
+	s.Step("the pace is shared with the library's other downloads")
+	e.r.pause = 300 * time.Millisecond
+	start = time.Now()
+	// what the offline cache does
+	e.r.cfg.Libraries.Pacer(e.lib).Done(e.r.pause, nil)
+	_, err = e.r.SaveTracks(context.Background(), []source.Ref{{Library: e.lib, ID: "a"}}, t.TempDir())
+	require.NoError(s, err)
+	e.idle(s.T)
+	assert.GreaterOrEqual(s, time.Since(start), e.r.pause)
 }
 
 func TestRemovingALibraryDropsItsRulesAndSavedRows(t *testing.T) {
+	s := testenv.NewSteps(t)
 	e := setup(t)
 	ctx := context.Background()
 	_, err := e.r.AddRule(ctx, Rule{Library: e.lib, Kind: KindFavorites, Folder: e.folder})
 	require.NoError(t, err)
 	e.idle(t)
+
+	s.Step("what was saved is still known after a reopen")
+	e.reopen(t)
 	saved, err := e.r.isSaved(ctx, e.folder, source.Ref{Library: e.lib, ID: "a"}, false)
-	require.NoError(t, err)
-	require.True(t, saved)
+	require.NoError(s, err)
+	require.True(s, saved)
 
-	require.NoError(t, e.r.DropLibrary(ctx, e.lib))
-
-	assert.Empty(t, e.r.Status().Rules)
+	s.Step("removing the library drops its rules and saved rows")
+	require.NoError(s, e.r.DropLibrary(ctx, e.lib))
+	assert.Empty(s, e.r.Status().Rules)
 	saved, err = e.r.isSaved(ctx, e.folder, source.Ref{Library: e.lib, ID: "a"}, false)
-	require.NoError(t, err)
-	assert.False(t, saved)
+	require.NoError(s, err)
+	assert.False(s, saved)
 	again, err := readRules(e.cfgDir)
-	require.NoError(t, err)
-	assert.Empty(t, again.rules)
+	require.NoError(s, err)
+	assert.Empty(s, again.rules)
 }
 
 func TestOneOffSaveQueuesEachTrackOnceEvenFromTwoRequests(t *testing.T) {
+	s := testenv.NewSteps(t)
 	e := setup(t)
 	ctx := context.Background()
+
+	s.Step("a track asked for twice is saved once")
 	refs := []source.Ref{{Library: e.lib, ID: "a"}, {Library: e.lib, ID: "a"}, {Library: e.lib, ID: "b"}}
 	n, err := e.r.SaveTracks(ctx, refs, e.folder)
-	require.NoError(t, err)
-	assert.Equal(t, 2, n)
+	require.NoError(s, err)
+	assert.Equal(s, 2, n)
 	_, err = e.r.SaveTracks(ctx, refs, e.folder)
-	require.NoError(t, err)
+	require.NoError(s, err)
 	e.idle(t)
-	assert.Len(t, e.files(t), 2)
-	assert.Equal(t, 1, e.hits("a"))
+	assert.Len(s, e.files(t), 2)
+	assert.Equal(s, 1, e.hits("a"))
+
+	s.Step("an item asked for twelve times at once is one save")
+	e.folder = t.TempDir()
+	e.refuse(source.ErrBotCheck, time.Hour)
+	ref := transfer.Ref{Library: e.lib, Kind: source.ItemAlbum, ID: "A1"}
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for range 12 {
+		wg.Go(func() {
+			<-start
+			_, err := e.r.SaveItem(context.Background(), ref, e.folder)
+			assert.NoError(s, err)
+		})
+	}
+	close(start)
+	wg.Wait()
+	e.refuse(nil, 0)
+	e.idle(s.T)
+	assert.Len(s, e.files(s.T), 3)
+	assert.Equal(s, []int{2, 2, 1}, []int{e.hits("a"), e.hits("b"), e.hits("c")}, "once more each for the new folder")
 }
 
 func TestAnExistingDifferentFileIsKept(t *testing.T) {
@@ -870,29 +918,6 @@ func TestAnExistingDifferentFileIsKept(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(dir, "01 One.opus"))
 	require.NoError(t, err)
 	assert.Equal(t, "mine", string(data))
-}
-
-func TestNothingRunsWithoutARuleOrARequest(t *testing.T) {
-	e := setup(t)
-	e.r.LibraryScanned(e.lib)
-	e.idle(t)
-	assert.Empty(t, e.eventTypes())
-	assert.Empty(t, e.files(t))
-	assert.Zero(t, e.hits("a"))
-}
-
-func TestMeteredConnectionSkipsRulesButNotAskedSaves(t *testing.T) {
-	e := setup(t)
-	_, err := e.r.AddRule(context.Background(), Rule{Library: e.lib, Kind: KindFavorites, Folder: e.folder})
-	require.NoError(t, err)
-	e.idle(t)
-	e.cat.mu.Lock()
-	e.cat.favs = append(e.cat.favs, "c")
-	e.cat.mu.Unlock()
-	e.r.cfg.Metered = func() bool { return true }
-	e.r.LibraryScanned(e.lib)
-	e.idle(t)
-	assert.Len(t, e.files(t), 2)
 }
 
 func TestRulesPersistKeepUnknownFieldsAndRefuseWhatCantSave(t *testing.T) {
@@ -964,20 +989,6 @@ func TestAnUnreadableRulesFileIsNotOverwritten(t *testing.T) {
 	assert.Equal(t, "{broken", string(data))
 }
 
-func TestSavedStateSurvivesAReopen(t *testing.T) {
-	e := setup(t)
-	_, err := e.r.SaveTracks(context.Background(), []source.Ref{{Library: e.lib, ID: "a"}}, e.folder)
-	require.NoError(t, err)
-	e.idle(t)
-	e.r.Close()
-	r, err := Open(context.Background(), Config{DataDir: e.dataDir, ConfigDir: e.cfgDir, Libraries: e.r.cfg.Libraries})
-	require.NoError(t, err)
-	defer r.Close()
-	saved, err := r.isSaved(context.Background(), e.folder, source.Ref{Library: e.lib, ID: "a"}, false)
-	require.NoError(t, err)
-	assert.True(t, saved)
-}
-
 type gaveUp struct{ source.CodeError }
 
 func (gaveUp) GivenUp() bool { return true }
@@ -999,14 +1010,14 @@ func TestTracksThatWaitTheirTurnAreAskedForAtThePaceOfOthers(t *testing.T) {
 	start := time.Now()
 	_, err := e.r.SaveTracks(context.Background(), refs, e.folder)
 	require.NoError(t, err)
-	require.Eventually(t, func() bool { return e.asked() == 4 }, 10*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return e.asked() == 4 }, testenv.Wait, time.Millisecond)
 	// 1 + 2 + 4 pauses lie between four lookups
 	assert.GreaterOrEqual(t, time.Since(start), 7*e.r.pause)
 	e.cat.mu.Lock()
 	assert.Zero(t, e.cat.albumAsks)
 	e.cat.refuseAll, e.cat.wait = nil, time.Hour
 	e.cat.mu.Unlock()
-	require.Eventually(t, func() bool { return len(e.files(t)) == 5 }, 10*time.Second, time.Millisecond, "the others go on while the gate is shut")
+	require.Eventually(t, func() bool { return len(e.files(t)) == 5 }, testenv.Wait, time.Millisecond, "the others go on while the gate is shut")
 	e.refuse(nil, 0)
 	e.idle(t)
 	assert.Len(t, e.files(t), 9)
@@ -1018,7 +1029,7 @@ func TestAWaitingQueueAsksItsGateOnceALook(t *testing.T) {
 	e.refuse(heldError{source.ErrAgeRestricted}, time.Hour)
 	_, err := e.r.SaveTracks(context.Background(), e.more(9), e.folder)
 	require.NoError(t, err)
-	require.Eventually(t, func() bool { return e.asked() == 9 }, 10*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return e.asked() == 9 }, testenv.Wait, time.Millisecond)
 	time.Sleep(30 * time.Millisecond)
 	gates := func() int { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return e.cat.gates }
 	before := gates()
@@ -1056,6 +1067,7 @@ func TestRulesLeaveGivenUpTracksAlone(t *testing.T) {
 }
 
 func TestRulesWaitWhileTheConnectionIsMetered(t *testing.T) {
+	s := testenv.NewSteps(t)
 	ctx := context.Background()
 	e := setup(t)
 	var metered atomic.Bool
@@ -1063,19 +1075,39 @@ func TestRulesWaitWhileTheConnectionIsMetered(t *testing.T) {
 	e.refuse(source.ErrBotCheck, time.Hour)
 	_, err := e.r.AddRule(ctx, Rule{Library: e.lib, Kind: KindAlbum, ItemID: "A1", Folder: e.folder})
 	require.NoError(t, err)
+
+	s.Step("a track a rule saves shows its state")
 	e.waitsFor(t, "botCheck")
+	assert.Equal(s, transfer.Track{Ref: source.Ref{Library: e.lib, ID: "c"}, State: transfer.Pending, Code: "botCheck", Folder: e.folder}, e.track(t, e.lib, "c"))
+
+	s.Step("the rule waits once the connection is metered")
 	metered.Store(true)
 	e.refuse(nil, 0)
-	e.waitsFor(t, codeMetered)
+	e.waitsFor(s.T, codeMetered)
+
+	s.Step("a track picked by hand is saved all the same")
 	_, err = e.r.SaveTracks(ctx, []source.Ref{{Library: e.lib, ID: "b"}}, e.folder)
-	require.NoError(t, err)
-	require.Eventually(t, func() bool { return len(e.files(t)) == 1 }, 5*time.Second, time.Millisecond)
-	e.waitsFor(t, codeMetered)
+	require.NoError(s, err)
+	require.Eventually(s, func() bool { return len(e.files(s.T)) == 1 }, testenv.Wait, time.Millisecond)
+	e.waitsFor(s.T, codeMetered)
 	time.Sleep(30 * time.Millisecond)
-	assert.Equal(t, []string{"Band/Record/02 Two.opus"}, e.files(t), "only the one picked by hand")
+	assert.Equal(s, []string{"Band/Record/02 Two.opus"}, e.files(s.T), "only the one picked by hand")
+
+	s.Step("the rule goes on once the connection is free")
 	metered.Store(false)
-	e.idle(t)
-	assert.Len(t, e.files(t), 3)
+	e.idle(s.T)
+	assert.Len(s, e.files(s.T), 3)
+	assert.Equal(s, transfer.Done, e.track(s.T, e.lib, "c").State)
+
+	s.Step("a later sync saves nothing new while metered")
+	e.cat.set(func() {
+		e.cat.tracks["d"] = track("d", "Four", 4)
+		e.cat.albums["A1"] = append(e.cat.albums["A1"], "d")
+	})
+	metered.Store(true)
+	e.r.LibraryScanned(e.lib)
+	e.idle(s.T)
+	assert.Len(s, e.files(s.T), 3)
 }
 
 func TestCancelingOneTimeSaves(t *testing.T) {
@@ -1102,7 +1134,7 @@ func TestCancelingOneTimeSaves(t *testing.T) {
 			require.NoError(t, err)
 			_, err = e.r.SaveTracks(ctx, refs[:2], two)
 			require.NoError(t, err)
-			require.Eventually(t, func() bool { s := e.r.Status(); return s.Running != nil && s.Running.Total == 7 }, 5*time.Second, time.Millisecond)
+			require.Eventually(t, func() bool { s := e.r.Status(); return s.Running != nil && s.Running.Total == 7 }, testenv.Wait, time.Millisecond)
 
 			folder := one + "/"
 			if tt.all {
@@ -1133,7 +1165,7 @@ func TestAnAlbumThatCantBeReadIsAskedForAgain(t *testing.T) {
 			_, err := e.r.SaveTracks(context.Background(), []source.Ref{{Library: e.lib, ID: "z"}}, e.folder)
 			require.NoError(t, err)
 			asks := func() int { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return e.cat.albumAsks }
-			require.Eventually(t, func() bool { return asks() == 1 }, 5*time.Second, time.Millisecond)
+			require.Eventually(t, func() bool { return asks() == 1 }, testenv.Wait, time.Millisecond)
 			time.Sleep(30 * time.Millisecond)
 			assert.Equal(t, 1, asks(), "not at once")
 			assert.Empty(t, e.files(t))
@@ -1168,12 +1200,12 @@ func TestTheLastTrySavesWithoutTheAlbum(t *testing.T) {
 			}
 			require.NoError(t, err)
 			for i := range maxAlbumTries + 1 {
-				require.Eventually(t, func() bool { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return e.cat.albumAsks == i+1 }, 5*time.Second, time.Millisecond)
+				require.Eventually(t, func() bool { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return e.cat.albumAsks == i+1 }, testenv.Wait, time.Millisecond)
 				require.Eventually(t, func() bool {
 					e.r.mu.Lock()
 					defer e.r.mu.Unlock()
 					return e.r.current == nil
-				}, 5*time.Second, time.Millisecond)
+				}, testenv.Wait, time.Millisecond)
 				if i < maxAlbumTries {
 					assert.Empty(t, e.files(t))
 				}
@@ -1200,7 +1232,7 @@ func TestCancelingKeepsWhatARuleWants(t *testing.T) {
 			var rule Rule
 			total := func(n int) {
 				t.Helper()
-				require.Eventually(t, func() bool { s := e.r.Status(); return s.Running != nil && s.Running.Total == n }, 5*time.Second, time.Millisecond)
+				require.Eventually(t, func() bool { s := e.r.Status(); return s.Running != nil && s.Running.Total == n }, testenv.Wait, time.Millisecond)
 			}
 			steps := []func(){func() {
 				var err error
@@ -1222,7 +1254,7 @@ func TestCancelingKeepsWhatARuleWants(t *testing.T) {
 				e.r.mu.Lock()
 				defer e.r.mu.Unlock()
 				return slices.ContainsFunc(e.r.jobs, func(j job) bool { return j.hand && len(j.rules) == 1 })
-			}, 5*time.Second, time.Millisecond)
+			}, testenv.Wait, time.Millisecond)
 
 			if ruleFirst {
 				n, err := e.r.CancelPending(ctx, "")
@@ -1251,7 +1283,7 @@ func TestLookingUpOneByOneIsPaced(t *testing.T) {
 	start := time.Now()
 	_, err := e.r.SaveTracks(context.Background(), refs, e.folder)
 	require.NoError(t, err)
-	require.Eventually(t, func() bool { return len(e.files(t)) == 1 }, 10*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return len(e.files(t)) == 1 }, testenv.Wait, time.Millisecond)
 	e.cat.mu.Lock()
 	assert.LessOrEqual(t, e.cat.looked, 5+3, "the five at once, the one that is gone and little more")
 	e.cat.mu.Unlock()
@@ -1260,18 +1292,6 @@ func TestLookingUpOneByOneIsPaced(t *testing.T) {
 	assert.Equal(t, map[string]any{"type": "done", "saved": 4, "failed": 1}, e.last())
 	// five lookups and four streams
 	assert.GreaterOrEqual(t, time.Since(start), 8*e.r.pause)
-}
-
-func TestSavesShareTheirPaceWithOtherDownloads(t *testing.T) {
-	e := setup(t)
-	e.r.pause = 300 * time.Millisecond
-	start := time.Now()
-	// what the offline cache does
-	e.r.cfg.Libraries.Pacer(e.lib).Done(e.r.pause, nil)
-	_, err := e.r.SaveTracks(context.Background(), []source.Ref{{Library: e.lib, ID: "a"}}, e.folder)
-	require.NoError(t, err)
-	e.idle(t)
-	assert.GreaterOrEqual(t, time.Since(start), e.r.pause)
 }
 
 func TestATrackPickedAgainWhileItsCanceledSaveEnds(t *testing.T) {
@@ -1284,7 +1304,7 @@ func TestATrackPickedAgainWhileItsCanceledSaveEnds(t *testing.T) {
 			refs := []source.Ref{{Library: e.lib, ID: "a"}}
 			_, err := e.r.SaveTracks(ctx, refs, e.folder)
 			require.NoError(t, err)
-			require.Eventually(t, func() bool { return e.asked() == 1 }, 5*time.Second, time.Millisecond)
+			require.Eventually(t, func() bool { return e.asked() == 1 }, testenv.Wait, time.Millisecond)
 			_, err = e.r.CancelPending(ctx, "")
 			require.NoError(t, err)
 			e.cat.mu.Lock()
@@ -1313,7 +1333,7 @@ func TestALookupThatFailsForNowLosesNoTrack(t *testing.T) {
 			e.cat.trackErr = map[string]error{"a": fault}
 			_, err := e.r.SaveTracks(context.Background(), []source.Ref{{Library: e.lib, ID: "a"}, {Library: e.lib, ID: "b"}}, e.folder)
 			require.NoError(t, err)
-			require.Eventually(t, func() bool { return len(e.files(t)) == 1 }, 5*time.Second, time.Millisecond, "the other one is saved")
+			require.Eventually(t, func() bool { return len(e.files(t)) == 1 }, testenv.Wait, time.Millisecond, "the other one is saved")
 			ref := source.Ref{Library: e.lib, ID: "a"}
 			assert.True(t, e.r.isPending(e.folder, ref))
 			e.cat.mu.Lock()

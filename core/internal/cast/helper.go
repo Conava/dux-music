@@ -15,6 +15,7 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 
 	"github.com/Conava/dux-music/core/internal/logtext"
+	"github.com/Conava/dux-music/core/internal/player"
 )
 
 // FindHelper returns dux-cast's cast-helper: on PATH, else where the shell's
@@ -114,7 +115,7 @@ func startHelper(ctx context.Context, bin string, onEvent func(*proc, event)) (*
 	if err != nil {
 		return nil, err
 	}
-	if err := cmd.Start(); err != nil {
+	if err := player.StartLocked(cmd); err != nil {
 		return nil, err
 	}
 	errDone := make(chan struct{})

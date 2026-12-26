@@ -91,6 +91,9 @@ Item {
             fetch();
     }
 
+    readonly property bool off: SettingsService.settings.onlineSearch === false
+    onOffChanged: restart()
+
     function fetch() {
         const ticket = _ticket;
         loading = true;
@@ -100,7 +103,7 @@ Item {
                 return;
             root.loading = false;
             if (reply.error !== undefined) {
-                root.failed = true;
+                root.failed = !root.off;
                 return;
             }
             root.appending = root.items.length > 0;
@@ -136,7 +139,7 @@ Item {
             height: Theme.listItemHeight
             visible: root.loading
 
-            DLoadingIndicator {
+            LoadingIndicator {
                 anchors.centerIn: parent
                 size: Theme.iconSizeLarge
             }
@@ -152,9 +155,20 @@ Item {
             onActionClicked: root.fetch()
         }
 
+        // reached through Back or a link after online search was turned off
         EmptyState {
             width: status.width
-            visible: root.answered && !root.loading && !root.failed && root.items.length === 0
+            visible: root.off
+            iconName: "search_off"
+            text: I18n.tr("Turn on YouTube Music in search first.", "why the online search page is empty")
+            actionText: I18n.tr("Settings", "navigation rail entry")
+            actionIcon: "settings"
+            onActionClicked: Router.openSettings("online")
+        }
+
+        EmptyState {
+            width: status.width
+            visible: !root.off && root.answered && !root.loading && !root.failed && root.items.length === 0
             iconName: "search_off"
             text: I18n.tr("Nothing matches \"%1\".", "search page empty result").arg(root.query)
         }
@@ -232,7 +246,6 @@ Item {
                 track: root.items[index] ?? null
                 showArt: true
                 lines: root.trackOptions.lines
-                lineOptions: root.trackOptions.lineOptions ?? ({})
                 firstInGroup: index === 0
                 lastInGroup: index === root.items.length - 1
                 onActivated: PlayerService.playTracks(PlayerService.refsOf(root.items), index, {
@@ -284,7 +297,6 @@ Item {
                 item: root.items[index] ?? null
                 // a search artist carries no counts worth a line
                 lines: grid.kind === "artist" ? [] : grid.options.lines
-                lineOptions: grid.options.lineOptions ?? ({})
             }
         }
     }

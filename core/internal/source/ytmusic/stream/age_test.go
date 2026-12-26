@@ -126,35 +126,31 @@ EOF`, tc.edit, f.mediaURL(251), len(f.data)))
 	}
 }
 
-func TestAgeGatedVideoWithoutASessionNeverRunsYtDlp(t *testing.T) {
-	for name, session := range map[string]func() string{"no hook": nil, "anonymous library": func() string { return "" }} {
-		t.Run(name, func(t *testing.T) {
-			f := ageYT(t)
+func TestAnAgeGatedVideoSaysWhatItLacksAndRunsNothing(t *testing.T) {
+	session := func() string { return testCookie }
+	for _, tc := range []struct {
+		name  string
+		setup func(o *Options)
+		want  error
+	}{
+		{"no session hook", func(o *Options) { o.Session = nil }, source.ErrAgeRestricted},
+		{"an anonymous library", func(o *Options) { o.Session = func() string { return "" } }, source.ErrAgeRestricted},
+		{"no JavaScript runtime", func(o *Options) { o.JSRuntime = "" }, source.ErrNeedsJSRuntime},
+		{"no yt-dlp", func(o *Options) { o.YtDlp = "" }, source.ErrNeedsYtDlp},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			ran := filepath.Join(t.TempDir(), "ran")
-			r := New(Options{Base: f.URL, YtDlp: fakeYtDlp(t, "touch "+ran+"; exit 1"), JSRuntime: fakeDeno, Session: session})
-			_, err := r.Resolve(dueCtx(t), testVideoID, PreferOpus)
+			o := Options{Base: ageYT(t).URL, YtDlp: fakeYtDlp(t, "touch "+ran+"; exit 1"), JSRuntime: fakeDeno, Session: session}
+			tc.setup(&o)
+			_, err := New(o).Resolve(dueCtx(t), testVideoID, PreferOpus)
 			require.Error(t, err)
-			assert.ErrorIs(t, err, source.ErrAgeRestricted)
+			assert.ErrorIs(t, err, tc.want)
+			if tc.want == source.ErrNeedsJSRuntime {
+				assert.NotErrorIs(t, err, source.ErrAgeRestricted)
+			}
 			assert.NoFileExists(t, ran)
 		})
 	}
-}
-
-func TestAgeGatedVideoWithoutAJSRuntimeSaysWhatIsMissing(t *testing.T) {
-	f := ageYT(t)
-	ran := filepath.Join(t.TempDir(), "ran")
-	r := New(Options{Base: f.URL, YtDlp: fakeYtDlp(t, "touch "+ran+"; exit 1"), Session: func() string { return testCookie }})
-	_, err := r.Resolve(dueCtx(t), testVideoID, PreferOpus)
-	require.Error(t, err)
-	assert.ErrorIs(t, err, source.ErrNeedsJSRuntime)
-	assert.NotErrorIs(t, err, source.ErrAgeRestricted)
-	assert.NoFileExists(t, ran)
-}
-
-func TestAgeGatedVideoWithoutYtDlpAsksForIt(t *testing.T) {
-	r := New(Options{Base: ageYT(t).URL, JSRuntime: fakeDeno, Session: func() string { return testCookie }})
-	_, err := r.Resolve(dueCtx(t), testVideoID, PreferOpus)
-	assert.ErrorIs(t, err, source.ErrNeedsYtDlp)
 }
 
 func TestOtherFailuresStillRunYtDlpWithoutTheSession(t *testing.T) {

@@ -27,8 +27,10 @@ QTRUNTIME ?= $(if $(shell $(RUNTIME_INSTALLED) && echo yes),0,1)
 export QTRUNTIME
 
 LICENSES=$(BUILD_DIR)/THIRD_PARTY_LICENSES
+# The lock of the builds in core/: the license script reads the tree they replace.
+FLOCK := $(if $(shell command -v flock 2>/dev/null),flock $(BUILD_DIR)/.lock)
 
-.PHONY: all build dev run run-builtin run-default run-setup headless headless-all headless-affected deps clean check test test-go test-qml test-race test-stress lint lint-go lint-qml lint-qml-format lint-settings-index fmt install uninstall quit \
+.PHONY: all build dev run run-builtin run-default run-setup headless headless-quick headless-all headless-affected deps clean check check-go check-qml test test-go test-qml test-race test-stress lint lint-go lint-qml lint-qml-format lint-settings-index lint-headless-rows fmt install uninstall quit \
 	dist flatpak update-common update-qtruntime i18n-extract settings-index help
 
 all: build
@@ -36,7 +38,7 @@ all: build
 # The license list is made here rather than in install, which often runs as root without the Go module cache.
 build:
 	@$(MAKE) -C $(CORE_DIR) build
-	@scripts/third-party-licenses.sh > $(LICENSES).tmp && mv $(LICENSES).tmp $(LICENSES)
+	@$(FLOCK) scripts/third-party-licenses.sh > $(LICENSES).$$$$.tmp && mv $(LICENSES).$$$$.tmp $(LICENSES)
 
 dev:
 	@$(MAKE) -C $(CORE_DIR) dev
@@ -61,6 +63,10 @@ run-builtin: deps dev quit
 # The real app in a nested Hyprland, invisible on the desktop: scripts/headless/run.sh explains it. SCENARIO= picks one.
 headless: deps dev
 	@scripts/headless/run.sh $(SCENARIO)
+
+# A few broad scenarios, about two minutes, for every change.
+headless-quick: deps dev
+	@scripts/headless/sweep.sh quick
 
 # Every scenario, JOBS= at a time (default 4); a table of results at the end.
 headless-all: deps dev
@@ -88,8 +94,18 @@ quit:
 clean:
 	@$(MAKE) -C $(CORE_DIR) clean clean-qtruntime
 
-# What CI runs.
-check: lint test test-race build
+# What CI runs. The QML checks run beside the Go ones, which run one after another so that
+# their tests keep the cores to themselves.
+check:
+	@$(MAKE) --no-print-directory $(if $(findstring -j,$(MAKEFLAGS)),,-j) -k --output-sync=target check-go check-qml
+
+check-go:
+	@$(MAKE) --no-print-directory lint-go
+	@$(MAKE) --no-print-directory test-go
+	@$(MAKE) --no-print-directory test-race
+	@$(MAKE) --no-print-directory build
+
+check-qml: lint-qml lint-qml-format lint-settings-index lint-headless-rows test-qml
 
 test: test-go test-qml
 
@@ -107,7 +123,7 @@ test-race:
 test-stress:
 	@$(MAKE) -C $(CORE_DIR) test-stress
 
-lint: lint-go lint-qml lint-qml-format lint-settings-index
+lint: lint-go lint-qml lint-qml-format lint-settings-index lint-headless-rows
 
 lint-go:
 	@$(MAKE) -C $(CORE_DIR) lint
@@ -123,6 +139,10 @@ lint-qml-format:
 		[ -z "$$out" ] || { echo "not qmlformat clean (run make fmt):"; echo "$$out"; exit 1; }
 
 # The settings search index is generated from the settings pages; a stale one fails the check.
+# every file of the UI is covered by a headless scenario's row
+lint-headless-rows:
+	@scripts/headless/sweep.sh rows
+
 lint-settings-index:
 	@python3 $(SHELL_DIR)/scripts/settings_index.py --check
 
@@ -214,13 +234,14 @@ help:
 	@echo "  quit                Stop the running player"
 	@echo "  check               lint, test, test-race and build, as CI runs them"
 	@echo "  lint                lint-go, lint-qml, lint-qml-format and lint-settings-index"
-	@echo "  test                test-go and test-qml"
+	@echo "  test                test-go and test-qml; TESTFLAGS=-shuffle=on passes flags to go test"
 	@echo "  test-race           The Go tests under the race detector (needs gcc)"
 	@echo "  test-stress         The Go tests COUNT times (default 20), each in a new order"
 	@echo "  fmt                 Format the Go and QML code"
 	@echo "  headless            The app in a sandboxed nested compositor, with screenshots; SCENARIO= picks one"
-	@echo "  headless-affected   The scenarios covering the changes since BASE="
-	@echo "  headless-all        Every scenario, JOBS= at a time (default 4)"
+	@echo "  headless-quick      About two minutes of scenarios, for every change"
+	@echo "  headless-affected   The scenarios covering the changes since BASE=, before a handover"
+	@echo "  headless-all        Every scenario, JOBS= at a time (default 4), before a release or large merge"
 	@echo "  settings-index      Regenerate the settings search index"
 	@echo "  i18n-extract        Regenerate translations/en.json from the I18n.tr() calls"
 	@echo "  update-common       Bump the dux-qml-common submodule"

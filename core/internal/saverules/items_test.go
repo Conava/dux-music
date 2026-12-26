@@ -13,7 +13,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/Conava/dux-music/core/internal/holdoff"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 	"github.com/Conava/dux-music/core/internal/transfer"
 )
 
@@ -124,7 +126,7 @@ func (e *env) track(t *testing.T, lib, id string) transfer.Track {
 
 func (e *env) reaches(t *testing.T, want transfer.Item) {
 	t.Helper()
-	require.EventuallyWithT(t, func(ct *assert.CollectT) { assert.Equal(ct, want, e.state(t, want.Ref)) }, 10*time.Second, 5*time.Millisecond)
+	require.EventuallyWithT(t, func(ct *assert.CollectT) { assert.Equal(ct, want, e.state(t, want.Ref)) }, testenv.Wait, 5*time.Millisecond)
 }
 
 const flacHead = "fLaC\x00\x00\x00\x22 its own tags and audio"
@@ -181,23 +183,44 @@ func TestWhatIsNoAudioIsNotSaved(t *testing.T) {
 	}
 }
 
-// A server that went away holds its tracks up, however long that takes.
+// A server that went away holds its tracks up, however long that takes, and so
+// does a refused sign-in, without the others asking.
 func TestASaveWaitsForAServerThatIsAway(t *testing.T) {
-	e := setup(t)
-	lib := e.add(t, "server")
-	up := ""
-	e.cat.set(func() {
-		e.cat.originals = map[string][]byte{"a": []byte(flacHead), "b": []byte(flacHead), "c": []byte(flacHead)}
-		up, e.cat.url = e.cat.url, "http://127.0.0.1:1"
-	})
-	ref := transfer.Ref{Library: lib, Kind: source.ItemAlbum, ID: "A1"}
-	_, err := e.r.SaveItem(t.Context(), ref, e.folder)
-	require.NoError(t, err)
-	e.reaches(t, transfer.Item{Ref: ref, Name: "Album A1", State: transfer.Waiting, Code: "noConnection", Total: 3, Folder: e.folder})
-	e.cat.set(func() { e.cat.url = up })
-	e.r.board.Drop(lib)
-	e.idle(t)
-	assert.Len(t, e.files(t), 3)
+	for name, tt := range map[string]struct {
+		// fail breaks the server and returns what mends it.
+		fail  func(c *catalog) func()
+		code  string
+		asked int
+	}{
+		"away": {func(c *catalog) func() {
+			up := c.url
+			c.url = "http://127.0.0.1:1"
+			return func() { c.url = up }
+		}, "noConnection", 0},
+		"signed out": {func(c *catalog) func() {
+			c.refuseAll = source.ErrSignInNeeded
+			return func() { c.refuseAll = nil }
+		}, "signInExpired", 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := setup(t)
+			lib := e.add(t, "server")
+			e.originals()
+			var mend func()
+			e.cat.set(func() { mend = tt.fail(e.cat) })
+			ref := transfer.Ref{Library: lib, Kind: source.ItemAlbum, ID: "A1"}
+			_, err := e.r.SaveItem(t.Context(), ref, e.folder)
+			require.NoError(t, err)
+			e.reaches(t, transfer.Item{Ref: ref, Name: "Album A1", State: transfer.Waiting, Code: tt.code, Total: 3, Folder: e.folder})
+			if tt.asked > 0 {
+				assert.Equal(t, tt.asked, e.asked(), "the others don't ask")
+			}
+			e.cat.set(mend)
+			e.r.board.Drop(lib)
+			e.idle(t)
+			assert.Len(t, e.files(t), 3)
+		})
+	}
 }
 
 func TestWithoutAnAccountEveryKindOfItemIsSaved(t *testing.T) {
@@ -206,19 +229,22 @@ func TestWithoutAnAccountEveryKindOfItemIsSaved(t *testing.T) {
 	e.cat.set(func() { e.cat.songs, e.cat.albums["P"] = []string{"c"}, []string{"b"} })
 	for _, tt := range []struct {
 		kind, id, name, file string
+		// limited is an artist with more songs than the service lists.
+		limited bool
 	}{
-		{source.ItemAlbum, "A1", "Album A1", "Band/Record/01 One.opus"},
-		{source.ItemPlaylist, "P", "List P", "Band/Record/02 Two.opus"},
-		{source.ItemArtist, "R", "Singer", "Band/Record/03 Three.opus"},
+		{source.ItemAlbum, "A1", "Album A1", "Band/Record/01 One.opus", false},
+		{source.ItemPlaylist, "P", "List P", "Band/Record/02 Two.opus", false},
+		{source.ItemArtist, "R", "Singer", "Band/Record/03 Three.opus", true},
 	} {
 		e.folder = t.TempDir()
+		e.cat.set(func() { e.cat.limited = tt.limited })
 		ref := transfer.Ref{Library: lib, Kind: tt.kind, ID: tt.id}
 		_, err := e.r.SaveItem(t.Context(), ref, e.folder)
 		require.NoError(t, err)
 		e.idle(t)
 		assert.Contains(t, e.files(t), tt.file)
 		it := e.state(t, ref)
-		assert.Equal(t, []any{transfer.Done, tt.name}, []any{it.State, it.Name})
+		assert.Equal(t, []any{transfer.Done, tt.name, tt.limited}, []any{it.State, it.Name, it.Limited}, tt.kind)
 
 		rules := t.TempDir()
 		rule, err := e.r.AddRule(t.Context(), Rule{Library: lib, Kind: tt.kind, ItemID: tt.id, Folder: rules})
@@ -249,16 +275,16 @@ func TestRulesOfALibraryThatNeverSyncsRunAgain(t *testing.T) {
 		e.cat.tracks["d"] = track("d", "Four", 4)
 		e.cat.albums["A1"] = append(e.cat.albums["A1"], "d")
 	})
-	e.r.recheck(now.Add(recheckEvery - time.Minute))
+	e.r.recheck(now.Add(holdoff.RecheckEvery - time.Minute))
 	e.idle(t)
 	assert.Len(t, e.files(t), 2)
 
 	e.cat.set(func() { e.cat.albumErr = context.DeadlineExceeded })
-	e.r.recheck(now.Add(recheckEvery))
+	e.r.recheck(now.Add(holdoff.RecheckEvery))
 	e.idle(t)
 	assert.Len(t, e.files(t), 2)
 	e.cat.set(func() { e.cat.albumErr = nil })
-	e.r.recheck(now.Add(recheckEvery + recheckTick))
+	e.r.recheck(now.Add(holdoff.RecheckEvery + holdoff.RecheckTick))
 	e.idle(t)
 	assert.Len(t, e.files(t), 3, "the new track, and not the deleted one")
 	assert.FileExists(t, filepath.Join(e.folder, "Band", "Record", "04 Four.opus"))
@@ -343,7 +369,7 @@ func TestAnItemIsShownFromStartToEnd(t *testing.T) {
 	require.NoError(t, err)
 	waits := transfer.Item{Ref: ref, Name: "Album A1", State: transfer.Waiting, Code: "botCheck", Total: 3, Folder: e.folder}
 	e.reaches(t, waits)
-	require.Eventually(t, func() bool { return e.told(waits) }, 5*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return e.told(waits) }, testenv.Wait, time.Millisecond)
 	assert.Equal(t, []transfer.Item{waits}, e.r.Status().Items)
 	assert.Equal(t, transfer.Track{Ref: source.Ref{Library: e.lib, ID: "b"}, State: transfer.Pending, Code: "botCheck", Folder: e.folder}, e.track(t, e.lib, "b"))
 	e.refuse(nil, 0)
@@ -354,7 +380,7 @@ func TestAnItemIsShownFromStartToEnd(t *testing.T) {
 	assert.Equal(t, transfer.Track{Ref: source.Ref{Library: e.lib, ID: "b"}, State: transfer.Done, Folder: e.folder}, e.track(t, e.lib, "b"))
 	assert.Equal(t, transfer.Idle, e.track(t, e.lib, "nobody").State)
 
-	require.Eventually(t, func() bool { return e.told(done) }, 5*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return e.told(done) }, testenv.Wait, time.Millisecond)
 	data, err := json.Marshal(done)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"library":"`+e.lib+`","kind":"album","id":"A1","name":"Album A1","state":"done","done":3,"total":3,"folder":"`+e.folder+`"}`, string(data))
@@ -375,8 +401,10 @@ func (e *env) told(it transfer.Item) bool {
 }
 
 // Two albums and a single pick share track b: stopping one leaves what the
-// others want.
+// others want. What is stopped while its service can't be reached is not
+// asked for again.
 func TestStoppingAnItemLeavesTheOthers(t *testing.T) {
+	s := testenv.NewSteps(t)
 	e := setup(t)
 	e.cat.set(func() { e.cat.albums["A2"] = []string{"b", "d"}; e.cat.tracks["d"] = track("d", "Four", 4) })
 	e.refuse(source.ErrBotCheck, time.Hour)
@@ -387,48 +415,36 @@ func TestStoppingAnItemLeavesTheOthers(t *testing.T) {
 	}
 	_, err := e.r.SaveTracks(t.Context(), []source.Ref{{Library: e.lib, ID: "c"}}, e.folder)
 	require.NoError(t, err)
-	require.Eventually(t, func() bool { return e.state(t, one).Total == 3 && e.state(t, two).Total == 2 }, 5*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return e.state(t, one).Total == 3 && e.state(t, two).Total == 2 }, testenv.Wait, time.Millisecond)
 
+	s.Step("stopping an album drops only what nothing else wants")
 	n, err := e.r.StopItem(t.Context(), one)
-	require.NoError(t, err)
-	assert.Equal(t, 1, n, "a alone")
-	assert.Equal(t, transfer.Idle, e.state(t, one).State)
-	// A track leaves every item.
+	require.NoError(s, err)
+	assert.Equal(s, 1, n, "a alone")
+	assert.Equal(s, transfer.Idle, e.state(t, one).State)
+
+	s.Step("stopping a track takes it out of every item")
 	n, err = e.r.StopItem(t.Context(), transfer.Ref{Library: e.lib, Kind: source.ItemTrack, ID: "d"})
-	require.NoError(t, err)
-	assert.Equal(t, 1, n)
-	assert.Equal(t, 1, e.state(t, two).Total)
+	require.NoError(s, err)
+	assert.Equal(s, 1, n)
+	assert.Equal(s, 1, e.state(t, two).Total)
 	e.refuse(nil, 0)
 	e.idle(t)
-	assert.ElementsMatch(t, []string{"Band/Record/02 Two.opus", "Band/Record/03 Three.opus"}, e.files(t))
-	assert.Equal(t, transfer.Done, e.state(t, two).State)
-}
+	assert.ElementsMatch(s, []string{"Band/Record/02 Two.opus", "Band/Record/03 Three.opus"}, e.files(t))
+	assert.Equal(s, transfer.Done, e.state(t, two).State)
 
-// What is stopped while its service can't be reached is not asked for again.
-func TestAStoppedItemIsNotListedAgain(t *testing.T) {
-	e := setup(t)
-	asks := func() int { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return e.cat.albumAsks }
+	s.Step("an item stopped before it was listed is not asked for again")
+	asks := func() (n int) { e.cat.set(func() { n = e.cat.albumAsks }); return n }
+	before := asks()
 	e.cat.set(func() { e.cat.albumErr = heldError{source.ErrRateLimited} })
-	ref := transfer.Ref{Library: e.lib, Kind: source.ItemAlbum, ID: "A1"}
-	_, err := e.r.SaveItem(t.Context(), ref, e.folder)
-	require.NoError(t, err)
-	require.Eventually(t, func() bool { return asks() > 0 }, 5*time.Second, time.Millisecond)
-	_, err = e.r.StopItem(t.Context(), ref)
-	require.NoError(t, err)
-	e.idle(t)
-	assert.Empty(t, e.files(t))
-}
-
-func TestATrackARuleSavesShowsItsState(t *testing.T) {
-	e := setup(t)
-	e.refuse(source.ErrBotCheck, time.Hour)
-	_, err := e.r.AddRule(t.Context(), Rule{Library: e.lib, Kind: KindAlbum, ItemID: "A1", Folder: e.folder})
-	require.NoError(t, err)
-	e.waitsFor(t, "botCheck")
-	assert.Equal(t, transfer.Track{Ref: source.Ref{Library: e.lib, ID: "c"}, State: transfer.Pending, Code: "botCheck", Folder: e.folder}, e.track(t, e.lib, "c"))
-	e.refuse(nil, 0)
-	e.idle(t)
-	assert.Equal(t, transfer.Done, e.track(t, e.lib, "c").State)
+	e.folder = t.TempDir()
+	_, err = e.r.SaveItem(t.Context(), one, e.folder)
+	require.NoError(s, err)
+	require.Eventually(s, func() bool { return asks() > before }, testenv.Wait, time.Millisecond)
+	_, err = e.r.StopItem(t.Context(), one)
+	require.NoError(s, err)
+	e.idle(s.T)
+	assert.Empty(s, e.files(s.T))
 }
 
 // The second folder takes over from the first.
@@ -456,7 +472,7 @@ func TestAnItemSurvivesARestartBeforeItsTracksAreKnown(t *testing.T) {
 	ref := transfer.Ref{Library: e.lib, Kind: source.ItemAlbum, ID: "A1"}
 	_, err := e.r.SaveItem(t.Context(), ref, e.folder)
 	require.NoError(t, err)
-	require.Eventually(t, func() bool { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return e.cat.albumAsks > 0 }, 5*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return e.cat.albumAsks > 0 }, testenv.Wait, time.Millisecond)
 	assert.Zero(t, e.state(t, ref).Total)
 	e.cat.set(func() { e.cat.albumErr = nil })
 	e.reopen(t)

@@ -26,6 +26,8 @@ import (
 	duxlyrics "github.com/duxlabs-dev/dux-go/lyrics"
 
 	"github.com/Conava/dux-music/core/internal/atomicfile"
+	"github.com/Conava/dux-music/core/internal/lifecycle"
+	"github.com/Conava/dux-music/core/internal/lyrics/latin"
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
@@ -58,6 +60,10 @@ type Event struct {
 	Chosen bool `json:"chosen,omitempty"`
 	// Offset is the user's timing nudge in seconds, later when positive; Result already has it.
 	Offset float64 `json:"offset,omitempty"`
+	// Latin is the reading in Latin letters of each synced line, or of each
+	// line of the trimmed plain text when nothing is synced; "" for a line
+	// without one, and absent when no line has one.
+	Latin []string `json:"latin,omitempty"`
 }
 
 type Config struct {
@@ -88,7 +94,7 @@ type Service struct {
 	shown   string // key of the track the last event belongs to
 	last    Event
 	cancel  context.CancelFunc
-	baseCtx context.Context
+	baseCtx context.Context // the context of work
 
 	wasOn      bool
 	wasFitting bool
@@ -97,15 +103,14 @@ type Service struct {
 	warming    string   // key of the track being prefetched
 	warmCancel context.CancelFunc
 	decided    []decision           // newest last
+	running    map[*pickRun]bool    // the picks a track change may cancel
 	picking    map[string]int       // by track, how many picks are running
 	arrived    map[string]bool      // tracks whose audio came during one
 	unheard    map[string]time.Time // by fit, when the audio couldn't be read
 
 	offsetMu sync.Mutex // one nudge reads and writes the file at a time
 
-	stop   context.CancelFunc
-	workMu sync.Mutex // keeps spawn from racing Close's wait
-	work   sync.WaitGroup
+	work *lifecycle.Group
 }
 
 // decision is what the last automatic pick for a track weighed: the answers
@@ -153,28 +158,16 @@ type warmed struct {
 }
 
 func New(ctx context.Context, cfg Config) *Service {
-	ctx, stop := context.WithCancel(ctx)
-	s := &Service{cfg: cfg, baseCtx: ctx, stop: stop, providers: openProviders(filepath.Join(cfg.ConfigDir, providersFile))}
+	work := lifecycle.Under(ctx)
+	s := &Service{cfg: cfg, baseCtx: work.Context(), work: work, providers: openProviders(filepath.Join(cfg.ConfigDir, providersFile))}
 	s.client = s.newClient(s.cacheDir())
 	s.wasOn, s.wasFitting = s.enabled(), s.fitting()
-	s.spawn(func() { s.refreshKept(); s.client.Prune() })
-	s.spawn(func() { pruneFits(filepath.Join(cfg.CacheDir, "lyrics-fit")) })
+	s.work.Go(func() { s.refreshKept(); s.client.Prune() })
+	s.work.Go(func() { pruneFits(filepath.Join(cfg.CacheDir, "lyrics-fit")) })
 	if err := os.RemoveAll(s.aheadDir()); err != nil {
 		log.Warnf("lyrics: %v", err)
 	}
 	return s
-}
-
-// spawn runs f in the background for Close to wait on, and reports false
-// without running it once the service has stopped.
-func (s *Service) spawn(f func()) bool {
-	s.workMu.Lock()
-	defer s.workMu.Unlock()
-	if s.baseCtx.Err() != nil {
-		return false
-	}
-	s.work.Go(f)
-	return true
 }
 
 // closeWait bounds Close: the cache walks and the prune don't stop when
@@ -185,17 +178,7 @@ const closeWait = 3 * time.Second
 // goroutines. A dux-go lookup that was already running isn't cancelled and
 // may still write its cache entry after Close returns.
 func (s *Service) Close() {
-	s.workMu.Lock()
-	s.stop()
-	s.workMu.Unlock()
-	done := make(chan struct{})
-	go func() {
-		s.work.Wait()
-		close(done)
-	}()
-	select {
-	case <-done:
-	case <-time.After(closeWait):
+	if !s.work.Close(closeWait) {
 		log.Infof("lyrics: stopped waiting for background work after %s", closeWait)
 	}
 }
@@ -258,6 +241,13 @@ func (s *Service) TrackChanged(t *source.Track) {
 		return
 	}
 	s.track = t
+	// Reading and fitting audio takes a core for seconds; only what plays or
+	// comes next is worth it.
+	for run := range s.running {
+		if run.key != key(t) && run.key != key(s.next) {
+			run.cancel()
+		}
+	}
 	s.mu.Unlock()
 	if s.cfg.HasSubscriber(Topic) {
 		s.refresh()
@@ -285,6 +275,11 @@ func (s *Service) Subscribed() {
 
 func (s *Service) refresh() {
 	s.mu.Lock()
+	ahead := s.track
+	s.mu.Unlock()
+	// reads the file, so before the lock is taken for good
+	own := ahead != nil && s.enabled() && s.superseded(s.baseCtx, *ahead)
+	s.mu.Lock()
 	if s.cancel != nil {
 		s.cancel()
 	}
@@ -304,7 +299,7 @@ func (s *Service) refresh() {
 		s.last = ev
 		s.mu.Unlock()
 		s.publish(ev)
-		s.spawn(func() {
+		s.work.Go(func() {
 			defer cancel()
 			if !raw {
 				s.completeChoice(ctx, *t, res.Source)
@@ -325,13 +320,13 @@ func (s *Service) refresh() {
 		s.prefetch()
 		return
 	}
-	if m, ok := s.matchedFor(*t); ok {
+	if m, ok := s.matchedFor(*t); ok && (!own || t != ahead) {
 		ev := Event{Library: t.Library, ID: t.ID, State: "ready", Result: m.Result}
 		s.last = ev
 		s.mu.Unlock()
 		s.publish(ev)
 		s.noteDecision(m.decision(key(t)))
-		s.spawn(func() {
+		s.work.Go(func() {
 			defer cancel()
 			// the sources may have better by now, but only the audio can tell
 			if s.recording(ctx, *t) != nil {
@@ -347,7 +342,7 @@ func (s *Service) refresh() {
 	s.mu.Unlock()
 	s.publish(ev)
 
-	s.spawn(func() {
+	s.work.Go(func() {
 		defer cancel()
 		res, err := s.Lookup(ctx, *t)
 		if err != nil {
@@ -377,7 +372,21 @@ func (s *Service) publish(ev Event) {
 			ev.Result = moved(ev.Result, timing{Shift: ev.Offset})
 		}
 	}
+	if ev.Result != nil {
+		ev.Latin = readings(ev.Result)
+	}
 	s.cfg.Publish(Topic, ev)
+}
+
+func readings(r *duxlyrics.Result) []string {
+	lines := strings.Split(strings.TrimSpace(r.Plain), "\n")
+	if len(r.Synced) > 0 {
+		lines = make([]string, len(r.Synced))
+		for i, l := range r.Synced {
+			lines[i] = l.Text
+		}
+	}
+	return latin.Lines(lines)
 }
 
 // show publishes ev unless the view moved on from t.
@@ -433,9 +442,9 @@ func (s *Service) prefetch() {
 	}
 	ctx, cancel := context.WithCancel(s.baseCtx)
 	s.warming, s.warmCancel = k, cancel
-	s.spawn(func() {
+	s.work.Go(func() {
 		defer cancel()
-		if m, ok := s.matchedFor(*t); ok {
+		if m, ok := s.matchedFor(*t); ok && !s.superseded(ctx, *t) {
 			s.noteDecision(m.decision(k))
 			s.remember(warmed{key: k, res: m.Result})
 		} else {
@@ -481,12 +490,39 @@ func (s *Service) endLocked(k string) {
 	}
 }
 
+// pickRun is one running pick of a track's lyrics.
+type pickRun struct {
+	key    string
+	cancel context.CancelFunc
+}
+
+// cancellable is ctx for a pick of k's lyrics, which also ends once another
+// track plays and k isn't next. done ends it.
+func (s *Service) cancellable(ctx context.Context, k string) (_ context.Context, done func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	run := &pickRun{k, cancel}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.running == nil {
+		s.running = map[*pickRun]bool{}
+	}
+	s.running[run] = true
+	return ctx, func() {
+		cancel()
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		delete(s.running, run)
+	}
+}
+
 // settle picks t's lyrics and hands them to use, unless nothing was found or
 // ctx ended, and ends the pick the caller began. Audio that arrives before use
 // is done is heard by another pick, so that is never missed and the pick
 // without it isn't shown first.
 func (s *Service) settle(ctx context.Context, client *duxlyrics.Client, t source.Track, use func(*duxlyrics.Result)) {
 	k := key(&t)
+	ctx, done := s.cancellable(ctx, k)
+	defer done()
 	// again says another pick would hear more, else ends this one if last.
 	again := func(d decision, last bool) bool {
 		s.mu.Lock()
@@ -817,7 +853,7 @@ func (s *Service) Get(ctx context.Context, ref source.Ref) (*duxlyrics.Result, e
 	if err != nil {
 		return nil, err
 	}
-	if m, ok := s.matchedFor(t); ok {
+	if m, ok := s.matchedFor(t); ok && !s.superseded(ctx, t) {
 		return m.Result, nil
 	}
 	return s.Lookup(ctx, t)
@@ -850,9 +886,12 @@ const syncGrace = 2 * time.Second
 func (s *Service) Lookup(ctx context.Context, t source.Track) (*duxlyrics.Result, error) {
 	order := s.providers.enabled()
 	req, serverID := s.request(ctx, t, order)
+	if res := s.fileLyrics(ctx, t, req.FileURL); res != nil {
+		return res, nil
+	}
 	ask := func(look func() (*duxlyrics.Result, error)) chan answer {
 		out := make(chan answer, 1)
-		ran := s.spawn(func() {
+		ran := s.work.Go(func() {
 			res, err := look()
 			out <- answer{res, err}
 		})
@@ -1012,7 +1051,10 @@ func (f trackFits) fit(answers []*duxlyrics.Result) []fitResult {
 		}
 		return nil
 	}
-	fits := fitTogether(answers, found)
+	fits := fitTogether(f.ctx, answers, found)
+	if fits == nil {
+		return nil
+	}
 	for i, r := range answers {
 		log.Debugf("lyrics: %q from %s fits the audio at %+.2f s, stretched %+.1f %%, margin %.2f",
 			f.t.Title, r.Source, fits[i].offAt(middleOf(r)), 100*fits[i].Stretch, fits[i].Margin)
@@ -1075,27 +1117,46 @@ func (s *Service) listenTo(ctx context.Context, t source.Track) (heard, bool) {
 	return found, true
 }
 
-// keep links the cache entries written since start into the track's folder
-// in keptDir, so refreshKept can protect them from the 90-day prune of the
-// lyrics cache. Entries that were already cached before start are not captured.
-func (s *Service) keep(ref source.Ref, start time.Time) {
-	root := s.cacheDir()
+// cacheEntry is where dux-go's cache keeps a provider's answer to req, under
+// its cache folder. It doesn't say which files a lookup used, so this follows
+// its naming, and TestCacheEntriesAreNamedAsDuxGoNamesThem holds it to that.
+func cacheEntry(provider duxlyrics.Provider, req duxlyrics.Request) string {
+	fold := func(v string) string { return strings.Join(strings.Fields(strings.ToLower(v)), " ") }
+	seconds := max(0, int(req.Duration.Round(time.Second)/time.Second))
+	name := hashed(fmt.Sprintf("lyrics/v7\n%s\n%s\n%s\n%d", fold(req.Artist), fold(req.Title), fold(req.Album), seconds))
+	if provider != duxlyrics.LRCLIB {
+		name = hashed(string(provider) + "\n" + name)
+	}
+	return filepath.Join(name[:2], name+".json")
+}
+
+// keep links the track's cache entries into its folder in keptDir, so
+// refreshKept can protect them from the 90-day prune of the lyrics cache.
+func (s *Service) keep(ctx context.Context, t source.Track) {
+	if !s.enabled() {
+		return
+	}
+	ref := t.Ref()
 	dir := filepath.Join(s.keptDir(), hashed(ref.Library+":"+ref.ID))
-	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || filepath.Ext(path) != ".json" {
-			return nil
+	req, serverID := s.request(ctx, t, s.providers.enabled())
+	ids := slices.Clone(req.Providers)
+	if serverID != "" {
+		ids = append(ids, serverID)
+	}
+	for _, id := range ids {
+		for _, r := range attempts(req, t.Album) {
+			rel := cacheEntry(id, r)
+			path := filepath.Join(s.cacheDir(), rel)
+			if _, err := os.Stat(path); err != nil {
+				continue
+			}
+			to := filepath.Join(dir, rel)
+			if err := os.MkdirAll(filepath.Dir(to), 0o755); err == nil {
+				_ = os.Remove(to)
+				_ = os.Link(path, to)
+			}
 		}
-		if info, err := d.Info(); err != nil || info.ModTime().Before(start) {
-			return nil
-		}
-		rel, _ := filepath.Rel(root, path)
-		to := filepath.Join(dir, rel)
-		if err := os.MkdirAll(filepath.Dir(to), 0o755); err == nil {
-			_ = os.Remove(to)
-			_ = os.Link(path, to)
-		}
-		return nil
-	})
+	}
 	if _, err := os.Stat(dir); err == nil {
 		data, _ := json.Marshal(ref)
 		_ = os.WriteFile(filepath.Join(dir, keptRef), data, 0o600)
@@ -1151,7 +1212,8 @@ func (s *Service) refreshKept() {
 // and the track on screen can now be fitted. Others are fitted when they play,
 // so a large download doesn't decode every track.
 func (s *Service) Stored(ctx context.Context, t source.Track) {
-	defer s.keep(t.Ref(), time.Now())
+	// Last, when the lookups below have written their entries.
+	defer s.keep(ctx, t)
 	if !s.enabled() || s.isChosen(key(&t)) {
 		return
 	}
@@ -1212,6 +1274,10 @@ func (s *Service) gather(ctx context.Context, client *duxlyrics.Client, t source
 		}()
 	}
 	wg.Wait()
+	if res := s.fileLyrics(ctx, t, req.FileURL); res != nil {
+		results = append([]*duxlyrics.Result{res}, results...)
+		loose = append([]*duxlyrics.Result{nil}, loose...)
+	}
 	isNil := func(r *duxlyrics.Result) bool { return r == nil }
 	return slices.DeleteFunc(results, isNil), slices.DeleteFunc(loose, isNil)
 }

@@ -44,7 +44,10 @@ type prefetch struct {
 	cur                         source.Ref
 	partial, noCopy, copyFailed bool
 	// copying are the tracks whose audio is being copied from the player.
-	copying   map[source.Ref]bool
+	copying map[source.Ref]bool
+	// leaving are the tracks whose copies left the buffer, until those are
+	// released.
+	leaving   map[source.Ref]chan struct{}
 	onMetered bool
 	metered   bool
 	// watch starts the metered watch once, when something first depends on it.
@@ -222,13 +225,12 @@ func (c *Cache) setWindow(ctx context.Context, cur *source.Track, next []source.
 			c.pre.buf[ref] = &buffered{track: t, done: make(chan struct{})}
 		}
 	}
-	var gone []*buffered
 	// The next track doesn't wait behind the download of one further off.
 	if len(ahead) > 0 && !c.pre.buf[ahead[0]].started {
 		for _, ref := range ahead[1:] {
 			if b := c.pre.buf[ref]; b.started && !b.ready && !b.failed && !b.loaded {
 				b.cancel()
-				gone = append(gone, b)
+				c.letGo(ctx, b)
 				c.pre.buf[ref] = &buffered{track: b.track, done: make(chan struct{})}
 			}
 		}
@@ -246,13 +248,10 @@ func (c *Cache) setWindow(ctx context.Context, cur *source.Track, next []source.
 			close(b.done)
 			continue
 		}
-		gone = append(gone, b)
+		c.letGo(ctx, b)
 	}
 	c.pre.ahead = ahead
 	c.mu.Unlock()
-	for _, b := range gone {
-		c.Spawn(func() { c.release(ctx, b) })
-	}
 	if len(past) > 0 {
 		c.Spawn(func() { c.settle(c.ctx, past) })
 	}
@@ -277,6 +276,36 @@ func (c *Cache) settle(ctx context.Context, libs map[string]bool) {
 	}
 	if err := c.evict(ctx, source.Ref{}, false); err != nil {
 		log.Warnf("cache: %v", err)
+	}
+}
+
+// letGo releases b in the background; mu held.
+func (c *Cache) letGo(ctx context.Context, b *buffered) {
+	ref, released := b.track.Ref(), make(chan struct{})
+	c.pre.leaving[ref] = released
+	c.Spawn(func() {
+		c.release(ctx, b)
+		c.mu.Lock()
+		if c.pre.leaving[ref] == released {
+			delete(c.pre.leaving, ref)
+		}
+		c.mu.Unlock()
+		close(released)
+	})
+}
+
+// awaitRelease waits until a copy of ref that left the buffer is taken into the
+// cache or deleted.
+func (c *Cache) awaitRelease(ctx context.Context, ref source.Ref) {
+	c.mu.Lock()
+	released := c.pre.leaving[ref]
+	c.mu.Unlock()
+	if released == nil {
+		return
+	}
+	select {
+	case <-released:
+	case <-ctx.Done():
 	}
 }
 
@@ -438,7 +467,7 @@ func (c *Cache) nextPrefetch(ctx context.Context) (next *buffered, bctx context.
 			used -= b.size
 			c.pre.buf[c.pre.ahead[i]] = &buffered{track: b.track, done: make(chan struct{})}
 			c.changes.Add(1)
-			c.Spawn(func() { c.release(c.ctx, b) })
+			c.letGo(c.ctx, b)
 		}
 	}
 	if used >= budget {

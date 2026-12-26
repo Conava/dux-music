@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -11,9 +13,6 @@ import qs.Widgets
 SettingsPage {
     id: root
 
-    readonly property var keyProviders: (SettingsService.artistInfo.providers ?? []).filter(p => p.needsKey)
-    readonly property string onlineServices: (SettingsService.artistInfo.providers ?? []).map(p => p.name).join(", ")
-    property bool keysShown: false
     property string layoutStatus: ""
     property bool layoutStatusError: false
     // the file read for an import, waiting for the confirm dialog
@@ -41,6 +40,14 @@ SettingsPage {
         }
 
         SettingsToggleRow {
+            text: I18n.tr("Start at login", "general setting")
+            keywords: "autostart boot"
+            description: I18n.tr("Starts without a window.", "general setting description")
+            checked: SettingsService.settings.startAtLogin
+            onToggled: value => SettingsService.setSetting("startAtLogin", value)
+        }
+
+        SettingsToggleRow {
             text: I18n.tr("Show tray icon", "general setting")
             keywords: "system tray"
             description: SettingsService.trayKnown ? I18n.tr("Control playback from the system tray.", "general setting description") : PlayerService.unavailableText
@@ -51,66 +58,57 @@ SettingsPage {
     }
 
     SettingsCard {
-        title: I18n.tr("Artists", "navigation destination")
+        title: I18n.tr("Network", "general settings section label")
+
+        SettingsFieldRow {
+            id: proxyRow
+            readonly property string saved: SettingsService.settings.proxyUrl
+            function save() {
+                const address = field.text.trim();
+                if (address !== saved)
+                    SettingsService.setSetting("proxyUrl", address);
+            }
+            title: I18n.tr("Proxy", "general setting: proxy server address")
+            keywords: "http https socks5 vpn"
+            subtitle: I18n.tr("Empty uses the environment variables.", "general setting description")
+            field.placeholderText: "socks5://user@host:1080"
+            field.onEditingFinished: save()
+            onAccepted: save()
+            onSavedChanged: field.text = saved
+        }
+
+        SettingsFieldRow {
+            id: proxyPasswordRow
+            visible: SettingsService.settings.proxyUrl.indexOf("@") >= 0
+            title: I18n.tr("Proxy password", "general setting")
+            keywords: "http socks5 keyring"
+            subtitle: SettingsService.proxyPassword ? I18n.tr("Stored in the system keyring", "password field state") : I18n.tr("No password set", "password field state")
+            field.echoMode: TextInput.Password
+            field.showPasswordToggle: true
+            onAccepted: {
+                if (field.text === "")
+                    return;
+                SettingsService.setProxyPassword(field.text);
+                field.text = "";
+            }
+
+            DActionButton {
+                visible: SettingsService.proxyPassword
+                anchors.verticalCenter: parent?.verticalCenter
+                iconName: "delete"
+                tooltipText: I18n.tr("Remove password", "proxy password action")
+                Accessible.name: tooltipText
+                onClicked: SettingsService.setProxyPassword("")
+            }
+        }
 
         SettingsToggleRow {
-            text: I18n.tr("Look up artist info online", "general setting")
-            keywords: "biography image"
-            description: SettingsService.artistInfoKnown ? I18n.tr("Sends artist names to %1 for images and biographies.", "general setting description, %1 lists online services").arg(root.onlineServices) : PlayerService.unavailableText
-            enabled: SettingsService.artistInfoKnown
-            checked: SettingsService.settings.artistInfoOnline
-            onToggled: value => SettingsService.setSetting("artistInfoOnline", value)
-        }
-
-        SettingsRow {
-            visible: root.keyProviders.length > 0
-            unavailableReason: SettingsService.artistInfoKnown ? "" : PlayerService.unavailableText
-            enabled: SettingsService.settings.artistInfoOnline
-            title: I18n.tr("API keys", "general setting: keys for online artist info services")
-            keywords: "fanart"
-            subtitle: I18n.tr("Required by some services.", "general setting description")
-            clickable: true
-            Accessible.checkable: true
-            Accessible.checked: root.keysShown
-            onClicked: root.keysShown = !root.keysShown
-
-            DIcon {
-                anchors.verticalCenter: parent.verticalCenter
-                name: root.keysShown ? "expand_less" : "expand_more"
-                size: Theme.iconSize
-                color: Theme.surfaceVariantText
-            }
-        }
-
-        Repeater {
-            model: root.keysShown ? root.keyProviders : []
-
-            SettingsFieldRow {
-                id: keyRow
-                required property var modelData
-                width: parent?.width ?? 0
-                enabled: SettingsService.settings.artistInfoOnline
-                title: modelData.name
-                subtitle: modelData.hasKey ? I18n.tr("Key stored in the system keyring", "artist info API key state") : I18n.tr("No key set", "artist info API key state")
-                field.echoMode: TextInput.Password
-                field.showPasswordToggle: true
-                field.placeholderText: I18n.tr("API key", "API key field")
-                onAccepted: {
-                    if (field.text.trim() === "")
-                        return;
-                    SettingsService.setArtistInfoKey(modelData.id, field.text.trim());
-                    field.text = "";
-                }
-
-                DActionButton {
-                    visible: keyRow.modelData.hasKey
-                    anchors.verticalCenter: parent?.verticalCenter
-                    iconName: "delete"
-                    tooltipText: I18n.tr("Remove key", "artist info API key action")
-                    Accessible.name: tooltipText
-                    onClicked: SettingsService.setArtistInfoKey(keyRow.modelData.id, "")
-                }
-            }
+            text: I18n.tr("Skip proxy at home", "general setting: reach the home network directly")
+            keywords: "local network lan bypass"
+            description: enabled ? "" : I18n.tr("Set a proxy address first.", "why a proxy setting is unavailable")
+            enabled: SettingsService.settings.proxyUrl !== ""
+            checked: SettingsService.settings.proxyBypassLocal
+            onToggled: value => SettingsService.setSetting("proxyBypassLocal", value)
         }
     }
 
@@ -239,75 +237,77 @@ SettingsPage {
                 text: I18n.tr("Reset", "button that restores the defaults")
                 backgroundColor: "transparent"
                 textColor: Theme.error
-                onClicked: resetAllDialog.ask()
+                onClicked: (resetAllDialog.get() as ConfirmDialog).ask()
             }
         }
     }
 
-    SettingsCard {
-        title: I18n.tr("Keyboard shortcuts", "general settings section label")
-        keywords: "keybinds hotkeys keys"
+    SettingsSection {
+        SettingsCard {
+            title: I18n.tr("Keyboard shortcuts", "general settings section label")
+            keywords: "keybinds hotkeys keys"
 
-        Repeater {
-            model: ["searchPage", "searchAll"]
+            Repeater {
+                model: ["searchPage", "searchAll"]
 
-            SettingsRow {
-                id: shortcutRow
-                required property string modelData
-                // why the last combination was refused; cleared by the next try
-                property string problem: ""
-                title: UiConfig.shortcutLabel(modelData)
-                keywords: UiConfig.shortcut(modelData)
-                subtitle: problem
-                subtitleColor: Theme.error
+                SettingsRow {
+                    id: shortcutRow
+                    required property string modelData
+                    // why the last combination was refused; cleared by the next try
+                    property string problem: ""
+                    title: UiConfig.shortcutLabel(modelData)
+                    keywords: UiConfig.shortcut(modelData)
+                    subtitle: problem
+                    subtitleColor: Theme.error
 
-                DKeySequenceField {
-                    id: keyField
-                    anchors.verticalCenter: parent.verticalCenter
-                    sequence: UiConfig.shortcut(shortcutRow.modelData)
-                    Accessible.description: shortcutRow.title
-                    onCaptured: sequence => {
-                        shortcutRow.problem = UiConfig.setShortcut(shortcutRow.modelData, sequence);
-                        if (shortcutRow.problem !== "")
-                            keyField.shake();
+                    DKeySequenceField {
+                        id: keyField
+                        anchors.verticalCenter: parent.verticalCenter
+                        sequence: UiConfig.shortcut(shortcutRow.modelData)
+                        Accessible.description: shortcutRow.title
+                        onCaptured: sequence => {
+                            shortcutRow.problem = UiConfig.setShortcut(shortcutRow.modelData, sequence);
+                            if (shortcutRow.problem !== "")
+                                keyField.shake();
+                        }
+                    }
+
+                    DActionButton {
+                        anchors.verticalCenter: parent.verticalCenter
+                        iconName: "restart_alt"
+                        visible: UiConfig.shortcut(shortcutRow.modelData) !== UiConfig.shortcutDefaults[shortcutRow.modelData]
+                        tooltipText: I18n.tr("Reset to %1", "keyboard shortcut reset button, %1 is the default combination").arg(UiConfig.shortcutDefaults[shortcutRow.modelData])
+                        Accessible.name: tooltipText
+                        onClicked: shortcutRow.problem = UiConfig.setShortcut(shortcutRow.modelData, UiConfig.shortcutDefaults[shortcutRow.modelData])
                     }
                 }
-
-                DActionButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    iconName: "restart_alt"
-                    visible: UiConfig.shortcut(shortcutRow.modelData) !== UiConfig.shortcutDefaults[shortcutRow.modelData]
-                    tooltipText: I18n.tr("Reset to %1", "keyboard shortcut reset button, %1 is the default combination").arg(UiConfig.shortcutDefaults[shortcutRow.modelData])
-                    Accessible.name: tooltipText
-                    onClicked: shortcutRow.problem = UiConfig.setShortcut(shortcutRow.modelData, UiConfig.shortcutDefaults[shortcutRow.modelData])
-                }
             }
-        }
 
-        // the fixed keys; MainWindow.qml's Shortcuts are the source of truth
-        FixedKeyRow {
-            title: I18n.tr("Play or pause", "fixed keyboard shortcut")
-            keys: ["Space", "Ctrl+Space"]
-        }
-        FixedKeyRow {
-            title: I18n.tr("Seek 5 seconds", "fixed keyboard shortcut")
-            keys: ["Left", "Right"]
-        }
-        FixedKeyRow {
-            title: I18n.tr("Previous or next track", "fixed keyboard shortcut")
-            keys: ["Ctrl+Left", "Ctrl+Right"]
-        }
-        FixedKeyRow {
-            title: I18n.tr("Open or close full view", "fixed keyboard shortcut")
-            keys: ["F"]
-        }
-        FixedKeyRow {
-            title: I18n.tr("Back or forward", "fixed keyboard shortcut")
-            keys: ["Alt+Left", "Alt+Right"]
-        }
-        FixedKeyRow {
-            title: I18n.tr("Settings", "fixed keyboard shortcut")
-            keys: ["Ctrl+,"]
+            // the fixed keys; MainWindow.qml's Shortcuts are the source of truth
+            FixedKeyRow {
+                title: I18n.tr("Play or pause", "fixed keyboard shortcut")
+                keys: ["Space", "Ctrl+Space"]
+            }
+            FixedKeyRow {
+                title: I18n.tr("Seek 5 seconds", "fixed keyboard shortcut")
+                keys: ["Left", "Right"]
+            }
+            FixedKeyRow {
+                title: I18n.tr("Previous or next track", "fixed keyboard shortcut")
+                keys: ["Ctrl+Left", "Ctrl+Right"]
+            }
+            FixedKeyRow {
+                title: I18n.tr("Open or close full view", "fixed keyboard shortcut")
+                keys: ["F"]
+            }
+            FixedKeyRow {
+                title: I18n.tr("Back or forward", "fixed keyboard shortcut")
+                keys: ["Alt+Left", "Alt+Right"]
+            }
+            FixedKeyRow {
+                title: I18n.tr("Settings", "fixed keyboard shortcut")
+                keys: ["Ctrl+,"]
+            }
         }
     }
 
@@ -373,7 +373,7 @@ SettingsPage {
         blockLoading: false
         onLoaded: {
             root.pendingLayout = text();
-            importDialog.ask();
+            (importDialog.get() as ConfirmDialog).ask();
         }
         onLoadFailed: root.setStatus(I18n.tr("Couldn't read the layout file", "layout import failed"), true)
     }
@@ -412,32 +412,38 @@ SettingsPage {
         onFileSelected: path => root.exportLayout(path)
     }
 
-    ConfirmDialog {
+    OnDemand {
         id: importDialog
-        host: root
-        title: I18n.tr("Replace the layout?", "layout import confirmation title")
-        supportingText: I18n.tr("Replaces all customization with the file's layout.", "layout import confirmation")
-        confirmText: I18n.tr("Replace", "layout import confirm button")
-        onConfirmed: {
-            const problem = UiConfig.importLayout(root.pendingLayout);
-            root.pendingLayout = "";
-            if (problem === "")
-                root.setStatus(I18n.tr("Layout imported", "layout import status"), false);
-            else
-                root.setStatus(I18n.tr("Couldn't import the layout: %1", "layout import failed, %1 is the reason").arg(problem), true);
+
+        ConfirmDialog {
+            host: root
+            title: I18n.tr("Replace the layout?", "layout import confirmation title")
+            supportingText: I18n.tr("Replaces all customization with the file's layout.", "layout import confirmation")
+            confirmText: I18n.tr("Replace", "layout import confirm button")
+            onConfirmed: {
+                const problem = UiConfig.importLayout(root.pendingLayout);
+                root.pendingLayout = "";
+                if (problem === "")
+                    root.setStatus(I18n.tr("Layout imported", "layout import status"), false);
+                else
+                    root.setStatus(I18n.tr("Couldn't import the layout: %1", "layout import failed, %1 is the reason").arg(problem), true);
+            }
+            onRejected: root.pendingLayout = ""
         }
-        onRejected: root.pendingLayout = ""
     }
 
-    ConfirmDialog {
+    OnDemand {
         id: resetAllDialog
-        host: root
-        title: I18n.tr("Reset all customization?", "reset all customization confirmation title")
-        supportingText: I18n.tr("Resets now playing, pages, rows and menus, home and navigation. Custom pages are kept.", "reset all customization confirmation")
-        confirmText: I18n.tr("Reset", "button that restores the defaults")
-        onConfirmed: {
-            UiConfig.resetAll();
-            root.setStatus("", false);
+
+        ConfirmDialog {
+            host: root
+            title: I18n.tr("Reset all customization?", "reset all customization confirmation title")
+            supportingText: I18n.tr("Resets now playing, pages, rows and menus, home and navigation. Custom pages are kept.", "reset all customization confirmation")
+            confirmText: I18n.tr("Reset", "button that restores the defaults")
+            onConfirmed: {
+                UiConfig.resetAll();
+                root.setStatus("", false);
+            }
         }
     }
 }

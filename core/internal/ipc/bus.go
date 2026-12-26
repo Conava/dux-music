@@ -41,6 +41,29 @@ func (b *Bus) On(ctx context.Context, fn func(topic string, data any), topics ..
 	go l.run(ctx, fn)
 }
 
+// Keep is On for events that must not be lost: none is dropped, and stop
+// returns once all published so far were passed to fn. The pile is unbounded,
+// so it is for rare events only.
+func (b *Bus) Keep(fn func(topic string, data any), topics ...string) (stop func()) {
+	l := &listener{wake: make(chan struct{}, 1), keep: true}
+	b.mu.Lock()
+	for _, t := range topics {
+		b.on[t] = append(b.on[t], l)
+	}
+	b.mu.Unlock()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		l.run(ctx, fn)
+		l.deliver(fn)
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
+}
+
 type event struct {
 	topic string
 	data  any
@@ -54,12 +77,13 @@ type listener struct {
 	mu       sync.Mutex
 	pending  []event
 	dropping bool
+	keep     bool
 	wake     chan struct{}
 }
 
 func (l *listener) push(ev event) {
 	l.mu.Lock()
-	if len(l.pending) < maxPending {
+	if l.keep || len(l.pending) < maxPending {
 		l.pending = append(l.pending, ev)
 	} else if !l.dropping {
 		l.dropping = true
@@ -79,12 +103,16 @@ func (l *listener) run(ctx context.Context, fn func(string, any)) {
 			return
 		case <-l.wake:
 		}
-		l.mu.Lock()
-		evs := l.pending
-		l.pending, l.dropping = nil, false
-		l.mu.Unlock()
-		for _, ev := range evs {
-			fn(ev.topic, ev.data)
-		}
+		l.deliver(fn)
+	}
+}
+
+func (l *listener) deliver(fn func(string, any)) {
+	l.mu.Lock()
+	evs := l.pending
+	l.pending, l.dropping = nil, false
+	l.mu.Unlock()
+	for _, ev := range evs {
+		fn(ev.topic, ev.data)
 	}
 }

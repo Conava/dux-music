@@ -4,7 +4,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 
 WindowDialog {
     id: root
@@ -23,9 +22,12 @@ WindowDialog {
     readonly property bool valid: nameField.text.trim() !== ""
     // tracks the new playlist starts with (from Add to playlist)
     property var tracks: []
+    // Router.playlistPickReason of those tracks
+    property string reason: ""
 
-    function show(initialTracks) {
+    function show(initialTracks, why) {
         tracks = initialTracks ?? [];
+        reason = why ?? "";
         nameField.text = "";
         placeGroup.currentIndex = 0;
         opened = true;
@@ -40,7 +42,7 @@ WindowDialog {
         PlaylistService.createPlaylist(nameField.text.trim(), libraryId, id => {
             if (picked.length === 0)
                 Router.go("playlist", id);
-        }, picked);
+        }, picked, reason);
         if (libraryId !== "")
             CatalogService.reportSkipped(picked.filter(t => t.library !== libraryId).length);
         opened = false;

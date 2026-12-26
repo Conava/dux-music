@@ -6,7 +6,7 @@ const assert = require("assert");
 const source = fs.readFileSync(path.join(__dirname, "../Common/Setup.js"), "utf8").replace(".pragma library", "");
 const S = new Function(source + "; return { steps, wanted, reachable, styleOf, stylePatch, shelfLook, syncList, startNavigation };")();
 
-assert.deepStrictEqual(S.steps, ["libraries", "pages", "appearance", "dependencies", "playback"]);
+assert.deepStrictEqual(S.steps, ["libraries", "online", "pages", "appearance", "dependencies", "playback"]);
 
 // wanted: only a loaded, empty list opens the setup
 for (const [loaded, count, want] of [[false, 0, false], [false, 3, false], [true, 0, true], [true, 1, false]])
@@ -15,8 +15,8 @@ for (const [loaded, count, want] of [[false, 0, false], [false, 3, false], [true
 // reachable: Back always, forward only with a library, never the current step or out of range
 for (const [from, to, count, want] of [
     [0, 1, 0, false], [0, 1, 1, true], [0, 4, 2, true], [0, 4, 0, false],
-    [3, 1, 0, true], [4, 0, 0, true], [2, 2, 5, false],
-    [-1, 1, 1, false], [0, 5, 1, false], [2, -1, 1, false], [5, 0, 1, false]
+    [3, 1, 0, true], [5, 0, 0, true], [2, 2, 5, false],
+    [-1, 1, 1, false], [0, 6, 1, false], [2, -1, 1, false], [6, 0, 1, false]
 ])
     assert.strictEqual(S.reachable(from, to, count), want, `reachable ${from} ${to} ${count}`);
 

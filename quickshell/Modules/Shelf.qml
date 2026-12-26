@@ -25,12 +25,16 @@ Column {
             "id": shelf.options.source ?? ""
         })
     readonly property var savedView: source.type === "view" ? UiConfig.effective.savedViews.find(v => v.id === source.id) ?? null : null
-    // a recommendation or service shelf: [{type, item}] of its feed, mixed kinds, filled once the library answers
-    property var feedItems: []
+    // a recommendation, service or suggested shelf: [{type, item}] of its feed, mixed kinds, filled once it is answered
+    property var feedAll: []
+    // without the artists hidden from suggestions
+    readonly property var feedItems: suggests ? feedAll.filter(e => !RecommendationService.hides(e.type, e.item)) : feedAll
     property bool feedLoaded: false
     readonly property bool recommended: source.type === "recommendation"
     readonly property bool service: source.type === "serviceShelf"
-    readonly property bool mixed: recommended || service
+    // the app's own suggestions
+    readonly property bool suggested: source.type === "suggested"
+    readonly property bool mixed: recommended || service || suggested
     readonly property string serviceLibrary: service ? OnlineCatalogService.homeShelfLibrary(source.id) : ""
     // New releases and Trending of a library without Home shelves (signed out) come from its Explore answer
     readonly property string exploreLibrary: service && serviceLibrary === "" && Catalog.exploreEntries(shelf.options.shelf ?? "", null) !== null && OnlineCatalogService.exploreLibraries.some(l => l.id === source.id) ? source.id : ""
@@ -55,6 +59,7 @@ Column {
             return UiConfig.kindOf(savedView?.type ?? "albums");
         case "recommendation":
         case "serviceShelf":
+        case "suggested":
             return feedItems.length > 0 && feedItems.every(e => e.type === "track") ? "track" : "album";
         }
         return "album";
@@ -90,7 +95,7 @@ Column {
         case "mostPlayed":
             return PlayerService.mostPlayed();
         case "recentlyAdded":
-            return PlayerService.visibleAlbums().sort((a, b) => b.added - a.added);
+            return Catalog.mergeSort(PlayerService.visibleAlbums(), (a, b) => b.added - a.added);
         case "favoriteAlbums":
             return PlayerService.visibleAlbums().filter(a => a.favorite);
         case "playlists":
@@ -111,6 +116,7 @@ Column {
             });
         case "recommendation":
         case "serviceShelf":
+        case "suggested":
             return feedItems.map(e => e.item);
         case "view":
             {
@@ -125,7 +131,6 @@ Column {
         return [];
     }
     readonly property var lines: (savedView ? UiConfig.savedViewOptions(savedView) : UiConfig.pageOptions(kind + "s", "")).lines
-    readonly property var lineOptions: (savedView ? UiConfig.savedViewOptions(savedView) : UiConfig.pageOptions(kind + "s", "")).lineOptions ?? ({})
     // recommendation and service shelves mix kinds, each item with its own kind's lines
     function kindAt(index) {
         return mixed ? feedItems[index]?.type ?? "album" : kind;
@@ -133,10 +138,6 @@ Column {
 
     function linesAt(index) {
         return mixed ? UiConfig.pageOptions(kindAt(index) + "s", "").lines : lines;
-    }
-
-    function lineOptionsAt(index) {
-        return mixed ? UiConfig.pageOptions(kindAt(index) + "s", "").lineOptions ?? ({}) : lineOptions;
     }
 
     // A recommendation or service shelf is there from the first frame, in its place and at its final size with
@@ -153,7 +154,7 @@ Column {
         const fade = feedWaiting && entries.length > 0 && Theme.animationsEnabled;
         if (fade)
             reveal = 0;
-        feedItems = entries;
+        feedAll = entries;
         feedWaiting = false;
         if (fade)
             revealIn.restart();
@@ -199,8 +200,8 @@ Column {
     // a hidden item leaves a shelf that shows it at once
     readonly property int hiddenCount: SettingsData.hiddenItems.length
     onHiddenCountChanged: {
-        if (feedItems.length > 0)
-            feedItems = Hidden.entries(OnlineCatalogService.hidden, feedItems);
+        if (feedAll.length > 0)
+            feedAll = Hidden.entries(OnlineCatalogService.hidden, feedAll);
     }
 
     function loadFeed() {
@@ -243,7 +244,7 @@ Column {
         serviceAskedOf = serviceLibrary;
         const library = serviceLibrary;
         const wanted = shelf.options.shelf ?? "";
-        feedItems = [];
+        feedAll = [];
         feedWaiting = false;
         if (library === "")
             return;
@@ -253,7 +254,7 @@ Column {
         const have = releases ? OnlineCatalogService.knownOwned(library) : null;
         // without what the user has, the last answer would show albums that are about to leave
         if (known && (!releases || have)) {
-            feedItems = releases ? composeReleases(known, OnlineCatalogService.knownHomeShelf(library, "new-releases"), have) : entriesOf(known);
+            feedAll = releases ? composeReleases(known, OnlineCatalogService.knownHomeShelf(library, "new-releases"), have) : entriesOf(known);
         } else {
             // empty last time: no room until the answer says otherwise
             feedWaiting = !SettingsData.shelfKnownEmpty(library, wanted);
@@ -293,7 +294,7 @@ Column {
         exploreAskedOf = exploreLibrary;
         const library = exploreLibrary;
         const wanted = shelf.options.shelf ?? "";
-        feedItems = [];
+        feedAll = [];
         feedWaiting = false;
         if (library === "")
             return;
@@ -320,6 +321,21 @@ Column {
             loadExplore();
     }
 
+    readonly property string ownId: suggested ? shelf.options.shelf ?? "" : ""
+    readonly property var own: suggested ? RecommendationService.shelf(ownId) : null
+    readonly property bool ownExpected: suggested && RecommendationService.expects(ownId)
+    onOwnExpectedChanged: loadOwn()
+    onOwnChanged: loadOwn()
+
+    function loadOwn() {
+        if (!suggested)
+            return;
+        if (own === null && ownExpected)
+            feedWaiting = true;
+        else
+            arrive(own?.items ?? []);
+    }
+
     NumberAnimation {
         id: revealIn
         target: root
@@ -334,7 +350,10 @@ Column {
     readonly property string layout: shelf.options.layout ?? "carousel"
     readonly property string size: shelf.options.size ?? "m"
     readonly property real tileWidth: size === "s" ? PlayerMetrics.tileSizeS : size === "l" ? PlayerMetrics.tileSizeL : PlayerMetrics.shelfArtSize
-    readonly property real captionHeight: size === "l" ? PlayerMetrics.gridCaptionHeightL : PlayerMetrics.gridCaptionHeight
+    // the app's own suggestions say why they are here
+    readonly property bool explained: suggested
+    readonly property real reasonHeight: explained ? PlayerMetrics.tileReasonHeight : 0
+    readonly property real captionHeight: (size === "l" ? PlayerMetrics.gridCaptionHeightL : PlayerMetrics.gridCaptionHeight) + reasonHeight
     // a ranked list is numbered, so it holds its rows whatever the size
     readonly property bool ranked: layout === "ranked"
     // the play count is a cell of the row, as wide as the widest count shown
@@ -376,8 +395,8 @@ Column {
     readonly property int listCount: listed ? Math.min(items.length, listLimit * listColumns) : 0
     // a lead tile as tall as the two rows of small tiles beside it; a shelf too narrow for both gives the lead less
     readonly property real smallTileWidth: PlayerMetrics.tileSizeS + PlayerMetrics.tileInset * 2
-    readonly property real smallColumnHeight: (smallTileWidth + PlayerMetrics.gridCaptionHeight) * 2 + Theme.spacingXS
-    readonly property real leadFullWidth: smallColumnHeight - PlayerMetrics.gridCaptionHeightL
+    readonly property real smallColumnHeight: (smallTileWidth + PlayerMetrics.gridCaptionHeight + reasonHeight) * 2 + Theme.spacingXS
+    readonly property real leadFullWidth: smallColumnHeight - PlayerMetrics.gridCaptionHeightL - reasonHeight
     readonly property real leadWidth: Math.max(smallTileWidth, Math.min(leadFullWidth, leadList.width - smallTileWidth - Theme.spacingXS))
     readonly property string leadSize: leadWidth - PlayerMetrics.tileInset * 2 >= PlayerMetrics.shelfArtSize ? "l" : "m"
     readonly property CountWidth leadCountWidth: CountWidth {
@@ -425,6 +444,7 @@ Column {
         case "playlists":
             return UiConfig.playlistsRoute() === "collection" ? ["collection", "", "playlists"] : ["playlists", ""];
         case "recommendation":
+        case "suggested":
             return null;
         case "serviceShelf":
             if (exploreLibrary !== "")
@@ -445,7 +465,15 @@ Column {
         return ["albums", ""];
     }
 
-    readonly property var playContext: {
+    readonly property string shelfId: Catalog.shelfId(shelf)
+    // a service's own shelves and feeds; a feed's title says whether it is one, so it waits for that
+    readonly property string feedTitle: recommended ? OnlineCatalogService.recommendationTitle(source.id, feed) : ""
+    readonly property bool suggests: service || suggested || feedTitle !== "" && !Catalog.ownHistoryFeed(feed, feedTitle)
+    // what a play from this shelf is, and that it came from here
+    readonly property var playContext: Object.assign({
+        "shelf": shelfId
+    }, sourceContext)
+    readonly property var sourceContext: {
         switch (source.type) {
         case "favoriteTracks":
             return {
@@ -475,15 +503,20 @@ Column {
     readonly property bool shuffleable: mixed ? kind === "track" : source.type !== "continue" && (kind === "track" || kind === "album")
 
     function play(index) {
+        SuggestionService.act("played", shelfId, kindAt(index), items[index]);
         if (mixed) {
             const tracks = items.filter((_, i) => kindAt(i) === "track");
+            SuggestionService.queued(shelfId, tracks);
             PlayerService.playTracks(PlayerService.refsOf(tracks), tracks.indexOf(items[index]), playContext);
             return;
         }
         if (kind === "track" && savedView && UiConfig.savedViewOptions(savedView).click === "one")
             PlayerService.playTracks(PlayerService.refsOf([items[index]]), 0, playContext);
-        else
+        else {
+            if (kind === "track")
+                SuggestionService.queued(shelfId, items);
             PlayerService.playTracks(PlayerService.refsOf(items), index, playContext);
+        }
     }
 
     // An album shelf shuffles the tracks of the albums it shows (up to shownLimit), one
@@ -519,6 +552,13 @@ Column {
     spacing: Theme.spacingS
     readonly property bool hasContent: source.type === "continue" || items.length > 0 || waiting
     visible: hasContent
+
+    readonly property SeenArea _seen: SeenArea {
+        area: root
+        shelfId: root.suggests ? root.shelfId : ""
+        entries: root.items
+        view: !root.suggests ? null : carouselList.used ? carouselList : leadList.used ? leadList : null
+    }
 
     // the header and tiles bleed into the page padding so their labels and art line up with the page title
     ShelfHeader {
@@ -575,7 +615,8 @@ Column {
             kind: root.kindAt(index)
             item: root.items[index] ?? ({})
             lines: root.linesAt(index)
-            lineOptions: root.lineOptionsAt(index)
+            shelfId: root.shelfId
+            explained: root.explained
             onActivated: root.play(index)
         }
     }
@@ -617,12 +658,13 @@ Column {
                 kind: root.kindAt(cell.upper)
                 item: root.items[cell.upper] ?? ({})
                 lines: root.linesAt(cell.upper)
-                lineOptions: root.lineOptionsAt(cell.upper)
+                shelfId: root.shelfId
+                explained: root.explained
                 onActivated: root.play(cell.upper)
             }
 
             Loader {
-                y: root.smallTileWidth + PlayerMetrics.gridCaptionHeight + Theme.spacingXS
+                y: root.smallTileWidth + PlayerMetrics.gridCaptionHeight + root.reasonHeight + Theme.spacingXS
                 width: cell.width
                 active: !cell.lead && cell.lower < root.leadCount
 
@@ -631,7 +673,8 @@ Column {
                     kind: root.kindAt(cell.lower)
                     item: root.items[cell.lower] ?? ({})
                     lines: root.linesAt(cell.lower)
-                    lineOptions: root.lineOptionsAt(cell.lower)
+                    shelfId: root.shelfId
+                    explained: root.explained
                     onActivated: root.play(cell.lower)
                 }
             }
@@ -666,7 +709,8 @@ Column {
                 kind: root.kindAt(index)
                 item: root.items[index] ?? ({})
                 lines: root.linesAt(index)
-                lineOptions: root.lineOptionsAt(index)
+                shelfId: root.shelfId
+                explained: root.explained
                 onActivated: root.play(index)
             }
         }
@@ -712,10 +756,11 @@ Column {
                                 track: rowLoader.modelData
                                 showArt: true
                                 shelfRow: true
+                                shelfId: root.shelfId
+                                explained: root.explained
                                 rank: root.ranked ? rowLoader.itemIndex + 1 : 0
                                 columnSpecs: root.ranked ? root.rankedCells : []
                                 lines: root.linesAt(rowLoader.itemIndex)
-                                lineOptions: root.lineOptionsAt(rowLoader.itemIndex)
                                 firstInGroup: rowLoader.index === 0
                                 lastInGroup: rowLoader.index === rows.count - 1
                                 onActivated: root.play(rowLoader.itemIndex)
@@ -725,10 +770,11 @@ Column {
                         Component {
                             id: mediaRow
                             MediaRow {
+                                shelfId: root.shelfId
+                                explained: root.explained
                                 kind: rowLoader.rowKind
                                 item: rowLoader.modelData
                                 lines: root.linesAt(rowLoader.itemIndex)
-                                lineOptions: root.lineOptionsAt(rowLoader.itemIndex)
                                 firstInGroup: rowLoader.index === 0
                                 lastInGroup: rowLoader.index === rows.count - 1
                             }
@@ -819,7 +865,7 @@ Column {
 
                         Item {
                             width: root.smallTileWidth
-                            height: root.smallTileWidth + PlayerMetrics.gridCaptionHeight
+                            height: root.smallTileWidth + PlayerMetrics.gridCaptionHeight + root.reasonHeight
 
                             WaitTile {
                                 artSize: PlayerMetrics.tileSizeS

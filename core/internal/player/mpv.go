@@ -23,6 +23,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
+	"github.com/Conava/dux-music/core/internal/capture"
 	"github.com/Conava/dux-music/core/internal/logtext"
 	"github.com/Conava/dux-music/core/internal/player/engine"
 )
@@ -260,18 +261,18 @@ func (c *conn) send(ctx context.Context, timeout time.Duration, req map[string]a
 	}
 }
 
-// process is a running mpv with its IPC connection, or the built-in
-// engine (cmd nil) answering the same IPC in-process.
+// process is a running mpv with its IPC connection, or the built-in engine
+// answering the same IPC in-process.
 type process struct {
-	cmd    *exec.Cmd
+	builtin bool
+	// signal reaches mpv's process; nil for the engine, which ends with conn.
+	signal func(os.Signal) error
 	conn   *conn
 	socket string
 	exited chan struct{}
 	// exitErr is how the process ended; read it after exited closes.
 	exitErr error
 }
-
-func (p *process) builtin() bool { return p.cmd == nil }
 
 // builtinOutput is where the built-in engine plays; tests replace it.
 var builtinOutput = func(ctx context.Context) (engine.Output, error) { return engine.Pulse(ctx) }
@@ -284,10 +285,10 @@ func startBuiltin(ctx context.Context, env []string) (*process, error) {
 		return nil, fmt.Errorf("%w: %w", errNoSound, err)
 	}
 	a, b := net.Pipe()
-	p := &process{exited: make(chan struct{})}
+	p := &process{builtin: true, exited: make(chan struct{})}
 	go func() {
 		defer close(p.exited)
-		p.exitErr = engine.Serve(a, out, env)
+		p.exitErr = engine.Serve(a, out, playEnv("", env))
 		if p.exitErr != nil {
 			log.Debugf("built-in player stopped: %v", p.exitErr)
 		}
@@ -379,18 +380,40 @@ func rejectsOption(ctx context.Context, binary, arg string) bool {
 	return errors.As(err, &exitErr) && exitErr.ExitCode() == 1 && ctx.Err() == nil
 }
 
+// playEnv is env plus the opt-out from WirePlumber's remembered target, which
+// would pin each new stream to the output a mixer once moved the app to, over
+// the default one. A process has one PIPEWIRE_PROPS, so env's or else the
+// inherited one is merged in.
+func playEnv(inherited string, env []string) []string {
+	const key = "PIPEWIRE_PROPS="
+	out, props := []string(nil), inherited
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, key); ok {
+			props = v
+		} else {
+			out = append(out, kv)
+		}
+	}
+	props = strings.TrimSpace(props)
+	if inner, ok := strings.CutPrefix(props, "{"); ok {
+		props = strings.TrimSpace(strings.TrimSuffix(inner, "}"))
+	}
+	if props != "" {
+		props += " "
+	}
+	return append(out, key+"{ state.restore-target = false "+props+"}")
+}
+
 func startProcess(ctx context.Context, binary, socket string, extra, env []string) (*process, error) {
 	_ = os.Remove(socket)
 	args := append(baseArgs(socket), extra...)
 	cmd := exec.Command(binary, args...)
-	if len(env) > 0 {
-		cmd.Env = append(os.Environ(), env...)
-	}
+	cmd.Env = append(os.Environ(), playEnv(os.Getenv("PIPEWIRE_PROPS"), env)...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM}
 	if err := StartLocked(cmd); err != nil {
 		return nil, fmt.Errorf("start mpv: %w", err)
 	}
-	p := &process{cmd: cmd, socket: socket, exited: make(chan struct{})}
+	p := &process{signal: cmd.Process.Signal, socket: socket, exited: make(chan struct{})}
 	go func() {
 		p.exitErr = cmd.Wait()
 		close(p.exited)
@@ -401,12 +424,21 @@ func startProcess(ctx context.Context, binary, socket string, extra, env []strin
 		p.kill()
 		return nil, err
 	}
+	if err := p.attach(ctx, nc); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+// attach takes over the connection to a started mpv and waits for its core;
+// it kills an mpv that doesn't answer.
+func (p *process) attach(ctx context.Context, nc net.Conn) error {
 	p.conn = newConn(nc, "mpv")
 	if _, err := p.conn.commandWithin(ctx, readyTimeout, "get_property", "mpv-version"); err != nil {
 		p.kill()
-		return nil, fmt.Errorf("mpv started but did not answer within %s: %w", readyTimeout, err)
+		return fmt.Errorf("mpv started but did not answer within %s: %w", readyTimeout, err)
 	}
-	return p, nil
+	return nil
 }
 
 // pipewireReachable says whether a PipeWire server answers where libpipewire
@@ -467,26 +499,39 @@ func StartLocked(cmd *exec.Cmd) error {
 	return <-errc
 }
 
+// kill ends the backend and returns once it is gone.
 func (p *process) kill() {
+	p.release()
+	p.wait()
+}
+
+// release closes the connection, frees the socket's path for the next mpv
+// and asks the backend to end. It doesn't block.
+func (p *process) release() {
 	if p.conn != nil {
 		p.conn.close()
 	}
-	if p.builtin() {
-		select {
-		case <-p.exited:
-		case <-time.After(2 * time.Second):
-			log.Warnf("built-in player did not stop")
-		}
-		return
+	if p.socket != "" {
+		_ = os.Remove(p.socket)
 	}
-	_ = p.cmd.Process.Signal(syscall.SIGTERM)
+	if p.signal != nil {
+		_ = p.signal(syscall.SIGTERM)
+	}
+}
+
+// wait follows release until the backend is gone, killing an mpv that takes
+// more than two seconds.
+func (p *process) wait() {
 	select {
 	case <-p.exited:
 	case <-time.After(2 * time.Second):
-		_ = p.cmd.Process.Kill()
+		if p.signal == nil {
+			log.Warnf("built-in player did not stop")
+			return
+		}
+		_ = p.signal(os.Kill)
 		<-p.exited
 	}
-	_ = os.Remove(p.socket)
 }
 
 // MinMPV is the oldest mpv the player is tested with.
@@ -499,7 +544,7 @@ func CheckMPV(ctx context.Context, binary string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, "--version")
-	var out limitedBuffer
+	out := capture.Head{Max: 4 << 10}
 	cmd.Stdout = &out
 	if err := cmd.Run(); err != nil {
 		return "", fmt.Errorf("%s --version: %w", binary, err)
@@ -516,14 +561,4 @@ func CheckMPV(ctx context.Context, binary string) (string, error) {
 		return version, fmt.Errorf("mpv %s is too old; dmusic needs %d.%d or newer", version, MinMPV[0], MinMPV[1])
 	}
 	return version, nil
-}
-
-// limitedBuffer keeps the first 4 KiB written to it.
-type limitedBuffer struct{ strings.Builder }
-
-func (b *limitedBuffer) Write(p []byte) (int, error) {
-	if room := 4<<10 - b.Len(); room > 0 {
-		b.Builder.Write(p[:min(len(p), room)])
-	}
-	return len(p), nil
 }

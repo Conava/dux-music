@@ -5,9 +5,9 @@ import Quickshell
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 import qs.Modules.Settings
 import "../Services/Catalog.js" as Catalog
+import "../Services/SearchPopup.js" as SearchPopup
 import "Settings/SettingsSearch.js" as SettingsSearch
 import "Settings/SettingsSearchIndex.js" as SettingsSearchIndex
 
@@ -88,7 +88,7 @@ Item {
 
     // online libraries are searched apart from the local ones, once typing has paused
     readonly property var catalogLibraries: OnlineCatalogService.catalogLibraries
-    readonly property bool catalogActive: catalogLibraries.length > 0 && queryLong && shownSections.indexOf("catalog") >= 0
+    readonly property bool catalogActive: catalogLibraries.length > 0 && queryLong && !SearchPopup.isLink(query) && SettingsService.settings.onlineSearch !== false && shownSections.indexOf("catalog") >= 0
     property var catalogResults: []
     property bool catalogLoading: false
     // an account change or the AI filter switched makes the online results ask again
@@ -110,16 +110,13 @@ Item {
 
     // the libraries' track rows shown: a few on the summary, all on the Tracks page
     readonly property var listedTracks: full ? (group === "tracks" ? tracks : []) : tracks.slice(0, summaryCount)
-    property var selectedIndexes: []
-    property int anchorIndex: -1
-    readonly property bool selecting: selectedIndexes.length > 0
-    readonly property var selectedSet: {
-        const set = {};
-        for (const i of selectedIndexes)
-            set[i] = true;
-        return set;
+    readonly property Selection selection: Selection {
+        items: root.listedTracks
+        keyOf: t => CatalogService.key(t)
     }
-    readonly property var selectedTracks: selectedIndexes.slice().sort((a, b) => a - b).map(i => listedTracks[i]).filter(t => t !== undefined)
+    readonly property var selectedIndexes: selection.indexes
+    readonly property bool selecting: selection.active
+    readonly property var selectedTracks: selectedIndexes.map(i => listedTracks[i]).filter(t => t !== undefined)
 
     // what Down and Enter in a search field reach, while this page is the one showing
     readonly property bool shown: visible && enabled
@@ -230,6 +227,7 @@ Item {
 
     // a click on the top result: the page of an album, artist or playlist; a track plays
     function openTop() {
+        SearchService.remember(query);
         const top = topResult;
         switch (top?.kind) {
         case undefined:
@@ -248,6 +246,7 @@ Item {
     }
 
     function playTop() {
+        SearchService.remember(query);
         const top = topResult;
         switch (top?.kind) {
         case undefined:
@@ -274,6 +273,7 @@ Item {
     // a row's modelData is a copy of the track, so it is found by library and id; an online track queues the tracks
     // its library found
     function playTrack(track) {
+        SearchService.remember(query);
         const queue = track.live ? onlineOf("tracks", track.library) : tracks;
         const at = queue.findIndex(t => t.library === track.library && t.id === track.id);
         PlayerService.playTracks(PlayerService.refsOf(queue), Math.max(0, at), {
@@ -451,29 +451,18 @@ Item {
     onListedTracksChanged: clearSelection()
 
     function clearSelection() {
-        selectedIndexes = [];
-        anchorIndex = -1;
+        selection.clear();
     }
 
     function select(index, modifiers) {
         Router.selectionOwner = root;
         selectionLayer.raise();
-        if (modifiers & Qt.ShiftModifier && anchorIndex >= 0) {
-            const low = Math.min(anchorIndex, index);
-            const high = Math.max(anchorIndex, index);
-            const next = selectedIndexes.filter(i => i < low || i > high);
-            for (let i = low; i <= high; i++)
-                next.push(i);
-            selectedIndexes = next;
-            return;
-        }
-        anchorIndex = index;
-        selectedIndexes = selectedSet[index] ? selectedIndexes.filter(i => i !== index) : selectedIndexes.concat([index]);
+        selection.select(index, modifiers & Qt.ShiftModifier);
     }
 
     function selectAll() {
         Router.selectionOwner = root;
-        selectedIndexes = listedTracks.map((_, i) => i);
+        selection.selectAll();
         selectionLayer.raise();
     }
 
@@ -508,6 +497,7 @@ Item {
     // the shell's launcher search: a pill on the chip surface, large text, the search icon and a clear button
     ScopedSearch {
         id: field
+        global: true
         anchors.top: header.bottom
         anchors.left: parent.left
         anchors.leftMargin: PlayerMetrics.pagePadding
@@ -571,7 +561,7 @@ Item {
             StyledText {
                 width: parent.width
                 visible: root.empty
-                text: root.query === "" ? I18n.tr("Search all enabled libraries.", "search page hint") : I18n.tr("Nothing matches \"%1\".", "search page empty result").arg(PlayerService.searchQuery)
+                text: root.query === "" || SearchPopup.isLink(root.query) ? I18n.tr("Search all enabled libraries.", "search page hint") : I18n.tr("Nothing matches \"%1\".", "search page empty result").arg(PlayerService.searchQuery)
                 font.pixelSize: Theme.fontSizeMedium
                 color: Theme.surfaceVariantText
                 horizontalAlignment: Text.AlignHCenter
@@ -597,7 +587,7 @@ Item {
                     visible: root.catalogLoading
                     spacing: Theme.spacingM
 
-                    DLoadingIndicator {
+                    LoadingIndicator {
                         anchors.verticalCenter: parent.verticalCenter
                         size: Theme.iconSizeLarge
                     }
@@ -713,13 +703,12 @@ Item {
                 TrackRow {
                     required property var modelData
                     required property int index
-                    readonly property bool inSelection: root.selectedSet[index] === true
+                    readonly property bool inSelection: root.selection.marked[index] === true
                     objectName: "searchTrackRow"
                     width: resultGroup.width
                     track: modelData
                     showArt: true
                     lines: root.options.lines
-                    lineOptions: root.options.lineOptions ?? ({})
                     selecting: root.selecting
                     selected: inSelection
                     actionTracks: inSelection && root.selectedIndexes.length > 1 ? root.selectedTracks : [modelData]
@@ -745,7 +734,6 @@ Item {
                     track: modelData
                     showArt: true
                     lines: root.options.lines
-                    lineOptions: root.options.lineOptions ?? ({})
                     firstInGroup: index === 0
                     lastInGroup: index === resultGroup.shownList.length - 1
                     onActivated: root.playTrack(modelData)
@@ -771,9 +759,9 @@ Item {
                     kind: resultGroup.searchGroup.slice(0, -1)
                     item: modelData
                     lines: tileOptions.lines
-                    lineOptions: tileOptions.lineOptions ?? ({})
                     // an online group names its service in the title
                     showLibrary: resultGroup.online === ""
+                    onActivated: SearchService.remember(root.query)
                 }
             }
         }

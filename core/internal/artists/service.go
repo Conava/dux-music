@@ -15,7 +15,6 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/keyring"
 	"github.com/Conava/dux-music/core/internal/playlists"
 	"github.com/Conava/dux-music/core/internal/source"
 )
@@ -60,9 +59,17 @@ func New(cfg Config) *Service {
 	return s
 }
 
+// MusicBrainzID is the id of the artist called name, "" when MusicBrainz has no sure match. It sends the name and
+// shares the one request a second with the artist pages; allowed is asked once
+// its turn has come, and when it says no, nothing is sent.
+func (s *Service) MusicBrainzID(ctx context.Context, name string, allowed func() bool) (string, error) {
+	return s.online.musicBrainzID(ctx, name, allowed)
+}
+
 func secretID(provider string) string { return "artistinfo-" + provider }
 
-// key is the user's API key for a provider, read from the keyring once.
+// key is the user's API key for a provider. It is read from the keyring until
+// that succeeds or says there is none, so unlocking it later is enough.
 func (s *Service) key(provider string) string {
 	s.mu.Lock()
 	k, ok := s.keys[provider]
@@ -71,8 +78,9 @@ func (s *Service) key(provider string) string {
 		return k
 	}
 	k, err := s.cfg.Secrets.Get(secretID(provider), "apiKey")
-	if errors.Is(err, keyring.ErrLocked) || errors.Is(err, keyring.ErrUnavailable) {
+	if err != nil && !errors.Is(err, source.ErrNoSecret) {
 		log.Warnf("artists: can't read the %s key: %v", provider, err)
+		return ""
 	}
 	s.mu.Lock()
 	s.keys[provider] = k

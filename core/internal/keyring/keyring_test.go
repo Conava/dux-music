@@ -3,7 +3,6 @@ package keyring
 import (
 	"errors"
 	"net"
-	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -16,10 +15,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
-func TestMain(m *testing.M) {
-	testenv.ShortTempDir()
-	os.Exit(m.Run())
-}
+func TestMain(m *testing.M) { testenv.Main(m) }
 
 type fakeService struct{ items map[string]string }
 
@@ -65,7 +61,7 @@ func TestMissingKeyring(t *testing.T) {
 
 // A bus that accepts and never answers must not hang the caller.
 func TestSilentBusTimesOut(t *testing.T) {
-	sock := filepath.Join(t.TempDir(), "bus")
+	sock := filepath.Join(testenv.SocketDir(t), "bus")
 	l, err := net.Listen("unix", sock)
 	require.NoError(t, err)
 	defer l.Close()

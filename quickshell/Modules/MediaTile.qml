@@ -14,13 +14,17 @@ StyledButton {
     property string kind: "album"
     required property var item
     property var lines: []
-    property var lineOptions: ({})
+    // the shelf or page it is shown on, which a play or the page opened from it is recorded under
+    property string shelfId: ""
     // the page's tile size, "s", "m" or "l": the buttons and caption follow it
     property string tileSize: "m"
     // names the item's library on the art, for lists that mix libraries
     property bool showLibrary: false
+    // keeps room for the line that says why the app suggests the item
+    property bool explained: false
+    readonly property string reason: explained ? Phrases.suggestionReason(item?.suggestion) : ""
     readonly property bool large: tileSize === "l"
-    readonly property string info: UiConfig.infoText(item, lines, lineOptions)
+    readonly property string info: UiConfig.infoText(item, lines)
     readonly property bool menuOpened: menu.opened || trackMenu.opened
     // the queue came from this album or playlist and a track is loaded
     readonly property bool playing: (kind === "album" || kind === "playlist") && PlayerService.current !== null && PlayerService.playContext.type === kind && PlayerService.playContext.id === item?.id
@@ -58,12 +62,12 @@ StyledButton {
     signal activated
 
     implicitWidth: PlayerMetrics.gridCellWidth
-    implicitHeight: width + (large ? PlayerMetrics.gridCaptionHeightL : PlayerMetrics.gridCaptionHeight)
+    implicitHeight: width + (large ? PlayerMetrics.gridCaptionHeightL : PlayerMetrics.gridCaptionHeight) + (explained ? PlayerMetrics.tileReasonHeight : 0)
     radius: Theme.cornerRadiusL
     topInset: stackGap
     color: playing ? Theme.primaryContainer : "transparent"
     Accessible.name: playing ? Phrases.named(label, I18n.tr("Playing", "tile state: the queue plays from this album or playlist")) : label
-    readonly property string label: Phrases.named(Phrases.named(item?.title ?? item?.name ?? "", Phrases.coverKind(art.coverKind)), info)
+    readonly property string label: Phrases.named(Phrases.named(item?.title ?? item?.name ?? "", Phrases.coverKind(art.coverKind)), Phrases.joinAll([info, reason]))
 
     onActiveChanged: if (active)
         built = true
@@ -81,7 +85,7 @@ StyledButton {
     // tracks without an album tag sit under the placeholder "Unknown Album", which isn't a page to open
     onClicked: {
         if (kind !== "track")
-            Router.openItem(kind, item);
+            Router.openItem(kind, item, shelfId);
         else
             activated();
     }
@@ -124,10 +128,12 @@ StyledButton {
         id: menu
         kind: root.kind
         item: root.kind === "track" ? null : root.item
+        shelfId: root.shelfId
     }
 
     TrackMenu {
         id: trackMenu
+        shelfId: root.shelfId
         tracks: root.kind === "track" && root.item ? [root.item] : []
     }
 
@@ -164,7 +170,7 @@ StyledButton {
             anchors.horizontalCenter: root.kind === "artist" ? parent.horizontalCenter : undefined
             anchors.bottom: parent.bottom
             anchors.margins: PlayerMetrics.tileInset
-            active: root.showLibrary && CatalogService.libraries.filter(l => l.enabled).length > 1 && (root.item?.library ?? "") !== ""
+            active: root.showLibrary && CatalogService.manyLibraries && (root.item?.library ?? "") !== ""
 
             sourceComponent: LibraryBadge {
                 plate: true
@@ -219,12 +225,15 @@ StyledButton {
                 iconFilled: true
                 Accessible.name: I18n.tr("Play %1", "play button, %1 is the album or playlist").arg(root.item?.title ?? root.item?.name ?? "")
                 onClicked: {
+                    // a track's play is counted by its shelf
+                    if (root.kind !== "track")
+                        SuggestionService.act("played", root.shelfId, root.kind, root.item);
                     if (root.item.live && (root.kind === "album" || root.kind === "playlist"))
-                        PlayerService.playLive(root.kind, root.item, false);
+                        PlayerService.playLive(root.kind, root.item, false, undefined, undefined, undefined, root.shelfId);
                     else if (root.kind === "album")
-                        PlayerService.playAlbum(root.item.id, false);
+                        PlayerService.playAlbum(root.item.id, false, 0, null, root.shelfId);
                     else if (root.kind === "playlist")
-                        PlayerService.playPlaylist(root.item.id, false);
+                        PlayerService.playPlaylist(root.item.id, false, undefined, undefined, undefined, root.shelfId);
                     else
                         root.activated();
                 }
@@ -337,6 +346,17 @@ StyledButton {
             text: root.info
             font.pixelSize: root.large ? Theme.fontSizeMedium : Theme.fontSizeSmall
             color: root.playing ? Theme.onPrimaryContainer : Theme.surfaceVariantText
+            elide: Text.ElideRight
+            wrapMode: Text.NoWrap
+            horizontalAlignment: root.kind === "artist" ? Text.AlignHCenter : Text.AlignLeft
+        }
+
+        StyledText {
+            width: parent.width
+            visible: root.reason !== ""
+            text: root.reason
+            font.pixelSize: Theme.fontSizeSmall
+            color: root.playing ? Theme.onPrimaryContainer : Theme.primary
             elide: Text.ElideRight
             wrapMode: Text.NoWrap
             horizontalAlignment: root.kind === "artist" ? Text.AlignHCenter : Text.AlignLeft

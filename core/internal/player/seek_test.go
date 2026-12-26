@@ -11,12 +11,14 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // seekStep is one step of a seek sequence: a seek to a position, by an
@@ -63,8 +65,6 @@ func TestSeeksLandOnEveryBackend(t *testing.T) {
 	seekLost = 400 * time.Millisecond
 	t.Cleanup(func() { seekLost = old })
 	useNull(t)
-	require.NoError(t, os.Setenv("FAKE_MPV_PLAY", "1"))
-	t.Cleanup(func() { os.Unsetenv("FAKE_MPV_PLAY") })
 
 	dir := t.TempDir()
 	wav := filepath.Join(dir, "a.wav")
@@ -81,7 +81,7 @@ func TestSeeksLandOnEveryBackend(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	backends := map[string]Config{
-		"fake mpv": {Binary: os.Args[0]},
+		"fake mpv": {},
 		"builtin":  {Backend: BackendBuiltin},
 	}
 	if bin, err := exec.LookPath("mpv"); err == nil {
@@ -107,71 +107,82 @@ func TestSeeksLandOnEveryBackend(t *testing.T) {
 		for _, tt := range tests {
 			t.Run(backend+"/"+tt.name, func(t *testing.T) {
 				t.Parallel()
-				file := "a.wav"
-				if tt.unseekable {
-					file = "unseekable.wav"
-				}
-				cfg := base
-				seen := &positionLog{}
-				cfg.Socket = filepath.Join(t.TempDir(), "mpv.sock")
-				cfg.Resolver = pathResolver{"a": srv.URL + "/" + file}
-				cfg.Publish = seen.publish
-				p := New(cfg)
-				ctx, cancel := context.WithCancel(context.Background())
-				t.Cleanup(cancel)
-				run(t, ctx, p)
-				require.NoError(t, p.Play(ctx, []source.Track{{Library: "l", ID: "a", Title: "a", Duration: fakeDuration}}, 0, Origin{Kind: "track"}))
-				require.Eventually(t, func() bool {
-					st, _ := p.Status(ctx)
-					return st.State == StatePlaying && st.Position > 0.2
-				}, 10*time.Second, 10*time.Millisecond, "playback didn't start")
-
-				st, err := p.Status(ctx)
-				require.NoError(t, err)
-				assert.Equal(t, !tt.unseekable, st.Seekable, "the status's seekable")
-				want := st.Position
-				for _, s := range tt.steps {
-					var err error
-					switch {
-					case s.wait > 0:
-						time.Sleep(s.wait)
-						want += s.wait.Seconds()
-					case s.by != 0:
-						err = p.Seek(ctx, s.by, true)
-						want = max(want+s.by, 0)
-					default:
-						err = p.Seek(ctx, s.to, false)
-						want = s.to
+				check := func(t *testing.T) {
+					file := "a.wav"
+					if tt.unseekable {
+						file = "unseekable.wav"
 					}
-					if !tt.unseekable {
-						require.NoError(t, err)
+					cfg := base
+					seen := &positionLog{}
+					cfg.Socket = filepath.Join(testenv.SocketDir(t), "mpv.sock")
+					cfg.Resolver = pathResolver{"a": srv.URL + "/" + file}
+					cfg.Publish = seen.publish
+					p := New(cfg)
+					if backend == "fake mpv" {
+						useFake(p, playingMPV(""))
 					}
-				}
-				mark, since := seen.len(), time.Now()
-				st, err = p.Status(ctx)
-				require.NoError(t, err)
-				target := st.Position
-				if tt.unseekable {
-					// Whether the seek landed or was dropped, playback goes on.
+					ctx, cancel := context.WithCancel(context.Background())
+					t.Cleanup(cancel)
+					run(t, ctx, p)
+					require.NoError(t, p.Play(ctx, []source.Track{{Library: "l", ID: "a", Title: "a", Duration: fakeDuration}}, 0, Origin{Kind: "track"}))
 					require.Eventually(t, func() bool {
 						st, _ := p.Status(ctx)
-						return math.Abs(st.Position-target) > 0.5
-					}, 5*time.Second, 10*time.Millisecond, "the position froze at %.2f", target)
+						return st.State == StatePlaying && st.Position > 0.2
+					}, testenv.Wait, 10*time.Millisecond, "playback didn't start")
+
+					st, err := p.Status(ctx)
+					require.NoError(t, err)
+					assert.Equal(t, !tt.unseekable, st.Seekable, "the status's seekable")
+					want := st.Position
+					for _, s := range tt.steps {
+						var err error
+						switch {
+						case s.wait > 0:
+							time.Sleep(s.wait)
+							want += s.wait.Seconds()
+						case s.by != 0:
+							err = p.Seek(ctx, s.by, true)
+							want = max(want+s.by, 0)
+						default:
+							err = p.Seek(ctx, s.to, false)
+							want = s.to
+						}
+						if !tt.unseekable {
+							require.NoError(t, err)
+						}
+					}
+					mark, since := seen.len(), time.Now()
+					st, err = p.Status(ctx)
+					require.NoError(t, err)
+					target := st.Position
+					if tt.unseekable {
+						// Whether the seek landed or was dropped, playback goes on.
+						require.Eventually(t, func() bool {
+							st, _ := p.Status(ctx)
+							return math.Abs(st.Position-target) > 0.5
+						}, testenv.Wait, 10*time.Millisecond, "the position froze at %.2f", target)
+						return
+					}
+					assert.InDelta(t, want, target, 0.3, "the target")
+					require.Eventually(t, func() bool {
+						st, _ := p.Status(ctx)
+						return st.Position > target+0.5
+					}, testenv.Wait, 10*time.Millisecond, "the position froze at the target %.2f", target)
+
+					seen.mu.Lock()
+					defer seen.mu.Unlock()
+					for i := mark; i < len(seen.pos); i++ {
+						top := target + seen.at[i].Sub(since).Seconds() + 0.5
+						assert.True(t, seen.pos[i] >= target-0.3 && seen.pos[i] <= top,
+							fmt.Sprintf("showed %.2f after seeking to %.2f", seen.pos[i], target))
+					}
+				}
+				// The fake needs no network, so it can run on the fake clock.
+				if backend == "fake mpv" {
+					synctest.Test(t, check)
 					return
 				}
-				assert.InDelta(t, want, target, 0.3, "the target")
-				require.Eventually(t, func() bool {
-					st, _ := p.Status(ctx)
-					return st.Position > target+0.5
-				}, 5*time.Second, 10*time.Millisecond, "the position froze at the target %.2f", target)
-
-				seen.mu.Lock()
-				defer seen.mu.Unlock()
-				for i := mark; i < len(seen.pos); i++ {
-					top := target + seen.at[i].Sub(since).Seconds() + 0.5
-					assert.True(t, seen.pos[i] >= target-0.3 && seen.pos[i] <= top,
-						fmt.Sprintf("showed %.2f after seeking to %.2f", seen.pos[i], target))
-				}
+				check(t)
 			})
 		}
 	}

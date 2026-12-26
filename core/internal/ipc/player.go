@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/duxlabs-dev/dux-go/ipc/params"
 	"github.com/duxlabs-dev/dux-go/log"
@@ -44,9 +46,9 @@ func RegisterPlayer(r *Registry, d *Deps) {
 	})
 	r.Group("player", func(ctx context.Context, w *ConnWriter, req Request) { handlePlayer(ctx, w, req, *d) },
 		MethodSpec{Name: "player.status", Desc: "Playback state, position, volume, modes and current track", Read: true},
-		MethodSpec{Name: "player.play", Desc: "Replace the queue and play; with nothing given, resume. Files in paths whose tags can't be read are left out; the reply's skipped counts them", Params: []ParamSpec{Opt("tracks", tracksDesc), Opt("paths", pathsDesc), Opt("album", albumDesc), Opt("playlist", "library:playlistId, a server playlist"), Opt("library", listDesc), Opt("sort", "with library"), Opt("artist", "with library"), Opt("favorites", "true: every favorite track"), Opt("index", "queue index (with library or favorites: list row) to start at"), Opt("shuffle", "true: shuffle these tracks; otherwise they play in order with shuffle off"), Opt("origin", "{kind,library,id,name,albums}: what the UI is playing (playlist, favorites, …); albums true when it is a list of albums, which shuffle orders by album")}},
+		MethodSpec{Name: "player.play", Desc: "Replace the queue and play; with nothing given, resume. Files in paths whose tags can't be read are left out; the reply's skipped counts them", Params: []ParamSpec{Opt("tracks", tracksDesc), Opt("paths", pathsDesc), Opt("album", albumDesc), Opt("playlist", "library:playlistId, a server playlist"), Opt("library", listDesc), Opt("sort", "with library"), Opt("artist", "with library"), Opt("favorites", "true: every favorite track"), Opt("index", "queue index (with library or favorites: list row) to start at"), Opt("shuffle", "true: shuffle these tracks; otherwise they play in order with shuffle off"), Opt("origin", "{kind,library,id,name,albums,shelf}: what the UI is playing (playlist, favorites, …); albums true when it is a list of albums, which shuffle orders by album; shelf the id of the shelf or page it was started from")}},
 		MethodSpec{Name: "player.resume", Desc: "Play the saved queue from the saved position"},
-		MethodSpec{Name: "player.shuffleFrom", Desc: "Replace the queue with shuffled tracks and play", Params: []ParamSpec{Req("from", "tracks|favorites|library|playlist"), Opt("name", "library or playlist name (or id)"), Opt("play", "false: fill the queue and stay paused"), Opt("stage", "true: fill the queue and load nothing until Play"), Opt("albums", "true: shuffle the order of the albums and keep each album in track order")}},
+		MethodSpec{Name: "player.shuffleFrom", Desc: "Replace the queue with shuffled tracks and play", Params: []ParamSpec{Req("from", "tracks|favorites|library|playlist"), Opt("name", "library or playlist name (or id)"), Opt("play", "false: fill the queue and stay paused"), Opt("stage", "true: fill the queue and load nothing until Play"), Opt("albums", "true: shuffle the order of the albums and keep each album in track order"), Opt("origin", "{kind,shelf}: only the shelf is taken, the id of the shelf or page it was started from")}},
 		MethodSpec{Name: "player.shuffle", Desc: "Shuffle the queue, or restore its order", Params: []ParamSpec{Req("on", "true|false")}},
 		MethodSpec{Name: "player.repeat", Desc: "Set the repeat mode", Params: []ParamSpec{Req("mode", "off|all|one")}},
 		MethodSpec{Name: "player.pause", Desc: "Pause"},
@@ -61,7 +63,7 @@ func RegisterPlayer(r *Registry, d *Deps) {
 	)
 	r.Group("queue", func(ctx context.Context, w *ConnWriter, req Request) { handleQueue(ctx, w, req, *d) },
 		MethodSpec{Name: "queue.list", Desc: "The queue and the current index", Read: true},
-		MethodSpec{Name: "queue.add", Desc: "Add tracks to the queue", Params: []ParamSpec{Opt("tracks", tracksDesc), Opt("paths", pathsDesc), Opt("album", albumDesc), Opt("playlist", "library:playlistId, a server playlist"), Opt("library", listDesc), Opt("sort", "with library"), Opt("artist", "with library"), Opt("favorites", "true: every favorite track"), Opt("next", "true: insert after the current track"), Opt("at", "insert at this queue index, clamped to the queue; not with next")}},
+		MethodSpec{Name: "queue.add", Desc: "Add tracks to the queue", Params: []ParamSpec{Opt("tracks", tracksDesc), Opt("paths", pathsDesc), Opt("album", albumDesc), Opt("playlist", "library:playlistId, a server playlist"), Opt("library", listDesc), Opt("sort", "with library"), Opt("artist", "with library"), Opt("favorites", "true: every favorite track"), Opt("next", "true: insert after the current track"), Opt("at", "insert at this queue index, clamped to the queue; not with next"), Opt("origin", "{kind,library,id,name,shelf}: where these tracks were queued from, kept with each of them for the listening history; the queue's own origin stays")}},
 		MethodSpec{Name: "queue.remove", Desc: "Remove a queue entry", Params: []ParamSpec{Req("index", "")}},
 		MethodSpec{Name: "queue.move", Desc: "Move a queue entry", Params: []ParamSpec{Req("from", ""), Req("to", "")}},
 		MethodSpec{Name: "queue.jump", Desc: "Play the queue entry at index", Params: []ParamSpec{Req("index", "")}},
@@ -96,6 +98,8 @@ func tracksFrom(ctx context.Context, p map[string]any, deps Deps, index int) ([]
 	return tracks, origin, skip, skipped, nil
 }
 
+const maxOriginID = 512
+
 // originParam is the origin the UI says it plays from, if it sent one.
 func originParam(p map[string]any) (player.Origin, bool, error) {
 	o, ok := p["origin"].(map[string]any)
@@ -110,7 +114,29 @@ func originParam(p map[string]any) (player.Origin, bool, error) {
 	if !originKinds[kind] {
 		return player.Origin{}, false, fmt.Errorf("origin kind %q is unknown", kind)
 	}
-	return player.Origin{Kind: kind, Library: Str(o, "library"), ID: Str(o, "id"), Name: source.Clean(Str(o, "name")), Albums: params.BoolLoose(o, "albums")}, true, nil
+	shelf := Str(o, "shelf")
+	if shelf != "" && !IsShelfID(shelf) {
+		return player.Origin{}, false, errors.New("origin shelf is not a shelf id")
+	}
+	// Every queued item stores these two, so they are bounded.
+	for _, field := range []string{"library", "id"} {
+		if v := Str(o, field); len(v) > maxOriginID || strings.ContainsFunc(v, unicode.IsControl) {
+			return player.Origin{}, false, fmt.Errorf("origin %s is too long or has control characters", field)
+		}
+	}
+	return player.Origin{Kind: kind, Library: Str(o, "library"), ID: Str(o, "id"), Name: source.Clean(Str(o, "name")), Albums: params.BoolLoose(o, "albums"), Shelf: shelf}, true, nil
+}
+
+var shelfID = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,63}$`)
+
+// IsShelfID reports whether s can name a shelf or page.
+func IsShelfID(s string) bool { return shelfID.MatchString(s) }
+
+// OriginShelf is the shelf named by the origin param, for a play whose origin
+// the daemon works out itself.
+func OriginShelf(p map[string]any) (string, error) {
+	o, _, err := originParam(p)
+	return o.Shelf, err
 }
 
 func listFrom(ctx context.Context, p map[string]any, deps Deps, index int) ([]source.Track, player.Origin, int, error) {
@@ -271,7 +297,7 @@ func handlePlayer(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 			break
 		}
 		if params.BoolLoose(p, "shuffle") {
-			err = pl.PlayShuffled(ctx, tracks, origin)
+			err = pl.PlayShuffled(ctx, tracks, origin, player.StartPlaying)
 			break
 		}
 		err = pl.Play(ctx, tracks, index-skip, origin)
@@ -351,7 +377,13 @@ func handlePlayer(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 		}
 	}
 	if err != nil {
-		respondErr(w, req.ID, err)
+		switch req.Method {
+		// These may look their tracks up on a server.
+		case "player.play", "player.shuffleFrom":
+			respondErr(w, req.ID, err)
+		default:
+			respondLocal(w, req.ID, err)
+		}
 		return
 	}
 	st, err := pl.Status(ctx)
@@ -402,7 +434,11 @@ func handleQueue(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 		err = pl.Continue(ctx, cmp.Or(Str(p, "mode"), player.ContinueSimilar))
 	}
 	if err != nil {
-		respondErr(w, req.ID, err)
+		if req.Method == "queue.add" {
+			respondErr(w, req.ID, err)
+		} else {
+			respondLocal(w, req.ID, err)
+		}
 		return
 	}
 	q, err := pl.Queue(ctx)
@@ -418,15 +454,22 @@ func handleQueue(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 func enqueue(ctx context.Context, pl *player.Player, p map[string]any, tracks []source.Track) error {
 	at, hasAt, err := Num(p, "at")
 	next := params.BoolLoose(p, "next")
+	origin, given, oerr := originParam(p)
+	var from *player.Origin
+	if given {
+		from = &origin
+	}
 	switch {
+	case oerr != nil:
+		return oerr
 	case err != nil:
 		return err
 	case hasAt && next:
 		return errors.New("give at or next, not both")
 	case hasAt:
-		return pl.Insert(ctx, tracks, int(at))
+		return pl.InsertFrom(ctx, tracks, int(at), from)
 	}
-	return pl.Enqueue(ctx, tracks, next)
+	return pl.EnqueueFrom(ctx, tracks, next, from)
 }
 
 // refsOnly reports a play of nothing but track refs, longer than what
@@ -460,46 +503,41 @@ func playRefs(ctx context.Context, p map[string]any, deps Deps, refs []source.Re
 	})
 }
 
-// resolveEach resolves refs together, or one by one when some fail, leaving
-// those out.
+// resolveEach resolves refs, leaving out those that fail.
 func resolveEach(ctx context.Context, deps Deps, refs []source.Ref) ([]source.Track, int) {
-	tracks, err := deps.Libraries.Tracks(ctx, refs)
-	if err == nil {
-		return tracks, 0
-	}
+	tracks, errs := deps.Libraries.Resolve(ctx, refs)
 	out := make([]source.Track, 0, len(refs))
 	var first error
-	for _, r := range refs {
-		t, err := deps.Libraries.Tracks(ctx, []source.Ref{r})
-		if err != nil || len(t) == 0 {
-			if first == nil {
-				first = err
-			}
+	for i, err := range errs {
+		if err != nil {
+			first = cmp.Or(first, err)
 			continue
 		}
-		out = append(out, t[0])
+		out = append(out, tracks[i])
 	}
-	log.Warnf("player: %d of %d tracks couldn't be resolved: %v (first: %v)", len(refs)-len(out), len(refs), err, first)
+	if first != nil {
+		log.Warnf("player: %d of %d tracks couldn't be resolved, first: %v", len(refs)-len(out), len(refs), first)
+	}
 	return out, len(refs) - len(out)
 }
 
 // startShuffle plays a shuffle source, or with "play": false only queues it
 // and leaves the first track paused.
 func startShuffle(ctx context.Context, pl *player.Player, sh library.Shuffle, p map[string]any) error {
-	play, given := Bool(p, "play")
-	play = play || !given
-	stage := params.BoolLoose(p, "stage")
-	switch {
-	case sh.Feed != nil && stage:
-		return pl.StageFeed(ctx, sh.Feed, sh.Origin)
-	case stage:
-		return pl.StageShuffled(ctx, sh.Tracks, sh.Origin)
-	case sh.Feed != nil && play:
-		return pl.PlayFeed(ctx, sh.Feed, sh.Origin)
-	case sh.Feed != nil:
-		return pl.QueueFeed(ctx, sh.Feed, sh.Origin)
-	case play:
-		return pl.PlayShuffled(ctx, sh.Tracks, sh.Origin)
+	shelf, err := OriginShelf(p)
+	if err != nil {
+		return err
 	}
-	return pl.QueueShuffled(ctx, sh.Tracks, sh.Origin)
+	sh.Origin.Shelf = shelf
+	mode := player.StartPlaying
+	if play, given := Bool(p, "play"); given && !play {
+		mode = player.StartPaused
+	}
+	if params.BoolLoose(p, "stage") {
+		mode = player.StartStaged
+	}
+	if sh.Feed != nil {
+		return pl.PlayFeed(ctx, sh.Feed, sh.Origin, mode)
+	}
+	return pl.PlayShuffled(ctx, sh.Tracks, sh.Origin, mode)
 }

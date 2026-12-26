@@ -4,7 +4,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // One bar per day of a statistics answer, with a label every few days under them and the day's plays in a tooltip.
 Item {

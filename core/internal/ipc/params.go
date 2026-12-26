@@ -1,6 +1,7 @@
 package ipc
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strconv"
@@ -76,6 +77,33 @@ func Ints(p map[string]any, key string) ([]int, error) {
 	return out, nil
 }
 
+// playlistRows reads the rows a playlist edit expects, each written
+// "position:track id". A malformed one is an error: dropping it would drop the
+// protection it asks for.
+func playlistRows(p map[string]any, key string) (source.PlaylistRows, error) {
+	raw, ok := p[key].([]any)
+	switch {
+	case p[key] == nil:
+		return nil, nil
+	case !ok:
+		raw = []any{p[key]}
+	}
+	rows := make(source.PlaylistRows, len(raw))
+	for _, x := range raw {
+		s, _ := x.(string)
+		pos, id, ok := strings.Cut(s, ":")
+		at, err := strconv.Atoi(pos)
+		if !ok || err != nil || at < 0 {
+			return nil, fmt.Errorf("%s: %v is not position:track id", key, x)
+		}
+		if old, twice := rows[at]; twice && old != id {
+			return nil, fmt.Errorf("%s: position %d has two ids", key, at)
+		}
+		rows[at] = id
+	}
+	return rows, nil
+}
+
 // Bool reads true/false; ok is false when the key is absent or not a bool.
 func Bool(p map[string]any, key string) (v, ok bool) {
 	switch b := p[key].(type) {
@@ -128,31 +156,80 @@ func Refs(p map[string]any, key string) ([]source.Ref, error) {
 	return out, nil
 }
 
-// Reply writes v or err, for calls that return both.
+// Reply writes v or err, for calls that return both. It is for what stays on
+// this machine; a handler that calls a server answers with replyServer.
 func Reply(w *ConnWriter, id int) func(any, error) {
+	return replyWith(w, id, func(err error) { respondLocal(w, id, err) })
+}
+
+func replyServer(w *ConnWriter, id int) func(any, error) {
+	return replyWith(w, id, func(err error) { respondErr(w, id, err) })
+}
+
+func replyWith(w *ConnWriter, id int, fail func(error)) func(any, error) {
 	return func(v any, err error) {
-		var d library.Detailed
-		var r library.Reason
-		var c errorCoder
-		switch {
-		case errors.As(err, &d):
-			_ = w.WriteResponse(codedError{ID: id, Error: d.Message, Code: d.Code, Detail: d.Detail})
-		case errors.As(err, &r):
-			_ = w.WriteResponse(codedError{ID: id, Error: r.Message, Code: r.Code})
-		case errors.Is(err, source.ErrNotFound):
-			_ = w.WriteResponse(codedError{ID: id, Error: err.Error(), Code: library.CodeNotFound})
-		case errors.As(err, &c):
-			_ = w.WriteResponse(codedError{ID: id, Error: source.Clean(err.Error()), Code: c.ErrorCode()})
-		case err != nil:
-			w.RespondError(id, err.Error())
-		default:
-			w.Respond(id, v)
+		if err != nil {
+			fail(err)
+			return
 		}
+		w.Respond(id, v)
 	}
 }
 
-// codedError is an error reply with a code the UI words; Error is plain
-// English. Detail names the folder or library a refusal is about.
+// errorCoder is an error that names itself for the UI, like source.CodeError.
+type errorCoder interface{ ErrorCode() string }
+
+// errorReply is the one mapping of errors to the codes the UI words. Error is
+// plain English and Code empty when the UI has none to word; Detail names the
+// folder or library a refusal is about.
+func errorReply(err error) codedError {
+	var d library.Detailed
+	var r library.Reason
+	var c errorCoder
+	switch {
+	case errors.As(err, &d):
+		return codedError{Error: d.Message, Code: d.Code, Detail: d.Detail}
+	case errors.As(err, &r):
+		return codedError{Error: r.Message, Code: r.Code}
+	case errors.As(err, &c):
+		return codedError{Error: source.Clean(err.Error()), Code: c.ErrorCode()}
+	case errors.Is(err, source.ErrNotFound):
+		return codedError{Error: err.Error(), Code: library.CodeNotFound}
+	case errors.Is(err, context.DeadlineExceeded):
+		return codedError{Error: "it took too long"}
+	}
+	return codedError{Error: source.Clean(err.Error())}
+}
+
+// serverReply is errorReply for a call to a server: a timeout is the server's.
+func serverReply(err error) codedError {
+	reply := errorReply(err)
+	if reply.Code == "" && errors.Is(err, context.DeadlineExceeded) {
+		return codedError{Error: "the server didn't answer in time", Code: library.CodeServerUnreachable}
+	}
+	return reply
+}
+
+// respondErr answers the error of a call to a server.
+func respondErr(w *ConnWriter, id int, err error) { writeError(w, id, err, serverReply(err)) }
+
+// respondLocal answers the error of what stays on this machine, a timeout too.
+func respondLocal(w *ConnWriter, id int, err error) { writeError(w, id, err, errorReply(err)) }
+
+// writeError sends reply, or for an error without a code its own text.
+func writeError(w *ConnWriter, id int, err error, reply codedError) {
+	if reply.Code == "" {
+		message := err.Error()
+		if errors.Is(err, context.DeadlineExceeded) {
+			message = reply.Error
+		}
+		w.RespondError(id, message)
+		return
+	}
+	reply.ID = id
+	_ = w.WriteResponse(reply)
+}
+
 type codedError struct {
 	ID     int    `json:"id,omitempty"`
 	Error  string `json:"error"`

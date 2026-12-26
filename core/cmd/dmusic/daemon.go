@@ -27,9 +27,11 @@ import (
 	"github.com/Conava/dux-music/core/internal/keyring"
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/loudness"
+	"github.com/Conava/dux-music/core/internal/netproxy"
 	"github.com/Conava/dux-music/core/internal/pendingmarks"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/player/engine"
+	"github.com/Conava/dux-music/core/internal/recommend"
 	"github.com/Conava/dux-music/core/internal/settings"
 	"github.com/Conava/dux-music/core/internal/similar"
 	"github.com/Conava/dux-music/core/internal/source"
@@ -65,6 +67,9 @@ rule of a first start.`,
 }
 
 var errDaemonRunning = errors.New("a dmusic daemon is already running")
+
+// quitWindowLimit is how long a quit or restart waits for the open window.
+const quitWindowLimit = 300 * time.Millisecond
 
 // daemonExitWait is how long a new daemon waits for one that is shutting down.
 const daemonExitWait = 5 * time.Second
@@ -135,12 +140,16 @@ func runDaemon() (*relaunch, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Before anything makes an HTTP client.
+	proxies := startProxy(prefs.Get())
+	defer netproxy.Default.Close()
 	store, err := library.Open(ctx, filepath.Join(dataDir, "library.db"))
 	if err != nil {
 		return nil, err
 	}
 	defer store.Close()
 
+	kindOptions := map[string][]string{local.Kind: {source.ConfigSubfolders}}
 	registry := source.Registry{
 		local.Kind:    local.Factory(store),
 		subsonic.Kind: subsonic.Factory,
@@ -154,7 +163,7 @@ func runDaemon() (*relaunch, error) {
 		log.Infof("ffmpeg not found; tracks without ReplayGain tags won't be measured")
 	}
 	secrets := keyring.Open()
-	env := source.Env{Secrets: secrets, CacheDir: cacheDir, StateDir: stateDir, Meter: meter, Version: Version}
+	env := source.Env{Secrets: secrets, CacheDir: cacheDir, StateDir: stateDir, Meter: meter, Version: Version, Releases: releaseStore{prefs}, Saved: savedTrack(store)}
 	libs := library.NewManager(store, registry, env, local.Files{})
 	defer libs.Close()
 	libs.SetSessionReader(ipc.ReadSession(func() browsersession.Env { return browsersession.SystemEnv(secrets) }))
@@ -193,7 +202,7 @@ func runDaemon() (*relaunch, error) {
 			return sh.Feed, err
 		},
 		StatePath: filepath.Join(stateDir, "player-state.json"),
-		Options:   prefs.Get().PlayerOptions(),
+		Options:   proxies.playerOptions(prefs.Get()),
 		System:    system,
 	})
 	playerDone := make(chan struct{})
@@ -214,16 +223,25 @@ func runDaemon() (*relaunch, error) {
 		},
 	})
 	defer ui.Stop()
+	// Quitting and restarting win over a window asked for while it closed.
+	quit := ipc.QuitAfterWindow(bus, quitWindowLimit, cancel)
+	stop := func() {
+		ui.NoReopen()
+		quit()
+	}
 	var next atomic.Pointer[relaunch]
 
+	ready := make(chan struct{})
 	d := &daemon{
-		Deps: ipc.Deps{Bus: bus, Player: pl, Libraries: libs, Settings: prefs, Window: ui, FFmpeg: meter.Available(),
-			Version: Version, Commit: Commit, Ctx: ctx, Quit: cancel, Restart: restartRequest(ctx, pl, ui, &next, cancel), CacheDir: cacheDir,
+		Deps: ipc.Deps{Bus: bus, Player: pl, Libraries: libs, Settings: prefs, Window: ui, KindOptions: kindOptions, FFmpeg: meter.Available(),
+			Version: Version, Commit: Commit, Ctx: ctx, Quit: stop, Restart: restartRequest(ctx, pl, ui, &next, stop), CacheDir: cacheDir,
 			Marks: pendingmarks.Open(filepath.Join(stateDir, pendingmarks.FileName))},
 		ConfigDir: configDir, DataDir: dataDir, StateDir: stateDir, Secrets: secrets, Mixer: mixer, Meter: meter,
 		PipeWire: devices.PipeWireAvailable(),
+		Metered:  library.NewMeteredWatch(ctx, library.WatchMetered),
+		proxies:  proxies,
+		ready:    ready,
 	}
-	ready := make(chan struct{})
 	srv := ipc.NewServer(newRegistry(d), bus)
 	srv.Ready = ready
 	if err := srv.Listen(); err != nil {
@@ -277,6 +295,7 @@ func runDaemon() (*relaunch, error) {
 			log.Errorf("ipc server: %v", err)
 		}
 	}
+	ui.NoReopen()
 	cancel()
 	srv.Close()
 	<-playerDone
@@ -319,17 +338,19 @@ const continueTracks = 5
 // continueQueue picks what continues the queue when it runs out:
 // continueTracks tracks like the session (seeds), else a shuffle over all
 // libraries, none already queued.
-func continueQueue(libs *library.Manager) func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, error) {
+func continueQueue(libs *library.Manager) func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, map[source.Ref]player.Why, error) {
 	lists := &playlistIndex{libs: libs}
-	return func(ctx context.Context, mode string, seeds []source.Track, queued map[source.Ref]bool) ([]source.Track, error) {
+	return func(ctx context.Context, mode string, seeds []source.Track, queued map[source.Ref]bool) ([]source.Track, map[source.Ref]player.Why, error) {
+		taste := autoplayTaste(ctx)
 		if mode == player.ContinueSimilar {
-			if ts := pickSimilar(ctx, libs, lists, seeds, queued); len(ts) > 0 {
-				return ts, nil
+			found := map[source.Ref]similar.Why{}
+			if ts := pickSimilar(ctx, libs, lists, seeds, queued, found, taste); len(ts) > 0 {
+				return ts, similarWhy(found, ts, taste.Policy), nil
 			}
 		}
 		sh, err := libs.ShuffleSource(ctx, "tracks", "")
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		next := func(ctx context.Context, k int) ([]source.Track, error) {
 			if sh.Feed != nil {
@@ -339,7 +360,12 @@ func continueQueue(libs *library.Manager) func(context.Context, string, []source
 			sh.Tracks = nil
 			return ts, nil
 		}
-		return similar.TopUp(ctx, continueTracks, next, queued)
+		ts, err := similar.TopUp(ctx, continueTracks, next, queued, taste.Hidden)
+		why := make(map[source.Ref]player.Why, len(ts))
+		for _, t := range ts {
+			why[t.Ref()] = player.Why{Mode: player.ContinueRandom}
+		}
+		return ts, why, err
 	}
 }
 
@@ -350,7 +376,16 @@ const (
 	similarTimeout = 20 * time.Second
 )
 
-func pickSimilar(ctx context.Context, libs *library.Manager, lists *playlistIndex, seeds []source.Track, queued map[source.Ref]bool) []source.Track {
+func similarWhy(found map[source.Ref]similar.Why, picks []source.Track, policy int) map[source.Ref]player.Why {
+	out := make(map[source.Ref]player.Why, len(picks))
+	for _, t := range picks {
+		w := found[t.Ref()]
+		out[t.Ref()] = player.Why{Mode: player.ContinueSimilar, Seed: w.Seed, Signal: w.Signal, Policy: policy}
+	}
+	return out
+}
+
+func pickSimilar(ctx context.Context, libs *library.Manager, lists *playlistIndex, seeds []source.Track, queued map[source.Ref]bool, why map[source.Ref]similar.Why, taste recommend.Autoplay) []source.Track {
 	ctx, cancel := context.WithTimeout(ctx, similarTimeout)
 	defer cancel()
 	all, err := libs.Store().Libraries(ctx)
@@ -367,13 +402,15 @@ func pickSimilar(ctx context.Context, libs *library.Manager, lists *playlistInde
 		Seeds:  seeds,
 		Queued: queued,
 		Skip: func(t source.Track) bool {
-			return !enabled[t.Library]
+			return !enabled[t.Library] || taste.Hidden(t)
 		},
 		Catalog:       catalog{libs},
 		Playlists:     lists,
 		Server:        serverSimilar(libs),
 		ServerTimeout: similarServerTimeout,
 		Recent:        recentPlays(ctx),
+		Why:           why,
+		Weigh:         taste.Weigh,
 	}
 	picks := similar.Pick(ctx, in, continueTracks)
 	store := libs.Store()

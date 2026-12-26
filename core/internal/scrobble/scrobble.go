@@ -15,7 +15,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
@@ -38,6 +37,9 @@ const (
 
 type Libraries interface {
 	Get(id string) (source.Source, error)
+	// Library is the stored library, ErrNotFound once it is removed.
+	Library(ctx context.Context, id string) (source.Library, error)
+	Tracks(ctx context.Context, refs []source.Ref) ([]source.Track, error)
 }
 
 type Config struct {
@@ -62,7 +64,9 @@ type Account struct {
 }
 
 type Settings struct {
-	ListenBrainz        Account  `json:"listenbrainz"`
+	ListenBrainz Account `json:"listenbrainz"`
+	// Hearts sends hearts set or removed in the app to ListenBrainz.
+	Hearts              bool     `json:"listenbrainzHearts"`
 	LastFM              Account  `json:"lastfm"`
 	NoServerLibraries   []string `json:"noServerLibraries"`
 	NoAccountsLibraries []string `json:"noAccountsLibraries"`
@@ -90,10 +94,13 @@ type Service struct {
 	fmBuiltIn bool
 
 	// now is the track last announced as playing; nowPos its position.
-	now      *source.Track
-	nowPos   float64
-	flushing atomic.Bool
-	ctx      context.Context
+	now    *source.Track
+	nowPos float64
+	// flushing is a running Flush, again that it was asked for meanwhile.
+	flushing, again bool
+	// hearts is held while hearts are sent, so they go one after the other.
+	hearts sync.Mutex
+	ctx    context.Context
 }
 
 func New(ctx context.Context, cfg Config) *Service {
@@ -173,7 +180,7 @@ func (s *Service) Status() Status {
 	if st.NoAccountsLibraries == nil {
 		st.NoAccountsLibraries = []string{}
 	}
-	st.Queued = s.queue.len()
+	st.Queued = s.queue.len() - s.queue.count(targetHeart)
 	return st
 }
 
@@ -285,7 +292,7 @@ func listenOf(t source.Track, at time.Time) Listen {
 // the enabled accounts, each unless the library turned it off.
 func (s *Service) targets(src source.Source, library string) []string {
 	var out []string
-	scrobbles := slices.Contains(source.Capabilities(src), source.CapScrobble)
+	scrobbles := src != nil && scrobbling(src)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if scrobbles && !slices.Contains(s.settings.NoServerLibraries, library) {
@@ -301,6 +308,16 @@ func (s *Service) targets(src source.Source, library string) []string {
 		out = append(out, LastFM)
 	}
 	return out
+}
+
+func scrobbling(src source.Source) bool {
+	return slices.Contains(source.Capabilities(src), source.CapScrobble)
+}
+
+// removed says the library is gone for good, not just down or turned off.
+func (s *Service) removed(id string) bool {
+	_, err := s.cfg.Libraries.Library(s.ctx, id)
+	return errors.Is(err, source.ErrNotFound)
 }
 
 // silent: the library has both destinations off, so its plays aren't even queued.
@@ -332,19 +349,25 @@ func (s *Service) report(t source.Track, nowPlaying bool, at time.Time) {
 	if err != nil {
 		// The library is down (server, unmounted drive): decide later.
 		if !nowPlaying {
-			s.queue.add(pending{Target: targetUnknown, Listen: li})
+			s.keep(pending{Target: targetUnknown, Listen: li})
 			s.publish()
 		}
 		return
 	}
-	s.deliver(src, li, nowPlaying)
+	s.deliver(src, li, nowPlaying, nil)
 }
 
-// deliver sends a play to every target of its library and queues what
-// failed for a reason that may pass.
-func (s *Service) deliver(src source.Source, li Listen, nowPlaying bool) {
+// deliver sends a play to every target of its library (without src, to the
+// accounts only) and queues what failed for a reason that may pass. Targets
+// in down already failed this run and are queued without another try.
+func (s *Service) deliver(src source.Source, li Listen, nowPlaying bool, down map[string]bool) {
 	sent, queued := false, false
 	for _, target := range s.targets(src, li.Library) {
+		p := pending{Target: target, Listen: li}
+		if down[p.route()] {
+			queued = s.keep(p) || queued
+			continue
+		}
 		err := s.send(s.ctx, src, target, li, nowPlaying)
 		switch {
 		case err == nil:
@@ -358,8 +381,10 @@ func (s *Service) deliver(src source.Source, li Listen, nowPlaying bool) {
 			log.Warnf("scrobble to %s refused: %v", target, err)
 		default:
 			log.Infof("scrobble to %s failed, queued: %v", target, err)
-			s.queue.add(pending{Target: target, Listen: li})
-			queued = true
+			if down != nil {
+				down[p.route()] = true
+			}
+			queued = s.keep(p) || queued
 		}
 	}
 	if queued {
@@ -368,6 +393,18 @@ func (s *Service) deliver(src source.Source, li Listen, nowPlaying bool) {
 	if sent && s.queue.len() > 0 {
 		go s.Flush()
 	}
+}
+
+// keep queues a play, unless its account was disconnected while it was being
+// sent: that account's plays are gone and no later one may join them.
+func (s *Service) keep(p pending) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if p.Target == ListenBrainz && !s.settings.ListenBrainz.Connected || p.Target == LastFM && !s.settings.LastFM.Connected {
+		return false
+	}
+	s.queue.add(p)
+	return true
 }
 
 func (s *Service) send(ctx context.Context, src source.Source, target string, li Listen, nowPlaying bool) error {
@@ -381,6 +418,10 @@ func (s *Service) send(ctx context.Context, src source.Source, target string, li
 			return sc.NowPlaying(ctx, li.ID)
 		}
 		err := sc.Scrobble(ctx, li.ID, li.PlayedAt)
+		if errors.Is(err, source.ErrNotFound) {
+			// The track was deleted on the server, which can never take it.
+			return permanentError{err}
+		}
 		if err == nil && s.cfg.Counted != nil {
 			s.cfg.Counted(ctx, li.Library, li.ID, li.PlayedAt)
 		}
@@ -423,33 +464,77 @@ func (s *Service) apiKeys() (lastFMKeys, error) {
 	return lastFMKeys{}, errors.Join(kerr, serr, errors.New("no Last.fm API key"))
 }
 
-// Flush retries the queued plays in order. It stops at the first failure
-// that may pass (still offline) and drops plays that were refused.
+// Flush retries the queued plays, each target's in order. A failure that may
+// pass leaves that target's plays waiting and the others go on; refused plays
+// are dropped. A server play waits while its library is down or turned off and
+// is dropped once the library is removed or its server stops scrobbling.
+// A call during a running one makes that run once more: what it couldn't send
+// a moment ago may go through now.
 func (s *Service) Flush() {
-	if !s.flushing.CompareAndSwap(false, true) {
+	s.flushHearts()
+	s.mu.Lock()
+	if s.flushing {
+		s.again = true
+		s.mu.Unlock()
 		return
 	}
-	defer s.flushing.Store(false)
+	s.flushing = true
+	s.mu.Unlock()
+	for {
+		s.flushQueue()
+		s.mu.Lock()
+		if !s.again || s.ctx.Err() != nil {
+			s.flushing, s.again = false, false
+			s.mu.Unlock()
+			return
+		}
+		s.again = false
+		s.mu.Unlock()
+	}
+}
+
+func (s *Service) flushQueue() {
 	var done []pending
 	sent := false
+	down := map[string]bool{}
 	for _, p := range s.queue.snapshot() {
+		if p.Target == targetHeart {
+			continue
+		}
 		if s.switchedOff(p.Library, p.Target) {
 			done = append(done, p)
 			continue
 		}
-		src, err := s.cfg.Libraries.Get(p.Library)
-		if err != nil {
+		var src source.Source
+		// The accounts need no library.
+		if p.Target == targetLibrary || p.Target == targetUnknown {
+			var err error
+			src, err = s.cfg.Libraries.Get(p.Library)
+			if err != nil && !s.removed(p.Library) {
+				continue
+			}
+			if p.Target == targetUnknown {
+				// Queued while its library was down, so where it goes is
+				// decided now; a removed library leaves only the accounts.
+				s.deliver(src, p.Listen, false, down)
+				s.queue.remove([]pending{p})
+				sent = true
+				continue
+			}
+			// The accounts had this play when it was queued for the server.
+			if err != nil || !scrobbling(src) {
+				done = append(done, p)
+				continue
+			}
+		}
+		if down[p.route()] {
 			continue
 		}
-		if p.Target == targetUnknown || p.Target == targetLibrary && !slices.Contains(source.Capabilities(src), source.CapScrobble) {
-			// Queued while its library was down, so where it goes is decided now.
-			done = append(done, p)
-			s.deliver(src, p.Listen, false)
-			continue
-		}
-		err = s.send(s.ctx, src, p.Target, p.Listen, false)
+		err := s.send(s.ctx, src, p.Target, p.Listen, false)
 		if err != nil && !permanent(err) {
-			break
+			log.Debugf("queued scrobble to %s: %v", p.Target, err)
+			down[p.route()] = true
+			continue
 		}
 		if err != nil {
 			log.Warnf("queued scrobble to %s refused, dropped: %v", p.Target, err)

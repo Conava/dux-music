@@ -5,9 +5,11 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Common
+import "LayoutMigrations.js" as Migrations
 import "Layouts.js" as Layouts
 import "NavLayout.js" as NavLayout
 import "StockTheme.js" as StockTheme
+import "Upgrade.js" as Upgrade
 
 // UI-only settings. Playback, libraries and lyrics settings belong to the daemon (PlayerService.settings).
 // Runtime state that should survive a restart goes to ui-state.json in the state dir, never in here.
@@ -79,6 +81,10 @@ Singleton {
     property alias emptyShelves: stateAdapter.emptyShelves
     // online songs hidden from recommendations, searches and mixes: [{library, id, name, artist}]
     property alias hiddenItems: stateAdapter.hiddenItems
+    // what the switches for all online services and for online lyrics turned off, to turn on again: {all, lyrics}
+    property alias servicesBefore: stateAdapter.servicesBefore
+    // the suggested shelves that had something last time, which keep their room until the first answer
+    property alias suggestedShelves: stateAdapter.suggestedShelves
 
     function shelfKnownEmpty(library, shelf) {
         return emptyShelves[library + "\n" + shelf] === true;
@@ -146,23 +152,12 @@ Singleton {
             return;
         }
         fileBroken = false;
-        settingsFile._extra = Layouts.extraTop(raw);
-        // the old artColors keys stay in the file as unknown keys, so an older version still reads them
-        const mode = Layouts.artColorMode(raw);
-        if (raw.artColorMode !== mode)
-            root.artColorMode = mode;
-        if (typeof raw.presetTheme === "string" && StockTheme.migratedPreset(raw.presetTheme) !== raw.presetTheme)
-            root.presetTheme = StockTheme.migratedPreset(raw.presetTheme);
-        const layout = NavLayout.upgrade(Layouts.needsMigration(raw) ? Layouts.migrate(raw) : raw.layout, raw, Layouts.defaultSurface("home").zones.shelves);
-        const nav = NavLayout.navState(raw);
-        if (nav.navStyle !== raw.navStyle)
-            root.navStyle = nav.navStyle;
-        if (nav.navBarPosition !== null)
-            root.navBarPosition = nav.navBarPosition;
-        const labels = NavLayout.navLabelMode(raw);
-        if (labels !== null)
-            root.navLabelMode = labels;
-        _heldRail = nav.railExpanded;
+        settingsFile._extra = Migrations.extraTop(raw);
+        const upgraded = Upgrade.settingsFile(raw);
+        for (const key in upgraded.set)
+            root[key] = upgraded.set[key];
+        const layout = upgraded.layout;
+        _heldRail = upgraded.railExpanded;
         _applyRail();
         if (layout !== raw.layout) {
             root.layout = layout;
@@ -216,12 +211,13 @@ Singleton {
         return JSON.stringify(Object.assign({}, extra, props), null, 4);
     }
 
-    // A layout from an older version gets this version's player looks; the layout's mark keeps it to once
+    // A layout from an older version gets this version's player looks (the layout's mark keeps that to once) and
+    // loses its custom columns
     function migrateLooks() {
         if (!settingsFile._loaded)
             return;
         const stored = JSON.parse(JSON.stringify(root.layout ?? {}));
-        const next = Layouts.migrateLooks(stored);
+        const next = Migrations.dropCustomColumns(Migrations.migrateLooks(stored));
         if (next !== stored)
             root.layout = next;
     }
@@ -401,6 +397,8 @@ Singleton {
             property int navigationFormat: 0
             property var emptyShelves: ({})
             property var hiddenItems: []
+            property var servicesBefore: ({})
+            property var suggestedShelves: []
         }
     }
 }

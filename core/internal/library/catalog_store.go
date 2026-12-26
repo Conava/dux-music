@@ -43,6 +43,17 @@ func (b *Batch) UnlistAlbums(ctx context.Context) error {
 	return nil
 }
 
+// A heart taken off is also kept as a row of its own, of kind "off:track" and
+// the like, since a rating alone leaves favorite 0 too. A row rather than a
+// column, so that older versions still open the database. It only counts while
+// the item's own row has no heart.
+const (
+	noteHeartOff = `INSERT OR IGNORE INTO marks (library_id, kind, id, changed_at) VALUES (?1, 'off:' || ?2, ?3, 0)`
+	// noteHeartsOff takes a narrowing condition and goes before the update.
+	noteHeartsOff = `INSERT OR IGNORE INTO marks (library_id, kind, id, changed_at)
+		SELECT library_id, 'off:' || kind, id, 0 FROM marks WHERE library_id = ? AND favorite = 1`
+)
+
 // putMark stores the server's favorite and rating of an item. No row is kept
 // for an item without either; changed_at 0 says it came from the server.
 func (b *Batch) putMark(ctx context.Context, kind, id string, favorite bool, rating int) error {
@@ -50,6 +61,12 @@ func (b *Batch) putMark(ctx context.Context, kind, id string, favorite bool, rat
 		return b.putRating(ctx, kind, id, rating)
 	}
 	var err error
+	if !favorite {
+		if _, err = b.exec(ctx, noteHeartsOff+` AND kind = ? AND id = ? AND changed_at < ?`,
+			b.libID, kind, id, b.since); err != nil {
+			return err
+		}
+	}
 	if favorite || rating != 0 {
 		_, err = b.exec(ctx, `INSERT INTO marks (library_id, kind, id, favorite, rating, changed_at) VALUES (?1, ?2, ?3, ?4, ?5, 0)
 			ON CONFLICT (library_id, kind, id) DO UPDATE SET favorite = ?4, rating = ?5 WHERE marks.changed_at < ?6`,
@@ -483,6 +500,11 @@ func (s *Store) ApplyFavorites(ctx context.Context, libID string, listed source.
 			return err
 		}
 		if n, _ := res.RowsAffected(); n > 0 {
+			if !on {
+				if _, err := tx.ExecContext(ctx, noteHeartOff, libID, it.kind, it.id); err != nil {
+					return err
+				}
+			}
 			changes = append(changes, MarkChange{it.kind, it.id, on})
 		}
 		return nil
@@ -512,6 +534,9 @@ type MarkRef struct {
 // ClearFavorites takes every favorite of a library off and keeps the
 // ratings. It returns the items it took off.
 func (s *Store) ClearFavorites(ctx context.Context, libID string) ([]MarkChange, error) {
+	if _, err := s.db.ExecContext(ctx, noteHeartsOff, libID); err != nil {
+		return nil, err
+	}
 	rows, err := s.db.QueryContext(ctx, "UPDATE marks SET favorite = 0 WHERE library_id = ? AND favorite <> 0 RETURNING kind, id", libID)
 	if err != nil {
 		return nil, err
@@ -603,6 +628,37 @@ func (s *Store) favoriteMarks(ctx context.Context, libID, kind string, ids []str
 		out[id] = true
 	}
 	return rows.Err()
+}
+
+// Unfavorited lists which of the tracks lost their heart, and their album's:
+// taken off in the app, or on the server by a list the app believed. albums has
+// each track's album, for those the index no longer holds. A track the app knows
+// of no heart taken off is left out, rated or not.
+func (s *Store) Unfavorited(ctx context.Context, libID string, albums map[string]string) ([]string, error) {
+	asked, err := json.Marshal(albums)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT q.key FROM json_each(?2) q
+		LEFT JOIN tracks t ON t.library_id = ?1 AND t.id = q.key
+		LEFT JOIN marks own ON own.library_id = ?1 AND own.kind = 'track' AND own.id = q.key
+		LEFT JOIN marks al ON al.library_id = ?1 AND al.kind = 'album' AND al.id = coalesce(t.album_id, q.value)
+		WHERE EXISTS (SELECT 1 FROM marks o WHERE o.library_id = ?1 AND (o.kind = 'off:track' AND o.id = q.key
+			OR o.kind = 'off:album' AND o.id = coalesce(t.album_id, q.value))) AND coalesce(own.favorite, 0) = 0 AND coalesce(al.favorite, 0) = 0`,
+		libID, string(asked))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
 }
 
 // ApplyPlays stores the server's play counts of tracks.

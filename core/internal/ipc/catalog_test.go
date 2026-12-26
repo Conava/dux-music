@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"maps"
 	"net"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -22,7 +21,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/library"
+	"github.com/Conava/dux-music/core/internal/settings"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // syncServer lists one track and turns unreachable when down is set.
@@ -81,18 +82,18 @@ func (s *syncServer) err() error {
 	return nil
 }
 
-// dbPath is a database outside t.TempDir: a Manager's goroutines publish
-// after a test ends, and a late write would fail the temp dir's removal.
+// dbPath is a fresh library database, copied from one migrated once.
 func dbPath(t *testing.T) string {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "dmusic-ipc-")
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	return filepath.Join(dir, "library.db")
+	path := filepath.Join(t.TempDir(), "library.db")
+	testenv.Template(t, "library", path, func(path string) (*library.Store, error) {
+		return library.Open(context.Background(), path)
+	})
+	return path
 }
 
 // ask sends one request to handle and returns its reply.
-func ask(t *testing.T, handle func(w *ConnWriter, req Request), method string, params map[string]any) json.RawMessage {
+func ask(t testing.TB, handle func(w *ConnWriter, req Request), method string, params map[string]any) json.RawMessage {
 	t.Helper()
 	a, b := net.Pipe()
 	defer a.Close()
@@ -114,7 +115,7 @@ func ask(t *testing.T, handle func(w *ConnWriter, req Request), method string, p
 		require.NoError(t, json.Unmarshal(data, &reply), string(data))
 		require.Empty(t, reply.Error)
 		return reply.Result
-	case <-time.After(5 * time.Second):
+	case <-time.After(testenv.Wait):
 		require.FailNow(t, "no reply to "+method)
 		return nil
 	}
@@ -162,7 +163,7 @@ func TestOnlyAConfirmedScanTakesAMuchSmallerList(t *testing.T) {
 	want := map[string]any{"type": "scanConfirm", "library": "srv", "tracks": 3, "favorites": 0, "empty": false, "shrunk": true}
 	require.Eventually(t, func() bool {
 		return slices.ContainsFunc(seen(), func(ev map[string]any) bool { return maps.Equal(ev, want) })
-	}, time.Second, time.Millisecond)
+	}, testenv.Wait, time.Millisecond)
 	for _, ev := range seen() {
 		assert.NotEqual(t, "scanFailed", ev["type"])
 	}
@@ -196,7 +197,7 @@ func TestSyncedServerOverIPC(t *testing.T) {
 	ask(t, libraries, "libraries.scan", map[string]any{"library": "srv"})
 	select {
 	case <-done:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testenv.Wait):
 		require.FailNow(t, "no scanDone")
 	}
 
@@ -212,6 +213,18 @@ func TestSyncedServerOverIPC(t *testing.T) {
 	var page source.TrackPage
 	require.NoError(t, json.Unmarshal(data, &page))
 	require.Len(t, page.Tracks, 1)
+
+	// Items by id, as an event names them: what is gone is left out.
+	data = ask(t, browse, "browse.items", map[string]any{"library": "srv", "tracks": []any{page.Tracks[0].ID, "gone"}, "albums": []any{"al"}})
+	var items struct {
+		source.SearchResult
+		Moves map[string]string `json:"moves"`
+	}
+	require.NoError(t, json.Unmarshal(data, &items))
+	assert.Equal(t, page.Tracks, items.Tracks)
+	assert.Equal(t, albums, items.Albums)
+	assert.Contains(t, string(data), `"artists":[]`)
+	assert.Contains(t, string(data), `"moves":{}`)
 
 	// A failed sync says whether anyone asked for it: only then a toast.
 	failed := make(chan bool, 2)
@@ -236,7 +249,7 @@ type reply struct {
 
 // call sends one request through the registry and returns the answer
 // whether it is a result or an error.
-func call(t *testing.T, r *Registry, method string, params map[string]any) reply {
+func call(t testing.TB, r *Registry, method string, params map[string]any) reply {
 	t.Helper()
 	a, b := net.Pipe()
 	defer a.Close()
@@ -255,7 +268,7 @@ func call(t *testing.T, r *Registry, method string, params map[string]any) reply
 		require.NoError(t, json.Unmarshal(data, &out), string(data))
 		out.raw = string(data)
 		return out
-	case <-time.After(5 * time.Second):
+	case <-time.After(testenv.Wait):
 		require.FailNow(t, "no reply to "+method)
 		return reply{}
 	}
@@ -466,205 +479,181 @@ func newCatalogRig(t *testing.T) *catalogRig {
 	return rig
 }
 
-// Search asks every library that can search, in library order, and a
-// failing one only costs its own entry.
-func TestCatalogSearchAnswersForCapableLibrariesOnly(t *testing.T) {
+// One search over every library, then one kind of it paged to the end.
+func TestSearchingTheCatalog(t *testing.T) {
+	s := testenv.NewSteps(t)
 	rig := newCatalogRig(t)
-	got := call(t, rig.r, "catalog.search", map[string]any{"query": "x"})
-	require.Empty(t, got.Error)
+
+	s.Step("every library that can search has its own entry, in library order")
+	got := call(s, rig.r, "catalog.search", map[string]any{"query": "x"})
+	require.Empty(s, got.Error)
 	var entries []map[string]any
-	require.NoError(t, json.Unmarshal(got.Result, &entries))
-	require.Len(t, entries, 2, "the plain library has no entry")
-	assert.Equal(t, "a", entries[0]["library"])
-	assert.Len(t, entries[0]["albums"], 1)
-	assert.Empty(t, entries[0]["error"])
-	assert.Equal(t, "b", entries[1]["library"])
-	assert.Equal(t, "it broke", entries[1]["error"])
-	assert.Equal(t, "boom", entries[1]["code"])
-	assert.Equal(t, 10, rig.a.askedN, "default per kind")
-}
+	require.NoError(s, json.Unmarshal(got.Result, &entries))
+	require.Len(s, entries, 2, "the plain library has no entry")
+	assert.Equal(s, "a", entries[0]["library"])
+	assert.Len(s, entries[0]["albums"], 1)
+	assert.Empty(s, entries[0]["error"])
+	assert.Equal(s, 10, rig.a.askedN, "default per kind")
 
-func TestCatalogRefusesBadParams(t *testing.T) {
-	rig := newCatalogRig(t)
-	for name, tc := range map[string]struct {
-		method string
-		params map[string]any
-	}{
-		"search without a query":     {"catalog.search", map[string]any{"query": "  "}},
-		"search limit zero":          {"catalog.search", map[string]any{"query": "x", "limit": 0.0}},
-		"search limit over 50":       {"catalog.search", map[string]any{"query": "x", "limit": 51.0}},
-		"album without id":           {"catalog.album", map[string]any{"library": "a", "id": "\x00"}},
-		"artist albums no section":   {"catalog.artistAlbums", map[string]any{"library": "a", "id": "x"}},
-		"radio limit over 100":       {"catalog.radio", map[string]any{"library": "a", "id": "x", "limit": 101.0}},
-		"recommendations no library": {"catalog.recommendations", map[string]any{}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			got := call(t, rig.r, tc.method, tc.params)
-			assert.NotEmpty(t, got.Error, got.raw)
-		})
-	}
-}
+	s.Step("a failing library costs only its own entry")
+	assert.Equal(s, "b", entries[1]["library"])
+	assert.Equal(s, "it broke", entries[1]["error"])
+	assert.Equal(s, "boom", entries[1]["code"])
 
-// A library without the capability answers with a readable error; a
-// capable one is asked with the cleaned id.
-func TestCatalogCallsNeedTheCapability(t *testing.T) {
-	rig := newCatalogRig(t)
-	for _, tc := range []struct {
-		method string
-		params map[string]any
-	}{
-		{"catalog.album", map[string]any{"library": "c", "id": "x"}},
-		{"catalog.artist", map[string]any{"library": "c", "id": "x"}},
-		{"catalog.radio", map[string]any{"library": "c", "id": "x"}},
-		{"catalog.recommendations", map[string]any{"library": "c"}},
-		{"catalog.explore", map[string]any{"library": "c"}},
-	} {
-		got := call(t, rig.r, tc.method, tc.params)
-		assert.Contains(t, got.Error, "does not support", tc.method)
-	}
-
-	got := call(t, rig.r, "catalog.album", map[string]any{"library": "a", "id": "x\x00y"})
-	require.Empty(t, got.Error)
-	assert.Equal(t, "xy", rig.a.askedID)
-	assert.Contains(t, string(got.Result), `"tracks"`)
-
-	got = call(t, rig.r, "catalog.radio", map[string]any{"library": "a", "id": "seed"})
-	require.Empty(t, got.Error)
-	assert.Equal(t, 50, rig.a.askedN, "default radio length")
-
-	got = call(t, rig.r, "catalog.album", map[string]any{"library": "b", "id": "x"})
-	assert.Equal(t, "boom", got.Code, "a source's code reaches the reply")
-}
-
-// Lists the UI iterates are arrays even when the source had nothing.
-func TestCatalogAnswersWithEmptyListsNotNull(t *testing.T) {
-	rig := newCatalogRig(t)
-	got := call(t, rig.r, "catalog.artistAlbums", map[string]any{"library": "a", "id": "x", "section": "albums"})
-	require.Empty(t, got.Error)
-	assert.JSONEq(t, `[]`, string(got.Result))
-	assert.Equal(t, "x/albums", rig.a.askedID)
-
-	got = call(t, rig.r, "catalog.explore", map[string]any{"library": "a"})
-	require.Empty(t, got.Error)
-	var page map[string]json.RawMessage
-	require.NoError(t, json.Unmarshal(got.Result, &page))
-	for _, k := range []string{"charts", "newReleases", "moods", "genres"} {
-		assert.NotEqual(t, "null", string(page[k]), k)
-	}
-
-	got = call(t, rig.r, "catalog.artist", map[string]any{"library": "a", "id": "x"})
-	require.Empty(t, got.Error)
-	assert.NotContains(t, string(got.Result), "null")
-}
-
-func TestCatalogSearchPagePagesToTheEnd(t *testing.T) {
-	rig := newCatalogRig(t)
-	got := call(t, rig.r, "catalog.searchPage", map[string]any{"library": "a", "query": " q\x00 ", "type": "tracks"})
-	require.Empty(t, got.Error, got.raw)
+	s.Step("a page of one kind asks with the cleaned query and names the next page")
+	got = call(s, rig.r, "catalog.searchPage", map[string]any{"library": "a", "query": " q\x00 ", "type": "tracks"})
+	require.Empty(s, got.Error, got.raw)
 	var page struct {
 		Library, Type, Cursor string
 		Items                 []source.Track
 	}
-	require.NoError(t, json.Unmarshal(got.Result, &page))
-	assert.Equal(t, "a", page.Library)
-	assert.Equal(t, "tracks", page.Type)
-	assert.Equal(t, "next", page.Cursor)
-	require.Len(t, page.Items, 1)
-	assert.Equal(t, "tracks/q/", rig.a.askedID, "cleaned query, empty first cursor")
+	require.NoError(s, json.Unmarshal(got.Result, &page))
+	assert.Equal(s, "a", page.Library)
+	assert.Equal(s, "tracks", page.Type)
+	assert.Equal(s, "next", page.Cursor)
+	require.Len(s, page.Items, 1)
+	assert.Equal(s, "tracks/q/", rig.a.askedID, "empty first cursor")
 
-	got = call(t, rig.r, "catalog.searchPage", map[string]any{"library": "a", "query": "q", "type": "tracks", "cursor": "next"})
-	require.Empty(t, got.Error, got.raw)
-	assert.Equal(t, "tracks/q/next", rig.a.askedID, "the cursor goes through as given")
-	assert.JSONEq(t, `{"library":"a","type":"tracks","cursor":"","items":[]}`, string(got.Result))
+	s.Step("the cursor leads to the last page")
+	got = call(s, rig.r, "catalog.searchPage", map[string]any{"library": "a", "query": "q", "type": "tracks", "cursor": "next"})
+	require.Empty(s, got.Error, got.raw)
+	assert.Equal(s, "tracks/q/next", rig.a.askedID, "the cursor goes through as given")
+	assert.JSONEq(s, `{"library":"a","type":"tracks","cursor":"","items":[]}`, string(got.Result))
 
-	got = call(t, rig.r, "catalog.searchPage", map[string]any{"library": "b", "query": "q", "type": "albums"})
-	assert.Equal(t, "boom", got.Code, "a source's code reaches the reply")
+	s.Step("a source's code reaches the reply")
+	got = call(s, rig.r, "catalog.searchPage", map[string]any{"library": "b", "query": "q", "type": "albums"})
+	assert.Equal(s, "boom", got.Code)
 }
 
-func TestCatalogSearchPageRefusesBadParams(t *testing.T) {
+// What a catalog call can't answer is refused with a readable error, and a
+// refused request doesn't reach the source.
+func TestCatalogRefusals(t *testing.T) {
 	rig := newCatalogRig(t)
-	for name, params := range map[string]map[string]any{
-		"unknown type":    {"library": "a", "query": "q", "type": "genres"},
-		"missing type":    {"library": "a", "query": "q"},
-		"empty query":     {"library": "a", "query": " \x00", "type": "tracks"},
-		"missing library": {"query": "q", "type": "tracks"},
-		"no capability":   {"library": "c", "query": "q", "type": "tracks"},
+	type params = map[string]any
+	const unsupported = "does not support"
+	for name, tc := range map[string]struct {
+		method string
+		params params
+		want   string
+		asks   bool
+	}{
+		"search without a query":        {method: "catalog.search", params: params{"query": "  "}},
+		"search limit zero":             {method: "catalog.search", params: params{"query": "x", "limit": 0.0}},
+		"search limit over 50":          {method: "catalog.search", params: params{"query": "x", "limit": 51.0}},
+		"album without id":              {method: "catalog.album", params: params{"library": "a", "id": "\x00"}},
+		"artist albums no section":      {method: "catalog.artistAlbums", params: params{"library": "a", "id": "x"}},
+		"radio limit over 100":          {method: "catalog.radio", params: params{"library": "a", "id": "x", "limit": 101.0}},
+		"recommendations no library":    {method: "catalog.recommendations", params: params{}},
+		"album, unsupported":            {method: "catalog.album", params: params{"library": "c", "id": "x"}, want: unsupported},
+		"artist, unsupported":           {method: "catalog.artist", params: params{"library": "c", "id": "x"}, want: unsupported},
+		"radio, unsupported":            {method: "catalog.radio", params: params{"library": "c", "id": "x"}, want: unsupported},
+		"recommendations, unsupported":  {method: "catalog.recommendations", params: params{"library": "c"}, want: unsupported},
+		"explore, unsupported":          {method: "catalog.explore", params: params{"library": "c"}, want: unsupported},
+		"search page unknown type":      {method: "catalog.searchPage", params: params{"library": "a", "query": "q", "type": "genres"}},
+		"search page missing type":      {method: "catalog.searchPage", params: params{"library": "a", "query": "q"}},
+		"search page empty query":       {method: "catalog.searchPage", params: params{"library": "a", "query": " \x00", "type": "tracks"}},
+		"search page missing library":   {method: "catalog.searchPage", params: params{"query": "q", "type": "tracks"}},
+		"search page, unsupported":      {method: "catalog.searchPage", params: params{"library": "c", "query": "q", "type": "tracks"}, want: unsupported},
+		"releases unknown sort":         {method: "catalog.artistReleases", params: params{"library": "a", "id": "ar", "sort": "plays"}, want: "sort must be newest or popular"},
+		"releases, unsupported":         {method: "catalog.artistReleases", params: params{"library": "c", "id": "ar"}, want: unsupported},
+		"songs cursor of letters":       {method: "catalog.artistSongs", params: params{"library": "a", "id": "ar", "cursor": "abc"}, want: "invalid cursor"},
+		"songs negative cursor":         {method: "catalog.artistSongs", params: params{"library": "a", "id": "ar", "cursor": "-1"}, want: "invalid cursor"},
+		"songs cursor too long":         {method: "catalog.artistSongs", params: params{"library": "a", "id": "ar", "cursor": "99999999"}, want: "invalid cursor"},
+		"songs padded cursor":           {method: "catalog.artistSongs", params: params{"library": "a", "id": "ar", "cursor": " 1"}, want: "invalid cursor"},
+		"songs cursor past the end":     {method: "catalog.artistSongs", params: params{"library": "a", "id": "ar", "cursor": "151"}, want: "invalid cursor", asks: true},
+		"songs unknown sort":            {method: "catalog.artistSongs", params: params{"library": "a", "id": "ar", "sort": "popular"}, want: "sort must be newest or plays"},
+		"songs without id":              {method: "catalog.artistSongs", params: params{"library": "a"}, want: "id is required"},
+		"songs, unsupported":            {method: "catalog.artistSongs", params: params{"library": "c", "id": "ar"}, want: unsupported},
+		"songs, the source fails":       {method: "catalog.artistSongs", params: params{"library": "b", "id": "ar"}, want: "it broke"},
+		"shelf unknown id":              {method: "catalog.homeShelf", params: params{"library": "a", "id": "listen-again"}},
+		"shelf, unsupported":            {method: "catalog.homeShelf", params: params{"library": "c", "id": source.ShelfMixes}},
+		"shelf cursor the source hates": {method: "catalog.homeShelf", params: params{"library": "a", "id": source.ShelfDiscover, "cursor": "nope"}},
+		"shelf that cannot page":        {method: "catalog.homeShelf", params: params{"library": "c", "id": source.ShelfDiscover, "cursor": "p1"}},
+		"shelf unknown id with cursor":  {method: "catalog.homeShelf", params: params{"library": "a", "id": "listen-again", "cursor": "p1"}},
+		"AI marks, unsupported":         {method: "catalog.aiMarks", params: params{"library": "c", "tracks": []any{}}},
+		"AI marks tracks not a list":    {method: "catalog.aiMarks", params: params{"library": "a", "tracks": "x"}},
+		"AI marks without library":      {method: "catalog.aiMarks", params: params{"tracks": []any{}}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := call(t, rig.r, "catalog.searchPage", params)
-			assert.NotEmpty(t, got.Error, got.raw)
+			rig.a.askedID = ""
+			got := call(t, rig.r, tc.method, tc.params)
+			require.NotEmpty(t, got.Error, got.raw)
+			assert.Contains(t, got.Error, tc.want)
+			if !tc.asks {
+				assert.Empty(t, rig.a.askedID, "a refused request doesn't reach the source")
+			}
 		})
 	}
-	got := call(t, rig.r, "catalog.searchPage", map[string]any{"library": "c", "query": "q", "type": "tracks"})
-	assert.Contains(t, got.Error, "does not support")
 }
 
-func TestCatalogArtistReleasesKeepsTheSourceOrder(t *testing.T) {
+// A capable library is asked with the cleaned id, and what the UI iterates is
+// an array even when the source had nothing.
+func TestCatalogCallsCleanTheirInputsAndAnswerWithLists(t *testing.T) {
+	s := testenv.NewSteps(t)
 	rig := newCatalogRig(t)
-	got := call(t, rig.r, "catalog.artistReleases", map[string]any{"library": "a", "id": "ar"})
-	require.Empty(t, got.Error, got.raw)
-	var albums []source.Album
-	require.NoError(t, json.Unmarshal(got.Result, &albums))
-	require.Len(t, albums, 2)
-	assert.Equal(t, "new", albums[0].ID)
-	assert.Equal(t, "ar/newest", rig.a.askedID, "newest is the default")
 
-	got = call(t, rig.r, "catalog.artistReleases", map[string]any{"library": "a", "id": "ar", "sort": "popular"})
-	require.Empty(t, got.Error, got.raw)
-	assert.Equal(t, "ar/popular", rig.a.askedID)
+	s.Step("an album is asked for by its cleaned id and answers with tracks")
+	got := call(s, rig.r, "catalog.album", map[string]any{"library": "a", "id": "x\x00y"})
+	require.Empty(s, got.Error)
+	assert.Equal(s, "xy", rig.a.askedID)
+	assert.Contains(s, string(got.Result), `"tracks"`)
 
-	got = call(t, rig.r, "catalog.artistReleases", map[string]any{"library": "a", "id": "ar", "sort": "plays"})
-	assert.Equal(t, "sort must be newest or popular", got.Error)
+	s.Step("a radio has a default length")
+	got = call(s, rig.r, "catalog.radio", map[string]any{"library": "a", "id": "seed"})
+	require.Empty(s, got.Error)
+	assert.Equal(s, 50, rig.a.askedN)
 
-	got = call(t, rig.r, "catalog.artistReleases", map[string]any{"library": "c", "id": "ar"})
-	assert.Contains(t, got.Error, "does not support")
-}
+	s.Step("a source's code reaches the reply")
+	got = call(s, rig.r, "catalog.album", map[string]any{"library": "b", "id": "x"})
+	assert.Equal(s, "boom", got.Code)
 
-func TestCatalogHomeShelf(t *testing.T) {
-	rig := newCatalogRig(t)
-	got := call(t, rig.r, "catalog.homeShelf", map[string]any{"library": "a", "id": source.ShelfDiscover})
-	require.Empty(t, got.Error, got.raw)
-	assert.JSONEq(t, `{"id":"discover","title":"","items":[]}`, string(got.Result), "a shelf the account lacks is empty, not an error")
+	s.Step("a section with nothing in it is an empty list")
+	got = call(s, rig.r, "catalog.artistAlbums", map[string]any{"library": "a", "id": "x", "section": "albums"})
+	require.Empty(s, got.Error)
+	assert.JSONEq(s, `[]`, string(got.Result))
+	assert.Equal(s, "x/albums", rig.a.askedID)
 
-	for name, params := range map[string]map[string]any{
-		"unknown id":    {"library": "a", "id": "listen-again"},
-		"no capability": {"library": "c", "id": source.ShelfMixes},
-	} {
-		got = call(t, rig.r, "catalog.homeShelf", params)
-		assert.NotEmpty(t, got.Error, name)
+	s.Step("explore and artist pages carry no null")
+	got = call(s, rig.r, "catalog.explore", map[string]any{"library": "a"})
+	require.Empty(s, got.Error)
+	var page map[string]json.RawMessage
+	require.NoError(s, json.Unmarshal(got.Result, &page))
+	for _, k := range []string{"charts", "newReleases", "moods", "genres"} {
+		assert.NotEqual(s, "null", string(page[k]), k)
 	}
+	got = call(s, rig.r, "catalog.artist", map[string]any{"library": "a", "id": "x"})
+	require.Empty(s, got.Error)
+	assert.NotContains(s, string(got.Result), "null")
 }
 
-func TestCatalogHomeShelfTellsTheSourceWhenItIsASeeAllPage(t *testing.T) {
+func TestReadingAHomeShelf(t *testing.T) {
+	s := testenv.NewSteps(t)
 	rig := newCatalogRig(t)
-	call(t, rig.r, "catalog.homeShelf", map[string]any{"library": "a", "id": source.ShelfMixes})
-	assert.False(t, rig.a.seeAll.Load())
-	call(t, rig.r, "catalog.homeShelf", map[string]any{"library": "a", "id": source.ShelfMixes, "all": true})
-	assert.True(t, rig.a.seeAll.Load())
-}
 
-func TestCatalogHomeShelfPagesByCursor(t *testing.T) {
-	rig := newCatalogRig(t)
-	got := call(t, rig.r, "catalog.homeShelf", map[string]any{"library": "a", "id": source.ShelfDiscover, "cursor": "p1"})
-	require.Empty(t, got.Error, got.raw)
+	s.Step("a shelf the account lacks is empty, not an error")
+	got := call(s, rig.r, "catalog.homeShelf", map[string]any{"library": "a", "id": source.ShelfDiscover})
+	require.Empty(s, got.Error, got.raw)
+	assert.JSONEq(s, `{"id":"discover","title":"","items":[]}`, string(got.Result))
+
+	s.Step("the source is told when the read is for a See all page")
+	call(s, rig.r, "catalog.homeShelf", map[string]any{"library": "a", "id": source.ShelfMixes})
+	assert.False(s, rig.a.seeAll.Load())
+	call(s, rig.r, "catalog.homeShelf", map[string]any{"library": "a", "id": source.ShelfMixes, "all": true})
+	assert.True(s, rig.a.seeAll.Load())
+
+	s.Step("a cursor reads the next page, which names the one after")
+	got = call(s, rig.r, "catalog.homeShelf", map[string]any{"library": "a", "id": source.ShelfDiscover, "cursor": "p1"})
+	require.Empty(s, got.Error, got.raw)
 	var page source.Shelf
-	require.NoError(t, json.Unmarshal(got.Result, &page))
-	require.Len(t, page.Items, 1)
-	assert.Equal(t, "t-p1", page.Items[0].Track.ID)
-	assert.Equal(t, "p2", page.Cursor)
+	require.NoError(s, json.Unmarshal(got.Result, &page))
+	require.Len(s, page.Items, 1)
+	assert.Equal(s, "t-p1", page.Items[0].Track.ID)
+	assert.Equal(s, "p2", page.Cursor)
 
-	got = call(t, rig.r, "catalog.homeShelf", map[string]any{"library": "a", "id": source.ShelfDiscover, "cursor": "p2"})
-	require.Empty(t, got.Error, got.raw)
-	assert.NotContains(t, string(got.Result), "cursor", "the last page names no next one")
-
-	for name, params := range map[string]map[string]any{
-		"a cursor the source refuses": {"library": "a", "id": source.ShelfDiscover, "cursor": "nope"},
-		"a source that cannot page":   {"library": "c", "id": source.ShelfDiscover, "cursor": "p1"},
-		"an unknown shelf":            {"library": "a", "id": "listen-again", "cursor": "p1"},
-	} {
-		got = call(t, rig.r, "catalog.homeShelf", params)
-		assert.NotEmpty(t, got.Error, name)
-	}
+	s.Step("the last page names no next one")
+	got = call(s, rig.r, "catalog.homeShelf", map[string]any{"library": "a", "id": source.ShelfDiscover, "cursor": "p2"})
+	require.Empty(s, got.Error, got.raw)
+	assert.NotContains(s, string(got.Result), "cursor")
 }
 
 // The source hands out a cached shelf: annotating a reply must not write
@@ -703,10 +692,25 @@ func (c *countStats) Annotate(v any) {
 	}
 }
 
-// The cursor is the offset of the next song; every song comes once, and the
-// last page ends with an empty cursor.
-func TestCatalogArtistSongsPagesByCursor(t *testing.T) {
+// An artist page's two lists: the releases, then every song by cursor, where
+// the cursor is the offset of the next one.
+func TestBrowsingAnArtistsReleasesAndSongs(t *testing.T) {
+	s := testenv.NewSteps(t)
 	rig := newCatalogRig(t)
+
+	s.Step("releases come newest first unless asked otherwise, in the source's order")
+	got := call(s, rig.r, "catalog.artistReleases", map[string]any{"library": "a", "id": "ar"})
+	require.Empty(s, got.Error, got.raw)
+	var albums []source.Album
+	require.NoError(s, json.Unmarshal(got.Result, &albums))
+	require.Len(s, albums, 2)
+	assert.Equal(s, "new", albums[0].ID)
+	assert.Equal(s, "ar/newest", rig.a.askedID)
+	got = call(s, rig.r, "catalog.artistReleases", map[string]any{"library": "a", "id": "ar", "sort": "popular"})
+	require.Empty(s, got.Error, got.raw)
+	assert.Equal(s, "ar/popular", rig.a.askedID)
+
+	s.Step("every song comes once and the last page ends with an empty cursor")
 	type page struct {
 		Library string         `json:"library"`
 		Cursor  string         `json:"cursor"`
@@ -715,11 +719,11 @@ func TestCatalogArtistSongsPagesByCursor(t *testing.T) {
 	var ids []string
 	cursors := []string{}
 	for cursor, n := "", 0; n < 5; n++ {
-		got := call(t, rig.r, "catalog.artistSongs", map[string]any{"library": "a", "id": "ar", "sort": "plays", "cursor": cursor})
-		require.Empty(t, got.Error, got.raw)
+		got := call(s, rig.r, "catalog.artistSongs", map[string]any{"library": "a", "id": "ar", "sort": "plays", "cursor": cursor})
+		require.Empty(s, got.Error, got.raw)
 		var p page
-		require.NoError(t, json.Unmarshal(got.Result, &p))
-		assert.Equal(t, "a", p.Library)
+		require.NoError(s, json.Unmarshal(got.Result, &p))
+		assert.Equal(s, "a", p.Library)
 		for _, tr := range p.Items {
 			ids = append(ids, tr.ID)
 		}
@@ -728,51 +732,21 @@ func TestCatalogArtistSongsPagesByCursor(t *testing.T) {
 			break
 		}
 	}
-	assert.Equal(t, []string{"100", ""}, cursors)
-	assert.Len(t, ids, artistSongCount)
-	assert.Equal(t, "s0", ids[0])
-	assert.Equal(t, "s149", ids[artistSongCount-1])
-	assert.Equal(t, "ar/plays/100/100", rig.a.askedID)
+	assert.Equal(s, []string{"100", ""}, cursors)
+	require.Len(s, ids, artistSongCount)
+	assert.Equal(s, "s0", ids[0])
+	assert.Equal(s, "s149", ids[artistSongCount-1])
+	assert.Equal(s, "ar/plays/100/100", rig.a.askedID)
 
-	got := call(t, rig.r, "catalog.artistSongs", map[string]any{"library": "a", "id": "ar"})
-	require.Empty(t, got.Error, got.raw)
-	assert.Equal(t, "ar/newest/0/100", rig.a.askedID, "newest from the start is the default")
+	s.Step("songs start newest from the top by default")
+	got = call(s, rig.r, "catalog.artistSongs", map[string]any{"library": "a", "id": "ar"})
+	require.Empty(s, got.Error, got.raw)
+	assert.Equal(s, "ar/newest/0/100", rig.a.askedID)
 
-	got = call(t, rig.r, "catalog.artistSongs", map[string]any{"library": "a", "id": "ar", "cursor": "150"})
-	require.Empty(t, got.Error, got.raw)
-	assert.JSONEq(t, `{"library":"a","cursor":"","items":[]}`, string(got.Result), "a cursor at the end is an empty last page")
-}
-
-func TestCatalogArtistSongsRefusesBadRequests(t *testing.T) {
-	rig := newCatalogRig(t)
-	for name, c := range map[string]struct {
-		params map[string]any
-		want   string
-	}{
-		"letters":        {map[string]any{"library": "a", "id": "ar", "cursor": "abc"}, "invalid cursor"},
-		"negative":       {map[string]any{"library": "a", "id": "ar", "cursor": "-1"}, "invalid cursor"},
-		"too long":       {map[string]any{"library": "a", "id": "ar", "cursor": "99999999"}, "invalid cursor"},
-		"padded":         {map[string]any{"library": "a", "id": "ar", "cursor": " 1"}, "invalid cursor"},
-		"past the end":   {map[string]any{"library": "a", "id": "ar", "cursor": "151"}, "invalid cursor"},
-		"unknown sort":   {map[string]any{"library": "a", "id": "ar", "sort": "popular"}, "sort must be newest or plays"},
-		"no id":          {map[string]any{"library": "a"}, "id is required"},
-		"no capability":  {map[string]any{"library": "c", "id": "ar"}, ""},
-		"source failure": {map[string]any{"library": "b", "id": "ar"}, "it broke"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			rig.a.askedID = ""
-			got := call(t, rig.r, "catalog.artistSongs", c.params)
-			require.NotEmpty(t, got.Error, got.raw)
-			if c.want != "" {
-				assert.Equal(t, c.want, got.Error)
-			}
-			if name != "past the end" {
-				assert.Empty(t, rig.a.askedID, "a refused request doesn't reach the source")
-			}
-		})
-	}
-	got := call(t, rig.r, "catalog.artistSongs", map[string]any{"library": "c", "id": "ar"})
-	assert.Contains(t, got.Error, "does not support")
+	s.Step("a cursor at the end is an empty last page")
+	got = call(s, rig.r, "catalog.artistSongs", map[string]any{"library": "a", "id": "ar", "cursor": "150"})
+	require.Empty(s, got.Error, got.raw)
+	assert.JSONEq(s, `{"library":"a","cursor":"","items":[]}`, string(got.Result))
 }
 
 // A browse call for a library that is gone or can't be built answers with a
@@ -808,28 +782,11 @@ func TestBrowseErrorsCarryTheirCode(t *testing.T) {
 // A page the user opened goes ahead of background loads at the service's rate
 // limit, a request marked prefetch goes behind everything.
 func TestRequestsRunAtThePriorityOfTheirKind(t *testing.T) {
+	s := testenv.NewSteps(t)
 	rig := newCatalogRig(t)
-	for _, tc := range []struct {
-		method   string
-		params   map[string]any
-		want     source.Priority
-		wantName string
-	}{
-		{"catalog.album", map[string]any{"library": "a", "id": "x"}, source.PriorityForeground, "an opened album"},
-		{"catalog.album", map[string]any{"library": "a", "id": "x", "prefetch": true}, source.PriorityPrefetch, "a prefetched album"},
-		{"catalog.album", map[string]any{"library": "a", "id": "x", "prefetch": "true"}, source.PriorityPrefetch, "a prefetch from the CLI"},
-		{"catalog.album", map[string]any{"library": "a", "id": "x", "prefetch": false}, source.PriorityForeground, "prefetch off"},
-		{"catalog.recommendations", map[string]any{"library": "a"}, source.PriorityBackground, "home shelves"},
-		{"catalog.recommendations", map[string]any{"library": "a", "prefetch": true}, source.PriorityPrefetch, "prefetched home shelves"},
-	} {
-		got := call(t, rig.r, tc.method, tc.params)
-		require.Empty(t, got.Error, got.raw)
-		assert.Equal(t, tc.want, rig.a.prio, tc.wantName)
-	}
-}
+	RegisterLibraries(rig.r, rig.deps)
 
-func TestRequestPriorityByMethod(t *testing.T) {
-	r, _, _ := newPagedRig(t)
+	s.Step("each method has its priority")
 	for _, tc := range []struct {
 		method string
 		params map[string]any
@@ -856,7 +813,26 @@ func TestRequestPriorityByMethod(t *testing.T) {
 		{"playlists.update", map[string]any{"prefetch": true}, source.PriorityForeground},
 		{"libraries.list", nil, source.PriorityBackground},
 	} {
-		assert.Equal(t, tc.want, r.priority(Request{Method: tc.method, Params: tc.params}), tc.method, tc.params)
+		assert.Equal(s, tc.want, rig.r.priority(Request{Method: tc.method, Params: tc.params}), tc.method, tc.params)
+	}
+
+	s.Step("the source's call runs at it")
+	for _, tc := range []struct {
+		method   string
+		params   map[string]any
+		want     source.Priority
+		wantName string
+	}{
+		{"catalog.album", map[string]any{"library": "a", "id": "x"}, source.PriorityForeground, "an opened album"},
+		{"catalog.album", map[string]any{"library": "a", "id": "x", "prefetch": true}, source.PriorityPrefetch, "a prefetched album"},
+		{"catalog.album", map[string]any{"library": "a", "id": "x", "prefetch": "true"}, source.PriorityPrefetch, "a prefetch from the CLI"},
+		{"catalog.album", map[string]any{"library": "a", "id": "x", "prefetch": false}, source.PriorityForeground, "prefetch off"},
+		{"catalog.recommendations", map[string]any{"library": "a"}, source.PriorityBackground, "home shelves"},
+		{"catalog.recommendations", map[string]any{"library": "a", "prefetch": true}, source.PriorityPrefetch, "prefetched home shelves"},
+	} {
+		got := call(s, rig.r, tc.method, tc.params)
+		require.Empty(s, got.Error, got.raw)
+		assert.Equal(s, tc.want, rig.a.prio, tc.wantName)
 	}
 }
 
@@ -895,7 +871,7 @@ func TestAIMarksAnswerAtOnceAndTheLateOnesComeAsAnEvent(t *testing.T) {
 	case ev := <-events:
 		assert.Equal(t, "a", ev["library"])
 		assert.ElementsMatch(t, []string{"ai-1", "late-1"}, ev["tracks"])
-	case <-time.After(3 * time.Second):
+	case <-time.After(testenv.Wait):
 		require.FailNow(t, "no event for the late verdict")
 	}
 
@@ -908,9 +884,28 @@ func TestAIMarksAnswerAtOnceAndTheLateOnesComeAsAnEvent(t *testing.T) {
 	}
 }
 
-func TestAIMarksRefuseWhatIsNotAMarkerOrBadParams(t *testing.T) {
+// With online search off no window or CLI gets the daemon to ask a catalog;
+// opening pages and everything else there stays.
+func TestOnlineSearchOffAsksNoCatalog(t *testing.T) {
 	rig := newCatalogRig(t)
-	assert.NotEmpty(t, call(t, rig.r, "catalog.aiMarks", map[string]any{"library": "c", "tracks": []any{}}).Error)
-	assert.NotEmpty(t, call(t, rig.r, "catalog.aiMarks", map[string]any{"library": "a", "tracks": "x"}).Error)
-	assert.NotEmpty(t, call(t, rig.r, "catalog.aiMarks", map[string]any{"tracks": []any{}}).Error)
+	prefs, err := settings.Open(t.TempDir())
+	require.NoError(t, err)
+	rig.deps.Settings = prefs
+	_, err = prefs.Set(map[string]any{"onlineSearch": false})
+	require.NoError(t, err)
+
+	for method, params := range map[string]map[string]any{
+		"catalog.search":     {"query": "x"},
+		"catalog.searchPage": {"library": "a", "query": "x", "type": "tracks"},
+	} {
+		got := call(t, rig.r, method, params)
+		assert.Equal(t, "online search is turned off", got.Error, method)
+		assert.Equal(t, "onlineSearchOff", got.Code, method)
+	}
+	assert.Zero(t, rig.a.askedN, "the catalog wasn't asked")
+
+	_, err = prefs.Set(map[string]any{"onlineSearch": true})
+	require.NoError(t, err)
+	require.Empty(t, call(t, rig.r, "catalog.search", map[string]any{"query": "x"}).Error)
+	assert.NotZero(t, rig.a.askedN)
 }

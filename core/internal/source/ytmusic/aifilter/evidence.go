@@ -13,7 +13,9 @@ const (
 	// evidencePerSubject bounds the tracks remembered for one artist or album.
 	evidencePerSubject = 64
 	evidenceMax        = 40000
-	ownerMax           = 8192
+	// evidenceRefresh is how much later an entry must expire to be written again.
+	evidenceRefresh = 24 * time.Hour
+	ownerMax        = 8192
 	// An artist is AI when at least evidenceArtistMin of its checked tracks
 	// are labelled and no more than one in ten of them is clean.
 	evidenceArtistMin = 3
@@ -109,6 +111,7 @@ func (c *Checker) settleLocked(id string, ai bool, until time.Time) {
 }
 
 func (c *Checker) addEvidenceLocked(subjects []string, id string, ai bool, until time.Time) {
+	changed := false
 	for _, s := range subjects {
 		ev := c.evid[s]
 		if ev == nil {
@@ -127,7 +130,11 @@ func (c *Checker) addEvidenceLocked(subjects []string, id string, ai bool, until
 			delete(other, id)
 			c.evidN--
 		}
-		if _, had := mine[id]; !had {
+		had, ok := mine[id]
+		if ok && until.Sub(had) < evidenceRefresh {
+			continue
+		}
+		if !ok {
 			for len(ev.labelled)+len(ev.clean) >= evidencePerSubject {
 				dropSoonest(ev)
 				c.evidN--
@@ -135,8 +142,12 @@ func (c *Checker) addEvidenceLocked(subjects []string, id string, ai bool, until
 			c.evidN++
 		}
 		mine[id] = until
+		changed = true
 	}
-	c.scheduleSaveLocked()
+	if changed {
+		c.dirty.evidence = true
+		c.scheduleSaveLocked()
+	}
 }
 
 func dropSoonest(ev *evidence) {
@@ -174,7 +185,6 @@ func (c *Checker) loadEvidenceLocked() {
 		}
 		c.addEvidenceLocked([]string{f[0]}, f[1], f[2] == "L", until)
 	}
-	c.dirty = false
 }
 
 func (c *Checker) evidenceTextLocked() []byte {

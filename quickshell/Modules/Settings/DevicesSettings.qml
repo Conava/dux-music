@@ -5,7 +5,6 @@ import qs.Common
 import qs.Services
 import qs.Modules
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // Where playback goes, playing on several outputs at once, and their sync.
 SettingsPage {
@@ -26,6 +25,11 @@ SettingsPage {
 
     function goBack() {
         syncPage = false;
+    }
+
+    // not for the settings search's unseen copy, which is disabled
+    OutputWatch {
+        active: root.visible && root.enabled && (root.Window.window?.visible ?? false)
     }
 
     SettingsCard {

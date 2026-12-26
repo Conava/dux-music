@@ -10,7 +10,7 @@ import qs.Widgets
 // One track. Click plays; Ctrl/Shift-click or Select in its menus starts a selection, and then the leading cell is a
 // checkbox; dragging the art moves the track (or the selection) onto the queue or a playlist; in a playlist's own
 // order the number is a grip that moves the row within the list. The end of the row, the hover buttons and both
-// menus are the track type's (Edit page → Rows and menus); the Menu key opens the ⋮ menu.
+// menus are the track type's (Settings → Pages → Buttons and menus); the Menu key opens the ⋮ menu.
 DListItem {
     id: root
 
@@ -23,6 +23,8 @@ DListItem {
     // a row of a Home shelf: the hover buttons draw over the row's count instead of taking width, the length and the
     // library badge go before the title shrinks below shelfRowTitleMin, and the artist keeps its width before the album
     property bool shelfRow: false
+    // the shelf it is on, which what is done with it counts for
+    property string shelfId: ""
     property bool showArt: false
     // the wide layout: info lines become columns under a sortable header
     property bool columns: false
@@ -33,7 +35,6 @@ DListItem {
     property var lines: ["artist", "album"]
     // a settings preview: the row, its buttons and menus look live and change nothing
     property bool preview: false
-    property var lineOptions: ({})
     // what the list is sorted by; without columns its value goes on the title line and out of the subtitle
     property string sortKey: ""
     // the wide layout's columns, widths and title share, worked out once by the list
@@ -62,18 +63,21 @@ DListItem {
     readonly property bool hovering: root.hovered || leadHover.hovered || rowEnd.pointerInside || menu.opened
     // the end of the row shows duration and library
     readonly property var infoLines: lines.filter(l => l !== "duration" && l !== "library" && (columns || l !== sortKey))
-    readonly property string sortText: columns ? "" : UiConfig.sortValue(track ?? {}, sortKey, lineOptions)
-    readonly property string info: UiConfig.infoText(track ?? {}, infoLines, lineOptions)
+    readonly property string sortText: columns ? "" : UiConfig.sortValue(track ?? {}, sortKey)
+    // the end of the info line says why the app suggests the track
+    property bool explained: false
+    readonly property string reason: explained ? Phrases.suggestionReason(track?.suggestion) : ""
+    readonly property string info: Phrases.joinAll([UiConfig.infoText(track ?? {}, infoLines), reason])
     // why it can't play right now; the row stays, greyed, and the queue passes over it
     readonly property string unavailable: PlayerService.unavailableReason(track)
     readonly property string subtitle: unavailable !== "" ? unavailable : info
     // the subtitle as artist links plus the other facts
     readonly property bool artistLinks: !compact && !columns && unavailable === "" && infoLines.indexOf("artist") >= 0 && (track?.artists?.length ?? 0) > 0
-    readonly property string otherInfo: UiConfig.infoText(track ?? {}, infoLines.filter(l => l !== "artist"), lineOptions)
+    readonly property string otherInfo: Phrases.joinAll([UiConfig.infoText(track ?? {}, infoLines.filter(l => l !== "artist")), reason])
     property int pressModifiers: Qt.NoModifier
     // what the row holds besides the title, the length and the badge, in the widths the layout gives them
     readonly property real fixedWidth: Theme.spacingL + Theme.spacingS + Theme.spacingM * (columnSpecs.length + 2) + (rank > 0 ? PlayerMetrics.columnNumberWidth + Theme.spacingM : 0) + PlayerMetrics.rowArtSize + columnSpecs.reduce((w, c) => w + (c.width ?? 0), 0) + (Theme.buttonHeightXS + Theme.spacingS) * 2
-    readonly property bool manyLibraries: CatalogService.libraries.filter(l => l.enabled).length > 1
+    readonly property bool manyLibraries: CatalogService.manyLibraries
     readonly property TextMetrics badgeText: TextMetrics {
         font.pixelSize: Theme.fontSizeSmall
         font.weight: Theme.fontWeightMedium
@@ -150,6 +154,7 @@ DListItem {
         id: menu
         preview: root.preview
         tracks: root.actionTracks
+        shelfId: root.shelfId
         live: rowEnd.built
         playlistId: root.playlistId
         playlistIndexes: root.playlistIndexes
@@ -254,7 +259,7 @@ DListItem {
                 target: null
                 xAxis.enabled: false
                 onGrabChanged: (transition, point) => {
-                    const list = root.listView?.contentItem ?? root;
+                    const list = (root.listView as ListView)?.contentItem ?? root;
                     switch (transition) {
                     case PointerDevice.GrabExclusive:
                         root.forceActiveFocus(Qt.MouseFocusReason);
@@ -273,7 +278,7 @@ DListItem {
                 onCentroidChanged: {
                     if (!active || !root.reordering)
                         return;
-                    root.reorderMoved((root.listView?.contentItem ?? root).mapFromItem(null, centroid.scenePosition.x, centroid.scenePosition.y));
+                    root.reorderMoved(((root.listView as ListView)?.contentItem ?? root).mapFromItem(null, centroid.scenePosition.x, centroid.scenePosition.y));
                 }
             }
 
@@ -287,6 +292,7 @@ DListItem {
                     if (active) {
                         Router.dragTracks = root.actionTracks;
                         Router.dragSource = root.playlistId;
+                        Router.dragShelf = root.shelfId;
                         ghost.active = true;
                         return;
                     }
@@ -495,7 +501,7 @@ DListItem {
                 readonly property var modelData: root.columnSpecs[index] ?? ({})
                 Layout.preferredWidth: modelData.width ?? 0
                 opacity: root.shelfRow && rowEnd.overlayShown ? 0 : 1
-                text: modelData.line === "artist" && (root.track?.artists?.length ?? 0) > 0 ? "" : UiConfig.infoText(root.track ?? {}, [modelData.line], root.lineOptions)
+                text: modelData.line === "artist" && (root.track?.artists?.length ?? 0) > 0 ? "" : UiConfig.infoText(root.track ?? {}, [modelData.line])
                 font.pixelSize: Theme.fontSizeMedium
                 color: root.supportingContentColor
                 elide: Text.ElideRight

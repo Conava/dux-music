@@ -6,10 +6,12 @@ import (
 	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/scrobble"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 func init() {
 	var svc *scrobble.Service
+	var drain func()
 	addFeature(feature{
 		register: func(r *ipc.Registry, d *daemon) { scrobble.Register(r, func() *scrobble.Service { return svc }) },
 		start: func(d *daemon) error {
@@ -26,7 +28,23 @@ func init() {
 					svc.Played(v.Track, time.Unix(v.PlayedAt, 0))
 				}
 			}, player.TopicStatus, player.TopicPosition, player.TopicPlayed)
+			drain = heartReactions(d.Bus, svc.Heart)
 			return nil
 		},
+		stop: func() {
+			if drain != nil {
+				drain()
+			}
+		},
 	})
+}
+
+// heartReactions passes on the hearts set or removed on tracks in the app.
+// Imports and syncs publish no reaction.
+func heartReactions(bus *ipc.Bus, heart func(library, id string, loved bool)) (drain func()) {
+	return bus.Keep(func(_ string, data any) {
+		if r, ok := data.(ipc.Reaction); ok && r.Kind == source.ItemTrack && r.Favorite != nil {
+			heart(r.Library, r.ID, *r.Favorite)
+		}
+	}, ipc.TopicReaction)
 }

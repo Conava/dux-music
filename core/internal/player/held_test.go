@@ -11,12 +11,14 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // heldResolver has the library "yt", whose service can refuse every stream,
@@ -151,147 +153,65 @@ func startHeld(t *testing.T, r heldResolver) (*Player, *heard, context.Context) 
 	return p, h, ctx
 }
 
-func TestAMixedQueueGoesOnWhileOneServiceRefuses(t *testing.T) {
-	r := newRefusing(t)
-	r.set(true, false)
-	p, h, ctx := startHeld(t, r)
-	require.NoError(t, p.Play(ctx, mixed("a", "y1", "y2", "b", "y3", "c"), 0, Origin{}))
-	require.Eventually(t, func() bool { return len(h.tracks()) == 3 && h.tracks()[2] == "c" }, 10*time.Second, 5*time.Millisecond)
-	assert.Equal(t, []string{"a", "b", "c"}, h.tracks())
-	for _, id := range r.lookups() {
-		assert.Equal(t, "y1", id, "nothing is asked for the tracks passed over")
-	}
-	assert.Equal(t, []string{"botCheck"}, h.codes())
-
-	// The service answers again.
-	r.set(false, false)
-	require.NoError(t, p.Play(ctx, mixed("a", "y1", "b"), 0, Origin{}))
-	require.Eventually(t, func() bool { return len(h.tracks()) == 6 }, 10*time.Second, 5*time.Millisecond)
-	assert.Equal(t, []string{"a", "y1", "b"}, h.tracks()[3:])
-	assert.Len(t, h.codes(), 1)
-}
-
-func TestAShuffleStartsWithATrackThatCanPlay(t *testing.T) {
-	r := newRefusing(t)
-	r.set(true, true)
-	p, h, ctx := startHeld(t, r)
-	for i := range 6 {
-		require.NoError(t, p.PlayShuffled(ctx, mixed("y1", "y2", "y3", "y4", "a"), Origin{}))
-		q, err := p.Queue(ctx)
-		require.NoError(t, err)
-		require.Equal(t, "a", q.Items[q.Index].Track.ID, "start %d", i)
-	}
-	assert.Empty(t, r.lookups())
-	assert.Empty(t, h.codes())
-}
-
-func TestATrackTheUserPickedReportsItsRefusal(t *testing.T) {
-	r := newRefusing(t)
-	r.set(true, true)
-	p, h, ctx := startHeld(t, r)
-	index := func() int {
-		q, err := p.Queue(ctx)
-		require.NoError(t, err)
-		return q.Index
-	}
-	require.ErrorIs(t, p.Play(ctx, mixed("y1", "a", "y2", "b"), 0, Origin{}), source.ErrBotCheck)
-	assert.Equal(t, 0, index())
-	require.ErrorIs(t, p.Jump(ctx, 2), source.ErrBotCheck)
-	assert.Equal(t, 2, index())
-	require.ErrorIs(t, p.Toggle(ctx), source.ErrBotCheck, "play pressed on it again")
-	assert.Equal(t, 2, index())
-	assert.Equal(t, []string{"y1", "y2", "y2"}, r.lookups())
-	assert.Empty(t, h.tracks())
-
-	require.NoError(t, p.Next(ctx))
-	assert.Equal(t, 3, index())
-}
-
 func TestWithOnlyTheRefusedServiceLeftPlaybackStopsOnItsTrack(t *testing.T) {
-	r := newRefusing(t)
-	r.set(true, false)
-	p, h, ctx := startHeld(t, r)
-	require.NoError(t, p.Play(ctx, mixed("a", "y1", "y2", "y3"), 0, Origin{}))
-	require.Eventually(t, func() bool { return len(h.codes()) > 0 }, 10*time.Second, 5*time.Millisecond)
-	time.Sleep(50 * time.Millisecond)
-	st, err := p.Status(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, StateStopped, st.State)
-	assert.Equal(t, "y1", st.Track.ID)
-	assert.Equal(t, []string{"botCheck"}, h.codes())
-	for _, id := range r.lookups() {
-		assert.Equal(t, "y1", id)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		r := newRefusing(t)
+		r.set(true, false)
+		p, h, ctx := startHeld(t, r)
+		require.NoError(t, p.Play(ctx, mixed("a", "y1", "y2", "y3"), 0, Origin{}))
+		require.Eventually(t, func() bool { return len(h.codes()) > 0 }, testenv.Wait, 5*time.Millisecond)
+		time.Sleep(50 * time.Millisecond)
+		st, err := p.Status(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, StateStopped, st.State)
+		assert.Equal(t, "y1", st.Track.ID)
+		assert.Equal(t, []string{"botCheck"}, h.codes())
+		for _, id := range r.lookups() {
+			assert.Equal(t, "y1", id)
+		}
 
-	r.set(false, false)
-	require.NoError(t, p.Toggle(ctx))
-	require.Eventually(t, func() bool { return len(h.tracks()) == 4 }, 10*time.Second, 5*time.Millisecond)
-	assert.Equal(t, []string{"a", "y1", "y2", "y3"}, h.tracks())
+		r.set(false, false)
+		require.NoError(t, p.Toggle(ctx))
+		require.Eventually(t, func() bool { return len(h.tracks()) == 4 }, testenv.Wait, 5*time.Millisecond)
+		assert.Equal(t, []string{"a", "y1", "y2", "y3"}, h.tracks())
+	})
 }
 
 // A refusal found only when the track should start, and found again after the
 // hold has ended, is told once all the same.
 func TestASkipToARefusedTrackGoesOnAndTellsOnce(t *testing.T) {
-	r := newRefusing(t)
-	writeWAV(t, r.file, 60)
-	p, h, ctx := startHeld(t, r)
-	list := mixed("a", "y1", "y2", "b", "y3", "c", "y4", "d")
-	for i := range list {
-		list[i].Duration = 600 // so that nothing is due ahead
-	}
-	require.NoError(t, p.Play(ctx, list, 0, Origin{}))
-	settled := func() {
-		t.Helper()
-		require.Eventually(t, func() bool {
-			busy := true
-			_ = p.do(ctx, func(context.Context) error { busy = !p.active || len(p.resolving) > 0; return nil })
-			return !busy
-		}, 5*time.Second, time.Millisecond)
-	}
-	for _, want := range []string{"b", "c"} {
-		settled() // an early lookup that ends later would leave its address
-		r.set(true, false)
-		require.NoError(t, p.Stop(ctx)) // forgets the addresses looked up ahead
+	synctest.Test(t, func(t *testing.T) {
+		r := newRefusing(t)
+		writeWAV(t, r.file, 60)
+		p, h, ctx := startHeld(t, r)
+		list := mixed("a", "y1", "y2", "b", "y3", "c", "y4", "d")
+		for i := range list {
+			list[i].Duration = 600 // so that nothing is due ahead
+		}
+		require.NoError(t, p.Play(ctx, list, 0, Origin{}))
+		settled := func() {
+			t.Helper()
+			require.Eventually(t, func() bool {
+				busy := true
+				_ = p.do(ctx, func(context.Context) error { busy = !p.active || len(p.resolving) > 0; return nil })
+				return !busy
+			}, testenv.Wait, time.Millisecond)
+		}
+		for _, want := range []string{"b", "c"} {
+			settled() // an early lookup that ends later would leave its address
+			r.set(true, false)
+			require.NoError(t, p.Stop(ctx)) // forgets the addresses looked up ahead
+			require.NoError(t, p.Next(ctx))
+			require.Eventually(t, func() bool { l := h.tracks(); return l[len(l)-1] == want }, testenv.Wait, time.Millisecond)
+		}
+		assert.Equal(t, []string{"a", "b", "c"}, h.tracks())
+		assert.Equal(t, []string{"botCheck"}, h.codes())
+
+		settled()
+		r.set(false, false)
 		require.NoError(t, p.Next(ctx))
-		require.Eventually(t, func() bool { l := h.tracks(); return l[len(l)-1] == want }, 5*time.Second, time.Millisecond)
-	}
-	assert.Equal(t, []string{"a", "b", "c"}, h.tracks())
-	assert.Equal(t, []string{"botCheck"}, h.codes())
-
-	settled()
-	r.set(false, false)
-	require.NoError(t, p.Next(ctx))
-	require.Eventually(t, func() bool { l := h.tracks(); return l[len(l)-1] == "y4" }, 5*time.Second, time.Millisecond)
-}
-
-func TestStopAfterThisTrackHoldsForARefusedOne(t *testing.T) {
-	r := newRefusing(t)
-	r.set(true, false)
-	p, h, ctx := startHeld(t, r)
-	require.NoError(t, p.PlayShuffled(ctx, mixed("a"), Origin{}))
-	for name, held := range map[string]bool{"found out now": false, "known": true} {
-		r.set(true, held)
-		// not picked by the user, as after a track ends
-		require.NoError(t, p.do(ctx, func(ctx context.Context) error {
-			p.stop(ctx)
-			p.queue.Replace(mixed("y1", "b"), 0, Origin{})
-			p.sleep = Sleep{Mode: SleepEndOfTrack}
-			if err := p.loadCurrent(ctx, 0, true); err != errLoading {
-				return err
-			}
-			return nil
-		}))
-		require.Eventually(t, func() bool {
-			busy := true
-			_ = p.do(ctx, func(context.Context) error { busy = p.loading != nil; return nil })
-			return !busy
-		}, 5*time.Second, time.Millisecond)
-		st, err := p.Status(ctx)
-		require.NoError(t, err)
-		assert.Equal(t, "y1", st.Track.ID, name)
-		assert.Equal(t, StateStopped, st.State, name)
-	}
-	assert.NotContains(t, h.tracks(), "b")
+		require.Eventually(t, func() bool { l := h.tracks(); return l[len(l)-1] == "y4" }, testenv.Wait, time.Millisecond)
+	})
 }
 
 // counting says what the queue asked of a resolver that holds "yt".
@@ -367,7 +287,7 @@ func TestUpcomingFollowsEveryChangeOfTheQueue(t *testing.T) {
 		"insert":   func() { q.Insert(some(), at()) },
 		"grow":     func() { q.Grow(some(), some()) },
 		"extend":   func() { q.Extend(some()) },
-		"auto":     func() { q.ExtendAuto(some()) },
+		"auto":     func() { q.ExtendAuto(some(), nil) },
 		"remove":   func() { _, _ = q.Remove(at()) },
 		"drop":     func() { q.DropLibrary("yt") },
 		"move":     func() { _ = q.Move(at(), at()) },
@@ -397,65 +317,160 @@ func TestUpcomingFollowsEveryChangeOfTheQueue(t *testing.T) {
 }
 
 // idle waits until no track is being loaded.
-func idle(t *testing.T, p *Player, ctx context.Context) Status {
+func idle(t testing.TB, p *Player, ctx context.Context) Status {
 	t.Helper()
 	require.Eventually(t, func() bool {
 		busy := true
 		_ = p.do(ctx, func(context.Context) error { busy = p.loading != nil; return nil })
 		return !busy
-	}, 10*time.Second, time.Millisecond)
+	}, testenv.Wait, time.Millisecond)
 	st, err := p.Status(ctx)
 	require.NoError(t, err)
 	return st
 }
 
-func TestAMixedQueuePassesOverRestrictedTracks(t *testing.T) {
-	r := newRefusing(t)
-	p, h, ctx := startHeld(t, r)
-	p.passPause = 100 * time.Millisecond
-	list := mixed("a", "yr1", "yr2", "yr3", "y1", "yr4", "b")
-	for i := range list {
-		list[i].Duration = 600
-	}
-	require.NoError(t, p.Play(ctx, list, 0, Origin{}))
-	require.Eventually(t, func() bool { l := h.tracks(); return len(l) > 0 && l[len(l)-1] == "b" }, 10*time.Second, time.Millisecond)
-	assert.Equal(t, []string{"a", "y1", "b"}, h.tracks(), "its library isn't held")
-	assert.Equal(t, []string{"botCheck"}, h.codes(), "the reason is told once")
+func TestAMixedQueueGoesOnWhileOneServiceRefuses(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := testenv.NewSteps(t)
+		r := newRefusing(s.T)
+		r.set(true, false)
+		p, h, ctx := startHeld(s.T, r)
+
+		s.Step("its tracks are passed over, nothing is asked for them and the reason is told once")
+		require.NoError(s, p.Play(ctx, mixed("a", "y1", "y2", "b", "y3", "c"), 0, Origin{}))
+		require.Eventually(s, func() bool { return len(h.tracks()) == 3 && h.tracks()[2] == "c" }, testenv.Wait, 5*time.Millisecond)
+		assert.Equal(s, []string{"a", "b", "c"}, h.tracks())
+		for _, id := range r.lookups() {
+			assert.Equal(s, "y1", id, "nothing is asked for the tracks passed over")
+		}
+		assert.Equal(s, []string{"botCheck"}, h.codes())
+
+		s.Step("once the service answers again they play")
+		r.set(false, false)
+		require.NoError(s, p.Play(ctx, mixed("a", "y1", "b"), 0, Origin{}))
+		require.Eventually(s, func() bool { return len(h.tracks()) == 6 }, testenv.Wait, 5*time.Millisecond)
+		assert.Equal(s, []string{"a", "y1", "b"}, h.tracks()[3:])
+		assert.Len(s, h.codes(), 1)
+
+		s.Step("a shuffle starts with a track that can play, asking and telling nothing")
+		r.set(true, true)
+		asked := len(r.lookups())
+		for i := range 6 {
+			require.NoError(s, p.PlayShuffled(ctx, mixed("y1", "y2", "y3", "y4", "a"), Origin{}, StartPlaying))
+			q, err := p.Queue(ctx)
+			require.NoError(s, err)
+			require.Equal(s, "a", q.Items[q.Index].Track.ID, "start %d", i)
+		}
+		assert.Len(s, r.lookups(), asked)
+		assert.Len(s, h.codes(), 1)
+	})
 }
 
-func TestARunOfRestrictedTracksIsTriedOnceAndSlowly(t *testing.T) {
-	for _, repeat := range []string{RepeatOff, RepeatAll, RepeatOne} {
-		t.Run(repeat, func(t *testing.T) {
+func TestATrackTheUserPickedReportsItsRefusal(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := testenv.NewSteps(t)
+		r := newRefusing(s.T)
+		r.set(true, true)
+		p, h, ctx := startHeld(s.T, r)
+		index := func() int {
+			s.Helper()
+			q, err := p.Queue(ctx)
+			require.NoError(s, err)
+			return q.Index
+		}
+
+		s.Step("a play, a jump and a toggle each answer with the refusal and stay on it")
+		require.ErrorIs(s, p.Play(ctx, mixed("y1", "a", "y2", "b"), 0, Origin{}), source.ErrBotCheck)
+		assert.Equal(s, 0, index())
+		require.ErrorIs(s, p.Jump(ctx, 2), source.ErrBotCheck)
+		assert.Equal(s, 2, index())
+		require.ErrorIs(s, p.Toggle(ctx), source.ErrBotCheck, "play pressed on it again")
+		assert.Equal(s, 2, index())
+		assert.Equal(s, []string{"y1", "y2", "y2"}, r.lookups())
+		assert.Empty(s, h.tracks())
+
+		s.Step("next moves on from it")
+		require.NoError(s, p.Next(ctx))
+		assert.Equal(s, 3, index())
+
+		s.Step("a picked restricted track stops there as well")
+		r.set(false, false)
+		require.ErrorIs(s, p.Play(ctx, mixed("yr1", "a"), 0, Origin{}), source.ErrAgeRestricted)
+		assert.Equal(s, "yr1", idle(s, p, ctx).Track.ID)
+	})
+}
+
+func TestStopAfterThisTrackHoldsForARefusedOne(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := testenv.NewSteps(t)
+		r := newRefusing(s.T)
+		r.set(true, false)
+		p, h, ctx := startHeld(s.T, r)
+		require.NoError(s, p.PlayShuffled(ctx, mixed("a"), Origin{}, StartPlaying))
+		// not picked by the user, as after a track ends
+		ends := func(first string) Status {
+			s.Helper()
+			require.NoError(s, p.do(ctx, func(ctx context.Context) error {
+				p.stop(ctx)
+				p.queue.Replace(mixed(first, "b"), 0, Origin{})
+				p.sleep = Sleep{Mode: SleepEndOfTrack}
+				if err := p.loadCurrent(ctx, 0, true); !errors.Is(err, errLoading) {
+					return err
+				}
+				return nil
+			}))
+			return idle(s, p, ctx)
+		}
+
+		for _, c := range []struct {
+			step, track string
+			held        bool
+		}{
+			{"a refusal found now stops on the track", "y1", false},
+			{"so does a known one", "y1", true},
+			{"and a restricted track", "yr1", false},
+		} {
+			s.Step(c.step)
+			r.set(true, c.held)
+			st := ends(c.track)
+			assert.Equal(s, c.track, st.Track.ID)
+			assert.Equal(s, StateStopped, st.State)
+		}
+		assert.NotContains(s, h.tracks(), "b")
+	})
+}
+
+func TestRestrictedTracksArePassedOver(t *testing.T) {
+	t.Run("in a mixed queue, telling the reason once", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
 			r := newRefusing(t)
 			p, h, ctx := startHeld(t, r)
-			p.passPause = 50 * time.Millisecond
-			require.NoError(t, p.SetRepeat(ctx, repeat))
-			start := time.Now()
-			_ = p.PlayShuffled(ctx, mixed("yr1", "yr2", "yr3", "yr4"), Origin{})
-			st := idle(t, p, ctx)
-			assert.Equal(t, StateStopped, st.State)
-			assert.ElementsMatch(t, []string{"yr1", "yr2", "yr3", "yr4"}, r.lookups())
-			assert.GreaterOrEqual(t, time.Since(start), 3*p.passPause)
+			p.passPause = 100 * time.Millisecond
+			list := mixed("a", "yr1", "yr2", "yr3", "y1", "yr4", "b")
+			for i := range list {
+				list[i].Duration = 600
+			}
+			require.NoError(t, p.Play(ctx, list, 0, Origin{}))
+			require.Eventually(t, func() bool { l := h.tracks(); return len(l) > 0 && l[len(l)-1] == "b" }, testenv.Wait, time.Millisecond)
+			assert.Equal(t, []string{"a", "y1", "b"}, h.tracks(), "its library isn't held")
 			assert.Equal(t, []string{"botCheck"}, h.codes())
 		})
+	})
+	for _, repeat := range []string{RepeatOff, RepeatAll, RepeatOne} {
+		t.Run("a run of them is tried once and slowly, repeat "+repeat, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := newRefusing(t)
+				p, h, ctx := startHeld(t, r)
+				p.passPause = 50 * time.Millisecond
+				require.NoError(t, p.SetRepeat(ctx, repeat))
+				start := time.Now()
+				_ = p.PlayShuffled(ctx, mixed("yr1", "yr2", "yr3", "yr4"), Origin{}, StartPlaying)
+				st := idle(t, p, ctx)
+				assert.Equal(t, StateStopped, st.State)
+				assert.ElementsMatch(t, []string{"yr1", "yr2", "yr3", "yr4"}, r.lookups())
+				assert.GreaterOrEqual(t, time.Since(start), 3*p.passPause)
+				assert.Equal(t, []string{"botCheck"}, h.codes())
+			})
+		})
 	}
-}
-
-func TestARestrictedTrackStopsWhereItShould(t *testing.T) {
-	r := newRefusing(t)
-	p, h, ctx := startHeld(t, r)
-	require.ErrorIs(t, p.Play(ctx, mixed("yr1", "a"), 0, Origin{}), source.ErrAgeRestricted)
-	st := idle(t, p, ctx)
-	assert.Equal(t, "yr1", st.Track.ID, "picked by the user")
-
-	require.NoError(t, p.do(ctx, func(ctx context.Context) error {
-		p.sleep = Sleep{Mode: SleepEndOfTrack}
-		if err := p.loadCurrent(ctx, 0, true); !errors.Is(err, errLoading) {
-			return err
-		}
-		return nil
-	}))
-	st = idle(t, p, ctx)
-	assert.Equal(t, "yr1", st.Track.ID, "stop after this track")
-	assert.Empty(t, h.tracks())
 }

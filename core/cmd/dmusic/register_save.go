@@ -13,18 +13,16 @@ import (
 // Save rules: tracks of a library written as tagged files into folders.
 func init() {
 	var runner atomic.Pointer[saverules.Runner]
-	var metered atomic.Bool
 	addFeature(feature{
 		register: func(r *ipc.Registry, d *daemon) { saverules.Register(r, runner.Load) },
 		start: func(d *daemon) error {
 			opened, err := saverules.Open(d.Ctx, saverules.Config{DataDir: d.DataDir, ConfigDir: d.ConfigDir, Libraries: d.Libraries,
-				Publish: d.Bus.Publish, Metered: metered.Load, OpenFolder: openFolder})
+				Publish: d.Bus.Publish, HasSubscriber: d.Bus.HasSubscriber, Metered: d.Metered.Metered, OpenFolder: openFolder})
 			if err != nil {
 				log.Warnf("saving files unavailable: %v", err)
 				return nil
 			}
 			opened.Resume()
-			metered.Store(library.WatchMetered(d.Ctx, metered.Store))
 			runner.Store(opened)
 			d.Bus.On(d.Ctx, func(topic string, data any) {
 				if topic == library.TopicMarks {

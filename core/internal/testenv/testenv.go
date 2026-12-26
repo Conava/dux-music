@@ -1,4 +1,5 @@
-// Package testenv tells tests about the machine they run on.
+// Package testenv is what tests share: a sandbox for the test process, labelled
+// steps and the helpers that keep a run fast and independent of the machine.
 package testenv
 
 import (
@@ -26,6 +27,8 @@ const maxTempDir = 40
 
 // ShortTempDir points TMPDIR at /tmp when the current one is too long for a
 // socket under t.TempDir(). Call it from TestMain.
+//
+// Deprecated: use Main.
 func ShortTempDir() {
 	if len(os.TempDir()) > maxTempDir {
 		_ = os.Setenv("TMPDIR", "/tmp")

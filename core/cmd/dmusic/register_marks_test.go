@@ -18,6 +18,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/tagwrite"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // Only a track's heart or rating reaches the tag writer; the reset sent when
@@ -98,8 +99,7 @@ func newMarksRig(t *testing.T, run, hold bool) *marksRig {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	store, err := library.Open(ctx, filepath.Join(t.TempDir(), "library.db"))
-	require.NoError(t, err)
+	store := openLibrary(t)
 	t.Cleanup(func() { store.Close() })
 	rig := &marksRig{listed: &atomic.Int32{}, events: make(chan map[string]any, 16)}
 	if hold {
@@ -136,7 +136,7 @@ func (r *marksRig) setWrite(t *testing.T, on bool) {
 	var resp struct {
 		Error string `json:"error"`
 	}
-	require.NoError(t, client.SetReadDeadline(time.Now().Add(5*time.Second)))
+	require.NoError(t, client.SetReadDeadline(time.Now().Add(testenv.Wait)))
 	require.NoError(t, json.NewDecoder(bufio.NewReader(client)).Decode(&resp))
 	require.Empty(t, resp.Error)
 }
@@ -144,7 +144,7 @@ func (r *marksRig) setWrite(t *testing.T, on bool) {
 // wait polls cond; the pass runs in the background by design.
 func wait(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	require.Eventually(t, cond, 5*time.Second, 5*time.Millisecond, what)
+	require.Eventually(t, cond, testenv.Wait, 5*time.Millisecond, what)
 }
 
 // Switching the writing on writes the marks set earlier, by itself, and
@@ -153,7 +153,7 @@ func TestSwitchingOnWritesExistingMarks(t *testing.T) {
 	rig := newMarksRig(t, true, false)
 	rig.setWrite(t, true)
 	var done map[string]any
-	timeout := time.After(5 * time.Second)
+	timeout := time.After(testenv.Wait)
 	for done == nil {
 		select {
 		case ev := <-rig.events:

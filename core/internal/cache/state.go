@@ -19,12 +19,6 @@ import (
 )
 
 const (
-	// recheckEvery is how long the list behind a rule may get stale in a library
-	// that never syncs; recheckTick is how soon one that couldn't be read is
-	// read again, at first.
-	recheckEvery = 12 * time.Hour
-	recheckTick  = 15 * time.Minute
-
 	codeFailed = "keepFailed"
 	// codeFull is the size limit holding up downloads.
 	codeFull = "storageFull"
@@ -51,6 +45,8 @@ type listing struct {
 	// empty is a playlist that came without tracks although it has copies; asked
 	// says that recheck asks for it again.
 	empty, asked bool
+	// doubted says that the list was too short to believe yet.
+	doubted bool
 }
 
 // errEmpty is a service's first empty answer for a playlist with copies. Only
@@ -88,7 +84,7 @@ func passing(err error) bool {
 	var network net.Error
 	var reply interface{ HTTPStatus() int }
 	switch {
-	case errors.Is(err, errKeepsFailing), errors.Is(err, errStalled), errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, context.DeadlineExceeded),
+	case errors.Is(err, errKeepsFailing), errors.Is(err, transfer.ErrStalled), errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, context.DeadlineExceeded),
 		errors.Is(err, source.ErrTimedOut), errors.Is(err, source.ErrStreamRefused), errors.Is(err, source.ErrNoConnection), errors.Is(err, source.ErrSignInRefused):
 		return true
 	case errors.As(err, &reply):
@@ -100,7 +96,7 @@ func passing(err error) bool {
 // missed has recheck try a rule's track again: soon when that may help, and
 // less and less often.
 func (c *Cache) missed(t source.Track, err error) {
-	first := recheckEvery
+	first := holdoff.RecheckEvery
 	if passing(err) {
 		first = c.recheckTick
 	}
@@ -108,7 +104,7 @@ func (c *Cache) missed(t source.Track, err error) {
 	defer c.mu.Unlock()
 	m := c.misses[t.Ref()]
 	m.track, m.count = t, m.count+1
-	m.next = time.Now().Add(holdoff.Backoff(m.count, first, recheckEvery))
+	m.next = time.Now().Add(holdoff.Backoff(m.count, first, holdoff.RecheckEvery))
 	c.misses[t.Ref()] = m
 }
 
@@ -135,28 +131,39 @@ var errKeepsFailing = source.CodeError{Code: codeFailed, Message: "the server ke
 // works for other tracks. A service with a gate tells itself whether it is
 // there.
 func (c *Cache) away(ref source.Ref, err error) (out, ok bool) {
-	if !errors.Is(err, source.ErrNoConnection) || c.cfg.Libraries.Gated(ref.Library) {
-		return false, false
-	}
-	c.board.Later(ref, err)
-	v := c.tally.Failed(ref.Library, ref, func() bool { return c.cfg.Libraries.Answers(c.ctx, ref.Library) })
-	if !v.Out {
+	v, ok := c.board.Away(&c.tally, ref.Library, ref, err, c.cfg.Libraries.Gated(ref.Library),
+		func() bool { return c.cfg.Libraries.Answers(c.ctx, ref.Library) })
+	if ok && !v.Out {
 		c.board.HoldTrack(ref, source.ErrNoConnection.Code, v.Wait)
 	}
-	return v.Out, true
+	return v.Out, ok
 }
 
-func (c *Cache) listStarts(k listKey) {
+// nextList numbers a listing as it starts: one that started earlier never
+// writes over what a later one wrote.
+func (c *Cache) nextList() uint64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.listSeq++
+	return c.listSeq
+}
+
+func (c *Cache) listStarts(k listKey) uint64 {
+	n := c.nextList()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	l := c.lists[k]
 	l.running = true
 	c.lists[k] = l
+	return n
 }
 
-func (c *Cache) listEnded(k listKey, limited bool, err error) {
+func (c *Cache) listEnded(k listKey, n uint64, limited bool, err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.written[k] > n {
+		return
+	}
 	l := listing{at: time.Now(), limited: limited, empty: errors.Is(err, errEmpty)}
 	if err != nil {
 		l.failures, l.limited = c.lists[k].failures+1, c.lists[k].limited
@@ -207,10 +214,11 @@ func (c *Cache) recheck(ctx context.Context, now time.Time) {
 			continue
 		}
 		age := now.Sub(l.at)
-		retry := l.failures > 0 && age >= holdoff.Backoff(l.failures, c.recheckTick, recheckEvery)
+		retry := l.failures > 0 && age >= holdoff.Backoff(l.failures, c.recheckTick, holdoff.RecheckEvery)
 		// Favorites bring their own news, and nothing without a sync lists all.
 		_, isItem := itemOf(k.library, k.key)
-		if !retry && (!isItem || age < recheckEvery || !c.cfg.Libraries.NeverSyncs(k.library)) {
+		again := l.doubted && age >= holdoff.RecheckEvery
+		if !retry && !again && (!isItem || age < holdoff.RecheckEvery || !c.cfg.Libraries.NeverSyncs(k.library)) {
 			continue
 		}
 		if due[k.library] == nil {
@@ -257,7 +265,7 @@ func (c *Cache) touch(refs ...source.Ref) { c.notify.Touch(nil, refs...) }
 
 // report publishes what changed; see transfer.Notifier.
 func (c *Cache) report(items []transfer.Ref, tracks []source.Ref, stale bool) {
-	if c.cfg.Publish == nil || c.ctx.Err() != nil {
+	if c.cfg.Publish == nil || c.ctx.Err() != nil || !c.listening() {
 		return
 	}
 	for _, ref := range tracks {
@@ -282,6 +290,12 @@ func (c *Cache) report(items []transfer.Ref, tracks []source.Ref, stale bool) {
 		return
 	}
 	c.cfg.Publish(TopicState, transfer.Event{State: st, Stale: stale})
+}
+
+// listening says whether anyone follows the progress; working it out takes
+// several queries.
+func (c *Cache) listening() bool {
+	return c.cfg.HasSubscriber == nil || c.cfg.HasSubscriber(TopicState)
 }
 
 // keptItems lists every item a rule keeps.

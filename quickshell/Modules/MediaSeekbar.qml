@@ -41,6 +41,14 @@ Item {
     readonly property bool shown: visible && Window.visibility !== Window.Minimized && Window.visibility !== Window.Hidden
     readonly property bool playing: PlayerService.playing && !PlayerService.loading
     readonly property bool waving: playing && wavy
+    // in a settings preview: the wave stands, and the position moves only on the player's own ticks
+    readonly property bool still: {
+        for (let p = root.parent; p; p = p.parent) {
+            if (p.objectName === "stillPicture")
+                return true;
+        }
+        return false;
+    }
     // unstyled: M3WaveProgress's own defaults
     readonly property real waveAmplitude: styled ? PlayerMetrics.seekWaveAmplitude : 1.6
     readonly property real wavelength: styled ? PlayerMetrics.seekWavelength : 20
@@ -131,7 +139,7 @@ Item {
     // position's own ticks to show; a frame redraws the whole window
     FrameAnimation {
         id: frames
-        running: root.shown && PlayerService.positionRunning && root.length > 0 && root.width / root.length * PlayerService.positionRate * PlayerMetrics.positionTick / 1000 >= 1
+        running: !root.still && root.shown && PlayerService.positionRunning && root.length > 0 && root.width / root.length * PlayerService.positionRate * PlayerMetrics.positionTick / 1000 >= 1
         onTriggered: root.playerValue = root.ratioOf(PlayerService.livePosition())
     }
 
@@ -139,10 +147,12 @@ Item {
         active: root.shown
     }
 
+    readonly property int settlePollInterval: 80
+
     // after a seek the preview holds until the reported position catches up
     Timer {
         id: settle
-        interval: 80
+        interval: root.settlePollInterval
         repeat: true
         onTriggered: {
             if (root.isSeeking || root.committedSeekRatio < 0 || Math.abs(root.playerValue - root.committedSeekRatio) <= 0.0015 || root.settleChecks <= 0) {
@@ -196,13 +206,18 @@ Item {
         showPlayhead: !root.slider
         // M3WaveProgress eases its amplitude itself; when the wave ends it keeps moving until it is flat. currentAmp
         // depends on isPlaying, so it is read later: set at once, it loops when the amplitude doesn't animate
-        isPlaying: root.shown && (root.waving || root.waveMoving)
+        isPlaying: !root.still && root.shown && (root.waving || root.waveMoving)
         // the seekbar can be gone by then, with its page
         onCurrentAmpChanged: Qt.callLater(() => {
             if (wave)
                 root.waveMoving = wave.currentAmp > 0;
         })
         amp: root.waving ? root.waveAmplitude : 0
+
+        Binding on currentAmp {
+            when: root.still && root.wavy
+            value: root.waveAmplitude
+        }
     }
 
     // the slider's handle and unplayed part; the wave draws the played one

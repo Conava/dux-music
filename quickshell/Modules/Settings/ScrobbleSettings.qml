@@ -4,7 +4,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // ListenBrainz and Last.fm accounts for plays; each library picks its destinations in its own settings.
 SettingsPage {
@@ -48,6 +47,15 @@ SettingsPage {
             description: root.accountLine(root.listenbrainz)
             checked: root.listenbrainz.enabled === true
             onToggled: value => PlayerService.setScrobbleEnabled("listenbrainz", value)
+        }
+
+        SettingsToggleRow {
+            visible: root.listenbrainz.connected === true
+            unavailableReason: root.signInFirst
+            text: I18n.tr("Send hearts to ListenBrainz", "scrobbling setting")
+            keywords: "love favorite feedback"
+            checked: PlayerService.scrobble.listenbrainzHearts === true
+            onToggled: value => PlayerService.setScrobbleHearts(value)
         }
 
         SettingsRow {

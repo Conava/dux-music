@@ -26,6 +26,7 @@ PAGES = {
     "scrobble": "ScrobbleSettings.qml",
     "devices": "DevicesSettings.qml",
     "integrations": "IntegrationsSettings.qml",
+    "online": "OnlineSettings.qml",
     "about": "AboutSettings.qml",
 }
 
