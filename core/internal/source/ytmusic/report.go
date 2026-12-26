@@ -27,21 +27,28 @@ const (
 
 var reportHosts = map[string]bool{"s.youtube.com": true, "music.youtube.com": true}
 
-// accountRetry spaces the tries to ask whose account a session is.
-const accountRetry = 10 * time.Minute
+const (
+	// accountRetry spaces the tries to ask whose account a session is,
+	// accountTrusted is how long an answer counts.
+	accountRetry   = 10 * time.Minute
+	accountTrusted = 24 * time.Hour
+)
 
 // ownAccount is what is known of whether the session acts as the library's
 // account. A new sign-in or account choice builds a new Source.
 type ownAccount struct {
 	mu             sync.Mutex
 	asked, certain bool
-	failed         time.Time
+	// at and moves are when and on which network the answer came.
+	at     time.Time
+	moves  uint64
+	failed time.Time
 }
 
 var errSwitchedOff = &source.ReportError{Failure: source.ReportDropped, Reason: "switched off"}
 
 func uncertain() error {
-	return &source.ReportError{Failure: source.ReportDropped, Reason: "the account isn't certain"}
+	return &source.ReportError{Failure: source.ReportUncertain, Reason: "the account isn't certain"}
 }
 
 // namesAnAccount says whether a stored config points at one account without
@@ -70,10 +77,17 @@ func namesAnAccount(config map[string]any) bool {
 	return key != "" || user != ""
 }
 
-// checkAccount asks once whether the account the requests would act as is
-// the library's own: a play on another account stays there.
+// checkAccount asks whether the account the requests would act as is the
+// library's own: a play on another account stays there. The answer counts for
+// a day and on one network.
 func (s *Source) checkAccount(ctx context.Context) error {
+	s.link.Check()
+	moves := s.link.Moves()
 	s.own.mu.Lock()
+	// The wall clock, which goes on through a suspend.
+	if s.own.asked && (s.own.moves != moves || time.Now().Round(0).Sub(s.own.at) >= accountTrusted) {
+		s.own.asked, s.own.certain = false, false
+	}
 	asked, certain, failed := s.own.asked, s.own.certain, s.own.failed
 	s.own.mu.Unlock()
 	switch {
@@ -86,11 +100,18 @@ func (s *Source) checkAccount(ctx context.Context) error {
 	}
 	if namesAnAccount(s.lib.Config) {
 		list, retryAfter, err := s.client.AccountsOnce(ctx)
+		if err == nil && len(list) == 0 {
+			err = uncertain()
+		}
 		if err != nil {
 			if !errors.Is(ctx.Err(), context.Canceled) {
 				s.own.mu.Lock()
 				s.own.failed = time.Now()
 				s.own.mu.Unlock()
+			}
+			var unsure *source.ReportError
+			if errors.As(err, &unsure) {
+				return unsure
 			}
 			return reportError(err, retryAfter)
 		}
@@ -105,7 +126,7 @@ func (s *Source) checkAccount(ctx context.Context) error {
 		certain = matches == 1
 	}
 	s.own.mu.Lock()
-	s.own.asked, s.own.certain = true, certain
+	s.own.asked, s.own.certain, s.own.at, s.own.moves = true, certain, time.Now().Round(0), moves
 	s.own.mu.Unlock()
 	if !certain {
 		return uncertain()
@@ -113,24 +134,32 @@ func (s *Source) checkAccount(ctx context.Context) error {
 	return nil
 }
 
+// ready passes when a request with the session may go out.
+func (s *Source) ready(ctx context.Context, allowed func() bool) error {
+	if s.refused.Load() {
+		return &source.ReportError{Failure: source.ReportSignedOut, Reason: "signed out"}
+	}
+	if !allowed() {
+		return errSwitchedOff
+	}
+	if err := s.checkAccount(ctx); err != nil {
+		return err
+	}
+	if !allowed() {
+		return errSwitchedOff
+	}
+	return nil
+}
+
 // OpenPlayReport asks for the play's own tracking addresses with the
 // library's account and reports its start.
 func (s *Source) OpenPlayReport(ctx context.Context, trackID string, allowed func() bool) (source.PlayReport, error) {
-	if s.refused.Load() {
-		return nil, &source.ReportError{Failure: source.ReportSignedOut, Reason: "signed out"}
-	}
-	if !allowed() {
-		return nil, errSwitchedOff
-	}
-	if err := s.checkAccount(ctx); err != nil {
+	if err := s.ready(ctx, allowed); err != nil {
 		return nil, err
-	}
-	if !allowed() {
-		return nil, errSwitchedOff
 	}
 	n, retryAfter, err := s.client.SignedOnce(ctx, "player", map[string]any{
 		"videoId": trackID,
-		// The web app's signature timestamp is the day since 1970.
+		// The web app sends yesterday's day number since 1970.
 		"playbackContext": map[string]any{"contentPlaybackContext": map[string]any{"signatureTimestamp": time.Now().Unix()/86400 - 1}},
 	})
 	if err != nil {
@@ -160,13 +189,22 @@ func (s *Source) OpenPlayReport(ctx context.Context, trackID string, allowed fun
 	return r, nil
 }
 
-// InHistory implements source.PlayReporter.
-func (s *Source) InHistory(ctx context.Context, trackID string) (bool, error) {
+// History implements source.PlayReporter.
+func (s *Source) History(ctx context.Context, allowed func() bool) ([]string, error) {
+	if err := s.ready(ctx, allowed); err != nil {
+		return nil, err
+	}
 	n, retryAfter, err := s.client.SignedOnce(ctx, "browse", innertube.BrowseBody("FEmusic_history", ""))
 	if err != nil {
-		return false, reportError(err, retryAfter)
+		return nil, reportError(err, retryAfter)
 	}
-	return slices.ContainsFunc(n.Find("videoId"), func(v innertube.Node) bool { return v.Str() == trackID }), nil
+	var ids []string
+	for _, row := range n.Find("playlistItemData") {
+		if id := row.Get("videoId").Str(); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
 }
 
 // trackingURL checks an address from a reply before the session is sent to
@@ -225,6 +263,8 @@ func (r *playReport) Heard(ctx context.Context, stretches []source.Stretch, fina
 func reportError(err error, retryAfter time.Duration) error {
 	e := &source.ReportError{Failure: source.ReportDropped, RetryAfter: retryAfter, Reason: "the request failed"}
 	var status innertube.HTTPError
+	// A request the transport holds back after a 429, to anonymous traffic
+	// too, counts as refused although nothing was sent.
 	switch {
 	case errors.Is(err, innertube.ErrRateLimited):
 		e.Failure, e.Reason = source.ReportRefused, "too many requests"
@@ -238,19 +278,27 @@ func reportError(err error, retryAfter time.Duration) error {
 	return e
 }
 
+// songOnly are words of the reasons that are about the one song.
+var songOnly = []string{"confirm your age", "inappropriate", "private", "members", "unavailable", "not available"}
+
+// playabilityError reads the refusal of a player reply, asked in English.
+// Anything it doesn't know counts as a refusal of the account.
 func playabilityError(status, reason string) error {
-	e := &source.ReportError{Failure: source.ReportDropped, Reason: "the track isn't playable"}
+	e := &source.ReportError{Failure: source.ReportRefused, Reason: "the player request was refused"}
 	lower := strings.ToLower(reason)
+	has := func(words string) bool { return strings.Contains(lower, words) }
 	switch {
-	case strings.Contains(lower, "not a bot"):
+	case has("not a bot"):
 		e.Failure, e.Reason = source.ReportDistrusted, "bot check"
-	case strings.Contains(lower, "needs to be reloaded"):
+	case has("needs to be reloaded"):
 		e.Failure, e.Reason = source.ReportDistrusted, "the page needs to be reloaded"
-	case strings.Contains(lower, "content isn't available") || strings.Contains(lower, "content isn’t available"):
+	case has("content isn't available"), has("content isn’t available"):
 		e.Failure, e.Reason = source.ReportUnavailable, "content unavailable to the account"
-	case status == "LOGIN_REQUIRED" && strings.Contains(lower, "sign in to confirm your age"):
-	case status == "LOGIN_REQUIRED":
-		e.Failure, e.Reason = source.ReportSignedOut, "sign-in required"
+	// A real sign-out arrives as 401 or as the reply's login flag, so this is
+	// about the song.
+	case status == "LOGIN_REQUIRED", status == "AGE_CHECK_REQUIRED", status == "AGE_VERIFICATION_REQUIRED",
+		status == "CONTENT_CHECK_REQUIRED", slices.ContainsFunc(songOnly, has):
+		e.Failure, e.Reason = source.ReportDropped, "the track isn't playable"
 	}
 	return e
 }

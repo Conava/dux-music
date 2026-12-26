@@ -21,6 +21,7 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/source/ytmusic/link"
 )
 
 const (
@@ -295,18 +296,19 @@ func (c *Client) Account(ctx context.Context) (Account, error) {
 	return Account{Name: name, Handle: source.Clean(h.Get("channelHandle").Runs())}, nil
 }
 
-// SignedOnce sends one signed request and never a second one. retryAfter is
-// the wait a refusal (429 or 403) asked for.
+// SignedOnce sends one signed request and never a second one. It asks in
+// English, whatever the system's language: the caller reads the reply's texts.
+// retryAfter is the wait a refusal (429 or 403) asked for.
 func (c *Client) SignedOnce(ctx context.Context, endpoint string, body map[string]any) (n Node, retryAfter time.Duration, err error) {
 	if !c.SignedIn() {
 		return Node{}, 0, ErrSignedOut
 	}
 	id := c.opts.Identity
-	payload, err := json.Marshal(c.withContext(body, true, c.opts.Lang, id))
+	payload, err := json.Marshal(c.withContext(body, true, "en", id))
 	if err != nil {
 		return Node{}, 0, errors.New("couldn't build the request")
 	}
-	n, retryAfter, err = c.once(ctx, endpoint, payload, true, AuthOptional, id)
+	n, retryAfter, err = c.once(link.Once(ctx), endpoint, payload, true, AuthOptional, id)
 	if err == nil && !loggedInReply(n) {
 		err = ErrSignedOut
 	}
@@ -324,7 +326,7 @@ func (c *Client) Ping(ctx context.Context, address string) (retry time.Duration,
 		return 0, err
 	}
 	defer release()
-	ctx, cancel := context.WithTimeout(ctx, source.CallTimeout)
+	ctx, cancel := context.WithTimeout(link.Once(ctx), source.CallTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {

@@ -49,6 +49,9 @@ func TestConfirmingTheServices(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, s.Get().ServicesSeen)
 	assert.False(t, s.Get().SimilarArtistsAllowed(), "on, but not seen yet")
+	early, err := s.Set(map[string]any{"reportPlays": true})
+	require.NoError(t, err)
+	assert.False(t, early.ReportPlaysAllowed(), "no play is reported before the notice is confirmed")
 
 	_, err = s.Set(map[string]any{"servicesSeen": true})
 	assert.Error(t, err, "settings.set can't confirm")
@@ -57,6 +60,7 @@ func TestConfirmingTheServices(t *testing.T) {
 	got, err := s.Confirm()
 	require.NoError(t, err)
 	assert.True(t, got.SimilarArtistsAllowed())
+	assert.True(t, got.ReportPlaysAllowed())
 
 	s, err = Open(dir)
 	require.NoError(t, err)

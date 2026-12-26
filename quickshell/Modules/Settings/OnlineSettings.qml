@@ -272,7 +272,21 @@ SettingsPage {
             iconName: "upload"
             text: I18n.tr("YouTube Music history", "setting: report plays to the account's watch history")
             keywords: "watch report plays scrobble"
-            description: !root.online ? root.onlineFirst : SettingsService.reportPlaysReason === "refusedTracks" ? I18n.tr("Turned off after songs were refused to the account.", "why the app turned reporting plays off") : SettingsService.reportPlaysReason === "notArrived" ? I18n.tr("Last report didn't arrive", "reporting plays is paused: the watch history lacks what was sent") : I18n.tr("Adds plays to the account's watch history.", "YouTube Music history setting description")
+            description: {
+                if (!root.online)
+                    return root.onlineFirst;
+                switch (SettingsService.reportPlaysReason) {
+                case "refusedTracks":
+                    return I18n.tr("Turned off after songs were refused to the account.", "why the app turned reporting plays off");
+                case "notArrived":
+                    return I18n.tr("Last report didn't arrive", "reporting plays is paused: the watch history lacks what was sent");
+                case "signedOut":
+                    return I18n.tr("Sign in again to continue.", "why no plays are reported: the service refused the session");
+                case "uncertain":
+                    return I18n.tr("Account couldn't be confirmed.", "why no plays are reported: it isn't certain which account would get them");
+                }
+                return I18n.tr("Adds plays to the account's watch history.", "YouTube Music history setting description");
+            }
             checked: root.settings.reportPlays === true
             onToggled: value => SettingsService.setSetting("reportPlays", value)
         }

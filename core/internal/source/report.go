@@ -12,8 +12,9 @@ type PlayReporter interface {
 	// needs its own. Nothing is sent unless it is certain whose account would
 	// get it, and allowed is asked before every request.
 	OpenPlayReport(ctx context.Context, trackID string, allowed func() bool) (PlayReport, error)
-	// InHistory says whether the account's history holds the track.
-	InHistory(ctx context.Context, trackID string) (bool, error)
+	// History lists the tracks of the account's history, newest first, under
+	// the same conditions.
+	History(ctx context.Context, allowed func() bool) ([]string, error)
 }
 
 // PlayReport is one reported play.
@@ -42,6 +43,9 @@ const (
 	ReportNoTracking
 	// ReportUnavailable is content refused to the account.
 	ReportUnavailable
+	// ReportUncertain means the account couldn't be confirmed, so nothing was
+	// sent.
+	ReportUncertain
 )
 
 // ReportError is what OpenPlayReport and Heard fail with. It never carries the

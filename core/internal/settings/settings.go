@@ -115,6 +115,9 @@ func (s Settings) Recording() (listening, suggestions bool) {
 // SimilarArtistsAllowed says whether similar artists may be asked for online.
 func (s Settings) SimilarArtistsAllowed() bool { return s.SimilarArtistsOnline && s.ServicesSeen }
 
+// ReportPlaysAllowed says whether plays may be reported to the service.
+func (s Settings) ReportPlaysAllowed() bool { return s.ReportPlays && s.ServicesSeen }
+
 const seenKey = "servicesSeen"
 
 // retired lists keys older versions wrote that no setting reads any more.

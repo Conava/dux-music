@@ -133,23 +133,48 @@ scroll_to_end() { # the row sits below the fold
     pointer "$(printf 'm %s %s\nw 30' "$((wx + x + w / 2))" "$((wy + y + h / 2))")"
     settle 1.5
 }
+reason_is() { [ "$(rpc playreport.status '{}' | jsonq 'd["reason"]')" = "$1" ]; }
+play_song() { rpc player.play "{\"tracks\":[{\"library\":\"$lib\",\"id\":\"$1\"}],\"index\":0}" >/dev/null; }
+row_shot() { # NAME
+    ui settings online
+    wait_until "the page" 10 shown reportPlaysRow
+    settle 1
+    scroll_to_end
+    shot "$1"
+}
 read -r wx wy <<<"$(winat)"
 scroll_to_end
 clickrect reportPlaysRow
 wait_until "reporting to be on" 10 setting_is reportPlays True
-rpc player.play "{\"tracks\":[{\"library\":\"$lib\",\"id\":\"headless401\"}],\"index\":0}" >/dev/null
+
+# the account list names nobody: nothing is sent, and the row says so
+touch "$W/ytm/nolist"
+play_song headless401
+wait_until "the account to be doubted" 60 reason_is uncertain
+expect "nothing is sent to an account in doubt" "$(reported)" ""
+row_shot settings-uncertain
+dp stop >/dev/null 2>&1
+rm "$W/ytm/nolist"
+restart_app
+read -r wx wy <<<"$(winat)"
+
+play_song headless401
 start_arrived() { [[ "$(reported)" == "playback:headless401 watchtime:headless401"* ]]; }
 wait_until "the play to be reported" 60 start_arrived
 dp stop >/dev/null 2>&1
-history_read() { [ "$(ytstate 'd["calls"].get("historyReads", 0)')" = 1 ]; }
-wait_until "the history to be read once" 20 history_read
+history_read() { [ "$(ytstate 'd["calls"].get("historyReads", 0)')" = 2 ]; }
+wait_until "the history to be read before and after" 20 history_read
 expect "nothing speaks against it" "$(rpc playreport.status '{}' | jsonq 'd["reason"]')" ""
 fact "reports: $(reported)"
-ui settings online
-wait_until "the page" 10 shown reportPlaysRow
-settle 1
-scroll_to_end
-shot settings-reporting
+row_shot settings-reporting
+
+# a refused session
+touch "$W/ytm/refuse"
+play_song headless402
+wait_until "the session to be refused" 60 reason_is signedOut
+row_shot settings-signed-out
+dp stop >/dev/null 2>&1
+rm "$W/ytm/refuse"
 clickrect reportPlaysRow
 wait_until "reporting to be off" 10 setting_is reportPlays False
 

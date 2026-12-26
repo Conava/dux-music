@@ -107,6 +107,7 @@ type Link struct {
 	mu      sync.Mutex
 	seen    Address
 	gen     *generation
+	moves   atomic.Uint64
 	holds   map[string]hold
 	changed []func()
 }
@@ -201,12 +202,22 @@ func (l *Link) Check() {
 	l.seen, l.gen = now, l.newGeneration()
 	clear(l.holds)
 	l.mu.Unlock()
+	l.moves.Add(1)
 	old.cancel()
 	old.tr.CloseIdleConnections()
 	for _, fn := range l.changed {
 		fn()
 	}
 }
+
+// Moves counts the changes of network noticed so far.
+func (l *Link) Moves() uint64 { return l.moves.Load() }
+
+type onceKey struct{}
+
+// Once marks a request that must not be sent a second time, as the service
+// would count it twice.
+func Once(ctx context.Context) context.Context { return context.WithValue(ctx, onceKey{}, true) }
 
 // Watch checks the network until stop is called, for work in flight that
 // sends no request itself.
@@ -334,7 +345,7 @@ func (l *Link) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 		return nil, &HeldError{After: wait}
 	}
-	for again := repeatable(req); ; again = false {
+	for again := repeatable(req) && req.Context().Value(onceKey{}) == nil; ; again = false {
 		resp, err := l.send(req, again)
 		if err == nil {
 			l.note(key, resp)

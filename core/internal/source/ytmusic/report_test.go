@@ -3,9 +3,11 @@ package ytmusic
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"sync"
 	"sync/atomic"
@@ -18,6 +20,8 @@ import (
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/playreport"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/source/ytmusic/link"
+	"github.com/Conava/dux-music/core/internal/source/ytmusic/stream"
 )
 
 // reportServer answers the player request and the two tracking addresses. The
@@ -39,6 +43,11 @@ type reportServer struct {
 	lists      []*http.Request
 	listStatus int
 	history    []string
+	// languages are what the player requests asked in; silent is a path that
+	// gets no answer.
+	languages []string
+	silent    string
+	silenced  int
 }
 
 // switcherItem is one account of the switcher.
@@ -66,6 +75,13 @@ func newReportServer(t *testing.T) *reportServer {
 		accounts: []map[string]any{switcherItem("Me", "@me", "g1", ""), switcherItem("Brand", "@brand", "g1", "123")}}
 	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
+		if r.URL.Path == s.silent {
+			s.silenced++
+			s.mu.Unlock()
+			_, _ = io.Copy(io.Discard, r.Body)
+			<-r.Context().Done()
+			return
+		}
 		defer s.mu.Unlock()
 		loggedInReply := map[string]any{"serviceTrackingParams": []any{map[string]any{"params": []any{map[string]any{"key": "logged_in", "value": "1"}}}}}
 		switch r.URL.Path {
@@ -96,6 +112,11 @@ func newReportServer(t *testing.T) *reportServer {
 			return
 		}
 		s.player = append(s.player, r)
+		var asked struct {
+			Context struct{ Client struct{ Hl string } }
+		}
+		_ = json.NewDecoder(r.Body).Decode(&asked)
+		s.languages = append(s.languages, asked.Context.Client.Hl)
 		if s.playerStatus != 0 {
 			w.WriteHeader(s.playerStatus)
 			return
@@ -194,6 +215,10 @@ func TestFailedReportsSayHowSeriousTheyAre(t *testing.T) {
 		{name: "reload", set: func(s *reportServer) { s.status, s.reason = "UNPLAYABLE", "The page needs to be reloaded." }, failure: source.ReportDistrusted},
 		{name: "content", set: func(s *reportServer) { s.status, s.reason = "UNPLAYABLE", "This content isn't available" }, failure: source.ReportUnavailable},
 		{name: "age gate", set: func(s *reportServer) { s.status, s.reason = "LOGIN_REQUIRED", "Sign in to confirm your age" }, failure: source.ReportDropped},
+		{name: "a private song", set: func(s *reportServer) { s.status, s.reason = "LOGIN_REQUIRED", "This video is private" }, failure: source.ReportDropped},
+		{name: "a song that is gone", set: func(s *reportServer) { s.status, s.reason = "ERROR", "Video unavailable" }, failure: source.ReportDropped},
+		{name: "an unknown reason", set: func(s *reportServer) { s.status, s.reason = "UNPLAYABLE", "Something new" }, failure: source.ReportRefused},
+		{name: "no status at all", set: func(s *reportServer) { s.status = "" }, failure: source.ReportRefused},
 		{name: "another host", set: func(s *reportServer) { s.playbackURL = "https://s.youtube.com.evil.test/api/stats/playback" }, failure: source.ReportNoTracking},
 		{name: "plain http", set: func(s *reportServer) { s.playbackURL = "http://s.youtube.com/api/stats/playback" }, failure: source.ReportNoTracking},
 		{name: "another path", set: func(s *reportServer) { s.playbackURL = "https://s.youtube.com/api/stats/delete" }, failure: source.ReportNoTracking},
@@ -311,14 +336,87 @@ func TestNoRequestLeavesWhenNotAllowed(t *testing.T) {
 
 func TestTheHistoryIsReadWithTheLibrarysAccount(t *testing.T) {
 	srv := newReportServer(t)
-	srv.history = []string{"abcdefghijk"}
+	srv.history = []string{"abcdefghijk", "bbbbbbbbbbb"}
 	s := reportSource(t, srv, reportCookies, mine(nil))
-	found, err := s.InHistory(context.Background(), "abcdefghijk")
+	got, err := s.History(context.Background(), always)
 	require.NoError(t, err)
-	assert.True(t, found)
-	found, err = s.InHistory(context.Background(), "zzzzzzzzzzz")
+	assert.Equal(t, srv.history, got)
+	lists, _, _ := srv.sent()
+	assert.Equal(t, 1, lists, "not before the account is certain")
+}
+
+// The reply's texts are read, so the request asks for English whatever the
+// system speaks. What isn't known there counts against the account.
+func TestThePlayerIsAskedInEnglish(t *testing.T) {
+	t.Setenv("LC_ALL", "de_DE.UTF-8")
+	t.Setenv("LANG", "de_DE.UTF-8")
+	srv := newReportServer(t)
+	s := reportSource(t, srv, reportCookies, mine(nil))
+	_, err := s.OpenPlayReport(context.Background(), "abcdefghijk", always)
 	require.NoError(t, err)
-	assert.False(t, found)
+	assert.Equal(t, []string{"en"}, srv.languages)
+}
+
+func TestTheAccountIsAskedAgainAfterADayAndOnAnotherNetwork(t *testing.T) {
+	srv := newReportServer(t)
+	var address atomic.Value
+	address.Store(link.Address{V4: netip.MustParseAddr("192.0.2.1")})
+	conns.Store(srv.URL, stream.NewConn(link.NewAt(func() link.Address { return address.Load().(link.Address) })))
+	s := reportSource(t, srv, reportCookies, mine(nil))
+	asked := func() int {
+		_, err := s.OpenPlayReport(context.Background(), "abcdefghijk", always)
+		require.NoError(t, err)
+		lists, _, _ := srv.sent()
+		return lists
+	}
+	assert.Equal(t, 1, asked())
+	assert.Equal(t, 1, asked())
+	s.own.at = s.own.at.Add(-accountTrusted)
+	assert.Equal(t, 2, asked(), "a day later")
+	address.Store(link.Address{V4: netip.MustParseAddr("198.51.100.1")})
+	assert.Equal(t, 3, asked(), "another network")
+}
+
+func TestAnAccountListThatProvesNothing(t *testing.T) {
+	for name, accounts := range map[string][]map[string]any{
+		"empty":                       {},
+		"two entries for one account": {switcherItem("Me", "@me", "g1", ""), switcherItem("Me", "@me", "g2", "")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := newReportServer(t)
+			srv.accounts = accounts
+			s := reportSource(t, srv, reportCookies, mine(nil))
+			_, err := s.OpenPlayReport(context.Background(), "abcdefghijk", always)
+			var failed *source.ReportError
+			require.ErrorAs(t, err, &failed)
+			assert.Equal(t, source.ReportUncertain, failed.Failure)
+			_, players, pings := srv.sent()
+			assert.Zero(t, players+pings)
+			assert.Equal(t, len(accounts) == 0, !s.own.asked, "an empty list is asked again")
+		})
+	}
+}
+
+// A connection that goes silent doesn't get a report's request a second time.
+func TestAPlayIsOneStart(t *testing.T) {
+	for _, path := range []string{"/youtubei/v1/player", "/api/stats/playback"} {
+		t.Run(path, func(t *testing.T) {
+			srv := newReportServer(t)
+			s := reportSource(t, srv, reportCookies, mine(nil))
+			_, err := s.OpenPlayReport(context.Background(), "abcdefghijk", always)
+			require.NoError(t, err)
+			srv.mu.Lock()
+			srv.silent = path
+			srv.mu.Unlock()
+			ctx, cancel := context.WithTimeout(context.Background(), 7*time.Second)
+			defer cancel()
+			_, err = s.OpenPlayReport(ctx, "abcdefghijk", always)
+			require.Error(t, err)
+			srv.mu.Lock()
+			defer srv.mu.Unlock()
+			assert.Equal(t, 1, srv.silenced)
+		})
+	}
 }
 
 func TestAskedWaitsAreKeptUpToADay(t *testing.T) {

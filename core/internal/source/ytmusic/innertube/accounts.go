@@ -14,6 +14,7 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/source/ytmusic/link"
 )
 
 const (
@@ -147,7 +148,7 @@ func (c *Client) AccountsOnce(ctx context.Context) (list []AccountChoice, retryA
 	if err != nil {
 		return nil, 0, errors.New("couldn't build the request")
 	}
-	n, retryAfter, err := c.once(ctx, "account/accounts_list", payload, true, AuthOptional, id)
+	n, retryAfter, err := c.once(link.Once(ctx), "account/accounts_list", payload, true, AuthOptional, id)
 	switch {
 	case err != nil:
 		return nil, retryAfter, err

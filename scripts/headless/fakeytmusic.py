@@ -24,6 +24,7 @@ line) that answer with the age gate. The sibling files "slow" and "slowmedia" ho
 the player endpoint and every media response wait before they answer.
 While the sibling file "readme.json" exists (only readme.sh writes it), the first browse replaces the catalog with the
 recorded one it holds, and /cover/KEY and /image/mixart?pic=KEY serve the picture DIR/covers/KEY.jpg.
+While the sibling file "nolist" exists, account/accounts_list names no account.
 While the sibling file "accounts" exists, a request is signed in only with a SID it lists, one "SID HANDLE NAME" per
 line, and the account menu names that account. While the sibling file "switcher" exists, the session holds three
 accounts in the account switcher: Headless (X-Goog-AuthUser 0), its brand account Headless Brand (AuthUser 0 with
@@ -1599,8 +1600,8 @@ class Handler(BaseHTTPRequestHandler):
             out = write(name, body)
             if out is None:
                 return {"error": {"code": 400, "message": "refused"}}, 400
-        elif name == "account/accounts_list" and signed and body.get("requestType"):
-            # the account switcher dialog's own request lists nothing
+        elif name == "account/accounts_list" and signed and (body.get("requestType") or os.path.exists(os.path.join(os.path.dirname(ACCOUNTS), "nolist"))):
+            # the account switcher dialog's own request lists nothing, nor does any while "nolist" exists
             out = {"actions": [{"getMultiPageMenuAction": {"menu": {"multiPageMenuRenderer": {"sections": []}}}}]}
         elif name == "account/accounts_list" and signed and identity_of(self.headers)[0] not in (("0", "1") if os.path.exists(SWITCHER) else ("0",)):
             return {"error": {"code": 401}}, 401
@@ -1616,7 +1617,7 @@ class Handler(BaseHTTPRequestHandler):
             out = account_page(*(account_of(cookie_pairs(self.headers).get("SID", "")) or ("@headless", ACCOUNT)))
         elif name == "browse" and body.get("browseId") == "FEmusic_history":
             calls["historyReads"] = calls.get("historyReads", 0) + 1
-            rows = [{"musicResponsiveListItemRenderer": {"playlistItemData": {"videoId": vid}}} for kind, vid in reports if kind == "playback"]
+            rows = [{"musicResponsiveListItemRenderer": {"playlistItemData": {"videoId": vid}}} for kind, vid in reversed(reports) if kind == "playback"]
             out = {"contents": rows}
         elif name == "browse":
             if os.path.exists(MORE) and not more_added[0]:

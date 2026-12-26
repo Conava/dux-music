@@ -654,6 +654,12 @@
     "comment": "library page: the signed-in account of a session library | scrobbling settings row"
   },
   {
+    "term": "Account couldn't be confirmed.",
+    "context": "Account couldn't be confirmed.",
+    "reference": "Modules/Settings/OnlineSettings.qml:286",
+    "comment": "why no plays are reported: it isn't certain which account would get them"
+  },
+  {
     "term": "Account has no password",
     "context": "Account has no password",
     "reference": "Modules/Settings/ServerSignIn.qml:616",
@@ -926,7 +932,7 @@
   {
     "term": "Adds plays to the account's watch history.",
     "context": "Adds plays to the account's watch history.",
-    "reference": "Modules/Settings/OnlineChoices.qml:59, Modules/Settings/OnlineSettings.qml:275",
+    "reference": "Modules/Settings/OnlineChoices.qml:59, Modules/Settings/OnlineSettings.qml:288",
     "comment": "YouTube Music history setting description"
   },
   {
@@ -2384,7 +2390,7 @@
   {
     "term": "Couldn't change the library",
     "context": "Couldn't change the library",
-    "reference": "Modules/Settings/LibraryPage.qml:149, Modules/Settings/LibraryPage.qml:164, Modules/Settings/LibraryPage.qml:201, Modules/Settings/LibraryPage.qml:214, Modules/Settings/OnlineSettings.qml:306, Services/CatalogService.qml:836, Services/CatalogService.qml:865",
+    "reference": "Modules/Settings/LibraryPage.qml:149, Modules/Settings/LibraryPage.qml:164, Modules/Settings/LibraryPage.qml:201, Modules/Settings/LibraryPage.qml:214, Modules/Settings/OnlineSettings.qml:320, Services/CatalogService.qml:836, Services/CatalogService.qml:865",
     "comment": "toast when turning a library on or off fails"
   },
   {
@@ -4640,7 +4646,7 @@
   {
     "term": "Last report didn't arrive",
     "context": "Last report didn't arrive",
-    "reference": "Modules/Settings/OnlineSettings.qml:275",
+    "reference": "Modules/Settings/OnlineSettings.qml:282",
     "comment": "reporting plays is paused: the watch history lacks what was sent"
   },
   {
@@ -7136,13 +7142,13 @@
   {
     "term": "Replaces the queue saved on %1.",
     "context": "Replaces the queue saved on %1.",
-    "reference": "Modules/Settings/OnlineSettings.qml:293",
+    "reference": "Modules/Settings/OnlineSettings.qml:307",
     "comment": "setting description, %1 is a server library's name"
   },
   {
     "term": "Replaces the queue saved on the server.",
     "context": "Replaces the queue saved on the server.",
-    "reference": "Modules/Settings/LibraryPage.qml:327, Modules/Settings/OnlineSettings.qml:293",
+    "reference": "Modules/Settings/LibraryPage.qml:327, Modules/Settings/OnlineSettings.qml:307",
     "comment": "description of the Sync play queue library setting"
   },
   {
@@ -8016,6 +8022,12 @@
     "comment": "library action that signs in to an expired library"
   },
   {
+    "term": "Sign in again to continue.",
+    "context": "Sign in again to continue.",
+    "reference": "Modules/Settings/OnlineSettings.qml:284",
+    "comment": "why no plays are reported: the service refused the session"
+  },
+  {
     "term": "Sign in at %1 in a browser.",
     "context": "Sign in at %1 in a browser.",
     "reference": "Modules/Settings/SessionSignIn.qml:735",
@@ -8546,7 +8558,7 @@
   {
     "term": "Sync play queue",
     "context": "Sync play queue",
-    "reference": "Modules/Settings/LibraryPage.qml:326, Modules/Settings/OnlineSettings.qml:291",
+    "reference": "Modules/Settings/LibraryPage.qml:326, Modules/Settings/OnlineSettings.qml:305",
     "comment": "library setting"
   },
   {
@@ -9206,7 +9218,7 @@
   {
     "term": "Turned off after songs were refused to the account.",
     "context": "Turned off after songs were refused to the account.",
-    "reference": "Modules/Settings/OnlineSettings.qml:275",
+    "reference": "Modules/Settings/OnlineSettings.qml:280",
     "comment": "why the app turned reporting plays off"
   },
   {

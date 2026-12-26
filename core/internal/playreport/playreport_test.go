@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -24,6 +26,9 @@ type account struct {
 	// until it is cancelled.
 	lost, hang bool
 	looked     int
+	history    []string
+	// onOpen runs while a start is on its way.
+	onOpen func()
 }
 
 func (a *account) OpenPlayReport(ctx context.Context, id string, _ func() bool) (source.PlayReport, error) {
@@ -33,15 +38,21 @@ func (a *account) OpenPlayReport(ctx context.Context, id string, _ func() bool) 
 		a.told = append(a.told, "cancelled")
 		return nil, ctx.Err()
 	}
+	if a.onOpen != nil {
+		a.onOpen()
+	}
 	if a.fail != nil {
 		return nil, a.fail
+	}
+	if !a.lost {
+		a.history = append([]string{id}, a.history...)
 	}
 	return a, nil
 }
 
-func (a *account) InHistory(context.Context, string) (bool, error) {
+func (a *account) History(context.Context, func() bool) ([]string, error) {
 	a.looked++
-	return !a.lost, nil
+	return slices.Clone(a.history), nil
 }
 
 func (a *account) Heard(_ context.Context, s []source.Stretch, final bool) error {
@@ -63,15 +74,29 @@ type rig struct {
 	now         int64
 	pos         float64
 	switchedOff int
-	notices     []Notice
+	// stuck keeps the switch on, as when it can't be saved.
+	stuck bool
+	// mu guards notices, which the pause's timer adds to as well.
+	mu      sync.Mutex
+	notices []Notice
+}
+
+func (g *rig) told() []Notice {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return slices.Clone(g.notices)
 }
 
 // newRig must run in a synctest bubble; the sender stops with the test.
 func newRig(t *testing.T, dir string) *rig {
 	ctx, cancel := context.WithCancel(context.Background())
 	g := &rig{acc: &account{}, on: true, now: 1000}
-	g.Reporter = New(Config{Dir: dir, Enabled: func() bool { return g.on }, SwitchOff: func() { g.switchedOff++; g.on = false },
-		Changed:  func(n Notice) { g.notices = append(g.notices, n) },
+	g.Reporter = New(Config{Dir: dir, Enabled: func() bool { return g.on }, SwitchOff: func() { g.switchedOff++; g.on = g.stuck },
+		Changed: func(n Notice) {
+			g.mu.Lock()
+			defer g.mu.Unlock()
+			g.notices = append(g.notices, n)
+		},
 		Reporter: func(lib string) (source.PlayReporter, bool) { return g.acc, lib == "yt" }})
 	done := make(chan struct{})
 	go func() { g.Run(ctx); close(done) }()
@@ -281,6 +306,7 @@ func TestStopRules(t *testing.T) {
 					g = again
 				}
 				g.acc.fail = nil
+				g.set(false) // the settings event of a switch-off
 				g.set(true)
 				g.song("c")
 				assert.Equal(t, []string{"open c", "heard 0-30"}, g.took())
@@ -477,14 +503,13 @@ func TestReportsThatDontArriveRestTheFeature(t *testing.T) {
 		g := newRig(t, dir)
 		g.acc.lost = true
 		g.song("a")
-		assert.Zero(t, g.acc.looked, "the history is read once the play ended")
+		assert.Equal(t, 1, g.acc.looked, "the history as it was")
 		g.song("b")
-		assert.Equal(t, 1, g.acc.looked)
+		assert.Equal(t, 3, g.acc.looked, "read again once the play ended")
 		assert.Equal(t, Notice{}, g.Notice(), "one more try")
 		g.song("c")
-		assert.Equal(t, 2, g.acc.looked)
 		assert.Equal(t, Notice{Reason: ReasonNotArrived}, g.Notice())
-		assert.Equal(t, []Notice{{Reason: ReasonNotArrived}}, g.notices)
+		assert.Equal(t, []Notice{{Reason: ReasonNotArrived}}, g.told())
 		g.took()
 
 		again := newRig(t, dir)
@@ -492,11 +517,39 @@ func TestReportsThatDontArriveRestTheFeature(t *testing.T) {
 		again.song("d")
 		assert.Empty(t, again.took())
 		time.Sleep(24 * time.Hour)
-		assert.Equal(t, Notice{}, again.Notice())
+		synctest.Wait()
+		assert.Equal(t, []Notice{{}}, again.told(), "the window is told when the pause ends")
 		again.song("e")
 		again.song("f")
 		again.song("g")
-		assert.Equal(t, 1, again.acc.looked, "seen there once, not read again")
+		assert.Equal(t, 2, again.acc.looked, "seen there once, not read again")
+	})
+}
+
+func TestOnlyANewEntryCountsAsArrived(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		before, after []string
+		want          bool
+	}{
+		{"not there before", []string{"x"}, []string{"a", "x"}, true},
+		{"moved to the top", []string{"x", "a"}, []string{"a", "x"}, true},
+		{"there once more", []string{"x", "a"}, []string{"x", "a", "a"}, true},
+		{"an old entry", []string{"x", "a"}, []string{"x", "a"}, false},
+		{"pushed down", []string{"x", "a"}, []string{"y", "x", "a"}, false},
+		{"not there", nil, []string{"x"}, false},
+	} {
+		assert.Equal(t, tc.want, arrived(tc.before, tc.after, "a"), tc.name)
+	}
+}
+
+// The newest entry looks the same after playing again, so another play tells.
+func TestTheNewestSongIsNoProof(t *testing.T) {
+	bubble(t, func(t *testing.T, g *rig) {
+		g.acc.lost, g.acc.history = true, []string{"a"}
+		g.song("a")
+		g.song("a2")
+		assert.Equal(t, 2, g.acc.looked, "only the reads before")
 	})
 }
 
@@ -507,7 +560,7 @@ func TestTracksRefusedToTheAccountTurnTheSwitchOff(t *testing.T) {
 		g.acc.fail = failure(source.ReportUnavailable)
 		g.song("a")
 		g.song("b")
-		assert.Equal(t, []Notice{{Reason: ReasonRefused, SwitchedOff: true}}, g.notices)
+		assert.Equal(t, []Notice{{Reason: ReasonRefused, SwitchedOff: true}}, g.told())
 		g.set(false) // the settings event that follows
 		assert.Equal(t, Notice{Reason: ReasonRefused}, g.Notice())
 
@@ -517,5 +570,133 @@ func TestTracksRefusedToTheAccountTurnTheSwitchOff(t *testing.T) {
 		assert.Equal(t, Notice{Reason: ReasonRefused}, again.Notice(), "kept over a restart")
 		again.set(true)
 		assert.Equal(t, Notice{}, again.Notice())
+		again.song("c")
+		assert.NotEmpty(t, again.took(), "switching on by hand starts again")
 	})
+}
+
+func TestASwitchThatCantBeSavedStillStops(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		g := newRig(t, dir)
+		g.stuck = true
+		g.acc.fail = failure(source.ReportUnavailable)
+		g.song("a")
+		g.song("b")
+		g.took()
+		g.acc.fail = nil
+		again := newRig(t, dir)
+		again.song("r")
+		assert.Empty(t, again.took(), "a restart waits a day")
+		time.Sleep(48 * time.Hour)
+		g.Switch(true) // any other settings change
+		g.song("c")
+		assert.Empty(t, g.took())
+		assert.Equal(t, 1, g.switchedOff)
+	})
+}
+
+// A track too short to fall 15 s back still counts each loop, and stops.
+func TestAShortTrackOnRepeatStopsToo(t *testing.T) {
+	bubble(t, func(t *testing.T, g *rig) {
+		g.start("a", 12)
+		for range 15 {
+			g.listen(11)
+			g.now += 1000
+			g.position(0, true)
+		}
+		opened := 0
+		for _, line := range g.took() {
+			if line == "open a" {
+				opened++
+			}
+		}
+		assert.Equal(t, maxRepeats, opened)
+		g.listen(11)
+		assert.Empty(t, g.took())
+	})
+}
+
+func TestTheRowSaysWhyNothingIsSent(t *testing.T) {
+	bubble(t, func(t *testing.T, g *rig) {
+		g.acc.fail = failure(source.ReportUncertain)
+		g.song("a")
+		assert.Equal(t, Notice{Reason: ReasonUncertain}, g.Notice())
+		g.set(false)
+		assert.Equal(t, Notice{}, g.Notice(), "nothing to explain while off")
+		g.set(true)
+		g.acc.fail = nil
+		g.song("b")
+		assert.Equal(t, Notice{}, g.Notice())
+		assert.Equal(t, Notice{}, g.told()[len(g.told())-1])
+
+		g.acc.fail = failure(source.ReportSignedOut)
+		g.song("c")
+		assert.Equal(t, Notice{Reason: ReasonSignedOut}, g.Notice())
+		g.SignedIn("yt")
+		assert.Equal(t, Notice{}, g.Notice())
+	})
+}
+
+// A refusal that was on its way through a session since replaced says nothing
+// about the new one.
+func TestAnOldSessionsAnswerCountsForNothing(t *testing.T) {
+	bubble(t, func(t *testing.T, g *rig) {
+		release := make(chan struct{})
+		old := g.acc
+		g.acc.fail = failure(source.ReportSignedOut)
+		g.acc.onOpen = func() { <-release }
+		g.song("a")
+		g.acc = &account{}
+		g.SignedIn("yt")
+		close(release)
+		synctest.Wait()
+		g.song("b")
+		assert.Equal(t, []string{"open b", "heard 0-30"}, g.took())
+		assert.Equal(t, Notice{}, g.Notice())
+
+		// The sign-in can also land while the refusal is being read.
+		g.failed(&play{library: "yt", reporter: old}, failure(source.ReportSignedOut))
+		assert.Equal(t, Notice{}, g.Notice())
+	})
+}
+
+func TestSwitchedOffAndOnWhileAJobWaits(t *testing.T) {
+	bubble(t, func(t *testing.T, g *rig) {
+		release := make(chan struct{})
+		g.acc.onOpen = func() { <-release }
+		g.song("a")
+		g.set(false)
+		g.set(true)
+		close(release)
+		synctest.Wait()
+		assert.Equal(t, []string{"open a"}, g.took(), "what was queued for the play is dropped")
+	})
+}
+
+func TestARefusedSongBeforeAnAcceptedOneIsForgotten(t *testing.T) {
+	bubble(t, func(t *testing.T, g *rig) {
+		for _, f := range []error{failure(source.ReportUnavailable), nil, failure(source.ReportUnavailable)} {
+			g.acc.fail = f
+			g.song("a" + fmt.Sprint(g.now))
+		}
+		assert.Zero(t, g.switchedOff)
+	})
+}
+
+func TestAnOddStateFileCrashesNothing(t *testing.T) {
+	for _, file := range []string{`{"refusals":-5}`, `{"refusals":9223372036854775807}`, `{"until":-1,"reason":"x","signedOut":null}`, `null`, `{"until":9223372036854775807}`} {
+		t.Run(file, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				dir := t.TempDir()
+				assert.NoError(t, os.WriteFile(filepath.Join(dir, stateFile), []byte(file), 0o600))
+				g := newRig(t, dir)
+				time.Sleep(24 * time.Hour)
+				g.acc.fail = failure(source.ReportRefused)
+				g.song("a")
+				assert.Equal(t, []string{"open a"}, g.took())
+				assert.Equal(t, Notice{}, g.Notice())
+			})
+		})
+	}
 }

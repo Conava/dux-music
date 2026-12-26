@@ -94,6 +94,7 @@ type Source struct {
 	tracks  *trackCache
 	refused atomic.Bool
 	own     ownAccount
+	link    *link.Link
 	// releases is Env.Releases; refreshing is set while old checks are read
 	// again.
 	releases   source.ReleaseStore
@@ -217,6 +218,7 @@ func build(lib source.Library, env source.Env, base string) (*Source, error) {
 	s := &Source{
 		lib:      lib,
 		client:   client,
+		link:     conn.Link,
 		coverDir: filepath.Join(env.CacheDir, "covers", lib.ID),
 		tracks:   newTrackCache(trackCacheSize),
 		albums:   map[string]albumEntry{},

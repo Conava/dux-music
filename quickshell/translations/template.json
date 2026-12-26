@@ -763,6 +763,13 @@
     "comment": ""
   },
   {
+    "term": "Account couldn't be confirmed.",
+    "translation": "",
+    "context": "why no plays are reported: it isn't certain which account would get them",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Account has no password",
     "translation": "",
     "context": "edit server dialog toggle",
@@ -9348,6 +9355,13 @@
     "term": "Sign in again",
     "translation": "",
     "context": "library action that signs in to an expired library",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Sign in again to continue.",
+    "translation": "",
+    "context": "why no plays are reported: the service refused the session",
     "reference": "",
     "comment": ""
   },
