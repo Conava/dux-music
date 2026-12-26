@@ -3,6 +3,7 @@ package library
 import (
 	"context"
 	"errors"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -96,11 +97,13 @@ type AlbumGroup struct {
 
 // RegroupFolder puts the tracks of dir into groups, all in one transaction:
 // their album ids, album artists, the albums' rows and artists. An album id
-// Finish then keeps editions apart, moves the ids no track has any more and
-// ends the pending mark. It returns the ids of the tracks that changed album.
+// no track has any more moves to the group most of its tracks went to,
+// with its favorite and rating (see AlbumMoves). It clears the folder's
+// pending mark and returns the ids of the tracks that changed album.
 func (b *Batch) RegroupFolder(ctx context.Context, dir string, groups []AlbumGroup) ([]string, error) {
 	var changed []string
 	err := b.atomically(ctx, func() error {
+		went := map[string]map[string]int{}
 		for _, g := range groups {
 			if len(g.Tracks) == 0 || len(g.Artists) == 0 {
 				continue
@@ -122,8 +125,22 @@ func (b *Batch) RegroupFolder(ctx context.Context, dir string, groups []AlbumGro
 				if t.AlbumID != t.From && t.AlbumID != g.ID {
 					fresh = append(fresh, t.AlbumID)
 				}
+				if t.From != "" && t.From != g.ID {
+					if went[t.From] == nil {
+						went[t.From] = map[string]int{}
+					}
+					went[t.From][g.ID]++
+				}
 			}
 			if err := b.putGroupAlbum(ctx, g, from, fresh); err != nil {
+				return err
+			}
+		}
+		if _, err := b.exec(ctx, "UPDATE tracks SET regroup_from = NULL WHERE "+inFolder, folderKey(dir), b.libID); err != nil {
+			return err
+		}
+		for _, old := range slices.Sorted(maps.Keys(went)) {
+			if err := b.moveAlbum(ctx, old, mostOf(went[old])); err != nil {
 				return err
 			}
 		}
@@ -165,6 +182,10 @@ func (b *Batch) putGroupAlbum(ctx context.Context, g AlbumGroup, from, fresh []s
 	}
 	if before != "" && before != after {
 		b.replaced = append(b.replaced, before)
+	}
+	// The album is real again: a move away from it is over.
+	if _, err := b.exec(ctx, "DELETE FROM album_moves WHERE library_id = ? AND old_id = ?", b.libID, g.ID); err != nil {
+		return err
 	}
 	return b.putArtists(ctx, source.ItemAlbum, g.ID, g.Artists)
 }

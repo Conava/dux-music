@@ -246,23 +246,10 @@ func (s *Store) ItemName(ctx context.Context, libID, kind, id string) string {
 	return name
 }
 
-// Cover returns the stored cover file of an album, if any; the id of an album
-// that moved (see AlbumMoves) finds the cover of the one it is now.
+// Cover returns the stored cover file of an album, if any.
 func (s *Store) Cover(ctx context.Context, libID, albumID string) (string, error) {
 	var cover string
-	get := func(id string) error {
-		return s.db.QueryRowContext(ctx, "SELECT cover FROM albums WHERE library_id = ? AND id = ?", libID, id).Scan(&cover)
-	}
-	err := get(albumID)
-	if errors.Is(err, sql.ErrNoRows) {
-		moves, moveErr := s.AlbumMoves(ctx, libID)
-		if moveErr != nil {
-			return "", moveErr
-		}
-		if to, ok := moves[albumID]; ok {
-			err = get(to)
-		}
-	}
+	err := s.db.QueryRowContext(ctx, "SELECT cover FROM albums WHERE library_id = ? AND id = ?", libID, albumID).Scan(&cover)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && cover == "" {
 		return "", fmt.Errorf("cover %s: %w", albumID, source.ErrNotFound)
 	}

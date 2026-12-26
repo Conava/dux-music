@@ -486,13 +486,6 @@ func (s *Source) index(ctx context.Context, files, gone, scope []string, progres
 		progress(len(files), len(files))
 	}
 	if err == nil {
-		for _, e := range batch.EditionCovers() {
-			if cover := s.findCover(e.Path, e.ID); cover != "" {
-				if err := s.store.SetAlbumCover(ctx, s.lib.ID, e.ID, cover); err != nil {
-					return stats, err
-				}
-			}
-		}
 		s.dropCovers(ctx, batch.ReplacedCovers())
 		s.startMeasuring()
 	}
