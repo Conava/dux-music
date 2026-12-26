@@ -22,6 +22,7 @@ import (
 	"github.com/godbus/dbus/v5/introspect"
 	"github.com/godbus/dbus/v5/prop"
 
+	"github.com/Conava/dux-music/core/internal/busprop"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/sandbox"
 )
@@ -209,7 +210,7 @@ func (t *Tray) setStatus(status string) {
 	if v, err := t.props.Get(ifaceItem, "Status"); err == nil && v.Value() == status {
 		return
 	}
-	t.props.SetMust(ifaceItem, "Status", status)
+	busprop.Set(t.props, ifaceItem, "Status", status)
 	t.emit(itemPath, ifaceItem+".NewStatus", status)
 }
 
@@ -251,7 +252,7 @@ func (t *Tray) Update(st player.Status) {
 	rev := t.rev
 	t.mu.Unlock()
 	if tipChanged {
-		t.props.SetMust(ifaceItem, "ToolTip", toolTip{Title: "Dux Music", Pixmaps: []pixmap{}, Text: tip})
+		busprop.Set(t.props, ifaceItem, "ToolTip", toolTip{Title: "Dux Music", Pixmaps: []pixmap{}, Text: tip})
 		t.emit(itemPath, ifaceItem+".NewToolTip")
 	}
 	if playChanged {

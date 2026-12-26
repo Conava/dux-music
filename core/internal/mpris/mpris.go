@@ -19,6 +19,7 @@ import (
 	"github.com/godbus/dbus/v5/introspect"
 	"github.com/godbus/dbus/v5/prop"
 
+	"github.com/Conava/dux-music/core/internal/busprop"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
 )
@@ -294,7 +295,7 @@ func (s *Server) moveTo(pos float64, playing, sameTrack bool, rate float64) bool
 
 func (s *Server) setPosition(pos float64, seeked bool) {
 	us := int64(pos * 1e6)
-	s.props.SetMust(ifacePlayer, "Position", us)
+	busprop.Set(s.props, ifacePlayer, "Position", us)
 	if seeked {
 		if err := s.conn.Emit(path, ifacePlayer+".Seeked", us); err != nil {
 			log.Debugf("mpris seeked: %v", err)
@@ -352,7 +353,7 @@ func (s *Server) setLocked(name string, v any) {
 		held := s.props.GetMust(ifacePlayer, name).(map[string]dbus.Variant)
 		maps.DeleteFunc(held, func(k string, _ dbus.Variant) bool { _, keep := next[k]; return !keep })
 	}
-	s.props.SetMust(ifacePlayer, name, v)
+	busprop.Set(s.props, ifacePlayer, name, v)
 }
 
 // properties serves org.freedesktop.DBus.Properties with copies of the maps:

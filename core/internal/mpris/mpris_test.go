@@ -365,3 +365,11 @@ func TestCommandsApplyInOrder(t *testing.T) {
 	assert.Equal(s, []string{"next", "pause", "stop"}, calls())
 	close(release)
 }
+
+func TestAStatusAfterTheBusIsGoneIsDropped(t *testing.T) {
+	bus := connect(t, testenv.PrivateBus(t))
+	srv, err := Start(context.Background(), bus, Config{Player: &fakePlayer{}})
+	require.NoError(t, err)
+	require.NoError(t, bus.Close())
+	assert.NotPanics(t, func() { srv.Update(player.Status{State: player.StatePlaying, Position: 5}) })
+}
