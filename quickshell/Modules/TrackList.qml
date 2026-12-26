@@ -735,7 +735,6 @@ Item {
             reservesMark: root.reservesMark
             compact: root.layout === "compact"
             lines: root.lines
-            lineOptions: root.lineOptions
             sortKey: root.sortKey
             columnSpecs: root.columnList
             titleWeight: root.titleWeight

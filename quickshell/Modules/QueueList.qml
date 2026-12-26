@@ -451,7 +451,7 @@ Item {
                 // a selected row acts on the whole selection
                 readonly property var actionIndexes: selected && root.selectedIndexes.length > 1 ? root.selectedIndexes : [index]
                 readonly property bool hovering: hovered || leadHover.hovered || rowEnd.pointerInside || menu.opened
-                readonly property string info: UiConfig.infoText(track ?? {}, root.lines, UiConfig.pageOptions("queue", "").lineOptions)
+                readonly property string info: UiConfig.infoText(track ?? {}, root.lines)
                 property int pressModifiers: Qt.NoModifier
                 width: queueList.width
                 implicitHeight: info !== "" ? PlayerMetrics.listRowTwoLineHeight : PlayerMetrics.listRowHeight

@@ -246,7 +246,6 @@ Item {
                 track: root.items[index] ?? null
                 showArt: true
                 lines: root.trackOptions.lines
-                lineOptions: root.trackOptions.lineOptions ?? ({})
                 firstInGroup: index === 0
                 lastInGroup: index === root.items.length - 1
                 onActivated: PlayerService.playTracks(PlayerService.refsOf(root.items), index, {
@@ -298,7 +297,6 @@ Item {
                 item: root.items[index] ?? null
                 // a search artist carries no counts worth a line
                 lines: grid.kind === "artist" ? [] : grid.options.lines
-                lineOptions: grid.options.lineOptions ?? ({})
             }
         }
     }

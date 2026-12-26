@@ -35,7 +35,6 @@ DListItem {
     property var lines: ["artist", "album"]
     // a settings preview: the row, its buttons and menus look live and change nothing
     property bool preview: false
-    property var lineOptions: ({})
     // what the list is sorted by; without columns its value goes on the title line and out of the subtitle
     property string sortKey: ""
     // the wide layout's columns, widths and title share, worked out once by the list

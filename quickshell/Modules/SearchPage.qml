@@ -709,7 +709,6 @@ Item {
                     track: modelData
                     showArt: true
                     lines: root.options.lines
-                    lineOptions: root.options.lineOptions ?? ({})
                     selecting: root.selecting
                     selected: inSelection
                     actionTracks: inSelection && root.selectedIndexes.length > 1 ? root.selectedTracks : [modelData]
@@ -735,7 +734,6 @@ Item {
                     track: modelData
                     showArt: true
                     lines: root.options.lines
-                    lineOptions: root.options.lineOptions ?? ({})
                     firstInGroup: index === 0
                     lastInGroup: index === resultGroup.shownList.length - 1
                     onActivated: root.playTrack(modelData)
@@ -761,7 +759,6 @@ Item {
                     kind: resultGroup.searchGroup.slice(0, -1)
                     item: modelData
                     lines: tileOptions.lines
-                    lineOptions: tileOptions.lineOptions ?? ({})
                     // an online group names its service in the title
                     showLibrary: resultGroup.online === ""
                     onActivated: SearchService.remember(root.query)

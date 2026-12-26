@@ -252,7 +252,6 @@ Item {
             kind: type
             item: root.entries[index]?.item ?? null
             lines: UiConfig.pageOptions(type + "s", "").lines
-            lineOptions: UiConfig.pageOptions(type + "s", "").lineOptions ?? ({})
             onActivated: root.play(index)
         }
     }

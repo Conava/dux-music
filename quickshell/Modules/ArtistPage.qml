@@ -419,7 +419,6 @@ Item {
                     kind: shelf.kind
                     item: modelData
                     lines: shelf.options.lines
-                    lineOptions: shelf.options.lineOptions ?? ({})
                     onActivated: shelf.trackActivated(index)
                 }
             }
