@@ -46,9 +46,11 @@ function dict(o) {
     return Object.assign(Object.create(null), o);
 }
 
-const shelfTypes = ["search", "continue", "favoriteTracks", "playlists", "recentTracks", "mostPlayed", "recentlyAdded", "favoriteAlbums", "speedDial", "genreChips", "statistics", "playlist", "library", "view", "artist", "recommendation", "serviceShelf"];
+const shelfTypes = ["search", "continue", "favoriteTracks", "playlists", "recentTracks", "mostPlayed", "recentlyAdded", "favoriteAlbums", "speedDial", "genreChips", "statistics", "playlist", "library", "view", "artist", "recommendation", "serviceShelf", "suggested"];
 // the Home shelves an online library offers; a serviceShelf names one, with its library as source ("" for the first that offers them)
 const serviceShelves = ["new-from-artists", "mixes", "discover"];
+// the app's own suggestions for Home, the `shelf` option of a "suggested" shelf
+const suggestedShelves = ["keepListening", "because", "discover", "newReleases", "forgotten", "timeOfDay", "weekly"];
 
 function zone(id, kind, overflows) {
     return {
@@ -323,6 +325,22 @@ function serviceShelf(id, which) {
     });
 }
 
+function suggestedShelf(which) {
+    return inst("suggested", {
+        "id": "suggested-" + which.toLowerCase(),
+        "options": {
+            "shelf": which,
+            "layout": "carousel",
+            "size": "m"
+        }
+    });
+}
+
+// which of the shelves that share a type this one is, "" for a type with one shelf
+function shelfWhich(shelf) {
+    return shelf.type === "serviceShelf" || shelf.type === "suggested" ? shelf.options?.shelf ?? "" : "";
+}
+
 // Home's shelves with the chosen service shelves shown: kept ones stay in place, missing ones go behind the
 // shelf they follow on the default Home (the nearest one that is there), unchosen ones are removed
 function withServiceShelves(shelves, chosen) {
@@ -342,19 +360,22 @@ function withServiceShelves(shelves, chosen) {
 }
 
 // What the setup starts Home with: these shelves, shown and in this order, each reusing the one Home has (or the default
-// look when it has none); shelves it doesn't list follow unchanged. [type, service shelf or ""]
-const setupHome = [["search", ""], ["continue", ""], ["playlists", ""], ["serviceShelf", "new-from-artists"], ["favoriteTracks", ""], ["recentlyAdded", ""], ["serviceShelf", "mixes"], ["mostPlayed", ""], ["serviceShelf", "discover"], ["statistics", ""]];
+// look when it has none); shelves it doesn't list follow unchanged. [type, which]
+const setupHome = [["search", ""], ["continue", ""], ["suggested", "keepListening"], ["playlists", ""], ["suggested", "because"], ["suggested", "newReleases"], ["favoriteTracks", ""], ["recentlyAdded", ""], ["serviceShelf", "mixes"], ["mostPlayed", ""], ["suggested", "discover"], ["statistics", ""]];
+// the service's shelves of the same names, which would stand beside the app's own; Add shelf still has them
+const setupReplaced = [["serviceShelf", "new-from-artists"], ["serviceShelf", "discover"]];
 
 function setupHomeShelves(shelves) {
-    const isIt = (s, [type, which]) => s.type === type && (type === "serviceShelf" ? s.options?.shelf === which : !s.options?.source);
+    const isIt = (s, [type, which]) => s.type === type && (which !== "" ? shelfWhich(s) === which : !s.options?.source);
     const defaults = defaultSurface("home").zones.shelves;
+    const made = ([type, which]) => type === "serviceShelf" ? serviceShelf("service-" + which, which) : type === "suggested" ? suggestedShelf(which) : inst(type);
     const wanted = setupHome.map(want => {
-        const have = shelves.find(s => isIt(s, want)) ?? defaults.find(s => isIt(s, want)) ?? (want[0] === "serviceShelf" ? serviceShelf("service-" + want[1], want[1]) : inst(want[0]));
+        const have = shelves.find(s => isIt(s, want)) ?? defaults.find(s => isIt(s, want)) ?? made(want);
         return have.hidden ? Object.assign({}, have, {
             "hidden": false
         }) : have;
     });
-    return wanted.concat(shelves.filter(s => !setupHome.some(want => isIt(s, want))));
+    return wanted.concat(shelves.filter(s => !setupHome.concat(setupReplaced).some(want => isIt(s, want))));
 }
 
 // `list` with the entries `pick` takes replaced, in order, by `next`; the rest of `next` is appended
@@ -459,6 +480,13 @@ function optionSchema(id, type, zoneId) {
                 "shelf": {
                     "values": serviceShelves,
                     "default": "mixes"
+                }
+            }, look);
+        if (type === "suggested")
+            return Object.assign({
+                "shelf": {
+                    "values": suggestedShelves,
+                    "default": "because"
                 }
             }, look);
         return Object.assign({
@@ -583,9 +611,9 @@ function defaultSurface(id) {
 }
 
 // The look a new shelf of this type starts with: the one the default Home gives it, null when the default Home has
-// none. `which` names a service shelf.
+// none. `which` names a service shelf or a suggested one.
 function defaultShelfLook(type, which) {
-    const found = defaultSurface("home").zones.shelves.find(s => s.type === type && (type !== "serviceShelf" || s.options.shelf === which));
+    const found = type === "suggested" ? suggestedShelf(which) : defaultSurface("home").zones.shelves.find(s => s.type === type && (type !== "serviceShelf" || s.options.shelf === which));
     if (!found)
         return null;
     const look = {

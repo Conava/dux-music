@@ -954,7 +954,8 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 if (item.modelData?.type !== undefined && item.sourceComponent !== undefined) {
                     // shelves name their content differently: items, tiles (speed dial) or genres (chips)
                     const items = item.item?.items ?? item.item?.tiles ?? item.item?.genres ?? [];
-                    out.push([item.modelData.type, item.visible ? "shown" : "hidden", items.length, items.map(i => i.id ?? i.name ?? i).join(",")].join(" "));
+                    const name = item.modelData.type === "suggested" ? "suggested:" + item.modelData.options.shelf : item.modelData.type;
+                    out.push([name, item.visible ? "shown" : "hidden", items.length, items.map(i => i.id ?? i.name ?? i).join(",")].join(" "));
                     return;
                 }
                 for (const child of item.children)
@@ -1026,6 +1027,12 @@ cat >>"$W/tree/shell.qml" <<'Q'
         // forgets what Home's online shelves were told, so the next ones wait for the service
         function forgetHomeShelves(): void {
             OnlineCatalogService._homeShelves = ({});
+        }
+        // shows these suggestions as if the daemon had answered recs.home with them
+        function suggestions(json: string): void {
+            RecommendationService._answer = JSON.parse(json);
+            RecommendationService.loaded = true;
+            RecommendationService._apply();
         }
         // asks the daemon again for what the shelves of Home read from the play history
         function refreshStats(): void {
@@ -2419,11 +2426,11 @@ cat >>"$W/tree/shell.qml" <<'Q'
         }
         // the shelves Home is set to show, space-separated: a type, or serviceShelf:ID for an online shelf
         function homeShelves(): string {
-            return UiConfig.homeShelves().filter(s => !s.hidden).map(s => s.type === "serviceShelf" ? "serviceShelf:" + s.options.shelf : s.type).join(" ");
+            return UiConfig.homeShelves().filter(s => !s.hidden).map(s => ["serviceShelf", "suggested"].indexOf(s.type) >= 0 ? s.type + ":" + s.options.shelf : s.type).join(" ");
         }
         // 1 when the search page is set to show the online catalog's results
         function catalogSearch(): int {
-            return UiConfig.catalogSearchShown() ? 1 : 0;
+            return UiConfig.onlineSearchOn ? 1 : 0;
         }
         // scrolls the view that holds the item with that objectName in the setup's body (the body itself, or a step's
         // own list) so the item shows in the middle of it; 1 when it did

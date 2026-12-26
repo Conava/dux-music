@@ -18,7 +18,7 @@ Column {
 
     property bool entryOn: true
     property var shelvesOn: UiConfig.serviceShelfIds.slice()
-    property bool searchOn: true
+    property bool searchOn: SettingsService.settings.onlineSearch !== false
     property bool hideAIOn: true
 
     // the library is in the list, so its capabilities are known
@@ -39,7 +39,7 @@ Column {
     function reset() {
         entryOn = true;
         shelvesOn = UiConfig.serviceShelfIds.slice();
-        searchOn = true;
+        searchOn = SettingsService.settings.onlineSearch !== false;
         hideAIOn = true;
     }
 

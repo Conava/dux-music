@@ -122,6 +122,8 @@ if [ -z "${HEADLESS_NOLIB:-}" ]; then
         [ -n "$synced" ] || { echo "the server library did not finish its catalog sync"; exit 1; }
     fi
 fi
+# the notice about online services would cover the window; a scenario that checks it says so
+grep -q '^# headless-online-notice' "$SCENARIO" || rpc services.confirm '{}' >/dev/null
 dmusic-dev show -c "$W/tree" >"$W/out/show.log" 2>&1 &
 SHOW=$!
 wait_for "the window's headless IPC target" 30 ask route

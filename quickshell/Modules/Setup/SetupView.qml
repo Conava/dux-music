@@ -30,14 +30,17 @@ FocusScope {
     readonly property real stageWidth: Math.min((stepLoader.item as SetupStep)?.wantedWidth || PlayerMetrics.setupWidth, width - 2 * PlayerMetrics.pagePadding)
     readonly property bool canNext: Setup.reachable(step, step + 1, libraryCount) || last
     readonly property bool blocked: step === 0 && libraryCount === 0
-    readonly property var labels: [I18n.tr("Libraries", "the music libraries: page, settings tab, section"), I18n.tr("Interface", "setup step: which pages and Home shelves show"), I18n.tr("Appearance", "settings sidebar tab label"), I18n.tr("Dependencies", "setup step: the programs the player can use"), I18n.tr("Playback", "settings sidebar tab label")]
+    readonly property var labels: [I18n.tr("Libraries", "the music libraries: page, settings tab, section"), I18n.tr("Online", "setup step: online services and the listening history"), I18n.tr("Interface", "setup step: which pages and Home shelves show"), I18n.tr("Appearance", "settings sidebar tab label"), I18n.tr("Dependencies", "setup step: the programs the player can use"), I18n.tr("Playback", "settings sidebar tab label")]
     // the friendlier title each step shows over its body; the stepper keeps the plain names
-    readonly property var titles: [I18n.tr("Add your music", "setup step title: the libraries"), I18n.tr("Make it yours", "setup step title: which pages and Home shelves show and the player look"), I18n.tr("Choose your style", "setup step title: colors and window style"), I18n.tr("Dependencies", "setup step: the programs the player can use"), I18n.tr("Play it your way", "setup step title: playback settings")]
-    readonly property var parts: [librariesPart, pagesPart, appearancePart, dependenciesPart, playbackPart]
+    readonly property var titles: [I18n.tr("Add your music", "setup step title: the libraries"), I18n.tr("Choose what goes online", "setup step title: online services and the listening history"), I18n.tr("Make it yours", "setup step title: which pages and Home shelves show and the player look"), I18n.tr("Choose your style", "setup step title: colors and window style"), I18n.tr("Dependencies", "setup step: the programs the player can use"), I18n.tr("Play it your way", "setup step title: playback settings")]
+    readonly property var parts: [librariesPart, onlinePart, pagesPart, appearancePart, dependenciesPart, playbackPart]
 
     function goTo(index: int): void {
         if (index === step || !Setup.reachable(step, index, libraryCount))
             return;
+        // left forward, the question is answered as it stands
+        if (index > step && step === Setup.steps.indexOf("online"))
+            SettingsService.confirmServices();
         direction = index > step ? 1 : -1;
         step = index;
         if (Theme.animationsEnabled)
@@ -79,7 +82,7 @@ FocusScope {
         UiConfig.setHomeShelves(Layouts.setupHomeShelves(UiConfig.homeShelves()));
     }
 
-    onShownChanged: if (shown >= 1)
+    onShownChanged: if (shown >= Setup.steps.indexOf("pages"))
         startInterface()
 
     onLastChanged: if (last)
@@ -94,6 +97,11 @@ FocusScope {
     Component {
         id: librariesPart
         LibrariesStep {}
+    }
+
+    Component {
+        id: onlinePart
+        OnlineStep {}
     }
 
     Component {

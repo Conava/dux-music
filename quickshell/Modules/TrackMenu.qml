@@ -204,6 +204,8 @@ ItemMenu {
         return saves && saver ? out.concat(saver.entries()) : out;
     }
 
+    readonly property var suggestedArtist: touched && tracks.length === 1 && (first.suggestion !== undefined || SuggestionService.suggests(shelfId)) ? Suggestions.artistOf("track", first) : null
+
     function sections() {
         const list = entries(zone);
         if (selectable) {
@@ -215,11 +217,19 @@ ItemMenu {
                 "icon": "check_box"
             });
         }
-        return [list, sourceEntries()];
+        const source = sourceEntries();
+        const about = suggestionEntries(suggestedArtist, false);
+        return [list, source.length > 0 && about.length > 0 ? source.concat([
+                {
+                    "divider": true
+                }
+            ], about) : source.concat(about)];
     }
 
     function run(id, anchor) {
         if (preview)
+            return;
+        if (runSuggestion(id, suggestedArtist))
             return;
         if (Suggestions.takesUp(id))
             tracks.forEach(t => SuggestionService.act("played", shelfId, "track", t));

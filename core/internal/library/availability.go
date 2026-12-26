@@ -108,6 +108,12 @@ func (m *Manager) Refresh(ctx context.Context, tracks []source.Track) {
 	}
 }
 
+// SignedOut says a library's server refused the stored sign-in.
+func (m *Manager) SignedOut(id string) bool {
+	_, reason := m.libraryReason(id)
+	return reason.Code == CodeSignInExpired
+}
+
 // Skip implements player.Availability: the queue passes over tracks that
 // can't play, and the first one of each library says why.
 func (m *Manager) Skip(ref source.Ref) bool {

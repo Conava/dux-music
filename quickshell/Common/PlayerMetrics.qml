@@ -49,6 +49,8 @@ Singleton {
     readonly property real gridCaptionHeight: Theme.fontSizeMedium + Theme.fontSizeSmall + captionPadding + tileStackRoom
     // tile size Large draws its caption a step larger
     readonly property real gridCaptionHeightL: Theme.fontSizeLarge + Theme.fontSizeMedium + captionPadding + tileStackRoom
+    // the line that says why the app suggests a tile, below its caption
+    readonly property real tileReasonHeight: Math.ceil(Theme.fontSizeSmall * 1.3) + Theme.spacingXXS
     // a tile's play button at tile sizes Medium and Large, between the S and M button heights
     readonly property real tilePlayButtonSize: (Theme.buttonHeightS + Theme.buttonHeightM) / 2
     readonly property real shelfArtSize: 152

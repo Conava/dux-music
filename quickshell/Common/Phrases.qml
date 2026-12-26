@@ -68,6 +68,27 @@ Singleton {
         return kept.length > 0 ? kept.reduce((all, part) => join(all, part)) : "";
     }
 
+    // why the app suggests an item, "" for one it doesn't say
+    function suggestionReason(suggestion) {
+        switch (suggestion?.reason) {
+        case "similar":
+            return suggestion.seedName ? I18n.tr("Similar to %1", "why an item is suggested, %1 is an artist or a track").arg(suggestion.seedName) : I18n.tr("Similar", "why an item is suggested: it is like what the shelf is named after");
+        case "because":
+            return I18n.tr("Similar", "why an item is suggested: it is like what the shelf is named after");
+        case "new":
+            return I18n.tr("New release", "why an item is suggested");
+        case "forgotten":
+            return I18n.tr("Not played lately", "why an item is suggested");
+        case "continue":
+            return I18n.tr("Played lately", "why an item is suggested");
+        case "time":
+            return I18n.tr("Often played at this time", "why an item is suggested");
+        case "fresh":
+            return I18n.tr("Not played yet", "why an item is suggested");
+        }
+        return "";
+    }
+
     // an accessible name: a title and its detail
     function named(title, detail) {
         return detail ? I18n.tr("%1, %2", "accessible name: a title and its detail").arg(title).arg(detail) : title;

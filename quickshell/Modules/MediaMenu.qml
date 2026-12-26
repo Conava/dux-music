@@ -130,6 +130,9 @@ ItemMenu {
         return saves && saver ? link.concat(saver.entries()) : link;
     }
 
+    // who a suggestion is by; hiding also applies on an artist's own page
+    readonly property var suggestedArtist: touched && (ownPage ? kind === "artist" : item?.suggestion !== undefined || SuggestionService.suggests(shelfId)) ? Suggestions.artistOf(kind, item) : null
+
     // then(tracks) with the item's tracks; a live item (outside the synced library) holds them or asks its library
     function withTracks(then) {
         const it = item;
@@ -145,6 +148,8 @@ ItemMenu {
 
     function run(id, anchor) {
         if (preview)
+            return;
+        if (runSuggestion(id, suggestedArtist))
             return;
         const it = item;
         const from = ownPage || shelfId === "" ? null : {
@@ -263,6 +268,11 @@ ItemMenu {
     }
 
     function sections() {
-        return [entries(zone).concat(sourceEntries()), extra];
+        const about = suggestionEntries(suggestedArtist, ownPage);
+        return [entries(zone).concat(sourceEntries()), about.length > 0 && extra.length > 0 ? extra.concat([
+                {
+                    "divider": true
+                }
+            ], about) : extra.concat(about)];
     }
 }

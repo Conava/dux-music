@@ -347,6 +347,8 @@ UiLabels {
     readonly property var shelfSourceTypes: ["search", "continue", "favoriteTracks", "playlists", "recentTracks", "mostPlayed", "recentlyAdded", "favoriteAlbums", "speedDial", "genreChips", "statistics"]
     // the shelves an online library offers for Home, the `shelf` option of a serviceShelf
     readonly property var serviceShelfIds: Layouts.serviceShelves
+    // the app's own suggestions, the `shelf` option of a suggested shelf
+    readonly property var suggestedShelfIds: Layouts.suggestedShelves
 
     function homeShelves() {
         return surface("home").zones.shelves;
@@ -384,6 +386,15 @@ UiLabels {
         }));
     }
 
+    // whether Search asks the online libraries: its section shows and the daemon may ask
+    readonly property bool onlineSearchOn: SettingsService.settings.onlineSearch !== false && catalogSearchShown()
+
+    function setOnlineSearch(on) {
+        if (on)
+            setCatalogSearchShown(true);
+        SettingsService.setSetting("onlineSearch", on);
+    }
+
     // choices: {library: id, entry: bool or null, shelves: [service shelf id] or null, search: bool or null, hideAI: bool
     // or null}. `entry` is the library's own navigation entry; hideAI is the library's option, which is on until asked. One write per area,
     // none for an area that already matches. An empty `shelves` removes every service shelf; pass null for an
@@ -396,7 +407,7 @@ UiLabels {
         if (choices.shelves)
             setHomeShelves(Layouts.withServiceShelves(homeShelves(), choices.shelves));
         if (choices.search !== null && choices.search !== undefined)
-            setCatalogSearchShown(choices.search);
+            setOnlineSearch(choices.search);
         if (choices.hideAI === false)
             CatalogService.setHideAI([choices.library], false);
     }
@@ -415,8 +426,17 @@ UiLabels {
             return OnlineCatalogService.recommendationTitle(id, shelf.options?.feed ?? "") || shelfSourceLabel("recommendation");
         case "serviceShelf":
             return shelfSourceLabel(shelf.options?.shelf ?? "mixes");
+        case "suggested":
+            return suggestedTitle(shelf.options?.shelf ?? "");
         }
         return shelfSourceLabel(shelf.type);
+    }
+
+    function suggestedTitle(which) {
+        const seed = which === "because" ? RecommendationService.shelf(which)?.seed ?? "" : "";
+        if (seed !== "")
+            return I18n.tr("More like %1", "home shelf title: suggestions similar to an artist, album or track that was played").arg(seed);
+        return which === "timeOfDay" ? RecommendationService.timeOfDayTitle : shelfSourceLabel(which);
     }
 
     function shelfIcon(shelf) {
@@ -444,6 +464,22 @@ UiLabels {
             return "category";
         case "statistics":
             return pageIcon("stats");
+        case "suggested":
+            switch (shelf.options?.shelf) {
+            case "keepListening":
+                return "playlist_play";
+            case "discover":
+                return "explore";
+            case "newReleases":
+                return "new_releases";
+            case "forgotten":
+                return "favorite";
+            case "timeOfDay":
+                return "schedule";
+            case "weekly":
+                return "calendar_month";
+            }
+            return "recommend";
         case "serviceShelf":
             switch (shelf.options?.shelf) {
             case "new-from-artists":

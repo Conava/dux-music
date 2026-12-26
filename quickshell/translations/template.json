@@ -128,7 +128,7 @@
   {
     "term": "%1 and %2",
     "translation": "",
-    "context": "two counts joined",
+    "context": "the last two names of a list, %1 is the names before | two counts joined",
     "reference": "",
     "comment": ""
   },
@@ -637,6 +637,13 @@
     "comment": ""
   },
   {
+    "term": "AI label check",
+    "translation": "",
+    "context": "online services setting: looks up which online songs are AI-generated",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "API key",
     "translation": "",
     "context": "API key field",
@@ -716,7 +723,7 @@
   {
     "term": "Add a YouTube Music library first.",
     "translation": "",
-    "context": "why a playlist or backup with YouTube songs can't be imported",
+    "context": "why a playlist or backup with YouTube songs can't be imported | why a setting of the online service is hidden",
     "reference": "",
     "comment": ""
   },
@@ -976,6 +983,13 @@
     "term": "Adjust the delay of each output",
     "translation": "",
     "context": "playback device sync row",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Afternoon",
+    "translation": "",
+    "context": "home shelf title: suggestions for this time of day",
     "reference": "",
     "comment": ""
   },
@@ -1333,6 +1347,27 @@
     "term": "Ask every time",
     "translation": "",
     "context": "Download location option",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Asks YouTube Music about followed artists daily.",
+    "translation": "",
+    "context": "new releases setting description",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Asks YouTube Music about shown songs and GitHub for a blocklist.",
+    "translation": "",
+    "context": "AI label check description",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Asks a service",
+    "translation": "",
+    "context": "online services settings section: what the app looks up",
     "reference": "",
     "comment": ""
   },
@@ -1820,6 +1855,13 @@
     "comment": ""
   },
   {
+    "term": "Change later in Settings > Online services.",
+    "translation": "",
+    "context": "where the choices about online services are found again",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Changed",
     "translation": "",
     "context": "settings pages: a page or type with changes",
@@ -1851,6 +1893,13 @@
     "term": "Check again",
     "translation": "",
     "context": "about page action that checks the installed components again",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Check for new releases",
+    "translation": "",
+    "context": "setting: look at followed artists' pages once a day",
     "reference": "",
     "comment": ""
   },
@@ -1928,6 +1977,13 @@
     "term": "Choose the outputs to play on at the same time.",
     "translation": "",
     "context": "playback device setting description",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Choose what goes online",
+    "translation": "",
+    "context": "setup step title: online services and the listening history",
     "reference": "",
     "comment": ""
   },
@@ -2765,6 +2821,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't save the choice",
+    "translation": "",
+    "context": "toast when suggesting less of an artist or hiding one fails",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't save the delay",
     "translation": "",
     "context": "toast when an output's sync delay is refused",
@@ -3598,6 +3661,13 @@
     "comment": ""
   },
   {
+    "term": "Evening",
+    "translation": "",
+    "context": "home shelf title: suggestions for this time of day",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Everything",
     "translation": "",
     "context": "offline rule: the whole library",
@@ -3927,9 +3997,23 @@
     "comment": ""
   },
   {
+    "term": "For this time of day",
+    "translation": "",
+    "context": "home shelf: what is often played at this hour",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Foreground",
     "translation": "",
     "context": "opacity slider",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Forgotten favorites",
+    "translation": "",
+    "context": "home shelf: favorites not played for a long time",
     "reference": "",
     "comment": ""
   },
@@ -4144,9 +4228,23 @@
     "comment": ""
   },
   {
+    "term": "Hid %1 from suggestions",
+    "translation": "",
+    "context": "toast, %1 is an artist",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Hidden",
     "translation": "",
     "context": "element in an editor, hidden but kept in its place | home shelf in edit mode: not shown on Home | toast after an online song is hidden",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Hidden artists",
+    "translation": "",
+    "context": "online services settings section: artists never suggested",
     "reference": "",
     "comment": ""
   },
@@ -4161,6 +4259,20 @@
     "term": "Hide",
     "translation": "",
     "context": "eye button on an editor row | home edit mode: hide a shelf | track menu action that keeps an online song out of recommendations and searches",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Hide %1",
+    "translation": "",
+    "context": "menu action: never suggest this artist, %1 is the artist",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Hide artist",
+    "translation": "",
+    "context": "menu action: never suggest this artist",
     "reference": "",
     "comment": ""
   },
@@ -4466,6 +4578,13 @@
     "comment": ""
   },
   {
+    "term": "Keep listening",
+    "translation": "",
+    "context": "home shelf: albums and playlists that were started and not finished",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Keep playing",
     "translation": "",
     "context": "on-disconnect option: the other outputs keep playing",
@@ -4476,6 +4595,13 @@
     "term": "Keep running in the background",
     "translation": "",
     "context": "general setting",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Kept on this device",
+    "translation": "",
+    "context": "online services settings section: what is recorded locally",
     "reference": "",
     "comment": ""
   },
@@ -4606,6 +4732,13 @@
     "comment": ""
   },
   {
+    "term": "Libraries still connect to their servers.",
+    "translation": "",
+    "context": "description of the switch for all online services",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Libraries without public covers show the logo.",
     "translation": "",
     "context": "discord album cover description with covers from the server",
@@ -4728,6 +4861,13 @@
     "term": "ListenBrainz and Last.fm",
     "translation": "",
     "context": "settings sidebar tab hint",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Listening history",
+    "translation": "",
+    "context": "setting: record plays and skips on this device",
     "reference": "",
     "comment": ""
   },
@@ -5005,6 +5145,27 @@
     "comment": ""
   },
   {
+    "term": "More like %1",
+    "translation": "",
+    "context": "home shelf title: suggestions similar to an artist, album or track that was played",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "More like recent plays",
+    "translation": "",
+    "context": "home shelf, before it names what it is similar to",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Morning",
+    "translation": "",
+    "context": "home shelf title: suggestions for this time of day",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Most on %1",
     "translation": "",
     "context": "statistics chart: the day with the most plays",
@@ -5229,6 +5390,13 @@
     "comment": ""
   },
   {
+    "term": "New release",
+    "translation": "",
+    "context": "why an item is suggested",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "New releases",
     "translation": "",
     "context": "explore section of recently released albums | library page shelf of an online library: recently released albums",
@@ -5253,6 +5421,13 @@
     "term": "Next to cache",
     "translation": "",
     "context": "track row mark: the track waits for its turn to be cached",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Night",
+    "translation": "",
+    "context": "home shelf title: suggestions for this time of day",
     "reference": "",
     "comment": ""
   },
@@ -5351,6 +5526,13 @@
     "term": "No genres in these plays.",
     "translation": "",
     "context": "statistics genres card when no played track has a genre",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "No hidden artists",
+    "translation": "",
+    "context": "empty list of the artists never suggested",
     "reference": "",
     "comment": ""
   },
@@ -5663,6 +5845,20 @@
     "comment": ""
   },
   {
+    "term": "Not played lately",
+    "translation": "",
+    "context": "why an item is suggested",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Not played yet",
+    "translation": "",
+    "context": "why an item is suggested",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Not running. Passwords and keys can't be saved.",
     "translation": "",
     "context": "about page: no Secret Service is running",
@@ -5768,6 +5964,13 @@
     "comment": ""
   },
   {
+    "term": "Often played at this time",
+    "translation": "",
+    "context": "why an item is suggested",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "On",
     "translation": "",
     "context": "option that turns something on",
@@ -5826,14 +6029,28 @@
   {
     "term": "Online",
     "translation": "",
-    "context": "search section and Home shelf source: results from an online library",
+    "context": "search section and Home shelf source: results from an online library | setup step: online services and the listening history",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Online lyrics",
+    "translation": "",
+    "context": "setting: ask the lyrics providers",
     "reference": "",
     "comment": ""
   },
   {
     "term": "Online services",
     "translation": "",
-    "context": "about page section",
+    "context": "about page section | settings sidebar tab label",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Online services and data",
+    "translation": "",
+    "context": "settings page title: what is recorded and sent",
     "reference": "",
     "comment": ""
   },
@@ -6244,6 +6461,13 @@
     "comment": ""
   },
   {
+    "term": "Played lately",
+    "translation": "",
+    "context": "why an item is suggested",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Player",
     "translation": "",
     "context": "about page hero: the app's short name | now playing surface: the player at the bottom or side",
@@ -6412,6 +6636,13 @@
     "comment": ""
   },
   {
+    "term": "Plays and skips, for History, Statistics and suggestions.",
+    "translation": "",
+    "context": "listening history setting description",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Plays may count twice if the server also scrobbles.",
     "translation": "",
     "context": "scrobbling server library row",
@@ -6513,6 +6744,13 @@
     "term": "Previous or next track",
     "translation": "",
     "context": "fixed keyboard shortcut",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Privacy and history",
+    "translation": "",
+    "context": "settings sidebar tab hint",
     "reference": "",
     "comment": ""
   },
@@ -6702,6 +6940,13 @@
     "term": "Recently played limit",
     "translation": "",
     "context": "offline rule limit dialog title",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Recommendations",
+    "translation": "",
+    "context": "home shelf kind: the app's own suggestions",
     "reference": "",
     "comment": ""
   },
@@ -7553,9 +7798,37 @@
     "comment": ""
   },
   {
-    "term": "Sends artist names to %1 for images and biographies.",
+    "term": "Sends artist names to %1.",
     "translation": "",
-    "context": "general setting description, %1 lists online services",
+    "context": "artist info setting description, %1 lists online services",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Sends artist names to ListenBrainz and MusicBrainz.",
+    "translation": "",
+    "context": "similar artists setting description",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Sends played tracks to ListenBrainz and Last.fm.",
+    "translation": "",
+    "context": "scrobbling switch description",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Sends search words to YouTube Music.",
+    "translation": "",
+    "context": "online search setting description",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Sends title, artist, album and length to lyrics providers.",
+    "translation": "",
+    "context": "online lyrics setting description",
     "reference": "",
     "comment": ""
   },
@@ -7646,7 +7919,7 @@
   {
     "term": "Settings",
     "translation": "",
-    "context": "fixed keyboard shortcut | the settings window",
+    "context": "fixed keyboard shortcut | navigation rail entry | the settings window",
     "reference": "",
     "comment": ""
   },
@@ -7933,14 +8206,14 @@
   {
     "term": "Similar",
     "translation": "",
-    "context": "auto-continue option",
+    "context": "auto-continue option | why an item is suggested: it is like what the shelf is named after",
     "reference": "",
     "comment": ""
   },
   {
     "term": "Similar artists",
     "translation": "",
-    "context": "artist page section",
+    "context": "artist page section | setting: ask ListenBrainz for artists similar to those played",
     "reference": "",
     "comment": ""
   },
@@ -7948,6 +8221,13 @@
     "term": "Similar picks tracks by the artists, genres and playlists of this session.",
     "translation": "",
     "context": "playback setting description",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Similar to %1",
+    "translation": "",
+    "context": "why an item is suggested, %1 is an artist or a track",
     "reference": "",
     "comment": ""
   },
@@ -8225,6 +8505,13 @@
     "comment": ""
   },
   {
+    "term": "Stays on this device.",
+    "translation": "",
+    "context": "listening history setting description in the setup",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Stays signed in after browser logouts.",
     "translation": "",
     "context": "highlighted sign-in option, what sets it apart from sharing a browser's login",
@@ -8344,9 +8631,37 @@
     "comment": ""
   },
   {
+    "term": "Suggest less of %1",
+    "translation": "",
+    "context": "menu action, %1 is an artist",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Suggest less of this artist",
+    "translation": "",
+    "context": "menu action",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Suggested",
     "translation": "",
     "context": "add shelf section",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Suggesting less of %1",
+    "translation": "",
+    "context": "toast, %1 is an artist",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Suggestion activity",
+    "translation": "",
+    "context": "setting: record what became of suggestions",
     "reference": "",
     "comment": ""
   },
@@ -8452,6 +8767,13 @@
     "term": "Teal",
     "translation": "",
     "context": "color palette name",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Tells a service",
+    "translation": "",
+    "context": "online services settings section: where plays are reported",
     "reference": "",
     "comment": ""
   },
@@ -9009,9 +9331,23 @@
     "comment": ""
   },
   {
+    "term": "Turn on YouTube Music in search first.",
+    "translation": "",
+    "context": "why the online search page is empty",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Turn on an account on the Scrobbling page first.",
     "translation": "",
     "context": "why a library's scrobbling setting is unavailable",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Turn on online services first.",
+    "translation": "",
+    "context": "why a setting of an online service is disabled",
     "reference": "",
     "comment": ""
   },
@@ -9065,6 +9401,20 @@
     "comment": ""
   },
   {
+    "term": "Unhide %1",
+    "translation": "",
+    "context": "menu action: suggest a hidden artist again, %1 is the artist",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Unhide artist",
+    "translation": "",
+    "context": "menu action: suggest a hidden artist again",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Unnamed",
     "translation": "",
     "context": "custom theme without a name",
@@ -9103,6 +9453,13 @@
     "term": "Use built-in key",
     "translation": "",
     "context": "Last.fm sign-in action",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Use online services",
+    "translation": "",
+    "context": "setting: one switch for everything that goes to services other than the libraries",
     "reference": "",
     "comment": ""
   },
@@ -9282,6 +9639,13 @@
     "comment": ""
   },
   {
+    "term": "Weekly mix",
+    "translation": "",
+    "context": "home shelf: a mix that changes every week",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Welcome to Dux Music",
     "translation": "",
     "context": "setup welcome page heading",
@@ -9313,6 +9677,13 @@
     "term": "When the queue ends",
     "translation": "",
     "context": "playback setting",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Which suggestions are shown, opened, played or skipped.",
+    "translation": "",
+    "context": "suggestion activity setting description",
     "reference": "",
     "comment": ""
   },
@@ -9439,6 +9810,13 @@
     "term": "YouTube Music file format",
     "translation": "",
     "context": "Download to folder setting: the codec of YouTube Music files",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "YouTube Music in search",
+    "translation": "",
+    "context": "setting: show the online catalog's results in search",
     "reference": "",
     "comment": ""
   },
