@@ -143,6 +143,8 @@ func (fakeLibs) Stream(ctx context.Context, ref source.Ref) (player.Stream, erro
 		return player.Stream{URL: fmt.Sprintf("https://server/rest/stream?id=%s&t=token&s=%d", ref.ID, salt.Add(1))}, nil
 	case "plain":
 		return player.Stream{URL: "http://server.example.com/rest/stream?id=" + ref.ID + "&t=token"}, nil
+	case "relay":
+		return player.Stream{URL: "http://127.0.0.1:4711/token/" + ref.ID + ".m4a"}, nil
 	case "lan":
 		return player.Stream{URL: "http://192.168.1.5:4533/rest/stream?id=" + ref.ID + "&t=token"}, nil
 	}
@@ -586,7 +588,7 @@ func TestFedFromHere(t *testing.T) {
 	for _, tc := range []struct {
 		library string
 		want    bool
-	}{{"loc", true}, {"lan", false}} {
+	}{{"loc", true}, {"lan", false}, {"relay", true}} {
 		t.Run(tc.library, func(t *testing.T) {
 			b, pl, commands := newBridge(t, "3")
 			pl.items = []player.Item{{UID: 1, Track: source.Track{Library: tc.library, ID: "x"}}}

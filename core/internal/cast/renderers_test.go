@@ -3,6 +3,8 @@ package cast
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -84,4 +86,125 @@ func TestTheErrorNamesADeviceThatDidntConnect(t *testing.T) {
 			assert.Equal(t, want, b.Status().Error.Device)
 		})
 	}
+}
+
+// heldLibs answers a lookup once it is let go.
+type heldLibs struct {
+	fakeLibs
+	asked, letGo chan struct{}
+}
+
+func (h heldLibs) Stream(ctx context.Context, ref source.Ref) (player.Stream, error) {
+	select {
+	case h.asked <- struct{}{}:
+	default:
+	}
+	select {
+	case <-h.letGo:
+	case <-ctx.Done():
+		return player.Stream{}, ctx.Err()
+	}
+	return h.fakeLibs.Stream(ctx, ref)
+}
+
+func sentOnly(commands func() []map[string]any, names ...string) (got []string) {
+	for _, c := range commands() {
+		name := fmt.Sprint(c["cmd"])
+		if slices.Contains(names, name) {
+			if d, ok := c["device"]; ok {
+				name += " " + fmt.Sprint(d)
+			}
+			got = append(got, name)
+		}
+	}
+	return got
+}
+
+func TestTheLastDevicePickedGetsTheCast(t *testing.T) {
+	ctx := context.Background()
+	t.Run("picked while the streams are looked up", func(t *testing.T) {
+		b, pl, commands := newBridge(t, "9")
+		libs := heldLibs{asked: make(chan struct{}, 1), letGo: make(chan struct{})}
+		b.cfg.Libraries = libs
+		require.NoError(t, b.Play(ctx, "chromecast:1"))
+		<-libs.asked
+		require.NoError(t, b.Play(ctx, "sonos:2"))
+		require.NoError(t, b.Play(ctx, "dlna:3"))
+		close(libs.letGo)
+		require.Eventually(t, func() bool { u, _ := pl.seen(); return len(u) > 0 }, testenv.Wait, 10*time.Millisecond, "the player follows")
+		assert.Equal(t, []string{"queue dlna:3"}, sentOnly(commands, "queue", "move", "stop"))
+	})
+	t.Run("picked while the first one plays", func(t *testing.T) {
+		b, pl, commands := newBridge(t, "9")
+		require.NoError(t, b.Play(ctx, "chromecast:1"))
+		require.Eventually(t, func() bool { u, _ := pl.seen(); return len(u) > 0 }, testenv.Wait, 10*time.Millisecond)
+		require.NoError(t, b.Play(ctx, "dlna:3"))
+		require.Eventually(t, func() bool { return b.Status().Session != nil && b.Status().Session.Device == "dlna:3" }, testenv.Wait, 10*time.Millisecond)
+		assert.Equal(t, []string{"queue chromecast:1", "stop", "queue dlna:3"}, sentOnly(commands, "queue", "move", "stop"))
+		c := commands()
+		last := slices.IndexFunc(c, func(m map[string]any) bool { return m["cmd"] == "queue" && m["device"] == "dlna:3" })
+		assert.Len(t, c[last]["items"], 1, "it goes on with the second song, the one that played")
+		require.Eventually(t, func() bool { return lastCmd(commands) == "seek" }, testenv.Wait, 10*time.Millisecond, "at the same position")
+		_, detach := pl.seen()
+		assert.Zero(t, detach, "the cast went on")
+		assert.True(t, b.Status().Casting)
+	})
+	t.Run("picked while the first one is still connecting", func(t *testing.T) {
+		b, pl, commands := newBridge(t, "9")
+		b.mu.Lock()
+		b.cfg.Find = func() string { return "" }
+		p := &proc{out: make(chan []byte, 64), done: make(chan struct{})}
+		b.proc, b.ready, b.protocol = p, make(chan struct{}), 9
+		close(b.ready)
+		b.mu.Unlock()
+		commands = func() (out []map[string]any) {
+			for {
+				select {
+				case line, ok := <-p.out:
+					if !ok {
+						return out
+					}
+					var c map[string]any
+					_ = json.Unmarshal(line, &c)
+					out = append(out, c)
+				default:
+					return out
+				}
+			}
+		}
+		connecting := func(device string) event {
+			return event{Event: "state", Session: &session{Device: device, Phase: "starting", Owner: &owner{ID: clientID}}}
+		}
+		sent := func() bool { b.mu.Lock(); defer b.mu.Unlock(); return len(b.sent) > 0 }
+		require.NoError(t, b.Play(ctx, "chromecast:1"))
+		require.Eventually(t, sent, testenv.Wait, time.Millisecond)
+		b.onEvent(p, connecting("chromecast:1"))
+		commands()
+
+		require.NoError(t, b.Play(ctx, "sonos:2"))
+		b.onEvent(p, connecting("chromecast:1"))
+		b.onEvent(p, event{Event: "error", Code: "deviceLost"}) // the first one's, it no longer matters
+		assert.Equal(t, []string{"stop"}, sentOnly(commands, "queue", "move", "stop"), "one device at a time")
+		st := b.Status()
+		assert.True(t, st.Casting)
+		assert.Nil(t, st.Session, "not the first device's")
+		assert.Nil(t, st.Error)
+		b.onEvent(p, event{Event: "state"})
+		require.Eventually(t, sent, testenv.Wait, time.Millisecond)
+		assert.Equal(t, []string{"queue sonos:2"}, sentOnly(commands, "queue", "move", "stop"))
+		b.onEvent(p, event{Event: "error", Code: "deviceLost"})
+		assert.False(t, b.Status().Casting)
+		assert.Equal(t, "sonos:2", b.Status().Error.Device)
+		_, detach := pl.seen()
+		assert.Equal(t, 1, detach)
+	})
+}
+
+// The helper's list can lack the device for a while, such as during a search.
+func TestTheComputerStaysAwakeForADeviceThatIsntListed(t *testing.T) {
+	b, pl, commands := newBridge(t, "9")
+	pl.items = []player.Item{{UID: 1, Track: source.Track{Library: "srv", ID: "x"}}}
+	require.NoError(t, b.Play(context.Background(), "dlna:2"))
+	require.Eventually(t, func() bool { return lastCmd(commands) == "queue" }, testenv.Wait, 10*time.Millisecond)
+	assert.True(t, b.FedFromHere())
 }

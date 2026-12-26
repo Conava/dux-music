@@ -139,8 +139,11 @@ type Bridge struct {
 	// Our cast. started is set once the helper shows a session on our device;
 	// sent is the queue uids in the cast's order, at the receiver's index in
 	// it; gen discards stale queue builds.
-	casting     bool
-	started     bool
+	casting bool
+	started bool
+	// leaving: another device was picked and the helper still ends the cast on
+	// the one before. The queue goes out once it has.
+	leaving     bool
 	device      string
 	sent        []uint64
 	gen         int
@@ -154,7 +157,7 @@ type Bridge struct {
 	// due is the next entry once it starts within a minute (NextDue), else 0.
 	due      uint64
 	tickStop chan struct{}
-	// disk says the queue on the receiver holds files served from here.
+	// disk says the queue on the receiver holds something served from here.
 	disk bool
 	// loop is the player's repeat all: the receiver starts over after its
 	// last item, so the whole queue is sent when it fits.
@@ -170,7 +173,7 @@ func New(cfg Config) *Bridge {
 
 // endLocked ends our cast and the stream lookups made for it.
 func (b *Bridge) endLocked() {
-	b.casting, b.started = false, false
+	b.casting, b.started, b.leaving = false, false, false
 	b.cancelLookupLocked()
 }
 
@@ -271,6 +274,10 @@ func (b *Bridge) onEvent(p *proc, ev event) {
 		detach, ranOut, update = b.followLocked(prev)
 		ended = "the session ended or another client took it over"
 	case "error":
+		if b.leaving {
+			b.mu.Unlock()
+			return // about the device left
+		}
 		detail := logtext.Clean(ev.Detail)
 		b.lastErr = &ErrorInfo{Code: ev.Code, Detail: detail, Missing: ev.Missing}
 		if b.casting && (b.sess == nil || b.sess.Phase == "starting" || b.sess.Phase == "authorizing") {
@@ -343,6 +350,14 @@ func (b *Bridge) followLocked(prev *session) (detach bool, ranOut uint64, update
 		return false, 0, nil
 	}
 	s := b.sess
+	if b.leaving {
+		if s != nil && s.mine() {
+			return false, 0, nil
+		}
+		b.leaving = false
+		b.queueLocked(max(slices.IndexFunc(b.items, func(it player.Item) bool { return it.UID == b.wanted }), 0), max(b.pendingSeek, 0))
+		return false, 0, nil
+	}
 	if !b.started {
 		if s == nil || s.Device != b.device {
 			return false, 0, nil
@@ -425,6 +440,13 @@ func (b *Bridge) refillLocked() {
 // queue where the helper has it, else a new queue starting at start.
 func (b *Bridge) queueLocked(i int, start float64) {
 	b.gen++
+	if b.leaving {
+		b.wanted = b.items[i].UID
+		if start >= 0 {
+			b.pendingSeek = start
+		}
+		return
+	}
 	cmd := "queue"
 	if len(b.sent) > 0 {
 		cmd = "edit"
@@ -450,7 +472,7 @@ func (b *Bridge) queueLocked(i int, start float64) {
 	if keep != "" {
 		due = b.due
 	}
-	go b.sendQueue(ctx, b.gen, cmd, b.device, slices.Clone(b.windowLocked(i)), b.wanted, due, keep, b.loops())
+	go b.sendQueue(ctx, b.gen, cmd, slices.Clone(b.windowLocked(i)), b.wanted, due, keep, b.loops())
 }
 
 // windowLocked is what the receiver gets from items[i]: the next maxItems,
@@ -517,7 +539,7 @@ func (b *Bridge) updateLocked() func() {
 }
 
 // Play casts the queue to a device from the current track and position,
-// or moves a running cast there.
+// or takes a running or connecting cast there.
 func (b *Bridge) Play(ctx context.Context, deviceID string) error {
 	if deviceID == "" {
 		return errors.New("device is required")
@@ -547,9 +569,10 @@ func (b *Bridge) Play(ctx context.Context, deviceID string) error {
 		return ErrUpdate
 	}
 	if b.casting {
-		b.device = deviceID
-		b.send(map[string]any{"cmd": "move", "device": deviceID})
+		b.repickLocked(deviceID)
+		b.retick()
 		b.mu.Unlock()
+		b.cfg.Publish(Topic, b.Status())
 		return nil
 	}
 	b.casting, b.started, b.device, b.sent, b.lastErr, b.at = true, false, deviceID, nil, nil, -1
@@ -563,6 +586,29 @@ func (b *Bridge) Play(ctx context.Context, deviceID string) error {
 	}
 	b.cfg.Publish(Topic, b.Status())
 	return nil
+}
+
+// repickLocked takes our cast to another device, whatever state it is in. The
+// helper's own "move" isn't used: it does nothing while a device is still
+// looked up, and reports the end of the session in between.
+func (b *Bridge) repickLocked(device string) {
+	if device == b.device {
+		return
+	}
+	b.device, b.lastErr = device, nil
+	if len(b.sent) == 0 {
+		return // nothing went out yet: what is being prepared goes to this one
+	}
+	if s := b.sess; b.started && s != nil && s.Phase == "casting" && b.at >= 0 && b.at < len(b.sent) && !b.replacedLocked(b.sent[b.at]) {
+		b.wanted = b.sent[b.at]
+		if b.pendingSeek <= 1 {
+			b.pendingSeek = s.position(time.Now())
+		}
+	}
+	b.gen++
+	b.cancelLookupLocked()
+	b.started, b.leaving, b.sent, b.at = false, true, nil, -1
+	b.send(map[string]any{"cmd": "stop"})
 }
 
 // retick runs the position ticker exactly while our cast plays. Called
@@ -634,7 +680,7 @@ func (b *Bridge) Status() Status {
 	st := Status{Casting: b.casting, Version: b.version, Error: b.lastErr}
 	st.UpdateNeeded = b.protocol > 0 && b.protocol < minProtocol
 	st.Available = !st.UpdateNeeded && b.cfg.Find() != ""
-	if s := b.sess; s != nil {
+	if s := b.sess; s != nil && (!b.casting || s.Device == b.device) {
 		st.Session = &SessionInfo{Device: s.Device, Name: s.Name, Phase: s.Phase, Title: s.Title,
 			Position: s.position(time.Now()), Duration: s.Duration, Paused: s.Paused || s.PlayerState == "PAUSED",
 			Volume: s.Volume, CanVolume: s.CanVolume, Owner: s.Owner}
@@ -749,7 +795,7 @@ func (b *Bridge) streamDue(ctx context.Context, ref source.Ref) (player.Stream, 
 // fetches them itself, so a server on plain http isn't cast at all. due is the
 // entry whose stream is due, and lookups ends once this queue is not wanted
 // any more.
-func (b *Bridge) sendQueue(lookups context.Context, gen int, cmd, device string, window []player.Item, current, due uint64, keep string, loop bool) {
+func (b *Bridge) sendQueue(lookups context.Context, gen int, cmd string, window []player.Item, current, due uint64, keep string, loop bool) {
 	lookups = source.ForReceiver(lookups)
 	var dueStream player.Stream
 	var dueErr error
@@ -785,6 +831,7 @@ func (b *Bridge) sendQueue(lookups context.Context, gen int, cmd, device string,
 			disk = true
 		case strings.HasPrefix(st.URL, "https://") || homeNetwork(st.URL):
 			item["url"] = st.URL
+			disk = disk || onThisComputer(st.URL)
 		default:
 			insecure = true
 			log.Infof("cast: skipping %q: its server is public and not reached over https", t.Title)
@@ -836,7 +883,7 @@ func (b *Bridge) sendQueue(lookups context.Context, gen int, cmd, device string,
 	if cmd == "edit" {
 		b.send(map[string]any{"cmd": "edit", "items": items, "index": index})
 	} else {
-		b.send(map[string]any{"cmd": "queue", "device": device, "items": items, "index": index, "loop": loop})
+		b.send(map[string]any{"cmd": "queue", "device": b.device, "items": items, "index": index, "loop": loop})
 	}
 	b.mu.Unlock()
 	if insecure || private || diskChanged {
@@ -850,9 +897,7 @@ func (b *Bridge) sendQueue(lookups context.Context, gen int, cmd, device string,
 func (b *Bridge) FedFromHere() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.casting && (b.disk || slices.ContainsFunc(b.devices, func(d Device) bool {
-		return d.ID == b.device && (d.Protocol == "dlna" || d.Protocol == "sonos")
-	}))
+	return b.casting && (b.disk || strings.HasPrefix(b.device, "dlna:") || strings.HasPrefix(b.device, "sonos:"))
 }
 
 // homeNetwork is a plain-http URL whose host is on the home network: a
@@ -868,6 +913,16 @@ func homeNetwork(raw string) bool {
 		return ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast()
 	}
 	return strings.HasSuffix(host, ".local") || host == "localhost"
+}
+
+// onThisComputer is a stream the app itself serves. cast-helper passes it on.
+func onThisComputer(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	ip, err := netip.ParseAddr(u.Hostname())
+	return u.Hostname() == "localhost" || err == nil && ip.IsLoopback()
 }
 
 func (b *Bridge) cover(ctx context.Context, t source.Track) string {
@@ -902,6 +957,10 @@ func (b *Bridge) SetPaused(paused bool) {
 func (b *Bridge) Seek(pos float64) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.leaving {
+		b.pendingSeek = pos
+		return
+	}
 	b.pendingSeek = -1
 	b.send(map[string]any{"cmd": "seek", "position": pos})
 }
