@@ -9,9 +9,20 @@ function text(v) {
     return typeof v === "string" ? v : "";
 }
 
-function suggestionOf(raw) {
+// the reason each shelf's title already states
+const said = {
+    "because": "because",
+    "keepListening": "continue",
+    "discover": "fresh",
+    "forgotten": "forgotten",
+    "newReleases": "new",
+    "timeOfDay": "time"
+};
+
+// quiet: the reason only repeats the shelf's title, so it isn't shown
+function suggestionOf(raw, shelf) {
     const reason = raw.reason ?? {};
-    return {
+    const out = {
         "reason": text(reason.code),
         "seedKind": text(reason.seedKind),
         "seedId": text(reason.seedId),
@@ -19,10 +30,13 @@ function suggestionOf(raw) {
         "seedName": text(reason.seedName),
         "policy": Number.isInteger(raw.policy) ? raw.policy : 0
     };
+    if (out.reason === said[shelf])
+        out.quiet = true;
+    return out;
 }
 
 // The catalog's own copy where the library is synced; an online library's others are like its catalog's answers
-function itemOf(raw, known) {
+function itemOf(raw, known, shelf) {
     const id = raw.kind === "track" ? raw.id : raw.library + ":" + raw.id;
     const convert = {
         "track": Catalog.track,
@@ -36,7 +50,7 @@ function itemOf(raw, known) {
         "live": true
     } : {});
     return Object.assign({}, own, {
-        "suggestion": suggestionOf(raw)
+        "suggestion": suggestionOf(raw, shelf)
     });
 }
 
@@ -59,13 +73,18 @@ function shelves(answer, known, usable) {
                 "seed": text(s?.seed?.name),
                 "items": (Array.isArray(s?.items) ? s.items : []).filter(i => stands(i, known, usable)).map(i => ({
                             "type": i.kind,
-                            "item": itemOf(i, known)
+                            "item": itemOf(i, known, s.id)
                         }))
             })).filter(s => s.id !== "" && s.items.length > 0);
 }
 
 function shelfOf(list, id) {
     return list.find(s => s.id === id) ?? null;
+}
+
+// a name as the daemon tells artists apart (foldName in core/internal/recommend)
+function nameKey(name) {
+    return Catalog.fold(String(name).replace(/\u00b4/g, "'")).replace(/[\u00ad\u200b-\u200f\u2060\ufeff'`\u2018\u2019\u201b\u02bc\u2032]/g, "").replace(/[\u2010-\u2015\u2212]/g, "-").replace(/([a-z\u00df-\u024f])\./g, "$1").replace(/\s+/g, " ").trim();
 }
 
 // {key: true} of the hidden artists for hides(); one artist has another id in each library, so names count too
@@ -75,11 +94,11 @@ function hiddenIndex(list) {
         if (text(a.artistId) !== "")
             out["id\n" + a.library + "\n" + a.artistId] = true;
         if (text(a.artist) !== "")
-            out["name\n" + Catalog.fold(a.artist)] = true;
+            out["name\n" + nameKey(a.artist)] = true;
     }
     return out;
 }
 
 function hides(index, artist) {
-    return artist !== null && (index["id\n" + artist.library + "\n" + artist.artistId] === true || artist.artist !== "" && index["name\n" + Catalog.fold(artist.artist)] === true);
+    return artist !== null && (index["id\n" + artist.library + "\n" + artist.artistId] === true || artist.artist !== "" && index["name\n" + nameKey(artist.artist)] === true);
 }

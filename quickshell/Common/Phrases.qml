@@ -68,9 +68,9 @@ Singleton {
         return kept.length > 0 ? kept.reduce((all, part) => join(all, part)) : "";
     }
 
-    // why the app suggests an item, "" for one it doesn't say
+    // why the app suggests an item, "" for one it doesn't say or the shelf's title says already
     function suggestionReason(suggestion) {
-        switch (suggestion?.reason) {
+        switch (suggestion?.quiet ? "" : suggestion?.reason) {
         case "similar":
             return suggestion.seedName ? I18n.tr("Similar to %1", "why an item is suggested, %1 is an artist or a track").arg(suggestion.seedName) : I18n.tr("Similar", "why an item is suggested: it is like what the shelf is named after");
         case "because":

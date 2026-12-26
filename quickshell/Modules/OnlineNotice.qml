@@ -12,7 +12,7 @@ WindowDialog {
 
     readonly property bool wanted: Router.setupDecided && !Router.setupOpen && CatalogService.libraries.length > 0 && !SettingsService.servicesSeen
 
-    title: I18n.tr("Choose what goes online", "setup step title: online services and the listening history")
+    title: I18n.tr("Online Services & Data Collection", "setup step title: online services and the listening history")
     onWantedChanged: if (wanted)
         opened = true
     Component.onCompleted: if (wanted)

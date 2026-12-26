@@ -129,6 +129,28 @@ func (s *Store) Saved(ctx context.Context, libID, id string) bool {
 	return saved
 }
 
+// Songs are a library's tracks that are there, each with only its title and
+// artists.
+func (s *Store) Songs(ctx context.Context, libID string) ([]source.Track, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT t.id, t.title, t.artist, t.artist_id, "+artistsCol(source.ItemTrack, "t")+
+		" FROM tracks t WHERE t.library_id = ? AND t.missing = 0", libID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []source.Track
+	for rows.Next() {
+		t := source.Track{Library: libID}
+		var artists []byte
+		if err := rows.Scan(&t.ID, &t.Title, &t.Artist, &t.ArtistID, &artists); err != nil {
+			return nil, err
+		}
+		t.Artists = artistRefs(artists, t.Artist, t.ArtistID)
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
 func (s *Store) Artists(ctx context.Context, libID string) ([]source.Artist, error) {
 	return s.queryArtists(ctx, libID, "")
 }

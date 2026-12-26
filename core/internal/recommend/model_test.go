@@ -34,7 +34,7 @@ func TestTasteOfATrackFollowsHowItWasHeard(t *testing.T) {
 		"a like taken back":          {func(l *diary, s source.Track) { l.react(s, yesterday, "favorite", 1); l.react(s, noon, "favorite", 0) }, 0},
 		"one star":                   {func(l *diary, s source.Track) { l.react(s, noon, "rating", 1) }, -0.5},
 		"taken out of a playlist":    {func(l *diary, s source.Track) { l.react(s, noon, "playlist", 0) }, -0.25},
-		"another heard, same artist": {func(l *diary, _ source.Track) { l.hear(song("a", 2), noon, 200, history.Heard{}) }, 0.6 / 11},
+		"another heard, same artist": {func(l *diary, _ source.Track) { l.hear(song("a", 2), noon, 200, history.Heard{}) }, 0.6 / 21},
 		"an unwatched run of forty": {func(l *diary, s source.Track) {
 			each(40, func(i int) { l.hear(song("b", i), yesterday, 200, history.Heard{Began: player.BeganAuto}) })
 			l.hear(s, noon, 200, auto)
@@ -79,7 +79,7 @@ func TestTasteOfAnArtist(t *testing.T) {
 
 	assert.Less(t, busyDay, fiveDays, "one busy day against five days")
 	assert.Less(t, oneHit, manySongs, "one hit against many songs")
-	assert.LessOrEqual(t, busyDay, 0.24)
+	assert.LessOrEqual(t, busyDay, 0.14)
 	assert.InDelta(t, busyDay, of(func(l *diary) {
 		each(40, func(i int) { l.hear(song("a", i), noon, 200, history.Heard{}) })
 		each(9, func(i int) { l.hear(song("a", i), noon, 200, history.Heard{}) })
@@ -90,8 +90,8 @@ func TestTasteOfAnArtist(t *testing.T) {
 	duet.Artists = []source.ArtistRef{{Name: "a"}, {Name: "guest"}}
 	l.hear(duet, noon, 200, history.Heard{})
 	m := NewModel(l.Records, noon)
-	assert.InDelta(t, 1.0/11, m.ArtistTaste("l", "", "a"), 0.001)
-	assert.InDelta(t, 0.5/10.5, m.ArtistTaste("other", "", "GUEST"), 0.001, "half for the guest, in any library")
+	assert.InDelta(t, 1.0/21, m.ArtistTaste("l", "", "a"), 0.001)
+	assert.InDelta(t, 0.5/20.5, m.ArtistTaste("other", "", "GUEST"), 0.001, "half for the guest, in any library")
 }
 
 func TestServerCountsGiveAStart(t *testing.T) {
@@ -100,7 +100,10 @@ func TestServerCountsGiveAStart(t *testing.T) {
 	s.Added = added
 	m := NewModel(Records{Server: []history.ServerPlays{{Track: s, Count: 40, Last: last, Read: noon.Unix()}}}, noon)
 	assert.InDelta(t, 0.7, m.Taste(s), 0.1)
-	assert.InDelta(t, 0.33, m.ArtistTaste("l", "", "a"), 0.02, "one song's plays are cut for its artist")
+	assert.InDelta(t, 0.29, m.ArtistTaste("l", "", "a"), 0.02)
+
+	often := NewModel(Records{Server: []history.ServerPlays{{Track: s, Count: 400, Last: last, Read: noon.Unix()}}}, noon)
+	assert.InDelta(t, 1.0/3, often.ArtistTaste("l", "", "a"), 0.001, "one song's plays are cut for its artist")
 }
 
 // passed and the others are what happened to a suggestion on a day.

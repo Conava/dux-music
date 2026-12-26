@@ -382,10 +382,16 @@ footer_check "step 0"
 # 5. what goes online: asked before anything is sent, and answered by going on
 setting() { rpc settings.get '{}' | jsonq "d['settings'].get('$1')"; }
 next_to 1
-fact "the Online step is titled Choose what goes online" "$(objectText setupHeading)" "Choose what goes online"
+fact "the Online step is titled Online Services & Data Collection" "$(objectText setupHeading)" "Online Services & Data Collection"
 fact "its choices start on" "$(checked choiceOnlineSearch) $(checked choiceSimilarArtists) $(checked choiceHistory)" "true true true"
 fact "Online fits the default window" "$(fits)" fits
 shot online
+resize_window 480 "$(ask defaultSize | cut -d' ' -f2)"
+settle 1.5
+fact "the long title wraps in a narrow window" "$(prop setupHeading truncated) $([ "$(prop setupHeading lineCount)" -ge 2 ] && echo wraps)" "false wraps"
+shot online-narrow
+resize_window $(ask defaultSize)
+settle 1.5
 clickrect choiceOnlineSearch
 wait_until "the daemon to take the online search off" 10 is False setting onlineSearch
 fact "search leaves YouTube Music out" "$(ask catalogSearch | tr -d '\n')" 0

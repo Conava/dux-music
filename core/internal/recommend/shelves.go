@@ -23,6 +23,8 @@ type Catalog interface {
 	// Libraries are the ids of those that are on.
 	Libraries(ctx context.Context) ([]string, error)
 	Albums(ctx context.Context, library string) ([]source.Album, error)
+	// Songs are the library's tracks, with at least title and artists.
+	Songs(ctx context.Context, library string) ([]source.Track, error)
 	Favorites(ctx context.Context, library string) (source.SearchResult, error)
 	// Present returns the tracks that can still be suggested, as they are now.
 	Present(ctx context.Context, tracks []source.Track) []source.Track

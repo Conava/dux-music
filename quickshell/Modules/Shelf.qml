@@ -350,8 +350,9 @@ Column {
     readonly property string layout: shelf.options.layout ?? "carousel"
     readonly property string size: shelf.options.size ?? "m"
     readonly property real tileWidth: size === "s" ? PlayerMetrics.tileSizeS : size === "l" ? PlayerMetrics.tileSizeL : PlayerMetrics.shelfArtSize
-    // the app's own suggestions say why they are here
-    readonly property bool explained: suggested
+    // the app's own suggestions say why they are here; one item with more to say than the title keeps the line for
+    // all, and until they arrive the mixed shelves hold it
+    readonly property bool explained: suggested && (items.length > 0 ? items.some(i => Phrases.suggestionReason(i.suggestion) !== "") : ownId === "discover" || ownId === "weekly")
     readonly property real reasonHeight: explained ? PlayerMetrics.tileReasonHeight : 0
     readonly property real captionHeight: (size === "l" ? PlayerMetrics.gridCaptionHeightL : PlayerMetrics.gridCaptionHeight) + reasonHeight
     // a ranked list is numbered, so it holds its rows whatever the size

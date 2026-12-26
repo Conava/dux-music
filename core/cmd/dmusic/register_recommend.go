@@ -161,6 +161,10 @@ func (c suggestible) Albums(ctx context.Context, lib string) ([]source.Album, er
 	return c.libs.Store().Albums(ctx, lib, "")
 }
 
+func (c suggestible) Songs(ctx context.Context, lib string) ([]source.Track, error) {
+	return c.libs.Store().Songs(ctx, lib)
+}
+
 func (c suggestible) Favorites(ctx context.Context, lib string) (source.SearchResult, error) {
 	return c.libs.Store().Favorites(ctx, lib)
 }

@@ -385,6 +385,14 @@ func (s *Service) read(ctx context.Context, h *history.Store, now time.Time) (*M
 		r.Favorites.Tracks = append(r.Favorites.Tracks, f.Tracks...)
 		r.Favorites.Albums = append(r.Favorites.Albums, f.Albums...)
 		r.Favorites.Artists = append(r.Favorites.Artists, f.Artists...)
+		songs, err := s.cfg.Catalog.Songs(ctx, lib)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if err != nil {
+			log.Warnf("recommendations: songs of %s: %v", lib, err)
+		}
+		r.Songs = append(r.Songs, songs...)
 	}
 	m := NewModel(r, now)
 	s.mu.Lock()

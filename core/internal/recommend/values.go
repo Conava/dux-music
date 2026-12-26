@@ -38,17 +38,20 @@ const (
 
 	trackDoubt  = 3.0
 	albumDoubt  = 4.0
-	artistDoubt = 10.0
+	artistDoubt = 20.0
 	// One song on repeat or one busy day doesn't make a favorite artist.
-	artistPerTrack = 5.0
+	artistPerTrack = 10.0
 	artistPerDay   = 3.0
+	// What holding an artist's songs adds at most, half of it with librarySongs.
+	libraryMark  = 2.0
+	librarySongs = 10.0
 	// featuredShare is what every artist after the first gets.
 	featuredShare = 0.5
 	// unheardShare is what an unheard track takes of its artist's taste.
 	unheardShare = 0.6
 
 	likeMark      = 3.0
-	followMark    = 3.0
+	followMark    = 10.0
 	artistLike    = 1.0
 	playlistMark  = 2.0
 	takenOutMark  = -1.0

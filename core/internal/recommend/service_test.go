@@ -100,6 +100,14 @@ func (c *shop) ArtistName(_ context.Context, _, id string) string {
 	return ""
 }
 func (c *shop) PlaylistGone(context.Context, string, string) bool { return false }
+func (c *shop) Songs(_ context.Context, lib string) (out []source.Track, err error) {
+	for _, t := range c.order {
+		if t.Library == lib {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
 func (c *shop) Favorites(_ context.Context, lib string) (source.SearchResult, error) {
 	if lib != "l" {
 		return source.SearchResult{}, nil

@@ -1716,12 +1716,6 @@
     "comment": "playback device setting description"
   },
   {
-    "term": "Choose what goes online",
-    "context": "Choose what goes online",
-    "reference": "Modules/OnlineNotice.qml:15, Modules/Setup/SetupView.qml:35",
-    "comment": "setup step title: online services and the listening history"
-  },
-  {
     "term": "Choose your style",
     "context": "Choose your style",
     "reference": "Modules/Setup/SetupView.qml:35",
@@ -5232,6 +5226,12 @@
     "comment": "search section and Home shelf source: results from an online library | setup step: online services and the listening history"
   },
   {
+    "term": "Online Services & Data Collection",
+    "context": "Online Services & Data Collection",
+    "reference": "Modules/OnlineNotice.qml:15, Modules/Setup/SetupView.qml:35",
+    "comment": "setup step title: online services and the listening history"
+  },
+  {
     "term": "Online lyrics",
     "context": "Online lyrics",
     "reference": "Modules/Settings/OnlineSettings.qml:106",
@@ -7370,7 +7370,7 @@
   {
     "term": "Start playing",
     "context": "Start playing",
-    "reference": "Modules/ContinueCard.qml:14, Modules/Setup/WelcomePage.qml:220, Modules/Shelf.qml:565",
+    "reference": "Modules/ContinueCard.qml:14, Modules/Setup/WelcomePage.qml:220, Modules/Shelf.qml:566",
     "comment": "setup welcome page button"
   },
   {

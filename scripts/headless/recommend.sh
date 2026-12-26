@@ -58,6 +58,9 @@ wait_until "the notice" 15 shown choiceSimilarArtists
 expect "nothing is confirmed while the notice shows" "$(seen)" False
 expect "no YouTube Music row without its library" "$(ask rect choiceOnlineSearch)" ""
 shot notice
+resize 480 900
+shot notice-narrow
+resize 1300 900
 wtype -k Return
 settle 1
 expect "a stray Enter confirms nothing" "$(seen) $(shown choiceSimilarArtists && echo shown)" "False shown"
@@ -160,7 +163,10 @@ settle 2
 ask shelves | cut -d' ' -f1-3 >>"$W/out/facts.txt"
 expect "a shelf without data isn't there" "$(ask shelves | grep -c '^suggested:\(newReleases\|timeOfDay\) hidden')" 2
 check_text() { [ "$(ask mainShown "$1")" -ge 1 ]; }
-wait_until "a reason on a tile" 5 check_text "Played lately"
+wait_until "the shelves on screen" 5 check_text "Keep listening"
+for repeated in "Played lately" "Similar" "Not played yet" "Not played lately"; do
+    expect "no card repeats its shelf: $repeated" "$(ask mainShown "$repeated" | tr -d '\n')" 0
+done
 seed=$(rpc recs.home '{}' | jsonq 'next(s["seed"]["name"] for s in d["shelves"] if s["id"] == "because")')
 expect "the shelf is named after its seed" "$(ask mainShown "More like $seed" | tr -d '\n')" 1
 shot home-dark

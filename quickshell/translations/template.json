@@ -2002,13 +2002,6 @@
     "comment": ""
   },
   {
-    "term": "Choose what goes online",
-    "translation": "",
-    "context": "setup step title: online services and the listening history",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Choose your style",
     "translation": "",
     "context": "setup step title: colors and window style",
@@ -6100,6 +6093,13 @@
     "term": "Online",
     "translation": "",
     "context": "search section and Home shelf source: results from an online library | setup step: online services and the listening history",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Online Services & Data Collection",
+    "translation": "",
+    "context": "setup step title: online services and the listening history",
     "reference": "",
     "comment": ""
   },

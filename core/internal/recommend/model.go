@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/Conava/dux-music/core/internal/history"
 	"github.com/Conava/dux-music/core/internal/player"
@@ -26,6 +27,9 @@ type Records struct {
 	// Favorites are the libraries' present ones, for those set before the
 	// history began.
 	Favorites source.SearchResult
+	// Songs are what the libraries that are on hold, each with its title and
+	// artists only.
+	Songs []source.Track
 }
 
 type itemKey struct{ kind, library, id string }
@@ -58,8 +62,10 @@ type trackStat struct {
 	// What the artist gets of it, after the limit per day.
 	artistLiking, artistWeight float64
 	mark, markWeight           float64
-	liked                      bool
-	markedAt                   int64
+	// heart is the part of mark that is a like or favorite.
+	heart    float64
+	liked    bool
+	markedAt int64
 
 	listens, finished, early, plays, recent int
 	// finishedDays are the days with a finished listen.
@@ -131,10 +137,35 @@ type startedList struct {
 	chosen bool
 }
 
+// foldName is a name or title as libraries may spell it differently: without
+// case and accents, with one kind of hyphen, and without apostrophes,
+// invisible characters and the dot of an abbreviation.
+func foldName(s string) string {
+	// NFKD would turn the acute accent, typed for an apostrophe, into a space.
+	folded := source.Fold(strings.ReplaceAll(s, "\u00b4", "'"))
+	var b strings.Builder
+	var last rune
+	for _, r := range folded {
+		switch {
+		case unicode.Is(unicode.Cf, r), strings.ContainsRune("'`\u2018\u2019\u201b\u02bc\u2032", r), r == '.' && unicode.IsLetter(last):
+			continue
+		case unicode.Is(unicode.Pd, r), r == '\u2212':
+			r = '-'
+		}
+		b.WriteRune(r)
+		last = r
+	}
+	out := strings.Join(strings.Fields(b.String()), " ")
+	if out == "" {
+		return strings.Join(strings.Fields(folded), " ")
+	}
+	return out
+}
+
 // ArtistKey tells an artist apart in every library: by the folded name, or by
 // library and id for one without a name.
 func ArtistKey(library, id, name string) string {
-	if name = strings.Join(strings.Fields(source.Fold(name)), " "); name != "" {
+	if name = foldName(name); name != "" {
 		return name
 	}
 	if id == "" {
@@ -203,9 +234,10 @@ func today(now time.Time) int {
 func (m *Model) artist(key, name string) *artistStat {
 	a := m.artists[key]
 	if a == nil {
-		a = &artistStat{name: name, day: -1}
+		a = &artistStat{day: -1}
 		m.artists[key] = a
 	}
+	a.name = cmp.Or(a.name, name)
 	return a
 }
 
@@ -214,18 +246,22 @@ func (m *Model) stat(t source.Track) *trackStat {
 	if st == nil {
 		st = &trackStat{track: t, keys: m.trackKeys(t), day: -1, finishedDay: -1}
 		m.tracks[t.Ref()] = st
-		names := t.Artists
-		if len(names) == 0 {
-			names = []source.ArtistRef{{ID: t.ArtistID, Name: t.Artist}}
-		}
 		for i, k := range st.keys {
-			a := m.artist(k, names[min(i, len(names)-1)].Name)
+			a := m.artist(k, creditName(t, i))
 			if i == 0 {
 				st.first = a
 			}
 		}
 	}
 	return st
+}
+
+// creditName is the name of a track's i-th artist.
+func creditName(t source.Track, i int) string {
+	if len(t.Artists) == 0 {
+		return t.Artist
+	}
+	return t.Artists[min(i, len(t.Artists)-1)].Name
 }
 
 // NewModel reads the records as of now, whose zone is the listener's.
@@ -240,6 +276,7 @@ func NewModel(r Records, now time.Time) *Model {
 	kept := m.playedShelves(r.Suggestions)
 	m.readListens(r, kept)
 	m.readServer(r.Server)
+	m.readLibraries(r.Songs)
 	m.readMarks(r)
 	m.sumUp()
 	m.readSuggestions(r, kept)
@@ -274,6 +311,9 @@ func (m *Model) learnNames(r Records) {
 	}
 	for _, a := range r.Favorites.Artists {
 		learn(a.Library, a.ID, a.Name)
+	}
+	for _, t := range r.Songs {
+		each(t.Library, t.Artists, t.Artist, t.ArtistID)
 	}
 	for _, s := range r.Suggestions {
 		learn(s.Library, s.ArtistID, s.Artist)
@@ -497,6 +537,48 @@ func (m *Model) readServer(plays []history.ServerPlays) {
 	m.distinct = len(m.tracks)
 }
 
+// songKey is one song of an artist, however many libraries and albums hold it.
+type songKey struct{ artist, title string }
+
+func songOf(artist string, t source.Track) songKey {
+	title := foldName(t.Title)
+	if title == "" {
+		title = t.Library + "\x00" + t.ID
+	}
+	return songKey{artist, title}
+}
+
+func creditShare(place int) float64 {
+	if place > 0 {
+		return featuredShare
+	}
+	return 1
+}
+
+// readLibraries gives an artist a little for the songs the libraries hold,
+// less with every further one, so that size alone never makes a favorite.
+func (m *Model) readLibraries(songs []source.Track) {
+	seen := make(map[songKey]bool, len(songs))
+	held := map[string]float64{}
+	for _, t := range songs {
+		keys := m.trackKeys(t)
+		if len(keys) == 0 || seen[songOf(keys[0], t)] {
+			continue
+		}
+		seen[songOf(keys[0], t)] = true
+		for i, k := range keys {
+			m.artist(k, creditName(t, i))
+			held[k] += creditShare(i)
+		}
+	}
+	for k, n := range held {
+		points := libraryMark * n / (n + librarySongs)
+		a := m.artists[k]
+		a.liking += points
+		a.weight += points
+	}
+}
+
 func ratingMark(stars int) float64 {
 	switch stars {
 	case 5:
@@ -524,6 +606,8 @@ func (m *Model) readMarks(r Records) {
 	albums := map[source.Ref]source.Album{}
 	// A favorite nothing was recorded about is taken as a year old.
 	old := m.now.AddDate(-1, 0, 0).Unix()
+	// follows are what is left of each artist's follow, one per artist.
+	follows := map[string]float64{}
 	favorite := func(kind, lib, id string) {
 		k := markKey{itemKey{kind, lib, id}, "favorite"}
 		if _, ok := marks[k]; !ok {
@@ -576,6 +660,9 @@ func (m *Model) readMarks(r Records) {
 			st.mark += mark * left
 			st.markWeight += math.Abs(mark) * left
 			st.liked = st.liked || liked
+			if liked && mark > 0 {
+				st.heart += mark * left
+			}
 			if mark > 0 {
 				st.markedAt = max(st.markedAt, v.At)
 			}
@@ -588,11 +675,21 @@ func (m *Model) readMarks(r Records) {
 				a.weight += artistLike * math.Abs(mark) / likeMark * left
 			}
 		case source.ItemArtist:
-			a := m.artist(m.key(v.Library, v.ID, ""), "")
-			a.followed = a.followed || liked
+			key := m.key(v.Library, v.ID, "")
+			a := m.artist(key, "")
+			if liked && mark > 0 {
+				a.followed = true
+				follows[key] = max(follows[key], left)
+				continue
+			}
 			a.liking += mark / likeMark * followMark * left
 			a.weight += math.Abs(mark) / likeMark * followMark * left
 		}
+	}
+	for key, left := range follows {
+		a := m.artists[key]
+		a.liking += followMark * left
+		a.weight += followMark * left
 	}
 }
 
@@ -605,23 +702,39 @@ func (m *Model) album(ref source.Ref) *albumStat {
 	return al
 }
 
+// songSum is what an artist gets of one song.
+type songSum struct {
+	keys []string
+	// liking and weight are of the listens, mark of ratings and playlists; a
+	// like counts once however many libraries hold the song.
+	liking, weight, mark, markWeight, heart float64
+}
+
 // sumUp makes the artists and albums of their tracks.
 func (m *Model) sumUp() {
 	genres := 0.0
+	songs := make(map[songKey]*songSum, len(m.tracks))
 	for ref, st := range m.tracks {
-		weight := min(st.artistWeight, artistPerTrack)
-		liking := max(min(st.artistLiking, artistPerTrack), -artistPerTrack) + st.mark/likeMark*artistLike
-		weight += st.markWeight / likeMark * artistLike
-		for i, k := range st.keys {
-			share := 1.0
-			if i > 0 {
-				share = featuredShare
+		if len(st.keys) > 0 {
+			key := songOf(st.keys[0], st.track)
+			s := songs[key]
+			if s == nil {
+				s = &songSum{}
+				songs[key] = s
 			}
-			a := m.artists[k]
-			a.liking += liking * share
-			a.weight += weight * share
-			a.listens += st.listens
-			a.last = max(a.last, st.last)
+			for _, k := range st.keys {
+				if !slices.Contains(s.keys, k) {
+					s.keys = append(s.keys, k)
+				}
+				a := m.artists[k]
+				a.listens += st.listens
+				a.last = max(a.last, st.last)
+			}
+			s.liking += st.artistLiking
+			s.weight += st.artistWeight
+			s.mark += st.mark - st.heart
+			s.markWeight += st.markWeight - st.heart
+			s.heart = max(s.heart, st.heart)
 		}
 		if id := st.track.AlbumID; id != "" {
 			al := m.album(source.Ref{Library: ref.Library, ID: id})
@@ -637,6 +750,20 @@ func (m *Model) sumUp() {
 	}
 	for g := range m.genres {
 		m.genres[g] /= genres
+	}
+	for key, s := range songs {
+		weight := min(s.weight, artistPerTrack) + (s.markWeight+s.heart)/likeMark*artistLike
+		liking := max(min(s.liking, artistPerTrack), -artistPerTrack) + (s.mark+s.heart)/likeMark*artistLike
+		// The artist the song is filed under comes first.
+		for _, k := range s.keys {
+			of := 1.0
+			if k != key.artist {
+				of = featuredShare
+			}
+			a := m.artists[k]
+			a.liking += liking * of
+			a.weight += weight * of
+		}
 	}
 	for _, a := range m.artists {
 		a.taste = a.liking / (a.weight + artistDoubt)

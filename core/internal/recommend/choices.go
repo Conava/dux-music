@@ -3,6 +3,7 @@ package recommend
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"time"
 
@@ -36,6 +37,9 @@ func (s *Service) load(ctx context.Context, h *history.Store) error {
 	if err != nil {
 		return err
 	}
+	if all, err = rekey(ctx, h, all); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.loaded {
@@ -45,6 +49,38 @@ func (s *Service) load(ctx context.Context, h *history.Store) error {
 		}
 	}
 	return nil
+}
+
+// rekey stores the choices whose name now folds to another key under that
+// one, and makes one of those that meet there.
+func rekey(ctx context.Context, h *history.Store, all []history.ArtistChoice) ([]history.ArtistChoice, error) {
+	byKey := map[string]history.ArtistChoice{}
+	var old []history.ArtistChoice
+	changed := map[string]bool{}
+	for _, c := range all {
+		if key := ArtistKey("", "", c.Artist); key != "" && key != c.Key {
+			old = append(old, history.ArtistChoice{Key: c.Key})
+			c.Key, changed[key] = key, true
+		}
+		if was, ok := byKey[c.Key]; ok {
+			c.LessAt, c.HiddenAt = max(c.LessAt, was.LessAt), max(c.HiddenAt, was.HiddenAt)
+			c.LessBefore, c.HiddenBefore = max(c.LessBefore, was.LessBefore), max(c.HiddenBefore, was.HiddenBefore)
+		}
+		byKey[c.Key] = c
+	}
+	// The new row first: a stop in between must not lose a choice.
+	for key := range changed {
+		if err := h.ChooseArtist(ctx, byKey[key]); err != nil {
+			return nil, err
+		}
+	}
+	// A choice with no times is deleted.
+	for _, c := range old {
+		if err := h.ChooseArtist(ctx, c); err != nil {
+			return nil, err
+		}
+	}
+	return slices.Collect(maps.Values(byKey)), nil
 }
 
 // barred are the hidden artists, and for the rest of the day those the user
