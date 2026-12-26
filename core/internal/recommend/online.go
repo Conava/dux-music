@@ -22,10 +22,9 @@ type Online struct {
 	Similar func(ctx context.Context, seed source.Track) (tracks []source.Track, ok bool, err error)
 	// Artists are the artists like another; mbid is "" when it isn't known.
 	Artists func(ctx context.Context, name, mbid string) ([]Similar, error)
-	// Find is the artist of that name in an online catalog, nil when none has one.
-	Find func(ctx context.Context, name string) (*source.Artist, error)
-	// Album describes a release no library holds; ok is false when it can't be asked for.
-	Album func(ctx context.Context, library, id string) (album source.Album, ok bool, err error)
+	// Find is the artist of that name in an online catalog, nil when none has
+	// one; ok is false when catalogs aren't to be searched.
+	Find func(ctx context.Context, name string) (artist *source.Artist, ok bool, err error)
 }
 
 const (
@@ -36,7 +35,6 @@ const (
 	askTracks  = 10
 	askArtists = 5
 	askFind    = 10
-	askAlbums  = 10
 	// maxListed bounds a stored list.
 	maxListed = 50
 )
@@ -46,11 +44,10 @@ const (
 	listTracks  = "tracks"
 	listArtists = "artists"
 	listFound   = "artist"
-	listAlbum   = "album"
 )
 
 func readLists(rows []history.SimilarList) lists {
-	l := lists{tracks: map[source.Ref][]source.Track{}, artists: map[string][]Similar{}, found: map[string]*source.Artist{}, albums: map[source.Ref]source.Album{}}
+	l := lists{tracks: map[source.Ref][]source.Track{}, artists: map[string][]Similar{}, found: map[string]*source.Artist{}}
 	for _, r := range rows {
 		ref := source.Ref{Library: r.Library, ID: r.Seed}
 		switch r.Source {
@@ -69,14 +66,16 @@ func readLists(rows []history.SimilarList) lists {
 			if json.Unmarshal(r.Items, &a) == nil {
 				l.found[r.Seed] = a
 			}
-		case listAlbum:
-			var a source.Album
-			if json.Unmarshal(r.Items, &a) == nil && a.ID != "" {
-				l.albums[ref] = a
-			}
 		}
 	}
 	return l
+}
+
+// lists are the stored rows and those only remembered.
+func (s *Service) lists(stored []history.SimilarList) []history.SimilarList {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.AppendSeq(stored, maps.Values(s.memory.lists))
 }
 
 func sortedKeys[V any](m map[string]V) []string { return slices.Sorted(maps.Keys(m)) }
@@ -108,18 +107,15 @@ func (s *Service) fetch(ctx context.Context) {
 }
 
 func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time) (added int, err error) {
+	generation := h.Generation()
 	stored, err := h.SimilarLists(ctx, now.Add(-listsKept))
 	if err != nil {
 		return 0, err
 	}
-	l := readLists(stored)
-	releases, err := h.NewReleases(ctx, now.Add(-releaseDays))
-	if err != nil {
-		return 0, err
-	}
+	l := readLists(s.lists(stored))
 	m := s.model.Load()
 	s.building.Lock()
-	k, err := newMaker(ctx, m, s.cfg.Rand, s.cfg.Catalog, l, releases)
+	k, err := newMaker(ctx, m, s.cfg.Rand, s.cfg.Catalog, l, nil)
 	var seeds []source.Track
 	if err == nil {
 		seeds = k.seeds(ctx, nil)
@@ -134,7 +130,10 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time) (add
 	keep := func(list, library, seed string, v any) {
 		data, err := json.Marshal(v)
 		if err == nil {
-			err = h.KeepSimilarList(ctx, history.SimilarList{Source: list, Library: library, Seed: seed, At: now.Unix(), Items: data})
+			row := history.SimilarList{Source: list, Library: library, Seed: seed, At: now.Unix(), Items: data}
+			if err = h.KeepSimilarList(ctx, generation, row); err == nil {
+				s.remember(func(k *memory) { k.lists[[3]string{list, library, seed}] = row })
+			}
 		}
 		if err == nil {
 			added++
@@ -157,29 +156,6 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time) (add
 		}
 	}
 
-	if ask := s.cfg.Online.Album; ask != nil {
-		i := 0
-		each(askAlbums, func(ctx context.Context) (bool, error) {
-			for ; i < len(releases); i++ {
-				r := releases[i]
-				ref := source.Ref{Library: r.Library, ID: r.AlbumID}
-				if _, ok := k.albums[ref]; ok || !k.on[r.Library] || l.albums[ref].ID != "" {
-					continue
-				}
-				a, ok, err := ask(ctx, r.Library, r.AlbumID)
-				if err != nil {
-					return false, err
-				}
-				if ok {
-					i++
-					a.Library, a.ID, a.Tracks = r.Library, r.AlbumID, nil
-					keep(listAlbum, r.Library, r.AlbumID, a)
-					return true, nil
-				}
-			}
-			return false, nil
-		})
-	}
 	if ask := s.cfg.Online.Similar; ask != nil {
 		i := 0
 		each(askTracks, func(ctx context.Context) (bool, error) {
@@ -256,8 +232,8 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time) (add
 				if _, ok := l.found[key]; ok || len(k.byArtist[key]) > 0 || !m.unheard([]string{key}) || barred(key) {
 					continue
 				}
-				a, err := ask(ctx, names[key])
-				if err != nil {
+				a, ok, err := ask(ctx, names[key])
+				if err != nil || !ok {
 					return false, err
 				}
 				i++

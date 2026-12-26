@@ -11,13 +11,9 @@ import (
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
-const (
-	// The checks read each followed artist daily, so a stored release is
-	// current for longer than a day. Without them, Home reads again as often
-	// as it rebuilds its shelf.
-	releasesStale          = 36 * time.Hour
-	releasesStaleUnchecked = 2 * time.Hour
-)
+// Without the background checks, Home reads old releases again as often as it
+// rebuilds its shelf.
+const releasesStaleUnchecked = 2 * time.Hour
 
 // releaseStore is source.Env.Releases: the history, once it is open.
 type releaseStore struct{ prefs *settings.Store }
@@ -42,7 +38,7 @@ func (releaseStore) SeenReleases(ctx context.Context, library, artistID string, 
 
 func (r releaseStore) StaleAfter() time.Duration {
 	if r.prefs.Get().CheckNewReleases {
-		return releasesStale
+		return 0 // the checks catch up by themselves, one artist at a time
 	}
 	return releasesStaleUnchecked
 }

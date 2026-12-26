@@ -230,31 +230,6 @@ func (s *Store) SuggestionDays(ctx context.Context) ([]SuggestionDay, error) {
 	return out, rows.Err()
 }
 
-// Release is a followed artist's album that came out while the app watched.
-type Release struct {
-	Library, ArtistID, AlbumID string
-	FirstSeen                  int64
-}
-
-// NewReleases are those first seen since then, newest first.
-func (s *Store) NewReleases(ctx context.Context, since time.Time) ([]Release, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT library, artist_id, album_id, first_seen FROM releases
-		WHERE baseline = 0 AND album_id != '' AND first_seen >= ? ORDER BY first_seen DESC, library, album_id`, since.Unix())
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []Release
-	for rows.Next() {
-		var r Release
-		if err := rows.Scan(&r.Library, &r.ArtistID, &r.AlbumID, &r.FirstSeen); err != nil {
-			return nil, err
-		}
-		out = append(out, r)
-	}
-	return out, rows.Err()
-}
-
 // ArtistChoice is what the user said about an artist; a time of 0 says it isn't so.
 type ArtistChoice struct {
 	// Key tells the artist apart in every library.
@@ -317,8 +292,28 @@ func (s *Store) Recommended(ctx context.Context, since int) ([]Recommended, erro
 	return out, rows.Err()
 }
 
-// KeepRecommended replaces these shelves and drops the days before since.
-func (s *Store) KeepRecommended(ctx context.Context, shelves []Recommended, since int) error {
+// ErrCleared refuses what was worked out from a history deleted since.
+var ErrCleared = errors.New("the history was deleted meanwhile")
+
+// Generation changes when the history is deleted. Ask before reading what is
+// passed to KeepRecommended or KeepSimilarList later.
+func (s *Store) Generation() int {
+	s.writing.Lock()
+	defer s.writing.Unlock()
+	return s.cleared
+}
+
+// KeepRecommended replaces these shelves and drops the days before since. With
+// recording of suggestions off it stores nothing.
+func (s *Store) KeepRecommended(ctx context.Context, generation int, shelves []Recommended, since int) error {
+	s.writing.Lock()
+	defer s.writing.Unlock()
+	if s.cleared != generation {
+		return ErrCleared
+	}
+	if _, on := s.recording(); !on {
+		return nil
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -363,8 +358,17 @@ func (s *Store) SimilarLists(ctx context.Context, since time.Time) ([]SimilarLis
 // maxSimilarLists bounds the lists kept.
 const maxSimilarLists = 2000
 
-// KeepSimilarList stores l and drops the oldest beyond maxSimilarLists.
-func (s *Store) KeepSimilarList(ctx context.Context, l SimilarList) error {
+// KeepSimilarList stores l and drops the oldest beyond maxSimilarLists. A list
+// tells what was heard and suggested, so it needs both recorded.
+func (s *Store) KeepSimilarList(ctx context.Context, generation int, l SimilarList) error {
+	s.writing.Lock()
+	defer s.writing.Unlock()
+	if s.cleared != generation {
+		return ErrCleared
+	}
+	if _, on := s.recording(); !on {
+		return nil
+	}
 	_, err := s.db.ExecContext(ctx, "INSERT OR REPLACE INTO similar_lists VALUES (?, ?, ?, ?, ?)", l.Source, l.Library, l.Seed, l.At, l.Items)
 	_, old := s.db.ExecContext(ctx, `DELETE FROM similar_lists WHERE (source, library, seed) IN
 		(SELECT source, library, seed FROM similar_lists ORDER BY at DESC LIMIT -1 OFFSET ?)`, maxSimilarLists)

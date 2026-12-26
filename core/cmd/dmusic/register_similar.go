@@ -15,16 +15,17 @@ var similarArtists atomic.Pointer[similarartists.Client]
 
 func init() {
 	addFeature(feature{register: func(*ipc.Registry, *daemon) {}, start: func(d *daemon) error {
+		allowed := func() bool { return d.Settings.Get().SimilarArtistsAllowed() }
 		similarArtists.Store(similarartists.New(similarartists.Config{
 			Dir:     filepath.Join(d.CacheDir, "similar-artists"),
 			Version: d.Version,
-			Enabled: func() bool { return d.Settings.Get().SimilarArtistsAllowed() },
+			Enabled: allowed,
 			MBID: func(ctx context.Context, name string) (string, error) {
 				svc := artistService.Load()
 				if svc == nil {
 					return "", errors.New("artist lookups haven't started")
 				}
-				return svc.MusicBrainzID(ctx, name)
+				return svc.MusicBrainzID(ctx, name, allowed)
 			},
 		}))
 		return nil

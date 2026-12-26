@@ -12,7 +12,6 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/history"
 	"github.com/Conava/dux-music/core/internal/similar"
 	"github.com/Conava/dux-music/core/internal/source"
 )
@@ -62,10 +61,15 @@ type lists struct {
 	// tracks are those like a seed, artists those like the artist of that key.
 	tracks  map[source.Ref][]source.Track
 	artists map[string][]Similar
-	// found are online artists by key, nil for one no catalog has; albums are
-	// releases no library holds.
-	found  map[string]*source.Artist
-	albums map[source.Ref]source.Album
+	// found are online artists by key, nil for one no catalog has.
+	found map[string]*source.Artist
+}
+
+// release is an album of a followed artist and when it was first seen.
+type release struct {
+	artistID string
+	album    source.Album
+	seen     int64
 }
 
 // maker works out what could stand on each shelf.
@@ -74,7 +78,7 @@ type maker struct {
 	r        *rand.Rand
 	catalog  Catalog
 	lists    lists
-	releases []history.Release
+	releases []release
 	on       map[string]bool
 	albums   map[source.Ref]source.Album
 	byArtist map[string][]source.Album
@@ -83,7 +87,7 @@ type maker struct {
 	warned map[string]bool
 }
 
-func newMaker(ctx context.Context, m *Model, r *rand.Rand, c Catalog, l lists, releases []history.Release) (*maker, error) {
+func newMaker(ctx context.Context, m *Model, r *rand.Rand, c Catalog, l lists, releases []release) (*maker, error) {
 	k := &maker{m: m, r: r, catalog: c, lists: l, releases: releases, on: map[string]bool{},
 		albums: map[source.Ref]source.Album{}, byArtist: map[string][]source.Album{}, titles: map[source.Ref]string{}, warned: map[string]bool{}}
 	libs, err := c.Libraries(ctx)
@@ -274,28 +278,29 @@ func (k *maker) keepListening(ctx context.Context) []candidate {
 // newReleases go by the week they were first seen and within it by taste. A
 // follow is a clear wish, so ignoring them holds an artist back only a little.
 func (k *maker) newReleases() []candidate {
-	type release struct {
+	type dated struct {
 		candidate
 		week  int
 		score float64
 	}
-	var all []release
+	var all []dated
 	for _, r := range k.releases {
-		ref := source.Ref{Library: r.Library, ID: r.AlbumID}
-		a, ok := k.albums[ref]
-		if !ok {
-			a, ok = k.lists.albums[ref]
+		a := r.album
+		ref := source.Ref{Library: a.Library, ID: a.ID}
+		if own, ok := k.albums[ref]; ok {
+			a = own
 		}
-		if heard := k.m.albums[ref]; !ok || !k.on[r.Library] || heard != nil && heard.weight > 0 {
+		by := source.Ref{Library: a.Library, ID: r.artistID}
+		if heard := k.m.albums[ref]; k.m.unfollowed[by] || heard != nil && heard.weight > 0 {
 			continue
 		}
 		it := albumItem(a)
 		keys := k.m.artistsOf(it)
-		it.Reason = Reason{Code: ReasonNew, SeedKind: source.ItemArtist, SeedID: r.ArtistID, SeedLibrary: r.Library, SeedName: a.Artist}
-		all = append(all, release{candidate{item: it, artists: keys}, int(k.since(r.FirstSeen) / (7 * day)),
+		it.Reason = Reason{Code: ReasonNew, SeedKind: source.ItemArtist, SeedID: r.artistID, SeedLibrary: a.Library, SeedName: a.Artist}
+		all = append(all, dated{candidate{item: it, artists: keys}, int(k.since(r.seen) / (7 * day)),
 			math.Exp(tasteSway*k.m.tasteOf(keys)) * max(releaseVisible, k.m.visibility(keys))})
 	}
-	slices.SortStableFunc(all, func(a, b release) int { return cmp.Or(cmp.Compare(a.week, b.week), cmp.Compare(b.score, a.score)) })
+	slices.SortStableFunc(all, func(a, b dated) int { return cmp.Or(cmp.Compare(a.week, b.week), cmp.Compare(b.score, a.score)) })
 	out := make([]candidate, len(all))
 	for i, r := range all {
 		out[i] = r.candidate

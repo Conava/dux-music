@@ -125,9 +125,9 @@ func (s *Service) setShelves(ctx context.Context, h *history.Store, key string, 
 		if len(rows) == 0 || rows[0].Day != dayCode(on) {
 			return nil
 		}
-		return h.KeepRecommended(ctx, rows, dayCode(on-keptDays))
+		return s.keepShelves(ctx, h, h.Generation(), rows, dayCode(on-keptDays))
 	}
-	rows, err := h.Recommended(ctx, dayCode(monday(on)))
+	rows, err := s.recommended(ctx, h, dayCode(monday(on)))
 	if err != nil {
 		return err
 	}
@@ -219,7 +219,7 @@ func (s *Service) Home(ctx context.Context) (Home, error) {
 // stored are today's shelves as an earlier run of the daemon left them.
 func (s *Service) stored(ctx context.Context, h *history.Store, now time.Time) (*Home, error) {
 	on := today(now)
-	rows, err := h.Recommended(ctx, dayCode(monday(on)))
+	rows, err := s.recommended(ctx, h, dayCode(monday(on)))
 	if err != nil {
 		return nil, err
 	}

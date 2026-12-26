@@ -75,6 +75,77 @@ type Service struct {
 	fetchedOn     int
 	// before are the shelves as they stood before the last choice.
 	before map[string][]history.Recommended
+	memory memory
+}
+
+// memory holds what this run made, since nothing is stored while the history
+// or suggestions aren't recorded and a day's shelves stay the same even then.
+type memory struct {
+	shelves map[shelfDay]history.Recommended
+	lists   map[[3]string]history.SimilarList
+}
+
+type shelfDay struct {
+	day   int
+	shelf string
+}
+
+func newMemory() memory {
+	return memory{map[shelfDay]history.Recommended{}, map[[3]string]history.SimilarList{}}
+}
+
+func (s *Service) remember(add func(*memory)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	add(&s.memory)
+}
+
+// recommended are the shelves since day, newest first, stored or remembered.
+func (s *Service) recommended(ctx context.Context, h *history.Store, since int) ([]history.Recommended, error) {
+	rows, err := h.Recommended(ctx, since)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rows = slices.DeleteFunc(rows, func(r history.Recommended) bool {
+		_, ok := s.memory.shelves[shelfDay{r.Day, r.Shelf}]
+		return ok
+	})
+	for at, r := range s.memory.shelves {
+		if at.day >= since {
+			rows = append(rows, r)
+		}
+	}
+	slices.SortFunc(rows, func(a, b history.Recommended) int {
+		return cmp.Or(cmp.Compare(b.Day, a.Day), strings.Compare(a.Shelf, b.Shelf))
+	})
+	return rows, nil
+}
+
+func (s *Service) keepShelves(ctx context.Context, h *history.Store, generation int, rows []history.Recommended, since int) error {
+	if err := h.KeepRecommended(ctx, generation, rows, since); err != nil {
+		return err
+	}
+	s.remember(func(k *memory) {
+		maps.DeleteFunc(k.shelves, func(at shelfDay, _ history.Recommended) bool { return at.day < since })
+		for _, r := range rows {
+			k.shelves[shelfDay{r.Day, r.Shelf}] = r
+		}
+	})
+	return nil
+}
+
+// Cleared forgets what was made of a history that was deleted. The artists the
+// user chose about stay.
+func (s *Service) Cleared() {
+	s.building.Lock()
+	s.mu.Lock()
+	s.memory, s.home, s.before = newMemory(), nil, map[string][]history.Recommended{}
+	s.model.Store(nil)
+	s.mu.Unlock()
+	s.building.Unlock()
+	s.Changed(true)
 }
 
 func New(cfg Config) *Service {
@@ -88,7 +159,7 @@ func New(cfg Config) *Service {
 		cfg.Publish = func(string, any) {}
 	}
 	cfg.PlayGap = cmp.Or(cfg.PlayGap, defaultPlayGap)
-	return &Service{cfg: cfg, wake: make(chan struct{}, 1), choices: map[string]history.ArtistChoice{}, before: map[string][]history.Recommended{}}
+	return &Service{cfg: cfg, wake: make(chan struct{}, 1), choices: map[string]history.ArtistChoice{}, before: map[string][]history.Recommended{}, memory: newMemory()}
 }
 
 func (s *Service) store() (*history.Store, error) {
@@ -136,15 +207,18 @@ func (s *Service) Run(ctx context.Context) {
 		}
 		s.mu.Unlock()
 		if wait == 0 {
-			if err := s.Prepare(ctx); err != nil && ctx.Err() == nil {
-				log.Warnf("recommendations: %v", err)
-				wait = time.Minute
-			} else {
+			err := s.Prepare(ctx)
+			switch {
+			case err == nil:
 				asking.Go(func() { s.fetch(ctx) })
-				if ctx.Err() == nil {
-					continue
-				}
+				continue
+			case ctx.Err() != nil:
+				return
+			case errors.Is(err, history.ErrCleared):
+				continue
 			}
+			log.Warnf("recommendations: %v", err)
+			wait = time.Minute
 		}
 		var due <-chan time.Time
 		if wait > 0 {
@@ -177,6 +251,7 @@ func (s *Service) Prepare(ctx context.Context) error {
 		return err
 	}
 	now := s.cfg.Now()
+	generation := h.Generation()
 	m, err := s.read(ctx, h, now)
 	if err != nil {
 		return err
@@ -185,7 +260,7 @@ func (s *Service) Prepare(ctx context.Context) error {
 	if !asked {
 		return nil
 	}
-	return s.build(ctx, h, m, now)
+	return s.build(ctx, h, generation, m, now)
 }
 
 func (s *Service) read(ctx context.Context, h *history.Store, now time.Time) (*Model, error) {
@@ -333,9 +408,9 @@ func (m *Model) standing(k kept, on int) func(shelf, artist string) bool {
 
 // build fills today's shelves: what they hold already stays, unless it was
 // turned down or is gone.
-func (s *Service) build(ctx context.Context, h *history.Store, m *Model, now time.Time) error {
+func (s *Service) build(ctx context.Context, h *history.Store, generation int, m *Model, now time.Time) error {
 	on := today(now)
-	rows, err := h.Recommended(ctx, dayCode(on-keptDays))
+	rows, err := s.recommended(ctx, h, dayCode(on-keptDays))
 	if err != nil {
 		return err
 	}
@@ -344,11 +419,11 @@ func (s *Service) build(ctx context.Context, h *history.Store, m *Model, now tim
 	if err != nil {
 		return err
 	}
-	releases, err := h.NewReleases(ctx, now.Add(-releaseDays))
+	releases, err := s.releases(ctx, h, now)
 	if err != nil {
 		return err
 	}
-	mk, err := newMaker(ctx, m, s.cfg.Rand, s.cfg.Catalog, readLists(stored), releases)
+	mk, err := newMaker(ctx, m, s.cfg.Rand, s.cfg.Catalog, readLists(s.lists(stored)), releases)
 	if err != nil {
 		return err
 	}
@@ -420,7 +495,7 @@ func (s *Service) build(ctx context.Context, h *history.Store, m *Model, now tim
 			home.Shelves = append(home.Shelves, shelf)
 		}
 	}
-	if err := h.KeepRecommended(ctx, keep, dayCode(on-keptDays)); err != nil {
+	if err := s.keepShelves(ctx, h, generation, keep, dayCode(on-keptDays)); err != nil {
 		return err
 	}
 	s.mu.Lock()
@@ -445,6 +520,34 @@ func sameHome(a, b Home) bool {
 	x, errA := json.Marshal(a)
 	y, errB := json.Marshal(b)
 	return errA == nil && errB == nil && string(x) == string(y)
+}
+
+// releases are those of the followed artists that came out while the app
+// watched, newest first.
+func (s *Service) releases(ctx context.Context, h *history.Store, now time.Time) ([]release, error) {
+	libs, err := s.cfg.Catalog.Libraries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []release
+	for _, lib := range libs {
+		checks, err := h.ReleaseChecks(ctx, lib)
+		if err != nil {
+			return nil, err
+		}
+		for artist, c := range checks {
+			for _, a := range c.Albums {
+				if at, ok := c.New[a.ID]; ok && now.Sub(time.Unix(at, 0)) < releaseDays {
+					a.Library = lib
+					out = append(out, release{artist, a, at})
+				}
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b release) int {
+		return cmp.Or(cmp.Compare(b.seen, a.seen), compareRefs(source.Ref{Library: a.album.Library, ID: a.album.ID}, source.Ref{Library: b.album.Library, ID: b.album.ID}))
+	})
+	return out, nil
 }
 
 // candidates are those of the shelves that need nothing of their own.

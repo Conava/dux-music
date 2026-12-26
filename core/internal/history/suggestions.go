@@ -105,10 +105,16 @@ func (s *Store) TurnedDown(ctx context.Context, v player.TurnedDown) error {
 			pick.SeedKind, pick.SeedID, pick.SeedLibrary = source.ItemTrack, w.Seed.ID, w.Seed.Library
 		}
 	}
+	action := undoable{"pick", t.Library, t.ID}
 	if v.Undone {
+		if s.wasUnstored(action) {
+			return nil
+		}
 		return s.takeBackRejection(ctx, pick)
 	}
-	if _, on := s.recording(); !on {
+	_, on := s.recording()
+	s.note(action, on)
+	if !on {
 		return nil
 	}
 	return s.suggested(ctx, []Suggestion{pick})

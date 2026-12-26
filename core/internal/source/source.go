@@ -830,7 +830,7 @@ type ReleaseStore interface {
 	// SeenReleases notes what an artist's page listed just now.
 	SeenReleases(ctx context.Context, library, artistID string, albums []Album) error
 	// StaleAfter is the age from which a check is read again when its
-	// releases are shown.
+	// releases are shown; zero is never.
 	StaleAfter() time.Duration
 }
 

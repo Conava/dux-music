@@ -32,8 +32,8 @@ func init() {
 				Catalog: suggestible{catalog{d.Libraries}},
 				Online: recommend.Online{
 					Similar: servedSimilar(d.Libraries),
-					Find:    findOnline(d.Libraries),
-					Album:   onlineAlbum(d.Libraries),
+					Artists: listenedWith,
+					Find:    findOnline(d.Libraries, func() bool { return d.Settings.Get().OnlineSearch }),
 				},
 				Publish: d.Bus.Publish,
 			})
@@ -50,8 +50,11 @@ func init() {
 			}
 			d.Bus.On(ctx, func(topic string, data any) {
 				ev, _ := data.(map[string]any)
-				// A deleted history must not go on shaping what is suggested.
-				svc.Changed(topic == history.Topic && ev["type"] == "cleared")
+				if topic == history.Topic && ev["type"] == "cleared" {
+					svc.Cleared()
+					return
+				}
+				svc.Changed(false)
 			}, history.Topic, ipc.TopicReaction, library.TopicLibraries)
 			return nil
 		},
@@ -180,12 +183,30 @@ func servedSimilar(libs *library.Manager) func(context.Context, source.Track) ([
 	}
 }
 
-// findOnline looks an artist up in the libraries with an online catalog.
-func findOnline(libs *library.Manager) func(context.Context, string) (*source.Artist, error) {
-	return func(ctx context.Context, name string) (*source.Artist, error) {
+// listenedWith are the artists ListenBrainz names; none while it isn't to be asked.
+func listenedWith(ctx context.Context, name, mbid string) ([]recommend.Similar, error) {
+	c := similarArtists.Load()
+	if c == nil {
+		return nil, nil
+	}
+	found, err := c.SimilarArtists(ctx, name, mbid)
+	out := make([]recommend.Similar, len(found))
+	for i, a := range found {
+		out[i] = recommend.Similar(a)
+	}
+	return out, err
+}
+
+// findOnline looks an artist up in the libraries with an online catalog, while
+// those may be searched.
+func findOnline(libs *library.Manager, allowed func() bool) func(context.Context, string) (*source.Artist, bool, error) {
+	return func(ctx context.Context, name string) (*source.Artist, bool, error) {
+		if !allowed() {
+			return nil, false, nil
+		}
 		srcs, err := libs.Working(ctx)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		for _, src := range srcs {
 			c, ok := src.(source.OnlineCatalog)
@@ -194,34 +215,16 @@ func findOnline(libs *library.Manager) func(context.Context, string) (*source.Ar
 			}
 			found, err := c.CatalogSearch(ctx, name, 5)
 			if err != nil {
-				return nil, err
+				return nil, false, err
 			}
 			for _, a := range found.Artists {
 				if recommend.ArtistKey("", "", a.Name) == recommend.ArtistKey("", "", name) {
 					a.Library = src.Library().ID
-					return &a, nil
+					return &a, true, nil
 				}
 			}
 		}
-		return nil, nil
-	}
-}
-
-func onlineAlbum(libs *library.Manager) func(context.Context, string, string) (source.Album, bool, error) {
-	return func(ctx context.Context, lib, id string) (source.Album, bool, error) {
-		src, err := libs.Get(lib)
-		if err != nil {
-			return source.Album{}, false, nil
-		}
-		c, ok := src.(source.OnlineCatalog)
-		if !ok {
-			return source.Album{}, false, nil
-		}
-		a, err := c.CatalogAlbum(ctx, id)
-		if errors.Is(err, source.ErrNotFound) {
-			return source.Album{}, false, nil
-		}
-		return a, true, err
+		return nil, true, nil
 	}
 }
 

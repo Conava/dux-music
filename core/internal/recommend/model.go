@@ -97,6 +97,8 @@ type Model struct {
 	albums  map[source.Ref]*albumStat
 	// names are the artist keys of ids whose name another record knows.
 	names map[source.Ref]string
+	// unfollowed are the artists whose follow was taken back.
+	unfollowed map[source.Ref]bool
 
 	visible     map[string]float64
 	exposedDays map[string]float64
@@ -228,7 +230,7 @@ func (m *Model) stat(t source.Track) *trackStat {
 func NewModel(r Records, now time.Time) *Model {
 	m := &Model{
 		now: now, tracks: make(map[source.Ref]*trackStat, len(r.Tracks)), artists: map[string]*artistStat{}, albums: map[source.Ref]*albumStat{},
-		names: map[source.Ref]string{}, visible: map[string]float64{}, exposedDays: map[string]float64{}, takenDays: map[string]float64{},
+		names: map[source.Ref]string{}, unfollowed: map[source.Ref]bool{}, visible: map[string]float64{}, exposedDays: map[string]float64{}, takenDays: map[string]float64{},
 		takenOn: map[string]int{}, tired: map[itemKey]float64{}, rejected: map[itemKey]bool{}, genres: map[string]float64{},
 	}
 	m.learnNames(r)
@@ -538,6 +540,9 @@ func (m *Model) readMarks(r Records) {
 		favorite(source.ItemArtist, a.Library, a.ID)
 	}
 	for k, v := range marks {
+		if v.Kind == source.ItemArtist && k.what == "favorite" && v.Value == 0 {
+			m.unfollowed[source.Ref{Library: v.Library, ID: v.ID}] = true
+		}
 		mark := 0.0
 		switch k.what {
 		case "favorite":

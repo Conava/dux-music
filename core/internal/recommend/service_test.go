@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/history"
+	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/similar"
 	"github.com/Conava/dux-music/core/internal/source"
@@ -217,6 +218,7 @@ func places(home map[string]Shelf) map[string]int {
 }
 
 func TestAListenerOverThirtyDaysMeetsManyArtists(t *testing.T) {
+	testenv.NotUnderRace(t, "starts no goroutine")
 	l := newListener(t, 150, Online{})
 	r := rand.New(rand.NewPCG(3, 4))
 	// Knows 60 artists, some much better than others, from long ago till now.
@@ -472,12 +474,12 @@ func TestServicesFillWhatTheLibraryLacks(t *testing.T) {
 			asked.Add(1)
 			return []Similar{{Name: "far away", Score: 1}, {Name: "nowhere", Score: 0.5}}, nil
 		},
-		Find: func(_ context.Context, name string) (*source.Artist, error) {
+		Find: func(_ context.Context, name string) (*source.Artist, bool, error) {
 			asked.Add(1)
 			if name == "nowhere" {
-				return nil, nil
+				return nil, true, nil
 			}
-			return &source.Artist{Library: "l", ID: "far", Name: name}, nil
+			return &source.Artist{Library: "l", ID: "far", Name: name}, true, nil
 		},
 	}
 	l := newListener(t, 4, online)
@@ -523,26 +525,32 @@ func TestNewReleasesComeByWeekAndTaste(t *testing.T) {
 	l.imports(l.shop.order[20*shopAlbums*shopTracks:21*shopAlbums*shopTracks], 3, 5)
 	ctx := t.Context()
 	see := func(artist int, albums ...string) {
-		list := []source.Album{{ID: "old"}}
+		list := []source.Album{{ID: "old", Name: "old", Artist: fmt.Sprintf("artist %d", artist)}}
 		for _, id := range albums {
-			list = append(list, source.Album{ID: id, Year: 2026})
+			list = append(list, source.Album{ID: id, Name: id, Artist: list[0].Artist, Year: 2026})
 		}
 		require.NoError(t, l.store.SeenReleases(ctx, "l", fmt.Sprintf("ar%d", artist), list))
 	}
-	for _, a := range []int{1, 2, 3, 30} {
-		see(a, "old")
+	for _, a := range []int{1, 2, 3, 4, 30} {
+		see(a)
 	}
 	see(1, "al1-0")
 	l.pass(20 * day)
-	see(2, "al2-0")
-	see(30, "al30-0", "al30-1", "unknown album")
+	see(2, "not saved anywhere")
+	see(30, "al30-0", "al30-1")
 	see(3, "al3-1")
+	see(4, "al4-0")
+	unfollowed := false
+	require.NoError(t, l.store.React(ctx, ipc.Reaction{Library: "l", Kind: source.ItemArtist, ID: "ar4", Favorite: &unfollowed}))
 	l.shop.favorites.Artists = []source.Artist{{Library: "l", ID: "ar3", Name: "artist 3"}}
 
-	got := artistsOn(l.home()[ShelfNewReleases])
-	assert.Equal(t, "artist 3", got[0], "the followed one first")
-	assert.ElementsMatch(t, []string{"artist 2", "artist 30"}, got[1:3], "one release each")
+	shelf := l.home()[ShelfNewReleases]
+	got := artistsOn(shelf)
+	require.Len(t, got, 4, "one release each, none of the artist no longer followed")
+	assert.Equal(t, "artist 3", got[0], "the one liked most first")
+	assert.ElementsMatch(t, []string{"artist 2", "artist 30"}, got[1:3])
 	assert.Equal(t, "artist 1", got[3], "older ones last")
+	assert.Equal(t, "ar3", shelf.Items[0].Reason.SeedID)
 }
 
 func TestKeepListeningHoldsWhatWasBegun(t *testing.T) {
@@ -559,6 +567,53 @@ func TestKeepListeningHoldsWhatWasBegun(t *testing.T) {
 		}
 	}
 	assert.Equal(t, []string{"artist 4", "artist 3", "artist 1", "artist 0"}, artistsOn(l.home()[ShelfKeepListening]), "newest first, without the one heard to the end")
+}
+
+func TestNothingSuggestedIsStoredWhileThatIsOffOrDeleted(t *testing.T) {
+	s := testenv.NewSteps(t)
+	ctx := t.Context()
+	online := Online{Similar: func(context.Context, source.Track) ([]source.Track, bool, error) {
+		return []source.Track{{Library: "l2", ID: "x", Title: "x", Artist: "stranger"}}, true, nil
+	}}
+	l := newListener(t, 80, online)
+	l.imports(l.shop.order[:150], 6, 100)
+	stored := func() int {
+		shelves, err := l.store.Recommended(ctx, 0)
+		require.NoError(s, err)
+		lists, err := l.store.SimilarLists(ctx, time.Unix(0, 0))
+		require.NoError(s, err)
+		return len(shelves) + len(lists)
+	}
+
+	for name, on := range map[string][2]bool{"suggestions": {true, false}, "the history": {false, false}} {
+		s.Step("with " + name + " off nothing is stored, and Home still stays for the day")
+		l.store.Recording = func() (bool, bool) { return on[0], on[1] }
+		l.restart(online)
+		first := l.home()
+		require.NotEmpty(s, first)
+		l.svc.fetch(ctx)
+		assert.Zero(s, stored())
+		assert.Equal(s, first[ShelfForgotten], l.home()[ShelfForgotten])
+	}
+
+	s.Step("hiding an artist is a setting, so it is kept even then")
+	require.NoError(s, l.svc.Hide(ctx, Artist{Artist: "artist 7"}))
+	assert.Zero(s, stored())
+
+	s.Step("back on it is stored, and deleting the history deletes it and what is remembered of it")
+	l.store.Recording = nil
+	require.Contains(s, l.home(), ShelfForgotten)
+	assert.Positive(s, stored())
+	require.NoError(s, l.store.Clear(ctx))
+	l.svc.Cleared()
+	assert.Zero(s, stored())
+	h, err := l.svc.Home(ctx)
+	require.NoError(s, err)
+	assert.Empty(s, h.Shelves)
+	assert.NotContains(s, l.home(), ShelfForgotten)
+	hidden, err := l.svc.Hidden(ctx)
+	require.NoError(s, err)
+	assert.Len(s, hidden, 1)
 }
 
 func TestThisTimeOfDayHasWhatIsHeardThen(t *testing.T) {
@@ -605,6 +660,7 @@ func TestThisTimeOfDayHasWhatIsHeardThen(t *testing.T) {
 // Every artist is as good as the next and one half of them is never taken: what
 // was taken comes up more often, but doesn't take over, and nobody disappears.
 func TestTakenArtistsComeUpALittleMoreAndIgnoredOnesLess(t *testing.T) {
+	testenv.NotUnderRace(t, "starts no goroutine")
 	l := newListener(t, 120, Online{})
 	l.imports(l.shop.order, 6, 100)
 	taken := func(a string) bool {
