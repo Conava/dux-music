@@ -131,7 +131,6 @@ Column {
         return [];
     }
     readonly property var lines: (savedView ? UiConfig.savedViewOptions(savedView) : UiConfig.pageOptions(kind + "s", "")).lines
-    readonly property var lineOptions: (savedView ? UiConfig.savedViewOptions(savedView) : UiConfig.pageOptions(kind + "s", "")).lineOptions ?? ({})
     // recommendation and service shelves mix kinds, each item with its own kind's lines
     function kindAt(index) {
         return mixed ? feedItems[index]?.type ?? "album" : kind;
@@ -139,10 +138,6 @@ Column {
 
     function linesAt(index) {
         return mixed ? UiConfig.pageOptions(kindAt(index) + "s", "").lines : lines;
-    }
-
-    function lineOptionsAt(index) {
-        return mixed ? UiConfig.pageOptions(kindAt(index) + "s", "").lineOptions ?? ({}) : lineOptions;
     }
 
     // A recommendation or service shelf is there from the first frame, in its place and at its final size with
@@ -620,7 +615,6 @@ Column {
             kind: root.kindAt(index)
             item: root.items[index] ?? ({})
             lines: root.linesAt(index)
-            lineOptions: root.lineOptionsAt(index)
             shelfId: root.shelfId
             explained: root.explained
             onActivated: root.play(index)
@@ -664,7 +658,6 @@ Column {
                 kind: root.kindAt(cell.upper)
                 item: root.items[cell.upper] ?? ({})
                 lines: root.linesAt(cell.upper)
-                lineOptions: root.lineOptionsAt(cell.upper)
                 shelfId: root.shelfId
                 explained: root.explained
                 onActivated: root.play(cell.upper)
@@ -680,7 +673,6 @@ Column {
                     kind: root.kindAt(cell.lower)
                     item: root.items[cell.lower] ?? ({})
                     lines: root.linesAt(cell.lower)
-                    lineOptions: root.lineOptionsAt(cell.lower)
                     shelfId: root.shelfId
                     explained: root.explained
                     onActivated: root.play(cell.lower)
@@ -717,7 +709,6 @@ Column {
                 kind: root.kindAt(index)
                 item: root.items[index] ?? ({})
                 lines: root.linesAt(index)
-                lineOptions: root.lineOptionsAt(index)
                 shelfId: root.shelfId
                 explained: root.explained
                 onActivated: root.play(index)
@@ -770,7 +761,6 @@ Column {
                                 rank: root.ranked ? rowLoader.itemIndex + 1 : 0
                                 columnSpecs: root.ranked ? root.rankedCells : []
                                 lines: root.linesAt(rowLoader.itemIndex)
-                                lineOptions: root.lineOptionsAt(rowLoader.itemIndex)
                                 firstInGroup: rowLoader.index === 0
                                 lastInGroup: rowLoader.index === rows.count - 1
                                 onActivated: root.play(rowLoader.itemIndex)
@@ -785,7 +775,6 @@ Column {
                                 kind: rowLoader.rowKind
                                 item: rowLoader.modelData
                                 lines: root.linesAt(rowLoader.itemIndex)
-                                lineOptions: root.lineOptionsAt(rowLoader.itemIndex)
                                 firstInGroup: rowLoader.index === 0
                                 lastInGroup: rowLoader.index === rows.count - 1
                             }

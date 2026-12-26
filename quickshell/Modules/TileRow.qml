@@ -74,7 +74,6 @@ Column {
             kind: modelData.type
             item: modelData.item
             lines: options.lines
-            lineOptions: options.lineOptions ?? ({})
             shelfId: tiles.shelfId
             onActivated: tiles.play(modelData)
         }

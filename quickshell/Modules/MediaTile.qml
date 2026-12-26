@@ -14,7 +14,6 @@ StyledButton {
     property string kind: "album"
     required property var item
     property var lines: []
-    property var lineOptions: ({})
     // the shelf or page it is shown on, which a play or the page opened from it is recorded under
     property string shelfId: ""
     // the page's tile size, "s", "m" or "l": the buttons and caption follow it
