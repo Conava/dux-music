@@ -74,6 +74,10 @@ Singleton {
         _request("imports.skipOnline", {});
     }
 
+    function retryOnline() {
+        _request("imports.retryOnline", {});
+    }
+
     function pick(row, candidate) {
         _request("imports.pick", {
             "row": row,
@@ -105,12 +109,19 @@ Singleton {
 
     // done(playlists) with [{id, name, songs}]
     function finish(done) {
-        _request("imports.finish", {}, result => done(result.playlists), null, 120000);
+        DaemonBridge.request("imports.finish", {
+            "job": job.job
+        }, result => result.code === "importLibraryOff" ? I18n.tr("The matched library is turned off", "toast and reason when an import can't be finished") : I18n.tr("Couldn't change the import", "toast when choosing, searching or finishing in an import fails"), result => done(result.playlists), null, 120000);
     }
 
     function cancel() {
         if (active)
             _request("imports.cancel", {});
+    }
+
+    // for the page, whose count follows libraries turned on and off
+    function refresh() {
+        _refresh();
     }
 
     function _refresh() {

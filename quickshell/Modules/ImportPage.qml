@@ -93,6 +93,8 @@ Item {
         }
     }
 
+    Component.onCompleted: ImportService.refresh()
+
     function finish() {
         ImportService.finish(playlists => {
             Router.forget("import", "");
@@ -204,7 +206,18 @@ Item {
         }
         header: Item {
             width: list.width
-            height: offline.visible ? offline.height + Theme.spacingM : 0
+            height: offline.visible ? offline.height + (retry.visible ? retry.height : 0) + Theme.spacingM : 0
+
+            DButton {
+                id: retry
+                anchors.top: offline.bottom
+                anchors.left: parent.left
+                visible: root.job.online === "failed"
+                text: I18n.tr("Try online search again", "button after the online search of an import failed")
+                backgroundColor: "transparent"
+                textColor: Theme.primary
+                onClicked: ImportService.retryOnline()
+            }
 
             StyledText {
                 id: offline
@@ -330,10 +343,18 @@ Item {
         StyledText {
             id: reasonText
             anchors.centerIn: parent
-            text: I18n.tr("Pick a match to import.", "import: why the import button is disabled")
+            text: (root.job.turnedOff ?? 0) > 0 ? I18n.tr("The matched library is turned off", "toast and reason when an import can't be finished") : I18n.tr("Pick a match to import.", "import: why the import button is disabled")
             font.pixelSize: Theme.fontSizeSmall
             color: Theme.surfaceVariantText
         }
+    }
+
+    // the disabled button is see-through, and rows scroll under it
+    Rectangle {
+        anchors.fill: finishButton
+        visible: reason.visible
+        radius: finishButton.radius
+        color: Theme.surfaceContainer
     }
 
     DFab {

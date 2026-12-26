@@ -278,7 +278,7 @@
   {
     "term": "%1 matched",
     "context": "%1 matched",
-    "reference": "Modules/ImportPage.qml:259",
+    "reference": "Modules/ImportPage.qml:272",
     "comment": "import: heading of the songs that matched for certain"
   },
   {
@@ -1778,13 +1778,13 @@
   {
     "term": "Cancel",
     "context": "Cancel",
-    "reference": "Modules/ConfirmDialog.qml:25, Modules/FolderDialog.qml:102, Modules/ImportListsDialog.qml:112, Modules/ImportPage.qml:179, Modules/NewPageDialog.qml:64, Modules/NewPlaylistDialog.qml:92, Modules/PageHeader.qml:205, Modules/Settings/ConnectionDialog.qml:122, Modules/Settings/LibraryDialog.qml:580, Modules/Settings/LibraryServerDialog.qml:113, Modules/Settings/OfflineItemPicker.qml:118, Modules/Settings/OfflineRuleDialog.qml:162, Modules/Settings/RestoreDialog.qml:42, Modules/Settings/SaveRuleDialog.qml:263, Modules/Settings/SessionSignIn.qml:475, Modules/TextPromptDialog.qml:47",
+    "reference": "Modules/ConfirmDialog.qml:25, Modules/FolderDialog.qml:102, Modules/ImportListsDialog.qml:112, Modules/ImportPage.qml:181, Modules/NewPageDialog.qml:64, Modules/NewPlaylistDialog.qml:92, Modules/PageHeader.qml:205, Modules/Settings/ConnectionDialog.qml:122, Modules/Settings/LibraryDialog.qml:580, Modules/Settings/LibraryServerDialog.qml:113, Modules/Settings/OfflineItemPicker.qml:118, Modules/Settings/OfflineRuleDialog.qml:162, Modules/Settings/RestoreDialog.qml:42, Modules/Settings/SaveRuleDialog.qml:263, Modules/Settings/SessionSignIn.qml:475, Modules/TextPromptDialog.qml:47",
     "comment": "dialog dismiss button"
   },
   {
     "term": "Cancel import",
     "context": "Cancel import",
-    "reference": "Modules/ImportPage.qml:126",
+    "reference": "Modules/ImportPage.qml:128",
     "comment": "button that drops an import that is being checked"
   },
   {
@@ -2216,7 +2216,7 @@
   {
     "term": "Continue without online search",
     "context": "Continue without online search",
-    "reference": "Modules/ImportPage.qml:170",
+    "reference": "Modules/ImportPage.qml:172",
     "comment": "button on a running import: match with the libraries alone"
   },
   {
@@ -2378,7 +2378,7 @@
   {
     "term": "Couldn't change the import",
     "context": "Couldn't change the import",
-    "reference": "Services/ImportService.qml:64",
+    "reference": "Services/ImportService.qml:64, Services/ImportService.qml:114",
     "comment": "toast when choosing, searching or finishing in an import fails"
   },
   {
@@ -4370,19 +4370,19 @@
   {
     "term": "Import",
     "context": "Import",
-    "reference": "Modules/BrowseList.qml:541, Modules/BrowseList.qml:549, Modules/ImportPage.qml:120, Modules/Settings/LibraryDialog.qml:594, Modules/Settings/LibraryServerDialog.qml:119",
+    "reference": "Modules/BrowseList.qml:541, Modules/BrowseList.qml:549, Modules/ImportPage.qml:122, Modules/Settings/LibraryDialog.qml:594, Modules/Settings/LibraryServerDialog.qml:119",
     "comment": "button that imports a file | button that imports a file or text"
   },
   {
     "term": "Import %1 songs",
     "context": "Import %1 songs",
-    "reference": "Modules/ImportPage.qml:347",
+    "reference": "Modules/ImportPage.qml:368",
     "comment": "button that makes the playlists of an import"
   },
   {
     "term": "Import 1 song",
     "context": "Import 1 song",
-    "reference": "Modules/ImportPage.qml:347",
+    "reference": "Modules/ImportPage.qml:368",
     "comment": "button that makes the playlists of an import"
   },
   {
@@ -4418,13 +4418,13 @@
   {
     "term": "Imported %1 playlists",
     "context": "Imported %1 playlists",
-    "reference": "Modules/ImportPage.qml:100",
+    "reference": "Modules/ImportPage.qml:102",
     "comment": "toast after an import"
   },
   {
     "term": "Imported 1 playlist",
     "context": "Imported 1 playlist",
-    "reference": "Modules/ImportPage.qml:100",
+    "reference": "Modules/ImportPage.qml:102",
     "comment": "toast after an import"
   },
   {
@@ -5042,7 +5042,7 @@
   {
     "term": "Matching %1 of %2 songs",
     "context": "Matching %1 of %2 songs",
-    "reference": "Modules/ImportPage.qml:144",
+    "reference": "Modules/ImportPage.qml:146",
     "comment": "import progress, both are counts"
   },
   {
@@ -5492,7 +5492,7 @@
   {
     "term": "No import running",
     "context": "No import running",
-    "reference": "Modules/ImportPage.qml:143",
+    "reference": "Modules/ImportPage.qml:145",
     "comment": "import page without an import"
   },
   {
@@ -6230,7 +6230,7 @@
   {
     "term": "Pick a match to import.",
     "context": "Pick a match to import.",
-    "reference": "Modules/ImportPage.qml:333",
+    "reference": "Modules/ImportPage.qml:346",
     "comment": "import: why the import button is disabled"
   },
   {
@@ -7940,7 +7940,7 @@
   {
     "term": "Show more",
     "context": "Show more",
-    "reference": "Modules/ArtistPage.qml:774, Modules/ArtistPage.qml:776, Modules/ImportPage.qml:284",
+    "reference": "Modules/ArtistPage.qml:774, Modules/ArtistPage.qml:776, Modules/ImportPage.qml:297",
     "comment": "button that shows more of a long list | expands an artist's biography"
   },
   {
@@ -8844,6 +8844,12 @@
     "comment": "custom page option: a click plays the whole list from the track"
   },
   {
+    "term": "The matched library is turned off",
+    "context": "The matched library is turned off",
+    "reference": "Modules/ImportPage.qml:346, Services/ImportService.qml:114",
+    "comment": "toast and reason when an import can't be finished"
+  },
+  {
     "term": "The player didn't answer in time",
     "context": "The player didn't answer in time",
     "reference": "Common/Phrases.qml:557",
@@ -9172,6 +9178,12 @@
     "context": "Try again",
     "reference": "Modules/AlbumPage.qml:227, Modules/ArtistPage.qml:739, Modules/ArtistReleasesPage.qml:157, Modules/ArtistSongsPage.qml:229, Modules/CatalogSearchPage.qml:153, Modules/ExplorePage.qml:134, Modules/PlaylistPage.qml:272, Modules/ServiceShelfPage.qml:200, Modules/ServiceShelfPage.qml:235, Modules/Settings/AccountsFailed.qml:20, Modules/Settings/LibraryDialog.qml:607, Modules/Settings/LibraryDialog.qml:610, Modules/Settings/LibraryPage.qml:531, Modules/Settings/ServerSignIn.qml:575, Modules/Settings/SessionSignIn.qml:484, Modules/Settings/SessionSignIn.qml:607",
     "comment": "library action that checks an unavailable library again"
+  },
+  {
+    "term": "Try online search again",
+    "context": "Try online search again",
+    "reference": "Modules/ImportPage.qml:216",
+    "comment": "button after the online search of an import failed"
   },
   {
     "term": "Trying again…",

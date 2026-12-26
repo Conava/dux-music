@@ -10318,6 +10318,13 @@
     "comment": ""
   },
   {
+    "term": "The matched library is turned off",
+    "translation": "",
+    "context": "toast and reason when an import can't be finished",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "The player didn't answer in time",
     "translation": "",
     "context": "why a request to the player daemon failed",
@@ -10699,6 +10706,13 @@
     "term": "Try again",
     "translation": "",
     "context": "library action that checks an unavailable library again",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Try online search again",
+    "translation": "",
+    "context": "button after the online search of an import failed",
     "reference": "",
     "comment": ""
   },

@@ -428,7 +428,7 @@ func TestAnImportThatCannotBeWrittenIsStillThereAfterwards(t *testing.T) {
 	done, err = r.ImportFinish(gone, got.Job, false)
 
 	require.NoError(t, err, "writing doesn't stop with the connection that asked for it")
-	assert.Len(t, done.Playlists, 1, "what was written isn't written again")
+	assert.Len(t, done.Playlists, 2, "both are reported, the first written once")
 	all, err := r.Store.List(ctx)
 	require.NoError(t, err)
 	assert.Len(t, all, 2)
@@ -459,4 +459,77 @@ func TestSongsOfALibraryTurnedOffInTheMeantimeAreNotImported(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, done.Playlists, 1)
 	assert.Equal(t, 1, done.Playlists[0].Songs)
+}
+
+func TestAnImportIsKeptWhenEveryPickedLibraryIsTurnedOff(t *testing.T) {
+	ctx := context.Background()
+	r := importing(t)
+	got := r.start(t, "title,artist\nFerry Lights,Paper Lanterns\n")
+	require.NoError(t, r.Libraries.Store().SetEnabled(ctx, "srv", false))
+
+	status := r.ImportStatus(10)
+	_, err := r.ImportFinish(ctx, got.Job, false)
+
+	assert.Equal(t, []int{0, 1}, []int{status.Import, status.TurnedOff})
+	assert.ErrorIs(t, err, errLibraryOff)
+	assert.Equal(t, []string{"Ferry Lights: *lights"}, rows(r.ImportStatus(10).Check), "the job and its picks stay")
+
+	require.NoError(t, r.Libraries.Store().SetEnabled(ctx, "srv", true))
+	done, err := r.ImportFinish(ctx, got.Job, false)
+	require.NoError(t, err)
+	assert.Len(t, done.Playlists, 1)
+}
+
+func TestAGuestOnlyTheTitleNamesStartsPickedAndToCheck(t *testing.T) {
+	r := importing(t)
+	index(t, r.Libraries.Store(), "disk",
+		source.Track{ID: "stay", Title: "STAY", Artist: "The Kid LAROI", Duration: 141},
+		source.Track{ID: "sing", Title: "Sing", Artist: "Neon Tundra", Duration: 100},
+		source.Track{ID: "tall", Title: "Tall", Artist: "Neon Tundra", Duration: 100})
+
+	got := r.start(t, "title,artist,duration\nSTAY (with Justin Bieber),The Kid LAROI,141\n"+
+		"Sing (feat. Chicago Children's Choir),Neon Tundra,100\nTall (with Orchestra),Neon Tundra,100\n")
+
+	assert.Equal(t, []string{"STAY (with Justin Bieber): *stay", "Sing (feat. Chicago Children's Choir): *sing", "Tall (with Orchestra): tall"}, rows(got.Check))
+}
+
+func TestTheOnlineSearchCanBeTriedAgainAfterItFailed(t *testing.T) {
+	r := importing(t)
+	r.online.down = errSignedOut
+	got := r.start(t, unsure)
+	require.Equal(t, "failed", got.Online)
+	require.NoError(t, r.ImportPick(got.Job, got.Check[0].Row, -1))
+	r.online.mu.Lock()
+	r.online.down = nil
+	r.online.answers["neon tundra argon"] = []source.Track{{ID: "argon", Title: "Argon", Artist: "Neon Tundra", Duration: 100}}
+	r.online.mu.Unlock()
+
+	require.NoError(t, r.ImportRetryOnline(got.Job))
+
+	got = r.until(t, ImportCheck)
+	assert.Equal(t, "on", got.Online)
+	assert.Equal(t, []string{"Argon: *argon"}, rows(got.Check[:min(1, len(got.Check))]), "songs the catalog never answered for are asked")
+	assert.Contains(t, rows(got.Check), "Tideline (Live): tideline", "a pick made by hand stays")
+	assert.Error(t, r.ImportRetryOnline(got.Job), "nothing failed")
+}
+
+func TestAFinishTriedAgainReportsEveryPlaylistAndTakesNoChangeToThoseWritten(t *testing.T) {
+	ctx := context.Background()
+	r := importing(t)
+	_, err := r.Store.db.Exec(`CREATE TRIGGER full BEFORE INSERT ON playlists WHEN NEW.name = 'Evening' BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+	require.NoError(t, err)
+	got := r.start(t, "title,artist,playlist\nHalogen,Neon Tundra,Morning\nTideline,Velvet Harbour,Evening\n")
+	_, err = r.ImportFinish(ctx, got.Job, false)
+	require.Error(t, err)
+
+	status := r.ImportStatus(10)
+	assert.Equal(t, 1, status.Import)
+	assert.Len(t, status.Check, 1, "the written list's songs are gone from the page")
+	assert.Error(t, r.ImportPick(got.Job, 0, -1))
+
+	_, err = r.Store.db.Exec(`DROP TRIGGER full`)
+	require.NoError(t, err)
+	done, err := r.ImportFinish(ctx, got.Job, false)
+	require.NoError(t, err)
+	assert.Len(t, done.Playlists, 2)
 }

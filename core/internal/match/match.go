@@ -46,6 +46,8 @@ type Song struct {
 	length float64
 }
 
+const performers = `\b(?:orchestra|orchester|philharmoni\w+|symphony|sinfonie\w*|strings|choir|chor|chorus|ensemble|quartet|big band|brass band)\b`
+
 var (
 	// An addition at the end of a title: in brackets, or after a dash.
 	bracketed = regexp.MustCompile(`^(.*\S)\s*(?:\(([^()]*)\)|\[([^\[\]]*)\]|【([^【】]*)】)\s*$`)
@@ -65,7 +67,9 @@ var (
 	// Who an addition says the song is with, and the performers whose playing
 	// along is another recording.
 	with     = regexp.MustCompile(`^(?:duet )?with (.+)$`)
-	ensemble = regexp.MustCompile(`^(?:duet |feat |ft |featuring |with ).*\b(?:orchestra|orchester|philharmoni\w+|symphony|sinfonie\w*|strings|choir|chor|chorus|ensemble|quartet|big band|brass band)\b`)
+	ensemble = regexp.MustCompile(`^(?:duet )?with .*` + performers)
+	// A featured ensemble is a guest like any other.
+	featured = regexp.MustCompile(`^(?:duet )?(?:feat|ft|featuring) (.*` + performers + `.*)$`)
 
 	// Words that make an addition name another recording.
 	versionWord = regexp.MustCompile(`(?:^| )(?:live|liveversion|remix(?:ed)?|mix|rmx|acoustic|unplugged|akustik(?:version)?|akustisch\w*` +
@@ -141,6 +145,8 @@ func title(s string) (base, extra, version string, guests []string) {
 		switch {
 		case ensemble.MatchString(w):
 			versions = append(versions, w)
+		case featured.MatchString(w):
+			guests = append(guests, featured.FindStringSubmatch(w)[1])
 		case with.MatchString(w):
 			guests = append(guests, with.FindStringSubmatch(w)[1])
 		case noise.MatchString(w):
@@ -299,9 +305,10 @@ func (s Song) Compare(o Song) Verdict {
 }
 
 // OtherVersion says whether the two names or releases are of different
-// recordings: a remix, a live take, other performers.
+// recordings: a remix, a live take, an orchestra. A guest only one side names
+// leaves that open, so it is not one.
 func (s Song) OtherVersion(o Song) bool {
-	return s.extra != o.extra || s.version != o.version || !s.sameGuests(o) || s.album != o.album && (s.live || o.live)
+	return s.extra != o.extra || s.version != o.version || s.album != o.album && (s.live || o.live)
 }
 
 // SameRelease says whether two songs agree in title, version, main artist and

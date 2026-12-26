@@ -46,6 +46,7 @@ const (
 var (
 	// ErrImportRunning refuses a second file while one is imported.
 	ErrImportRunning = source.CodeError{Code: "importRunning", Message: "an import is still running"}
+	errLibraryOff    = source.CodeError{Code: "importLibraryOff", Message: "the matched library is turned off"}
 	errNoImport      = errors.New("there is no such import")
 )
 
@@ -88,6 +89,8 @@ type ImportState struct {
 	NotFound int    `json:"notFound"`
 	// Import is how many songs finishing would take.
 	Import int `json:"toImport"`
+	// TurnedOff counts picked songs whose library is off
+	TurnedOff int `json:"turnedOff"`
 
 	Check   []ImportRow `json:"check,omitempty"`
 	Missing []ImportRow `json:"missing,omitempty"`
@@ -123,6 +126,8 @@ type jobRow struct {
 	ImportRow
 	song    ImportSong
 	section section
+	// chosen by hand, which another try of the online search leaves alone
+	touched bool
 }
 
 // importJob is guarded by Service.importMu.
@@ -136,10 +141,12 @@ type importJob struct {
 	// online requests and their waits end with onlineCtx
 	onlineCtx context.Context
 	skip      context.CancelFunc
-	// while finishing the job takes no more changes; written are the lists that
-	// are playlists by now
+	// while finishing the job takes no more changes; written are the playlists
+	// made of its lists so far, by position
 	finishing bool
-	written   []bool
+	written   map[int]ImportedList
+	// enabled are the libraries songs can be taken from, nil for all
+	enabled map[string]bool
 }
 
 // ImportOpen reads a file and keeps it as the job to start. A file Import
@@ -157,7 +164,7 @@ func (s *Service) ImportOpen(ctx context.Context, path string) (ImportState, err
 		return ImportState{}, ErrImportRunning
 	}
 	s.job = &importJob{id: source.NewID(), file: path, state: ImportChoose, online: online,
-		lists: lists, chosen: make([]bool, len(lists)), written: make([]bool, len(lists))}
+		lists: lists, chosen: make([]bool, len(lists)), written: map[int]ImportedList{}}
 	for i := range s.job.chosen {
 		s.job.chosen[i] = true
 	}
@@ -194,17 +201,47 @@ func (s *Service) ImportStart(id string, lists []int) error {
 				Title: song.Title, Artist: song.Artist, Candidates: []source.Track{}, Pick: -1}})
 		}
 	}
+	todo := make([]int, len(j.rows))
+	for i := range todo {
+		todo[i] = i
+	}
+	s.matchLocked(j, todo)
+	return nil
+}
+
+// matchLocked matches the rows at todo in the background.
+func (s *Service) matchLocked(j *importJob, todo []int) {
 	ctx, cancel := context.WithCancel(s.Ctx)
-	j.state, j.cancel = ImportMatching, cancel
+	j.state, j.code, j.cancel = ImportMatching, "", cancel
 	j.onlineCtx, j.skip = context.WithCancel(ctx)
+	j.done = len(j.rows) - len(todo)
 	s.publishLocked()
 	s.background.Go(func() {
 		defer cancel()
-		if err := s.matchJob(ctx, j); err != nil && ctx.Err() == nil {
+		if err := s.matchJob(ctx, j, todo); err != nil && ctx.Err() == nil {
 			log.Warnf("import: matching stopped: %v", err)
 			s.ImportCancel(j.id)
 		}
 	})
+}
+
+// ImportRetryOnline asks the online search, given up on, again for the songs
+// that matched without certainty.
+func (s *Service) ImportRetryOnline(id string) error {
+	s.importMu.Lock()
+	defer s.importMu.Unlock()
+	j := s.job
+	if j == nil || j.id != id || j.state != ImportCheck || j.finishing || j.online != "failed" {
+		return errNoImport
+	}
+	var todo []int
+	for i, r := range j.rows {
+		if _, done := j.written[r.List]; !done && !r.touched && r.section != sectionSure {
+			todo = append(todo, i)
+		}
+	}
+	j.online = "on"
+	s.matchLocked(j, todo)
 	return nil
 }
 
@@ -239,10 +276,30 @@ func (s *Service) dropLocked() {
 	s.publishLocked()
 }
 
+func (j *importJob) takes(t source.Track) bool { return j.enabled == nil || j.enabled[t.Library] }
+
+// enabled are the libraries that are on, which may have changed since the
+// songs matched.
+func (s *Service) enabled(ctx context.Context) (map[string]bool, error) {
+	libs, err := s.Libraries.Store().Libraries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, l := range libs {
+		out[l.ID] = l.Enabled
+	}
+	return out, nil
+}
+
 // ImportStatus is the job with at most limit rows of each section.
 func (s *Service) ImportStatus(limit int) ImportState {
+	enabled, err := s.enabled(s.Ctx)
 	s.importMu.Lock()
 	defer s.importMu.Unlock()
+	if err == nil && s.job != nil {
+		s.job.enabled = enabled
+	}
 	return s.stateLocked(limit)
 }
 
@@ -260,6 +317,9 @@ func (s *Service) stateLocked(limit int) ImportState {
 		return out
 	}
 	for _, r := range j.rows {
+		if _, done := j.written[r.List]; done {
+			continue
+		}
 		count, list := &out.Matched, &out.Sure
 		switch r.section {
 		case sectionCheck:
@@ -268,8 +328,12 @@ func (s *Service) stateLocked(limit int) ImportState {
 			count, list = &out.NotFound, &out.Missing
 		}
 		*count++
-		if r.Pick >= 0 {
+		switch {
+		case r.Pick < 0:
+		case j.takes(r.Candidates[r.Pick]):
 			out.Import++
+		default:
+			out.TurnedOff++
 		}
 		if len(*list) < limit {
 			*list = append(*list, r.ImportRow)
@@ -287,6 +351,9 @@ func (s *Service) rowLocked(id string, row int) (*jobRow, error) {
 	if s.job == nil || s.job.id != id || s.job.state != ImportCheck || s.job.finishing || row < 0 || row >= len(s.job.rows) {
 		return nil, errNoImport
 	}
+	if _, done := s.job.written[s.job.rows[row].List]; done {
+		return nil, errNoImport
+	}
 	return &s.job.rows[row], nil
 }
 
@@ -301,7 +368,7 @@ func (s *Service) ImportPick(id string, row, candidate int) error {
 	if candidate < -1 || candidate >= len(r.Candidates) {
 		return errors.New("there is no match at that position")
 	}
-	r.Pick = candidate
+	r.Pick, r.touched = candidate, true
 	s.publishLocked()
 	return nil
 }
@@ -351,7 +418,7 @@ func (s *Service) ImportSearch(ctx context.Context, id string, row int, query st
 			list = append(list, t)
 		}
 	}
-	r.Candidates = list
+	r.Candidates, r.touched = list, true
 	s.publishLocked()
 	return nil
 }
@@ -381,14 +448,9 @@ func (s *Service) ImportFinish(_ context.Context, id string, matchedOnly bool) (
 	done := ImportDone{Playlists: []ImportedList{}}
 	// Not with the request: a client that goes away leaves no half an import.
 	ctx := s.Ctx
-	libs, err := s.Libraries.Store().Libraries(ctx)
+	enabled, err := s.enabled(ctx)
 	if err != nil {
 		return done, err
-	}
-	// A library may have been removed or turned off since its songs matched.
-	enabled := map[string]bool{}
-	for _, l := range libs {
-		enabled[l.ID] = l.Enabled
 	}
 	s.importMu.Lock()
 	j := s.job
@@ -396,17 +458,34 @@ func (s *Service) ImportFinish(_ context.Context, id string, matchedOnly bool) (
 		s.importMu.Unlock()
 		return done, errNoImport
 	}
+	j.enabled = enabled
 	tracks := make([][]source.Track, len(j.lists))
+	write, off := 0, 0
 	for _, r := range j.rows {
-		if r.Pick >= 0 && (!matchedOnly || r.section == sectionSure) && enabled[r.Candidates[r.Pick].Library] {
-			tracks[r.List] = append(tracks[r.List], r.Candidates[r.Pick])
+		if _, made := j.written[r.List]; made || r.Pick < 0 || matchedOnly && r.section != sectionSure {
+			continue
 		}
+		if !j.takes(r.Candidates[r.Pick]) {
+			off++
+			continue
+		}
+		tracks[r.List] = append(tracks[r.List], r.Candidates[r.Pick])
+		write++
+	}
+	if write == 0 && off > 0 {
+		s.publishLocked()
+		s.importMu.Unlock()
+		return done, errLibraryOff
 	}
 	j.finishing = true
 	s.importMu.Unlock()
 	var ids []string
 	for n, l := range j.lists {
-		if len(tracks[n]) == 0 || j.written[n] {
+		if made, ok := j.written[n]; ok {
+			done.Playlists = append(done.Playlists, made)
+			continue
+		}
+		if len(tracks[n]) == 0 {
 			continue
 		}
 		p, err := s.Store.Create(ctx, l.Name, tracks[n])
@@ -414,14 +493,18 @@ func (s *Service) ImportFinish(_ context.Context, id string, matchedOnly bool) (
 			// The job stays with its picks, for another try.
 			s.importMu.Lock()
 			j.finishing = false
+			s.publishLocked()
 			s.importMu.Unlock()
 			s.Complete(ids...)
 			return done, err
 		}
-		j.written[n] = true
+		made := ImportedList{ID: p.ID, Name: p.Name, Songs: len(tracks[n])}
+		s.importMu.Lock()
+		j.written[n] = made
+		s.importMu.Unlock()
 		s.changed(p.ID)
 		ids = append(ids, p.ID)
-		done.Playlists = append(done.Playlists, ImportedList{ID: p.ID, Name: p.Name, Songs: len(tracks[n])})
+		done.Playlists = append(done.Playlists, made)
 	}
 	s.importMu.Lock()
 	s.dropLocked()
@@ -559,7 +642,7 @@ type matcher struct {
 	failed int
 }
 
-func (s *Service) matchJob(ctx context.Context, j *importJob) error {
+func (s *Service) matchJob(ctx context.Context, j *importJob, todo []int) error {
 	// Only the job's goroutine changes rows while it is matching.
 	links, err := s.Libraries.LinkSources(ctx)
 	if err != nil {
@@ -573,8 +656,9 @@ func (s *Service) matchJob(ctx context.Context, j *importJob) error {
 	if m.index, err = s.index(ctx, songs); err != nil {
 		return err
 	}
-	for i := range j.rows {
+	for _, i := range todo {
 		r := j.rows[i]
+		r.Candidates, r.Pick = []source.Track{}, -1
 		if err := s.matchRow(ctx, j, m, &r, songs[i].Title()); err != nil {
 			return err
 		}
