@@ -271,52 +271,74 @@ func TestImportPlaylists(t *testing.T) {
 }
 
 // Without the account's list, an account playlist is taken from the backup
-// rather than lost.
-func TestImportPlaylistsSignedOut(t *testing.T) {
-	r := newRig(t)
-	r.src.listErr = source.ErrSignInNeeded
-	r.run(t, backupOf(t, songs, `INSERT INTO playlist (id, name, browseId) VALUES ('a', 'Cloud', 'PLx')`,
-		`INSERT INTO playlist_song_map (playlistId, songId, position) VALUES ('a', 'aaaaaaaaaaa', 0)`, saved))
-	assert.Equal(t, map[string][]string{"Cloud": {"aaaaaaaaaaa"}}, r.names(t))
-}
-
-// A playlist that couldn't be read whole is said to be, and filled up by a
-// later import unless it was edited.
-func TestImportCompletesAShortPlaylistLater(t *testing.T) {
+// rather than lost. One that couldn't be read whole is said to be, and filled
+// up by a later import unless it was edited.
+func TestImportAnAccountPlaylistItCannotReadWhole(t *testing.T) {
+	short := []string{"aaaaaaaaaaa"}
 	for name, tc := range map[string]struct {
-		edit bool
-		want []string
-	}{"untouched": {false, []string{"aaaaaaaaaaa", "bbbbbbbbbbb"}}, "edited": {true, []string{"aaaaaaaaaaa", "aaaaaaaaaaa"}}} {
-		r := newRig(t)
-		path := backupOf(t, songs, `INSERT INTO playlist (id, name, browseId, remoteSongCount) VALUES ('a', 'Cloud', 'PLx', 2)`,
-			`INSERT INTO playlist_song_map (playlistId, songId, position) VALUES ('a', 'aaaaaaaaaaa', 0)`, saved)
-		r.run(t, path)
-		assert.Equal(t, 1, r.event("importedPlaylists")["incomplete"], name)
-		if tc.edit {
-			p := r.names(t)
-			require.Len(t, p["Cloud"], 1, name)
-			list, err := r.store.List(context.Background())
-			require.NoError(t, err)
-			require.NoError(t, r.store.Add(context.Background(), list[0].ID, []source.Track{{Library: "yt", ID: "aaaaaaaaaaa"}}, -1))
-		}
-		r.src.lists = map[string][]source.Track{"PLx": {{ID: "aaaaaaaaaaa"}, {ID: "bbbbbbbbbbb"}}}
-		r.run(t, path)
-		assert.Equal(t, tc.want, r.names(t)["Cloud"], name)
+		listErr error
+		edit    bool
+		want    []string
+	}{
+		"signed out":       {listErr: source.ErrSignInNeeded, want: []string{"aaaaaaaaaaa", "bbbbbbbbbbb"}},
+		"filled up later":  {want: []string{"aaaaaaaaaaa", "bbbbbbbbbbb"}},
+		"edited meanwhile": {edit: true, want: []string{"aaaaaaaaaaa", "aaaaaaaaaaa"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			r.src.listErr = tc.listErr
+			path := backupOf(t, songs, `INSERT INTO playlist (id, name, browseId, remoteSongCount) VALUES ('a', 'Cloud', 'PLx', 2)`,
+				`INSERT INTO playlist_song_map (playlistId, songId, position) VALUES ('a', 'aaaaaaaaaaa', 0)`, saved)
+			r.run(t, path)
+			assert.Equal(t, 1, r.event("importedPlaylists")["incomplete"])
+			assert.Equal(t, short, r.names(t)["Cloud"])
+			if tc.edit {
+				list, err := r.store.List(context.Background())
+				require.NoError(t, err)
+				require.NoError(t, r.store.Add(context.Background(), list[0].ID, []source.Track{{Library: "yt", ID: "aaaaaaaaaaa"}}, -1))
+			}
+			r.src.lists = map[string][]source.Track{"PLx": {{ID: "aaaaaaaaaaa"}, {ID: "bbbbbbbbbbb"}}}
+			r.run(t, path)
+			assert.Equal(t, tc.want, r.names(t)["Cloud"])
+		})
 	}
 }
 
-// The reply waits for nothing of the service. A second backup is taken while
-// the first one's background work runs, and its own waits for that.
+// Two backups aren't read at once. The reply waits for nothing of the service,
+// and a second backup is taken while the first one's background work runs,
+// its own waiting for that.
 func TestImportRepliesWithoutTheService(t *testing.T) {
 	r := newRig(t)
+	reading, read := make(chan struct{}), make(chan struct{})
+	var called atomic.Bool
+	keep := r.imp.History
+	r.imp.History = func(ctx context.Context, l []history.Imported, m []history.ImportedMark) (int, error) {
+		if called.CompareAndSwap(false, true) {
+			close(reading)
+			<-read
+		}
+		return keep(ctx, l, m)
+	}
 	gate := make(chan struct{})
 	r.src.gate = gate
 	r.src.lists = map[string][]source.Track{"PLx": {{ID: "aaaaaaaaaaa"}, {ID: "bbbbbbbbbbb"}}}
 	path := backupOf(t, append([]string{songs, `INSERT INTO playlist (id, name, browseId, remoteSongCount) VALUES ('a', 'Cloud', 'PLx', 2), ('l', 'Mine', NULL, NULL)`,
 		`INSERT INTO playlist_song_map (playlistId, songId, position) VALUES ('a', 'aaaaaaaaaaa', 0), ('l', 'aaaaaaaaaaa', 0)`,
 		`INSERT INTO event (songId, timestamp, playTime) VALUES ('aaaaaaaaaaa', 1700000100000, 60000)`, saved}, artistsSQL...)...)
-	sum, err := r.imp.Import(context.Background(), path)
-	require.NoError(t, err)
+	var sum playlists.BackupSummary
+	first := make(chan error, 1)
+	go func() {
+		var err error
+		sum, err = r.imp.Import(context.Background(), path)
+		first <- err
+	}()
+	<-reading
+	_, err := r.imp.Import(context.Background(), path)
+	var code source.CodeError
+	require.ErrorAs(t, err, &code)
+	assert.Equal(t, "importRunning", code.Code)
+	close(read)
+	require.NoError(t, <-first)
 	assert.Equal(t, []int{1, 1, 1, 3, 2}, []int{sum.Playlists, sum.Pending, sum.Plays, sum.Likes, sum.Follows})
 
 	_, err = r.imp.Import(context.Background(), path)
@@ -365,52 +387,6 @@ func TestImportQueuesBackgroundWork(t *testing.T) {
 	}
 }
 
-func TestImportRefusesTwoAtOnce(t *testing.T) {
-	r := newRig(t)
-	reading, release := make(chan struct{}), make(chan struct{})
-	var once sync.Once
-	r.imp.History = func(context.Context, []history.Imported, []history.ImportedMark) (int, error) {
-		once.Do(func() { close(reading); <-release })
-		return 0, nil
-	}
-	path := backupOf(t, songs, `INSERT INTO event (songId, timestamp, playTime) VALUES ('aaaaaaaaaaa', 1700000100000, 60000)`)
-	first := make(chan error, 1)
-	go func() {
-		_, err := r.imp.Import(context.Background(), path)
-		first <- err
-	}()
-	<-reading
-	_, err := r.imp.Import(context.Background(), path)
-	var code source.CodeError
-	require.ErrorAs(t, err, &code)
-	assert.Equal(t, "importRunning", code.Code)
-	close(release)
-	require.NoError(t, <-first)
-}
-
-// A liked item shows nowhere in the library unless its like went through.
-func TestImportedLikesRefusedAreNotListed(t *testing.T) {
-	r := newRig(t)
-	ctx := context.Background()
-	store := r.imp.Libraries.Store()
-	deps := likeDeps(t, r.imp.Libraries)
-	shown := func() int {
-		tracks, err := store.TracksByID(ctx, "yt", []string{"aaaaaaaaaaa", "bbbbbbbbbbb"})
-		require.NoError(t, err)
-		albums, err := store.Albums(ctx, "yt", "")
-		require.NoError(t, err)
-		return len(tracks) + len(albums)
-	}
-	r.src.refuse = errors.New("refused")
-	r.imp.Favorite = func(ctx context.Context, lib, kind, id string) error {
-		assert.Zero(t, shown(), "before the like of %s %s", kind, id)
-		return ipc.SetFavorite(ctx, deps, lib, kind, id)
-	}
-	r.run(t, backupOf(t, songs, `INSERT INTO album (id, title, songCount, duration, lastUpdateTime, bookmarkedAt) VALUES ('MPREb_r', 'Record', 1, 0, 0, 1660000000000)`))
-	assert.Positive(t, r.notSent())
-	assert.Zero(t, shown())
-}
-
 func TestImportTracksAndHistory(t *testing.T) {
 	r := newRig(t)
 	idx, err := r.imp.Libraries.Store().Begin(context.Background(), "yt", 1)
@@ -452,8 +428,10 @@ func TestImportLikes(t *testing.T) {
 		listErr error
 		sent    []string
 		notSent int
+		pause   time.Duration
 	}{
 		"all of them, oldest first": {sent: all},
+		"the account is paced":      {sent: all, pause: 30 * time.Millisecond},
 		"only the missing ones": {favs: source.SearchResult{Tracks: []source.Track{{ID: "bbbbbbbbbbb"}},
 			Artists: []source.Artist{{ID: "UCann"}}, Albums: []source.Album{{ID: "MPREb_r"}}}, sent: []string{"artist:UCbob", "track:aaaaaaaaaaa"}},
 		"a refused sign-in stops":    {answers: []error{nil, source.ErrSignInNeeded}, sent: all[:2], notSent: 4},
@@ -466,7 +444,10 @@ func TestImportLikes(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r := newRig(t)
 			r.src.favs, r.src.listErr, r.answers = tc.favs, tc.listErr, tc.answers
+			r.imp.Pause = tc.pause
+			start := time.Now()
 			sum := r.run(t, path(t))
+			assert.GreaterOrEqual(t, time.Since(start), 4*tc.pause)
 			assert.Equal(t, 3, sum.Likes, "songs and albums")
 			assert.Equal(t, 2, sum.Follows)
 			assert.Equal(t, tc.sent, r.sent)
@@ -475,28 +456,31 @@ func TestImportLikes(t *testing.T) {
 	}
 }
 
-func TestImportPacesTheAccount(t *testing.T) {
-	r := newRig(t)
-	r.imp.Pause = 30 * time.Millisecond
-	start := time.Now()
-	r.run(t, backupOf(t, append([]string{songs}, artistsSQL...)...))
-	assert.GreaterOrEqual(t, time.Since(start), 4*r.imp.Pause)
-}
-
-func TestImportNeedsALibrary(t *testing.T) {
-	for name, libs := range map[string][]source.Library{"none": {}, "disabled": {{ID: "yt", Name: "Off"}}} {
-		r := newRig(t, libs...)
-		_, err := r.imp.Import(context.Background(), backupOf(t, songs))
-		var code source.CodeError
-		require.ErrorAs(t, err, &code, name)
-		assert.Equal(t, "needsYouTubeMusic", code.Code, name)
-		assert.Empty(t, r.names(t), name)
-	}
-}
-
-// The hearts go through a real library: every one of them is listed, with
-// sync off and on, and none asks the service about its item.
+// The hearts go through a real library. A liked item shows nowhere in it unless
+// its like went through; every other one is listed, with sync off and on, and
+// none asks the service about its item.
 func TestImportedLikesAreListed(t *testing.T) {
+	t.Run("refused", func(t *testing.T) {
+		r := newRig(t)
+		ctx := context.Background()
+		store := r.imp.Libraries.Store()
+		deps := likeDeps(t, r.imp.Libraries)
+		shown := func() int {
+			tracks, err := store.TracksByID(ctx, "yt", []string{"aaaaaaaaaaa", "bbbbbbbbbbb"})
+			require.NoError(t, err)
+			albums, err := store.Albums(ctx, "yt", "")
+			require.NoError(t, err)
+			return len(tracks) + len(albums)
+		}
+		r.src.refuse = errors.New("refused")
+		r.imp.Favorite = func(ctx context.Context, lib, kind, id string) error {
+			assert.Zero(t, shown(), "before the like of %s %s", kind, id)
+			return ipc.SetFavorite(ctx, deps, lib, kind, id)
+		}
+		r.run(t, backupOf(t, songs, `INSERT INTO album (id, title, songCount, duration, lastUpdateTime, bookmarkedAt) VALUES ('MPREb_r', 'Record', 1, 0, 0, 1660000000000)`))
+		assert.Positive(t, r.notSent())
+		assert.Zero(t, shown())
+	})
 	for name, sync := range map[string]bool{"sync favorites off": false, "sync favorites on": true} {
 		t.Run(name, func(t *testing.T) {
 			r := newRig(t, source.Library{ID: "yt", Name: "YouTube Music", Enabled: true,
@@ -586,8 +570,18 @@ func TestImportStopsWhenTheLibraryChanges(t *testing.T) {
 	}
 }
 
-// A library with an account takes the backup over one without, whatever their names.
-func TestImportPrefersTheLibraryWithAnAccount(t *testing.T) {
+// A library with an account takes the backup over one without, whatever their
+// names; without one that is on, nothing is taken.
+func TestImportPicksItsLibrary(t *testing.T) {
+	for name, libs := range map[string][]source.Library{"none": {}, "disabled": {{ID: "yt", Name: "Off"}}} {
+		r := newRig(t, libs...)
+		_, err := r.imp.Import(context.Background(), backupOf(t, songs))
+		var code source.CodeError
+		require.ErrorAs(t, err, &code, name)
+		assert.Equal(t, "needsYouTubeMusic", code.Code, name)
+		assert.Empty(t, r.names(t), name)
+	}
+
 	ctx := context.Background()
 	store, err := library.Open(ctx, filepath.Join(t.TempDir(), "library.db"))
 	require.NoError(t, err)

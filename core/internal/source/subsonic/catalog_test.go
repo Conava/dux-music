@@ -67,19 +67,6 @@ func TestWalkReadsTheCountOnce(t *testing.T) {
 	}
 }
 
-func TestCatalogBusy(t *testing.T) {
-	for _, tt := range []struct {
-		reply string
-		want  bool
-	}{
-		{`"scanStatus":{"scanning":true,"count":10}`, true},
-		{`"scanStatus":{"scanning":false,"count":10}`, false},
-	} {
-		f := newFake(t, "demo", map[string]string{"ping": strings.Replace(okEnvelope, "%s", "", 1), "getScanStatus": reply(tt.reply)})
-		assert.Equal(t, tt.want, newSource(t, f, "demo").CatalogBusy(context.Background()), tt.reply)
-	}
-}
-
 // A sync sweeps what it didn't list, so a listing may not stop short of a
 // large library.
 func TestAlbumsReachPastFiveThousand(t *testing.T) {

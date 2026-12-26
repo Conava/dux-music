@@ -282,9 +282,28 @@ func TestBeginReservesOnePass(t *testing.T) {
 	w := New(nil)
 	require.True(t, w.Begin("a"))
 	assert.False(t, w.Begin("b"), "a pass is listing")
+	require.NotNil(t, w.Status().Job)
+	assert.Equal(t, "a", w.Status().Job.Library)
 	w.Fail("a", CodeListFailed, "x")
 	require.True(t, w.Begin("b"), "the failed pass ended")
 	require.NoError(t, w.WriteAll("b", nil))
 	assert.True(t, w.Begin("c"), "an empty pass ended")
 	assert.Error(t, w.WriteAll("d", nil), "d was never begun")
+}
+
+func TestWriteOfAFileThatIsGoneOrNoAudioChangesNothing(t *testing.T) {
+	dir := t.TempDir()
+	junk := filepath.Join(dir, "junk.flac")
+	require.NoError(t, os.WriteFile(junk, []byte("junk"), 0o600))
+	for _, path := range []string{junk, filepath.Join(dir, "gone.flac")} {
+		changed, err := Write(path, Mark{Rating: 1}, both)
+		assert.Error(t, err, path)
+		assert.False(t, changed, path)
+	}
+	left, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	require.Len(t, left, 1)
+	got, err := os.ReadFile(junk)
+	require.NoError(t, err)
+	assert.Equal(t, "junk", string(got))
 }

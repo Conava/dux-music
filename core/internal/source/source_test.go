@@ -42,13 +42,6 @@ func (discoverySource) FormatStreamURL(context.Context, string, string) (string,
 	return "", "", nil
 }
 
-func TestCapabilitiesListDiscoveryAndSaving(t *testing.T) {
-	assert.Empty(t, Capabilities(plainSource{}))
-	assert.ElementsMatch(t,
-		[]string{CapOnlineCatalog, CapRecommendations, CapExplore, CapRadio, CapSaveFiles, CapSaveFormat},
-		Capabilities(discoverySource{}))
-}
-
 type pagedSource struct{ plainSource }
 
 func (pagedSource) CatalogSearchPage(context.Context, string, string, string) (CatalogPage, error) {
@@ -71,16 +64,17 @@ type shelvesSource struct{ plainSource }
 
 func (shelvesSource) HomeShelf(context.Context, string) (Shelf, error) { return Shelf{}, nil }
 
-func TestCapabilitiesListCatalogPagesReleasesAndShelves(t *testing.T) {
+func TestCapabilities(t *testing.T) {
 	for name, tc := range map[string]struct {
 		src  Source
 		want []string
 	}{
-		"plain":    {plainSource{}, nil},
-		"pages":    {pagedSource{}, []string{CapCatalogPages}},
-		"releases": {releasesSource{}, []string{CapArtistReleases}},
-		"shelves":  {shelvesSource{}, []string{CapHomeShelves}},
-		"songs":    {songsSource{}, []string{CapArtistSongs}},
+		"plain":     {plainSource{}, nil},
+		"discovery": {discoverySource{}, []string{CapOnlineCatalog, CapRecommendations, CapExplore, CapRadio, CapSaveFiles, CapSaveFormat}},
+		"pages":     {pagedSource{}, []string{CapCatalogPages}},
+		"releases":  {releasesSource{}, []string{CapArtistReleases}},
+		"shelves":   {shelvesSource{}, []string{CapHomeShelves}},
+		"songs":     {songsSource{}, []string{CapArtistSongs}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			assert.ElementsMatch(t, tc.want, Capabilities(tc.src))
@@ -92,7 +86,7 @@ func TestCapabilitiesListCatalogPagesReleasesAndShelves(t *testing.T) {
 	assert.Equal(t, "artistSongs", CapArtistSongs)
 }
 
-func TestValidCatalogKindAndHomeShelf(t *testing.T) {
+func TestNamesAndCodesClientsRelyOn(t *testing.T) {
 	for _, k := range []string{CatalogTracks, CatalogAlbums, CatalogArtists, CatalogPlaylists} {
 		assert.True(t, ValidCatalogKind(k), k)
 	}
@@ -105,15 +99,13 @@ func TestValidCatalogKindAndHomeShelf(t *testing.T) {
 	for _, id := range []string{"", "home", "Mixes"} {
 		assert.False(t, ValidHomeShelf(id), id)
 	}
-}
 
-func TestCatalogPageJSONAlwaysHasCursor(t *testing.T) {
+	// a page always says where the next one starts
 	b, err := json.Marshal(CatalogPage{})
 	assert.NoError(t, err)
 	assert.JSONEq(t, `{"cursor":""}`, string(b))
-}
 
-func TestCodeErrorsMatchThroughWrapping(t *testing.T) {
+	// an error keeps its code through wrapping
 	wrapped := fmt.Errorf("resolve %q: %w", "x", ErrNeedsYtDlp)
 	assert.ErrorIs(t, wrapped, ErrNeedsYtDlp)
 	assert.NotErrorIs(t, wrapped, ErrStreamRefused)

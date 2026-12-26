@@ -36,12 +36,20 @@ type client struct {
 }
 
 func newClient(t *testing.T) *client {
+	out := NewNull(true)
+	c := newClientOn(t, out)
+	c.out = out
+	return c
+}
+
+// newClientOn talks to an engine playing to out.
+func newClientOn(t *testing.T, out Output) *client {
 	a, b := net.Pipe()
-	c := &client{t: t, nc: b, out: NewNull(true), enc: json.NewEncoder(b), replies: map[int64]chan map[string]any{},
+	c := &client{t: t, nc: b, enc: json.NewEncoder(b), replies: map[int64]chan map[string]any{},
 		done: make(chan struct{})}
 	go func() {
 		defer close(c.done)
-		c.serveErr = Serve(a, c.out, nil)
+		c.serveErr = Serve(a, out, nil)
 	}()
 	go func() {
 		sc := bufio.NewScanner(b)

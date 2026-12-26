@@ -52,8 +52,6 @@ func catalogSourceAt(t *testing.T, date string, answer func(q url.Values) string
 	}
 }
 
-// Bitrate and composer come only with Details, which asks for smaller pages,
-// so a heavier page stays inside the request timeout.
 func TestDetailsPage(t *testing.T) {
 	ctx := context.Background()
 	data, err := os.ReadFile("testdata/tracks_details.json")
@@ -77,10 +75,8 @@ func TestDetailsPage(t *testing.T) {
 	q = queries()[1]
 	assert.NotContains(t, q.Get("Fields"), "MediaSources", "browsing doesn't pay for them")
 	assert.Equal(t, "500", q.Get("Limit"))
-}
 
-// Jellyfin's empty date would overflow as nanoseconds in the index.
-func TestAddedDate(t *testing.T) {
+	// Jellyfin's empty date would overflow as nanoseconds in the index
 	assert.Zero(t, item{DateCreated: "0001-01-01T00:00:00.0000000Z"}.added())
 	assert.Equal(t, int64(1700000000), item{DateCreated: "2023-11-14T22:13:20.0000000Z"}.added())
 }
@@ -119,25 +115,25 @@ func TestCatalogChanged(t *testing.T) {
 			}
 		})
 	}
-}
 
-// The stamp is the server's clock, so a save is seen once and not for an hour
-// after it; the date asked for reaches back only a minute.
-func TestCatalogChangedStampsTheServerClock(t *testing.T) {
-	s, queries := catalogSourceAt(t, "Fri, 02 Jan 2026 15:04:05 GMT", func(q url.Values) string {
-		if q.Get("minDateLastSaved") != "" {
-			return `{"Items":[],"TotalRecordCount":0}`
-		}
-		return `{"Items":[],"TotalRecordCount":3}`
+	// The stamp is the server's clock, so a save is seen once and not for an
+	// hour after it; the date asked for reaches back only a minute.
+	t.Run("the server's clock", func(t *testing.T) {
+		s, queries := catalogSourceAt(t, "Fri, 02 Jan 2026 15:04:05 GMT", func(q url.Values) string {
+			if q.Get("minDateLastSaved") != "" {
+				return `{"Items":[],"TotalRecordCount":0}`
+			}
+			return `{"Items":[],"TotalRecordCount":3}`
+		})
+		_, next, err := s.CatalogChanged(context.Background(), "")
+		require.NoError(t, err)
+		assert.Equal(t, "2026-01-02T15:04:05Z|3", next)
+
+		changed, _, err := s.CatalogChanged(context.Background(), next)
+		require.NoError(t, err)
+		assert.False(t, changed)
+		assert.Equal(t, "2026-01-02T15:03:05Z", queries()[2].Get("minDateLastSaved"))
 	})
-	_, next, err := s.CatalogChanged(context.Background(), "")
-	require.NoError(t, err)
-	assert.Equal(t, "2026-01-02T15:04:05Z|3", next)
-
-	changed, _, err := s.CatalogChanged(context.Background(), next)
-	require.NoError(t, err)
-	assert.False(t, changed)
-	assert.Equal(t, "2026-01-02T15:03:05Z", queries()[2].Get("minDateLastSaved"))
 }
 
 func TestRecentPlaysIsOneRequest(t *testing.T) {

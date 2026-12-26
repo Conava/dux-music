@@ -25,3 +25,18 @@ func TestParseVisitorToken(t *testing.T) {
 	assert.Equal(t, "CgtlMHB6cHZ3MVJ5VSj3i_HYBjIKCg", parsePageVisitor(`<script>ytcfg.set({"VISITOR_DATA":"CgtlMHB6cHZ3MVJ5VSj3i_HYBjIKCg","X":1})</script>`))
 	assert.Empty(t, parsePageVisitor(`{"VISITOR_DATA":"short"}`))
 }
+
+func TestTheVisitorComesFromThePageWhenTheFirstSourceHasNone(t *testing.T) {
+	const tok = "CgtlMHB6cHZ3MVJ5VSj3i_HYBjIKCg"
+	for name, tt := range map[string]struct{ page, sent string }{
+		"the page has one":         {`{"VISITOR_DATA":"` + tok + `"}`, tok},
+		"neither does, go without": {"<html>", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFakeYT(t, 1_000_000)
+			f.set(func(f *fakeYT) { f.swData, f.page = "moved", tt.page })
+			video(t, New(Options{Base: f.URL}), testVideoID)
+			assert.Equal(t, []string{tt.sent}, f.visitorSeen)
+		})
+	}
+}

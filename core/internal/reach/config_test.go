@@ -2,6 +2,7 @@ package reach
 
 import (
 	"crypto/x509"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -73,5 +74,33 @@ func TestHeadersThatWouldBreakARequestAreRefused(t *testing.T) {
 		{"X-Key", "", false},
 	} {
 		assert.Equal(t, c.ok, CheckHeader(c.name, c.value) == nil, "%q: %q", c.name, c.value)
+	}
+}
+
+type locked struct{ secrets }
+
+func (locked) Get(string, string) (string, error) { return "", errors.New("locked") }
+
+func TestAConfigThatCannotBeSentAsItIsIsRefused(t *testing.T) {
+	cert := p12(t, "pw")
+	for _, tc := range []struct {
+		name    string
+		config  map[string]any
+		secrets source.Secrets
+		says    string
+	}{
+		{"a header without its value", map[string]any{"headers": []any{"X-Key"}}, secrets{}, "header X-Key"},
+		{"a value that would break the request", map[string]any{"headers": []any{"X-Key"}}, secrets{"header:X-Key": "a\r\nb"}, "can't be sent"},
+		{"a wrong password", map[string]any{"clientCert": cert}, secrets{"clientCertPassword": "no"}, "wrong password"},
+		{"a locked keyring", map[string]any{"clientCert": cert}, locked{}, "password of the client certificate"},
+		{"no such file", map[string]any{"clientCert": cert + "x"}, secrets{}, "no such file"},
+		{"a folder", map[string]any{"clientCert": filepath.Dir(cert)}, secrets{}, "not a file"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Config(source.Library{ID: "l", Config: tc.config}, tc.secrets)
+			assert.ErrorContains(t, err, tc.says)
+			_, err = Server(source.Library{ID: "l", Config: tc.config}, source.Env{Secrets: tc.secrets}, identify)
+			assert.Error(t, err)
+		})
 	}
 }

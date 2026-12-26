@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -30,31 +29,43 @@ func extensions(names ...string) string {
 
 const queueEntries = `"entry":[{"id":"a","title":"A"},{"id":"b","title":"B"}],"position":61500,"changed":"2026-12-26T09:00:00Z"`
 
+// The saved queue is read by id or by place; none is an empty one, what the
+// server says is clamped, and a server without one loses the capability.
 func TestTheSavedQueueIsReadByIdOrByIndex(t *testing.T) {
-	for _, tc := range []struct{ name, extension, method, body string }{
-		{"by id", "songLyrics", "getPlayQueue", ok(`,"playQueue":{"current":"b",` + queueEntries + `}`)},
-		{"by index", "indexBasedQueue", "getPlayQueueByIndex", ok(`,"playQueueByIndex":{"currentIndex":1,` + queueEntries + `}`)},
+	changed := time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name, extension, method, body string
+		tracks, current               int
+		position                      time.Duration
+		changed                       time.Time
+	}{
+		{"by id", "songLyrics", "getPlayQueue", ok(`,"playQueue":{"current":"b",` + queueEntries + `}`), 2, 1, 61500 * time.Millisecond, changed},
+		{"by index", "indexBasedQueue", "getPlayQueueByIndex", ok(`,"playQueueByIndex":{"currentIndex":1,` + queueEntries + `}`), 2, 1, 61500 * time.Millisecond, changed},
+		{name: "nothing saved", method: "getPlayQueue", body: ok("")},
+		{name: "not found", method: "getPlayQueue", body: `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":70,"message":"none"}}}`},
+		{name: "hostile values", method: "getPlayQueue", body: ok(`,"playQueue":{"current":"zz","position":1e300,"changed":"yesterday","entry":[{"id":"a"}]}`), tracks: 1, position: 24 * time.Hour},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFake(t, "demo", map[string]string{"ping": ok(""), "getOpenSubsonicExtensions": extensions(tc.extension), tc.method: tc.body})
 			q, err := newSource(t, f, "demo").SavedQueue(context.Background())
 			require.NoError(t, err)
-			require.Len(t, q.Tracks, 2)
-			assert.Equal(t, "nd", q.Tracks[1].Library)
-			assert.Equal(t, 1, q.Current)
-			assert.Equal(t, 61500*time.Millisecond, q.Position)
-			assert.Equal(t, time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC), q.Changed.UTC())
+			require.Len(t, q.Tracks, tc.tracks)
+			if tc.tracks > 0 {
+				assert.Equal(t, "nd", q.Tracks[0].Library)
+			}
+			assert.Equal(t, tc.current, q.Current)
+			assert.Equal(t, tc.position, q.Position)
+			assert.True(t, tc.changed.Equal(q.Changed), q.Changed)
 		})
 	}
-}
-
-func TestNoSavedQueueIsAnEmptyOne(t *testing.T) {
-	for _, body := range []string{ok(""), `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":70,"message":"none"}}}`} {
-		f := newFake(t, "demo", map[string]string{"ping": ok(""), "getOpenSubsonicExtensions": extensions(), "getPlayQueue": body})
-		q, err := newSource(t, f, "demo").SavedQueue(context.Background())
-		require.NoError(t, err)
-		assert.Empty(t, q.Tracks)
-	}
+	t.Run("a server without a queue", func(t *testing.T) {
+		f := newFake(t, "demo", map[string]string{"ping": ok(""), "getOpenSubsonicExtensions": extensions()})
+		s := newSource(t, f, "demo")
+		require.Contains(t, source.Capabilities(s), source.CapPlayQueue)
+		_, err := s.SavedQueue(context.Background())
+		require.ErrorIs(t, err, ErrUnsupported)
+		assert.NotContains(t, source.Capabilities(s), source.CapPlayQueue)
+	})
 }
 
 func numbered(n int) []string {
@@ -90,23 +101,4 @@ func TestSavingSendsAStretchAroundTheCurrentTrack(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestAServerWithoutAPlayQueueLosesTheCapability(t *testing.T) {
-	f := newFake(t, "demo", map[string]string{"ping": ok(""), "getOpenSubsonicExtensions": extensions()})
-	s := newSource(t, f, "demo")
-	require.True(t, slices.Contains(source.Capabilities(s), source.CapPlayQueue))
-	_, err := s.SavedQueue(context.Background())
-	require.ErrorIs(t, err, ErrUnsupported)
-	assert.False(t, slices.Contains(source.Capabilities(s), source.CapPlayQueue))
-}
-
-func TestAHostilePositionAndPlaceAreClamped(t *testing.T) {
-	body := ok(`,"playQueue":{"current":"zz","position":1e300,"changed":"yesterday","entry":[{"id":"a"}]}`)
-	f := newFake(t, "demo", map[string]string{"ping": ok(""), "getOpenSubsonicExtensions": extensions(), "getPlayQueue": body})
-	q, err := newSource(t, f, "demo").SavedQueue(context.Background())
-	require.NoError(t, err)
-	assert.Zero(t, q.Current)
-	assert.Equal(t, 24*time.Hour, q.Position)
-	assert.True(t, q.Changed.IsZero())
 }

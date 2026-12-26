@@ -1,11 +1,11 @@
 package stream
 
 import (
-	"errors"
 	"testing"
 	"time"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -41,100 +41,98 @@ func video(t *testing.T, r *Resolver, id string) Format {
 	return f
 }
 
-func TestAWorkingFirstClientIsTheOnlyOneAsked(t *testing.T) {
-	f := newFakeYT(t, 2_000_000)
-	video(t, New(Options{Base: f.URL}), testVideoID)
-	assert.Equal(t, []string{vision}, f.asked())
-}
-
-func TestASecondClientPlaysWhatTheFirstRefuses(t *testing.T) {
+func TestWhichClientsAreAsked(t *testing.T) {
+	const foreign = `{"playabilityStatus":{"status":"OK"},"streamingData":{"adaptiveFormats":[{"itag":251,"mimeType":"audio/webm; codecs=\"opus\"","url":"https://evil.example/x"}]}}`
+	both, only := []string{vision, ios}, []string{vision}
 	tests := []struct {
-		name, body string
-		asked      []string
+		name, first, second string
+		asked               []string
+		is                  error // nil: it plays
 	}{
-		{"nothing that plays as it is", noPlainAudio, []string{vision, ios}},
-		{"not JSON", "<html>", []string{vision, ios}},
-		{"a media URL elsewhere", `{"playabilityStatus":{"status":"OK"},"streamingData":{"adaptiveFormats":[{"itag":251,"mimeType":"audio/webm; codecs=\"opus\"","url":"https://evil.example/x"}]}}`, []string{vision, ios}},
-		{"sign-in wall, after a new visitor", signInWall, []string{vision, vision, ios}},
-		{"bot check, after going without a visitor", botCheck, []string{vision, vision, ios}},
+		{"a working first client is the only one asked", "", "", only, nil},
+		{"nothing that plays as it is", noPlainAudio, "", both, nil},
+		{"not JSON", "<html>", "", both, nil},
+		{"streaming data missing", `{"playabilityStatus":{"status":"OK"}}`, "", both, nil},
+		{"a media URL elsewhere", foreign, "", both, nil},
+		{"sign-in wall, after a new visitor", signInWall, "", []string{vision, vision, ios}, nil},
+		{"bot check, after going without a visitor", botCheck, "", []string{vision, vision, ios}, nil},
+		{"the second client gets the same checks", noPlainAudio, foreign, both, source.ErrNeedsYtDlp},
+		{"age is the video's", ageGate, "", only, source.ErrAgeRestricted},
+		{"region is the video's", `{"playabilityStatus":{"status":"UNPLAYABLE","reason":"Not available in your country"}}`, "", only, ErrUnavailable},
+		{"removal is the video's", `{"playabilityStatus":{"status":"ERROR","reason":"Video unavailable"}}`, "", only, ErrUnavailable},
+		{"too many requests are anyone's", `{"playabilityStatus":{"status":"UNPLAYABLE","reason":"This content isn't available, try again later."}}`, "", only, source.ErrTooManyRequests},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f, r := refusing(t, vision, tt.body)
-			got := video(t, r, testVideoID)
-			assert.Equal(t, tt.asked, f.asked())
-			assert.Equal(t, iosUserAgent, got.UserAgent, "the media host wants the client's own")
+			f := newFakeYT(t, 2_000_000)
+			f.set(func(f *fakeYT) {
+				f.bodies = map[string]string{}
+				if tt.first != "" {
+					f.bodies[vision] = tt.first
+				}
+				if tt.second != "" {
+					f.bodies[ios] = tt.second
+				}
+			})
+			r := New(Options{Base: f.URL})
+			got, err := r.Resolve(t.Context(), testVideoID, PreferOpus)
+			asked := f.asked()
+			if tt.is != nil {
+				require.ErrorIs(t, err, tt.is)
+				if len(tt.asked) == 1 {
+					assert.NotContains(t, asked, ios)
+					return
+				}
+				assert.Equal(t, tt.asked, asked)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.asked, asked)
+			if len(tt.asked) > 1 {
+				assert.Equal(t, iosUserAgent, got.UserAgent, "the media host wants the client's own")
+			}
 			assert.NoError(t, r.conn.refusal.current())
 		})
 	}
 }
 
-func TestWhatNoClientGetsPastIsAskedOnce(t *testing.T) {
-	tests := []struct {
-		name, body string
-		is         error
-	}{
-		{"age", ageGate, source.ErrAgeRestricted},
-		{"region", `{"playabilityStatus":{"status":"UNPLAYABLE","reason":"Not available in your country"}}`, ErrUnavailable},
-		{"removed", `{"playabilityStatus":{"status":"ERROR","reason":"Video unavailable"}}`, ErrUnavailable},
-		{"too many requests", `{"playabilityStatus":{"status":"UNPLAYABLE","reason":"This content isn't available, try again later."}}`, source.ErrTooManyRequests},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f, r := refusing(t, vision, tt.body)
-			_, err := r.Resolve(t.Context(), testVideoID, PreferOpus)
-			require.Error(t, err)
-			assert.True(t, errors.Is(err, tt.is), err.Error())
-			assert.NotContains(t, f.asked(), ios)
-		})
-	}
-}
-
-func TestTheSecondClientGetsTheSameChecks(t *testing.T) {
-	f := newFakeYT(t, 2_000_000)
-	f.set(func(f *fakeYT) {
-		f.bodies = map[string]string{vision: noPlainAudio, ios: `{"playabilityStatus":{"status":"OK"},"streamingData":{"adaptiveFormats":[{"itag":140,"mimeType":"audio/mp4; codecs=\"mp4a\"","url":"https://evil.example/x"}]}}`}
-	})
-	_, err := New(Options{Base: f.URL}).Resolve(t.Context(), testVideoID, PreferOpus)
-	require.ErrorIs(t, err, source.ErrNeedsYtDlp)
-	assert.Equal(t, []string{vision, ios}, f.asked())
-}
-
 func TestTheClientThatWorksGoesFirstWhileItDoes(t *testing.T) {
+	st := testenv.NewSteps(t)
 	f, r := refusing(t, vision, noPlainAudio)
 	clock := &clock{now: time.Now()}
 	r.conn.now = clock.read
+	refuse := func(client string) {
+		f.set(func(f *fakeYT) { f.bodies = map[string]string{client: noPlainAudio} })
+	}
 
+	st.Step("one odd video may be the exception")
 	video(t, r, "video000001")
-	require.Equal(t, []string{vision, ios}, f.asked())
-	video(t, r, "video000002")
-	require.Equal(t, []string{vision, ios}, f.asked(), "one video may be the exception")
-	video(t, r, "video000003")
-	assert.Equal(t, []string{ios}, f.asked(), "the second in a row moves it to the front")
-
-	clock.add(preferFor)
-	video(t, r, "video000004")
-	assert.Equal(t, []string{vision, ios}, f.asked(), "the first gets another chance")
-	video(t, r, "video000005")
-	assert.Equal(t, []string{ios}, f.asked(), "and one refusal puts it back")
-
-	f.set(func(f *fakeYT) { f.bodies = map[string]string{ios: noPlainAudio} })
-	video(t, r, "video000006")
-	assert.Equal(t, []string{ios, vision}, f.asked())
-	video(t, r, "video000007")
-	assert.Equal(t, []string{vision}, f.asked(), "the preference ends with the first refusal")
-}
-
-func TestASingleOddVideoKeepsTheOrder(t *testing.T) {
-	f, r := refusing(t, vision, noPlainAudio)
-	video(t, r, "video000001")
+	require.Equal(st, []string{vision, ios}, f.asked())
 	f.set(func(f *fakeYT) { f.bodies = nil })
 	video(t, r, "video000002")
-	f.set(func(f *fakeYT) { f.bodies = map[string]string{vision: noPlainAudio} })
+	refuse(vision)
 	video(t, r, "video000003")
 	f.asked()
 	video(t, r, "video000004")
-	assert.Equal(t, []string{vision, ios}, f.asked())
+	require.Equal(st, []string{vision, ios}, f.asked())
+
+	st.Step("the second in a row moves the other to the front")
+	video(t, r, "video000005")
+	assert.Equal(st, []string{ios}, f.asked())
+
+	st.Step("the first gets another chance after a while, and one refusal puts it back")
+	clock.add(preferFor)
+	video(t, r, "video000006")
+	assert.Equal(st, []string{vision, ios}, f.asked())
+	video(t, r, "video000007")
+	assert.Equal(st, []string{ios}, f.asked())
+
+	st.Step("the preference ends with the first refusal")
+	refuse(ios)
+	video(t, r, "video000008")
+	assert.Equal(st, []string{ios, vision}, f.asked())
+	video(t, r, "video000009")
+	assert.Equal(st, []string{vision}, f.asked())
 }
 
 func TestCheckTriesEveryWayOnce(t *testing.T) {

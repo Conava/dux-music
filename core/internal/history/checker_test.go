@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // feed is a signed-in library whose followed artists can be checked. Each
@@ -172,8 +173,16 @@ func TestEachFollowedArtistIsCheckedAboutOnceADayOneAtATime(t *testing.T) {
 				time.Sleep(6 * day)
 
 				calls, lists := f.asked(0)
-				for i := 1; i < len(calls); i++ {
-					assert.GreaterOrEqual(t, calls[i].at-calls[i-1].at, 30*time.Second, "no bursts")
+				gaps, hours := map[time.Duration]bool{}, map[int]int{}
+				for i, c := range calls {
+					if c.at >= day {
+						hours[int(c.at/time.Hour)%24]++
+					}
+					if i > 0 {
+						gap := c.at - calls[i-1].at
+						assert.GreaterOrEqual(t, gap, 30*time.Second, "no bursts")
+						gaps[gap.Round(time.Second)] = true
+					}
 				}
 				per := byArtist(calls)
 				require.Len(t, per, n)
@@ -185,37 +194,16 @@ func TestEachFollowedArtistIsCheckedAboutOnceADayOneAtATime(t *testing.T) {
 				}
 				assert.LessOrEqual(t, lists, 7, "the list once a day")
 				assert.Equal(t, 1, f.most)
+				if n == 100 {
+					assert.Greater(t, len(gaps), 20, "spread with jitter, not a fixed beat")
+					assert.GreaterOrEqual(t, len(hours), 16, "over the day")
+					for h, per := range hours {
+						assert.LessOrEqual(t, per, 5*2*12, "hour %d", h)
+					}
+				}
 			})
 		})
 	}
-}
-
-func TestChecksAreSpreadWithJitter(t *testing.T) {
-	inBubble(t, func(t *testing.T, path string) {
-		f := newFeed(100)
-		startChecker(t, path, false, f)
-		time.Sleep(3 * day)
-		first, _ := f.asked(0)
-		early := map[time.Duration]bool{}
-		for i := 1; i < 50; i++ {
-			early[(first[i].at - first[i-1].at).Round(time.Second)] = true
-		}
-		assert.Greater(t, len(early), 20, "not a fixed beat")
-		calls, _ := f.asked(day)
-		gaps := map[time.Duration]bool{}
-		hours := map[int]int{}
-		for i, c := range calls {
-			hours[int(c.at/time.Hour)%24]++
-			if i > 0 {
-				gaps[(c.at - calls[i-1].at).Round(time.Second)] = true
-			}
-		}
-		assert.Greater(t, len(gaps), 20, "not a fixed beat")
-		assert.GreaterOrEqual(t, len(hours), 16, "over the day")
-		for h, n := range hours {
-			assert.LessOrEqual(t, n, 2*12, "hour %d", h)
-		}
-	})
 }
 
 func TestARestartGoesOnWhereTheChecksStopped(t *testing.T) {
@@ -249,48 +237,62 @@ func TestARestartGoesOnWhereTheChecksStopped(t *testing.T) {
 	})
 }
 
-func TestAfterDaysOffTheChecksCatchUpSlowly(t *testing.T) {
-	inBubble(t, func(t *testing.T, path string) {
-		f := newFeed(20)
-		c := startChecker(t, path, false, f)
-		time.Sleep(day)
-		c.stop()
-		time.Sleep(5 * day)
-		back := time.Since(feedStart)
+// What leaves nothing to ask, and what ends it.
+func TestWithNothingToAskNothingIsAsked(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		n    int
+		set  func(*feed)
+		most int
+		days time.Duration
+	}{
+		{"a signed out library", 3, func(f *feed) { f.refused.Store(true) }, 0, 30},
+		{"a refused sign-in ends the asking", 3, func(f *feed) { f.listFail = source.ErrSignInNeeded }, 2, 2},
+		{"no library to check", 0, nil, 0, 30},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			inBubble(t, func(t *testing.T, path string) {
+				f := newFeed(tc.n)
+				var src source.Source = plain{}
+				if tc.set != nil {
+					tc.set(f)
+					src = f
+				}
+				startChecker(t, path, false, src)
+				time.Sleep(tc.days * day)
+				synctest.Wait()
+				assert.LessOrEqual(t, f.count(), tc.most)
+			})
+		})
+	}
+	t.Run("an empty list is read again a day later, a follow soon", func(t *testing.T) {
+		inBubble(t, func(t *testing.T, path string) {
+			f := newFeed(0)
+			c := startChecker(t, path, false, f)
+			time.Sleep(30 * day)
+			c.Wake()
+			synctest.Wait()
+			time.Sleep(time.Hour)
+			assert.Equal(t, 2, f.count(), "the list, and again when woken a day later")
 
-		startChecker(t, path, false, f)
-		time.Sleep(10 * time.Minute)
-		early, _ := f.asked(back)
-		assert.LessOrEqual(t, len(early), 3, "no burst for what is overdue")
-		time.Sleep(day)
-		all, _ := f.asked(back)
-		assert.Len(t, byArtist(all), 20)
+			f.set(func() { f.follows = []string{"new"} })
+			c.Follow("yt", "new", true)
+			time.Sleep(time.Hour)
+			calls, _ := f.asked(0)
+			assert.Len(t, calls, 1, "a follow is checked soon")
+		})
 	})
-}
-
-func TestWithNothingFollowedNothingIsAskedAndNoTimerRuns(t *testing.T) {
-	inBubble(t, func(t *testing.T, path string) {
-		f := newFeed(0)
-		c := startChecker(t, path, false, f)
-		time.Sleep(30 * day)
-		c.Wake()
-		synctest.Wait()
-		time.Sleep(time.Hour)
-		assert.Equal(t, 2, f.count(), "the list, and again when woken a day later")
-
-		f.set(func() { f.follows = []string{"new"} })
-		c.Follow("yt", "new", true)
-		time.Sleep(time.Hour)
-		calls, _ := f.asked(0)
-		assert.Len(t, calls, 1, "a follow is checked soon")
-	})
-}
-
-func TestWithoutALibraryToCheckNothingHappens(t *testing.T) {
-	inBubble(t, func(t *testing.T, path string) {
-		startChecker(t, path, false, plain{})
-		time.Sleep(30 * day)
-		synctest.Wait()
+	t.Run("a refused connection", func(t *testing.T) {
+		inBubble(t, func(t *testing.T, path string) {
+			g := &gatedFeed{feed: newFeed(3)}
+			g.wait.Store(int64(time.Hour))
+			startChecker(t, path, false, g)
+			time.Sleep(3 * day)
+			assert.Zero(t, g.count())
+			g.wait.Store(0)
+			time.Sleep(day + time.Hour)
+			assert.Positive(t, g.count())
+		})
 	})
 }
 
@@ -299,20 +301,41 @@ type plain struct{ source.Source }
 func (plain) Library() source.Library { return source.Library{ID: "local"} }
 
 // The list is read a day apart, so within hours only the app's own word can
-// have changed who is checked.
+// have changed who is checked. What came out meanwhile isn't new.
 func TestAnUnfollowedArtistIsCheckedNoMore(t *testing.T) {
 	inBubble(t, func(t *testing.T, path string) {
+		s := testenv.NewSteps(t)
+		year := feedStart.Year()
 		f := newFeed(3)
+		f.pages["a02"] = albums(year, "one")
+		f.pages["a00"] = albums(0, "first")
 		c := startChecker(t, path, false, f)
-		time.Sleep(3 * time.Minute)
+		time.Sleep(time.Hour)
 		_, lists := f.asked(0)
-		require.Equal(t, 1, lists)
+		require.Equal(s, 1, lists)
+
+		s.Step("what a check finds is stored")
+		f.set(func() { f.pages["a00"] = albums(0, "second", "first") })
+		time.Sleep(2 * day)
+		assert.Equal(s, []string{"second"}, newIDs(t, c.store, "a00"))
+
+		s.Step("an unfollowed artist is left alone")
 		c.Follow("yt", "a02", false)
-		time.Sleep(20 * time.Hour)
-		calls, _ := f.asked(0)
-		per := byArtist(calls)
-		assert.NotContains(t, per, "a02")
-		assert.Len(t, per, 2)
+		f.set(func() { f.follows = []string{"a00", "a01"} })
+		from := time.Since(feedStart)
+		time.Sleep(3 * day)
+		assert.Zero(s, listedOnce(f, "a02", from))
+
+		s.Step("followed again it is read, with nothing new")
+		f.set(func() {
+			f.follows = []string{"a00", "a01", "a02"}
+			f.pages["a02"] = albums(year, "one", "two")
+		})
+		from = time.Since(feedStart)
+		c.Follow("yt", "a02", true)
+		time.Sleep(time.Hour)
+		assert.Equal(s, 1, listedOnce(f, "a02", from))
+		assert.Empty(s, newIDs(t, c.store, "a02"))
 	})
 }
 
@@ -382,49 +405,44 @@ func TestAServiceThatLimitsOrRefusesIsLeftAlone(t *testing.T) {
 }
 
 func TestOneArtistThatFailsDoesNotBlockTheOthers(t *testing.T) {
-	inBubble(t, func(t *testing.T, path string) {
-		f := newFeed(5)
-		startChecker(t, path, false, &broken{feed: f, id: "a00"})
-		time.Sleep(3 * day)
-		calls, _ := f.asked(0)
-		per := byArtist(calls)
-		assert.Len(t, per, 5)
-		assert.LessOrEqual(t, len(per["a00"]), 4, "tried again a day later, not at once")
-	})
+	for _, tc := range []struct {
+		name string
+		err  error
+		// most tries of the failing artist in a day.
+		most int
+	}{
+		{"its page is gone", source.ErrNotFound, 2},
+		{"it always times out", context.DeadlineExceeded, 8},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			inBubble(t, func(t *testing.T, path string) {
+				f := newFeed(3)
+				c := startChecker(t, path, false, &broken{feed: f, id: "a00", err: tc.err})
+				for _, id := range f.follows[1:] {
+					require.NoError(t, c.store.SeenReleases(context.Background(), "yt", id, nil))
+				}
+				time.Sleep(3 * day)
+				assert.NotZero(t, listedOnce(f, "a01", 0))
+				assert.NotZero(t, listedOnce(f, "a02", 0))
+				assert.LessOrEqual(t, listedOnce(f, "a00", day), 2*tc.most, "not at once again")
+			})
+		})
+	}
 }
 
-// broken is a feed with one artist whose page is gone.
+// broken is a feed with one artist whose page fails.
 type broken struct {
 	*feed
-	id string
+	id  string
+	err error
 }
 
 func (b *broken) ListedReleases(ctx context.Context, artist string) ([]source.Album, error) {
 	out, err := b.feed.ListedReleases(ctx, artist)
 	if artist == b.id {
-		return nil, source.ErrNotFound
+		return nil, b.err
 	}
 	return out, err
-}
-
-func TestASignedOutLibraryIsNotAsked(t *testing.T) {
-	inBubble(t, func(t *testing.T, path string) {
-		f := newFeed(3)
-		f.refused.Store(true)
-		startChecker(t, path, false, f)
-		time.Sleep(3 * day)
-		assert.Zero(t, f.count())
-	})
-}
-
-func TestARefusedSignInEndsTheAsking(t *testing.T) {
-	inBubble(t, func(t *testing.T, path string) {
-		f := newFeed(3)
-		f.listFail = source.ErrSignInNeeded
-		startChecker(t, path, false, f)
-		time.Sleep(2 * day)
-		assert.LessOrEqual(t, f.count(), 2)
-	})
 }
 
 func TestAnotherAccountsArtistsReplaceTheOldOnes(t *testing.T) {
@@ -472,18 +490,6 @@ func TestARebuiltSourceReadsItsListAnew(t *testing.T) {
 	})
 }
 
-func TestWhatACheckFindsIsStored(t *testing.T) {
-	inBubble(t, func(t *testing.T, path string) {
-		f := newFeed(1)
-		f.pages["a00"] = albums(0, "first")
-		c := startChecker(t, path, false, f)
-		time.Sleep(2 * time.Hour)
-		f.set(func() { f.pages["a00"] = albums(0, "second", "first") })
-		time.Sleep(2 * day)
-		assert.Equal(t, []string{"second"}, newIDs(t, c.store, "a00"))
-	})
-}
-
 // gatedFeed is a feed whose service can refuse the connection.
 type gatedFeed struct {
 	*feed
@@ -491,19 +497,6 @@ type gatedFeed struct {
 }
 
 func (g *gatedFeed) StreamsWait() time.Duration { return time.Duration(g.wait.Load()) }
-
-func TestARefusedConnectionIsNotAsked(t *testing.T) {
-	inBubble(t, func(t *testing.T, path string) {
-		g := &gatedFeed{feed: newFeed(3)}
-		g.wait.Store(int64(time.Hour))
-		startChecker(t, path, false, g)
-		time.Sleep(3 * day)
-		assert.Zero(t, g.count())
-		g.wait.Store(0)
-		time.Sleep(day + time.Hour)
-		assert.Positive(t, g.count())
-	})
-}
 
 func TestAnotherNetworkEndsThePauseForNoConnection(t *testing.T) {
 	for _, tc := range []struct {

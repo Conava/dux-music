@@ -36,58 +36,91 @@ func TestDiscoverySearchShowsTheWholeCatalog(t *testing.T) {
 	assert.Equal(t, discIDs(res.Tracks, discTrackID), discIDs(rem.tracks, discTrackID), "every parsed track is discRemembered")
 	assert.Equal(t, 1, f.count("search daft punk"))
 
+	asked := f.count("music/get_queue")
 	cut, err := d.CatalogSearch(t.Context(), "daft punk", 1)
 	require.NoError(t, err)
 	assert.Len(t, cut.Artists, 1)
 	assert.Len(t, cut.Albums, 1)
 	assert.Len(t, cut.Tracks, 1)
 	assert.Equal(t, 2, f.count("search daft punk"), "search is never cached")
+	require.NotZero(t, cut.Tracks[0].Duration)
+	assert.Equal(t, asked, f.count("music/get_queue"), "no length is missing")
 }
 
-func TestDiscoverySearchKeepsUploadsAndLeavesOfficialVideosAndPodcastsOut(t *testing.T) {
-	base := discFixture(t, "search-all.json")
-	for kind, kept := range map[string]bool{"MUSIC_VIDEO_TYPE_OMV": false, "MUSIC_VIDEO_TYPE_UGC": true, "MUSIC_VIDEO_TYPE_PODCAST_EPISODE": false} {
-		d, _, _ := newTestDiscovery(t, map[string]string{"search q": strings.ReplaceAll(base, "MUSIC_VIDEO_TYPE_ATV", kind)})
-		res, err := d.CatalogSearch(t.Context(), "q", 10)
-		require.NoError(t, err)
-		assert.Equal(t, kept, len(res.Tracks) > 0, kind)
-		assert.NotEmpty(t, res.Albums, kind)
-	}
-}
-
-func TestDiscoverySearchTopCardCanBeAVideo(t *testing.T) {
+// What the search takes from the rows it is given.
+func TestDiscoverySearchReadsEachKindOfRow(t *testing.T) {
 	card := `{"musicCardShelfRenderer":{"title":{"runs":[{"text":"DITZKICKZ - RING MY BELL","navigationEndpoint":{"watchEndpoint":{"videoId":"Zgsy_2Tgl1s","watchEndpointMusicSupportedConfigs":{"watchEndpointMusicConfig":{"musicVideoType":"MUSIC_VIDEO_TYPE_UGC"}}}}}]},
 	"subtitle":{"runs":[{"text":"Video"},{"text":" \u2022 "},{"text":"DITZKICKZ","navigationEndpoint":{"browseEndpoint":{"browseId":"UCJmzc5-R03VCLwd0Ygi3CNg","browseEndpointContextSupportedConfigs":{"browseEndpointContextMusicConfig":{"pageType":"MUSIC_PAGE_TYPE_USER_CHANNEL"}}}}},{"text":" \u2022 "},{"text":"47K views"},{"text":" \u2022 "},{"text":"2:16"}]}}}`
-	body := `{"contents":{"tabbedSearchResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[` + card + `]}}}}]}}}`
-	d, _, _ := newTestDiscovery(t, map[string]string{"search q": body})
-
-	res, err := d.CatalogSearch(t.Context(), "q", 10)
-	require.NoError(t, err)
-
-	require.Len(t, res.Tracks, 1)
-	assert.Equal(t, "Zgsy_2Tgl1s", res.Tracks[0].ID)
-	assert.Equal(t, "DITZKICKZ", res.Tracks[0].Artist)
-	assert.InDelta(t, 136, res.Tracks[0].Duration, 0.5)
-}
-
-func TestDiscoverySearchReadsPlaylists(t *testing.T) {
-	row := `{"musicResponsiveListItemRenderer":{"thumbnail":{"musicThumbnailRenderer":{"thumbnail":{"thumbnails":[{"url":"https://lh3.googleusercontent.com/abc=w60-h60","width":60,"height":60}]}}},
+	cardBody := `{"contents":{"tabbedSearchResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[` + card + `]}}}}]}}}`
+	listRow := `{"musicResponsiveListItemRenderer":{"thumbnail":{"musicThumbnailRenderer":{"thumbnail":{"thumbnails":[{"url":"https://lh3.googleusercontent.com/abc=w60-h60","width":60,"height":60}]}}},
 	"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Chill mix"}]}}},
 	{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Playlist"},{"text":" \u2022 "},{"text":"Someone"},{"text":" \u2022 "},{"text":"40 songs"}]}}}],
 	"navigationEndpoint":{"browseEndpoint":{"browseId":"VLPLabc123","browseEndpointContextSupportedConfigs":{"browseEndpointContextMusicConfig":{"pageType":"MUSIC_PAGE_TYPE_PLAYLIST"}}}}}}`
-	body := `{"contents":{"tabbedSearchResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[{"itemSectionRenderer":{"contents":[` + row + `]}}]}}}}]}}}`
-	d, _, _ := newTestDiscovery(t, map[string]string{"search mix": body})
-
-	res, err := d.CatalogSearch(t.Context(), "mix", 10)
-	require.NoError(t, err)
-
-	require.Len(t, res.Playlists, 1)
-	p := res.Playlists[0]
-	assert.Equal(t, "PLabc123", p.ID)
-	assert.Equal(t, "Chill mix", p.Name)
-	assert.Equal(t, "Someone", p.Owner)
-	assert.Equal(t, "yt", p.Library)
-	assert.True(t, p.ReadOnly)
+	listBody := `{"contents":{"tabbedSearchResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[{"itemSectionRenderer":{"contents":[` + listRow + `]}}]}}}}]}}}`
+	row := func(id, title, byline string) string {
+		return `{"musicResponsiveListItemRenderer":{"flexColumns":[` +
+			`{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"` + title + `","navigationEndpoint":{"watchEndpoint":{"videoId":"` + id + `","watchEndpointMusicSupportedConfigs":{"watchEndpointMusicConfig":{"musicVideoType":"MUSIC_VIDEO_TYPE_ATV"}}}}}]}}},` +
+			`{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[` + byline + `]}}}]}}`
+	}
+	artist := `{"text":"Yoshiko","navigationEndpoint":{"browseEndpoint":{"browseId":"UCaaaaaaaaaaaaaaaaaaaaaa","browseEndpointContextSupportedConfigs":{"browseEndpointContextMusicConfig":{"pageType":"MUSIC_PAGE_TYPE_ARTIST"}}}}}`
+	rows := row("AAAAAAAAAAA", "Known", `{"text":"Song"},{"text":" • "},`+artist+`,{"text":" • "},{"text":"2:28"}`) + "," +
+		row("BBBBBBBBBBB", "Pop it", `{"text":"Song"},{"text":" • "},`+artist) + "," +
+		row("CCCCCCCCCCC", "Outro", `{"text":"Song"},{"text":" • "},`+artist)
+	search := `{"contents":{"tabbedSearchResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[{"musicShelfRenderer":{"contents":[` + rows + `]}}]}}}}]}}}`
+	panel := func(id, length string) string {
+		return `{"playlistPanelVideoRenderer":{"videoId":"` + id + `","lengthText":{"runs":[{"text":"` + length + `"}]}}}`
+	}
+	queue := `{"queueDatas":[{"content":` + panel("BBBBBBBBBBB", "3:18") + `}]}`
+	base := discFixture(t, "search-all.json")
+	of := func(kind string) string { return strings.ReplaceAll(base, "MUSIC_VIDEO_TYPE_ATV", kind) }
+	for name, tt := range map[string]struct {
+		body, queue string
+		check       func(t *testing.T, res source.CatalogResult)
+	}{
+		"official videos are left out": {body: of("MUSIC_VIDEO_TYPE_OMV"), check: func(t *testing.T, res source.CatalogResult) {
+			assert.Empty(t, res.Tracks)
+			assert.NotEmpty(t, res.Albums)
+		}},
+		"podcasts are left out": {body: of("MUSIC_VIDEO_TYPE_PODCAST_EPISODE"), check: func(t *testing.T, res source.CatalogResult) {
+			assert.Empty(t, res.Tracks)
+			assert.NotEmpty(t, res.Albums)
+		}},
+		"uploads are kept": {body: of("MUSIC_VIDEO_TYPE_UGC"), check: func(t *testing.T, res source.CatalogResult) {
+			assert.NotEmpty(t, res.Tracks)
+		}},
+		"the top card can be a video": {body: cardBody, check: func(t *testing.T, res source.CatalogResult) {
+			require.Len(t, res.Tracks, 1)
+			assert.Equal(t, "Zgsy_2Tgl1s", res.Tracks[0].ID)
+			assert.Equal(t, "DITZKICKZ", res.Tracks[0].Artist)
+			assert.InDelta(t, 136, res.Tracks[0].Duration, 0.5)
+		}},
+		"a playlist row": {body: listBody, check: func(t *testing.T, res source.CatalogResult) {
+			require.Len(t, res.Playlists, 1)
+			p := res.Playlists[0]
+			assert.Equal(t, []any{"PLabc123", "Chill mix", "Someone", "yt", true}, []any{p.ID, p.Name, p.Owner, p.Library, p.ReadOnly})
+		}},
+		"lengths the list leaves out are asked for in one request": {body: search, queue: queue, check: func(t *testing.T, res source.CatalogResult) {
+			got := map[string]float64{}
+			for _, tr := range res.Tracks {
+				got[tr.ID] = tr.Duration
+			}
+			assert.Equal(t, map[string]float64{"AAAAAAAAAAA": 148, "BBBBBBBBBBB": 198, "CCCCCCCCCCC": 0}, got)
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			routes := map[string]string{"search q": tt.body}
+			if tt.queue != "" {
+				routes["music/get_queue"] = tt.queue
+			}
+			d, f, _ := newTestDiscovery(t, routes)
+			res, err := d.CatalogSearch(t.Context(), "q", 10)
+			require.NoError(t, err)
+			tt.check(t, res)
+			if tt.queue != "" {
+				assert.Equal(t, 1, f.count("music/get_queue"))
+			}
+		})
+	}
 }
 
 func TestSearchPageCursorsAreCheckedAndEndTheList(t *testing.T) {
@@ -126,6 +159,35 @@ func TestSearchPageCursorsAreCheckedAndEndTheList(t *testing.T) {
 		require.NoError(t, err)
 		assert.NotEmpty(t, p.Tracks)
 		assert.Empty(t, p.Cursor)
+	})
+	t.Run("the cursor is sent without the session", func(t *testing.T) {
+		var cookie, body string
+		var signed bool
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			cookie = r.Header.Get("Cookie") + r.Header.Get("Authorization")
+			signed = strings.Contains(cookie, "SAPISID") || strings.Contains(cookie, "SAPISIDHASH")
+			b, _ := io.ReadAll(r.Body)
+			body = string(b)
+			_, _ = w.Write([]byte(discFixture(t, "search-songs-cont.json")))
+		}))
+		t.Cleanup(srv.Close)
+		c, err := innertube.New(innertube.Options{Base: srv.URL, Cookies: "SAPISID=x; __Secure-3PAPISID=x", Rate: testRate})
+		require.NoError(t, err)
+		require.True(t, c.SignedIn())
+		d := newDiscovery(c, func([]source.Track) {})
+		d.library = "yt"
+
+		_, err = d.CatalogSearchPage(t.Context(), "q", source.CatalogTracks, "tok-en_1%3D")
+		require.NoError(t, err)
+		assert.False(t, signed, "the session never goes with a search: %q", cookie)
+		assert.Contains(t, body, `"continuation":"tok-en_1%3D"`)
+	})
+	t.Run("rows of other kinds and videos are dropped", func(t *testing.T) {
+		base := discFixture(t, "search-songs-cont.json")
+		d, _, _ := newTestDiscovery(t, map[string]string{"search": strings.ReplaceAll(base, "MUSIC_VIDEO_TYPE_ATV", "MUSIC_VIDEO_TYPE_OMV")})
+		p, err := d.CatalogSearchPage(t.Context(), "q", source.CatalogTracks, "abc")
+		require.NoError(t, err)
+		assert.Empty(t, p.Tracks)
 	})
 }
 
@@ -199,78 +261,10 @@ func TestCatalogSearchPagesListTheirKindAndContinue(t *testing.T) {
 	}
 }
 
-func TestCatalogSearchPageSendsNoCookiesAndTheCursor(t *testing.T) {
-	var cookie, body string
-	var signed bool
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		cookie = r.Header.Get("Cookie") + r.Header.Get("Authorization")
-		signed = strings.Contains(cookie, "SAPISID") || strings.Contains(cookie, "SAPISIDHASH")
-		b, _ := io.ReadAll(r.Body)
-		body = string(b)
-		_, _ = w.Write([]byte(discFixture(t, "search-songs-cont.json")))
-	}))
-	t.Cleanup(srv.Close)
-	c, err := innertube.New(innertube.Options{Base: srv.URL, Cookies: "SAPISID=x; __Secure-3PAPISID=x", Rate: testRate})
-	require.NoError(t, err)
-	require.True(t, c.SignedIn())
-	d := newDiscovery(c, func([]source.Track) {})
-	d.library = "yt"
-
-	_, err = d.CatalogSearchPage(t.Context(), "q", source.CatalogTracks, "tok-en_1%3D")
-	require.NoError(t, err)
-	assert.False(t, signed, "the session never goes with a search: %q", cookie)
-	assert.Contains(t, body, `"continuation":"tok-en_1%3D"`)
-}
-
-func TestCatalogSearchPageDropsRowsOfOtherKindsAndVideos(t *testing.T) {
-	base := discFixture(t, "search-songs-cont.json")
-	d, _, _ := newTestDiscovery(t, map[string]string{"search": strings.ReplaceAll(base, "MUSIC_VIDEO_TYPE_ATV", "MUSIC_VIDEO_TYPE_OMV")})
-	p, err := d.CatalogSearchPage(t.Context(), "q", source.CatalogTracks, "abc")
-	require.NoError(t, err)
-	assert.Empty(t, p.Tracks)
-}
-
 func albumTypes(albums []source.Album) map[string]int {
 	n := map[string]int{}
 	for _, a := range albums {
 		n[a.ReleaseType]++
 	}
 	return n
-}
-
-func TestDiscoverySearchFillsLengthsTheListLeavesOut(t *testing.T) {
-	row := func(id, title, byline string) string {
-		return `{"musicResponsiveListItemRenderer":{"flexColumns":[` +
-			`{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"` + title + `","navigationEndpoint":{"watchEndpoint":{"videoId":"` + id + `","watchEndpointMusicSupportedConfigs":{"watchEndpointMusicConfig":{"musicVideoType":"MUSIC_VIDEO_TYPE_ATV"}}}}}]}}},` +
-			`{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[` + byline + `]}}}]}}`
-	}
-	artist := `{"text":"Yoshiko","navigationEndpoint":{"browseEndpoint":{"browseId":"UCaaaaaaaaaaaaaaaaaaaaaa","browseEndpointContextSupportedConfigs":{"browseEndpointContextMusicConfig":{"pageType":"MUSIC_PAGE_TYPE_ARTIST"}}}}}`
-	rows := row("AAAAAAAAAAA", "Known", `{"text":"Song"},{"text":" • "},`+artist+`,{"text":" • "},{"text":"2:28"}`) + "," +
-		row("BBBBBBBBBBB", "Pop it", `{"text":"Song"},{"text":" • "},`+artist) + "," +
-		row("CCCCCCCCCCC", "Outro", `{"text":"Song"},{"text":" • "},`+artist)
-	search := `{"contents":{"tabbedSearchResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[{"musicShelfRenderer":{"contents":[` + rows + `]}}]}}}}]}}}`
-	panel := func(id, length string) string {
-		return `{"playlistPanelVideoRenderer":{"videoId":"` + id + `","lengthText":{"runs":[{"text":"` + length + `"}]}}}`
-	}
-	queue := `{"queueDatas":[{"content":` + panel("BBBBBBBBBBB", "3:18") + `}]}`
-	d, f, _ := newTestDiscovery(t, map[string]string{"search q": search, "music/get_queue": queue})
-
-	res, err := d.CatalogSearch(t.Context(), "q", 10)
-	require.NoError(t, err)
-
-	got := map[string]float64{}
-	for _, tr := range res.Tracks {
-		got[tr.ID] = tr.Duration
-	}
-	assert.Equal(t, map[string]float64{"AAAAAAAAAAA": 148, "BBBBBBBBBBB": 198, "CCCCCCCCCCC": 0}, got, "only the tracks without a length are asked for")
-	assert.Equal(t, 1, f.count("music/get_queue"), "one request for all of them")
-}
-
-func TestDiscoverySearchSkipsTheLengthRequestWhenNoneIsMissing(t *testing.T) {
-	d, f, _ := newTestDiscovery(t, map[string]string{"search q": discFixture(t, "search-all.json")})
-	res, err := d.CatalogSearch(t.Context(), "q", 1)
-	require.NoError(t, err)
-	require.Len(t, res.Tracks, 1)
-	require.NotZero(t, res.Tracks[0].Duration)
-	assert.Zero(t, f.count("music/get_queue"))
 }

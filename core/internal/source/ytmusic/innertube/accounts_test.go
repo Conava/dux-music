@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestAccountsReadAPersonAndTheirBrandAccount(t *testing.T) {
+func TestAccountsReadTheSwitcher(t *testing.T) {
 	data := fixtureBytes(t, "accounts-list.json")
 	var path string
 	var body map[string]any
@@ -37,9 +37,9 @@ func TestAccountsReadAPersonAndTheirBrandAccount(t *testing.T) {
 		Photo: "https://lh3.googleusercontent.com/fixture-c", gaia: "100000000000000000010"}, got[0])
 	assert.Equal(t, AccountChoice{Identity: Identity{PageID: "100000000000000000099"}, Name: "Test Brand", Handle: "@testbrand",
 		Photo: "https://lh3.googleusercontent.com/fixture-d", gaia: "100000000000000000010"}, got[1])
-}
-
-func TestAccountsListsOnlyEntriesThatNameAnAccount(t *testing.T) {
+	assert.NotEqual(t, got[0].Key(), got[1].Key(), "a brand account is told from its person")
+	named := AccountChoice{Name: "A", Email: "a@example.com"}
+	assert.NotEqual(t, named.Key(), AccountChoice{Name: "A", Email: "b@example.com"}.Key(), "without the service's id, by what is shown")
 	t.Run("an item without a name or a usable token is left out", func(t *testing.T) {
 		c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte(`{"responseContext":{"serviceTrackingParams":[{"service":"GFEEDBACK","params":[{"key":"logged_in","value":"1"}]}]},"a":{"accountItem":{"accountByline":{"simpleText":"x@example.com"}}},"b":{"accountItem":{"accountName":{"simpleText":"Ok"},"serviceEndpoint":{"selectActiveIdentityEndpoint":{"supportedTokens":[{"pageIdToken":{"pageId":"bad id!"}},{"accountSigninToken":{"signinUrl":"/signin?authuser=99"}}]}}}}}`))
@@ -67,38 +67,6 @@ func TestAccountsListsOnlyEntriesThatNameAnAccount(t *testing.T) {
 		got, err := c.Accounts(context.Background())
 		require.NoError(t, err)
 		assert.Equal(t, []AccountChoice{{Name: "Current"}, {Identity: Identity{AuthUser: 1}, Name: "Second"}}, got)
-	})
-}
-
-func TestIdentityIsSentOnEveryRequestAndNoPageWithoutAPageID(t *testing.T) {
-	t.Run("a brand account sends its index and page", func(t *testing.T) {
-		var got *http.Request
-		var body map[string]any
-		c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			got = r
-			_ = json.NewDecoder(r.Body).Decode(&body)
-			_, _ = w.Write([]byte(loggedIn))
-		}), Options{Identity: Identity{AuthUser: 2, PageID: "123"}})
-
-		_, err := c.Browse(context.Background(), "FEmusic_liked_videos", "")
-		require.NoError(t, err)
-
-		assert.Equal(t, "2", got.Header.Get("X-Goog-AuthUser"))
-		assert.Equal(t, "123", got.Header.Get("X-Goog-PageId"))
-		assert.Equal(t, "123", Node{body}.Get("context", "user", "onBehalfOfUser").Str())
-	})
-	t.Run("without a page id no page is named", func(t *testing.T) {
-		var got *http.Request
-		var body map[string]any
-		c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			got = r
-			_ = json.NewDecoder(r.Body).Decode(&body)
-			_, _ = w.Write([]byte(loggedIn))
-		}), Options{})
-		_, err := c.Browse(context.Background(), "FEmusic_home", "")
-		require.NoError(t, err)
-		assert.Empty(t, got.Header.Values("X-Goog-PageId"))
-		assert.False(t, Node{body}.Get("context", "user").Get("onBehalfOfUser").Has())
 	})
 }
 

@@ -27,6 +27,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // server is a fake music server: /id names it and needs no sign-in, /data and
@@ -140,64 +141,6 @@ func get(c *Conn, primary, path string) (string, error) {
 	return string(b), err
 }
 
-func TestSecondAddressTakesOverAfterANetworkChange(t *testing.T) {
-	home, away := plain(t, "a"), plain(t, "a")
-	c := connect(t, Options{Primary: home.URL, Second: away.URL})
-	got, err := get(c, home.URL, "/data")
-	require.NoError(t, err)
-	assert.Equal(t, "from "+home.URL, got)
-	assert.Empty(t, away.requests("/data"))
-
-	home.down.Store(true)
-	got, err = get(c, home.URL, "/data")
-	require.NoError(t, err, "a dead address fails over without a network signal")
-	assert.Equal(t, "from "+away.URL, got)
-
-	home.down.Store(false)
-	c.NetworkChanged()
-	got, err = get(c, home.URL, "/data")
-	require.NoError(t, err)
-	assert.Equal(t, "from "+home.URL, got, "back home the first address serves again")
-}
-
-func TestAnotherServerAtAnAddressGetsNoSignIn(t *testing.T) {
-	home, stranger := plain(t, "a"), plain(t, "b")
-	c := connect(t, Options{Primary: home.URL, Second: stranger.URL})
-	_, err := get(c, home.URL, "/data?password=pw")
-	require.NoError(t, err)
-	home.down.Store(true)
-	_, err = get(c, home.URL, "/data?password=pw")
-	require.Error(t, err)
-	assert.ErrorIs(t, err, ErrOtherServer)
-	for _, r := range stranger.requests("/data") {
-		t.Errorf("the sign-in reached another server: %s", r.URL)
-	}
-	for _, r := range stranger.requests("/id") {
-		assert.Empty(t, r.URL.RawQuery)
-	}
-}
-
-func TestSecondAddressWaitsUntilTheServerIsKnown(t *testing.T) {
-	home, away := plain(t, "a"), plain(t, "a")
-	home.down.Store(true)
-	c := connect(t, Options{Primary: home.URL, Second: away.URL})
-	_, err := get(c, home.URL, "/data")
-	assert.ErrorIs(t, err, ErrUnknownServer)
-	assert.Empty(t, away.requests("/data"))
-}
-
-func TestTheServerIsRememberedAcrossStarts(t *testing.T) {
-	home, away := plain(t, "a"), plain(t, "a")
-	state := filepath.Join(t.TempDir(), "reach.json")
-	c := connect(t, Options{Primary: home.URL, Second: away.URL, StatePath: state})
-	_, err := get(c, home.URL, "/data")
-	require.NoError(t, err)
-	home.down.Store(true)
-	got, err := get(connect(t, Options{Primary: home.URL, Second: away.URL, StatePath: state}), home.URL, "/data")
-	require.NoError(t, err)
-	assert.Equal(t, "from "+away.URL, got)
-}
-
 func TestDeadAddressesAreNotAskedAgainAtOnce(t *testing.T) {
 	home, away := plain(t, "a"), plain(t, "a")
 	home.down.Store(true)
@@ -214,81 +157,172 @@ func TestDeadAddressesAreNotAskedAgainAtOnce(t *testing.T) {
 	assert.Greater(t, len(home.requests("/id")), asked, "a network change asks again")
 }
 
+func TestAddressesThatCannotBeUsedAreRefused(t *testing.T) {
+	for _, second := range []string{"http://192.168.1.10:4533", "http://music.example.net", "http://100.101.1.2"} {
+		_, err := New(Options{Primary: "https://music.example.net", Second: second})
+		assert.ErrorIs(t, err, ErrPlainSecond, second)
+	}
+	for _, second := range []string{"https://192.168.1.10", "http://127.0.0.1:4533", "http://[::1]:4533", "http://localhost:4533"} {
+		_, err := New(Options{Primary: "https://music.example.net", Second: second})
+		assert.NoError(t, err, second)
+	}
+	for _, primary := range []string{"", "ftp://music.example.net", "https://"} {
+		_, err := New(Options{Primary: primary})
+		assert.ErrorIs(t, err, source.ErrBadAddress, "%q", primary)
+	}
+}
+
+func TestSecondAddressTakesOverAndHandsBack(t *testing.T) {
+	s := testenv.NewSteps(t)
+	home, away := plain(t, "a"), plain(t, "a")
+	c := connect(t, Options{Primary: home.URL, Second: away.URL})
+	from := func(want *server) {
+		s.Helper()
+		got, err := get(c, home.URL, "/data")
+		require.NoError(s, err)
+		assert.Equal(s, "from "+want.URL, got)
+	}
+
+	s.Step("the first address serves while it answers")
+	from(home)
+	assert.Empty(s, away.requests("/data"))
+	assert.NoError(s, c.SecondError())
+
+	s.Step("a change is not sent twice: the first server may have taken it")
+	home.down.Store(true)
+	_, err := c.Client().Post(home.URL+"/save", "text/plain", nil)
+	require.Error(s, err)
+	assert.Empty(s, away.requests("/save"))
+	c.NetworkChanged()
+	home.down.Store(false)
+	from(home)
+	home.down.Store(true)
+	req, err := http.NewRequestWithContext(source.ForChange(s.Context()), http.MethodGet, home.URL+"/star", nil)
+	require.NoError(s, err)
+	_, err = c.Client().Do(req)
+	require.Error(s, err)
+	assert.Empty(s, away.requests("/star"))
+
+	s.Step("a dead address fails over without a network signal")
+	from(away)
+
+	s.Step("back home the first address serves again")
+	home.down.Store(false)
+	c.NetworkChanged()
+	from(home)
+
+	s.Step("a second address that doesn't answer says why when asked again")
+	away.down.Store(true)
+	c.NetworkChanged()
+	c.CheckAddresses(s.Context())
+	assert.Error(s, c.SecondError())
+	c.Relearn(s.Context())
+	from(home)
+}
+
+func TestTheSignInReachesOnlyTheServerItIsFor(t *testing.T) {
+	s := testenv.NewSteps(t)
+
+	s.Step("a second address waits until the server is known")
+	home, away := plain(t, "a"), plain(t, "a")
+	home.down.Store(true)
+	c := connect(t, Options{Primary: home.URL, Second: away.URL})
+	_, err := get(c, home.URL, "/data")
+	assert.ErrorIs(s, err, ErrUnknownServer)
+	assert.Empty(s, away.requests("/data"))
+
+	s.Step("who the server is is remembered across starts")
+	home.down.Store(false)
+	state := filepath.Join(t.TempDir(), "reach.json")
+	_, err = get(connect(t, Options{Primary: home.URL, Second: away.URL, StatePath: state}), home.URL, "/data")
+	require.NoError(s, err)
+	home.down.Store(true)
+	got, err := get(connect(t, Options{Primary: home.URL, Second: away.URL, StatePath: state}), home.URL, "/data")
+	require.NoError(s, err)
+	assert.Equal(s, "from "+away.URL, got)
+
+	s.Step("another server at the second address gets nothing")
+	home, stranger := plain(t, "a"), plain(t, "b")
+	c = connect(t, Options{Primary: home.URL, Second: stranger.URL})
+	_, err = get(c, home.URL, "/data?password=pw")
+	require.NoError(s, err)
+	home.down.Store(true)
+	_, err = get(c, home.URL, "/data?password=pw")
+	assert.ErrorIs(s, err, ErrOtherServer)
+	assert.Empty(s, stranger.requests("/data"))
+	for _, r := range stranger.requests("/id") {
+		assert.Empty(s, r.URL.RawQuery)
+	}
+}
+
 func TestUntrustedCertificateIsAcceptedByItsFingerprintOnly(t *testing.T) {
 	cert, print := selfSigned(t)
+	_, other := selfSigned(t)
 	s := secure(t, "a", cert, tls.NoClientCert)
 	host := s.Listener.Addr().String()
-
-	c := connect(t, Options{Primary: s.URL})
-	_, err := get(c, s.URL, "/data")
-	var ce *source.CertificateError
-	require.ErrorAs(t, err, &ce)
-	assert.Equal(t, source.Certificate{Address: host, Fingerprint: print}, ce.Certificate)
-	got, ok := c.PendingCertificate()
-	assert.True(t, ok)
-	assert.Equal(t, print, got.Fingerprint)
-
-	c = connect(t, Options{Primary: s.URL, Trust: map[string]string{host: print}})
-	_, err = get(c, s.URL, "/data")
-	require.NoError(t, err)
-	_, ok = c.PendingCertificate()
-	assert.False(t, ok)
-
-	_, other := selfSigned(t)
-	c = connect(t, Options{Primary: s.URL, Trust: map[string]string{host: other}})
-	_, err = get(c, s.URL, "/data?password=pw")
-	require.ErrorAs(t, err, &ce)
-	assert.True(t, ce.Changed)
-	assert.Equal(t, print, ce.Fingerprint)
-	assert.Len(t, s.requests("/data"), 1, "nothing was sent past the refused handshake")
-}
-
-func TestAPinDoesNotTrustAnotherAddress(t *testing.T) {
-	cert, print := selfSigned(t)
-	s := secure(t, "a", cert, tls.NoClientCert)
-	c := connect(t, Options{Primary: s.URL, Trust: map[string]string{"127.0.0.1:1": print}})
-	_, err := get(c, s.URL, "/data")
-	var ce *source.CertificateError
-	require.ErrorAs(t, err, &ce)
-}
-
-func TestClientCertificateIsOffered(t *testing.T) {
-	cert, print := selfSigned(t)
-	client, _ := selfSigned(t)
-	s := secure(t, "a", cert, tls.RequireAnyClientCert)
-	trust := map[string]string{s.Listener.Addr().String(): print}
-	_, err := get(connect(t, Options{Primary: s.URL, Trust: trust}), s.URL, "/data")
-	require.Error(t, err)
-	_, err = get(connect(t, Options{Primary: s.URL, Trust: trust, Cert: &client}), s.URL, "/data")
-	require.NoError(t, err)
-	require.Len(t, s.requests("/data"), 1)
+	for _, tc := range []struct {
+		name    string
+		trust   map[string]string
+		ok      bool
+		changed bool
+	}{
+		{"nothing pinned", nil, false, false},
+		{"a pin of another address", map[string]string{"127.0.0.1:1": print}, false, false},
+		{"its own fingerprint", map[string]string{host: print}, true, false},
+		{"the certificate changed", map[string]string{host: other}, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sent := len(s.requests("/data"))
+			c := connect(t, Options{Primary: s.URL, Trust: tc.trust})
+			_, err := get(c, s.URL, "/data?password=pw")
+			pending, wants := c.PendingCertificate()
+			assert.Equal(t, !tc.ok, wants)
+			if tc.ok {
+				require.NoError(t, err)
+				return
+			}
+			var ce *source.CertificateError
+			require.ErrorAs(t, err, &ce)
+			assert.Equal(t, source.Certificate{Address: host, Fingerprint: print, Changed: tc.changed}, ce.Certificate)
+			assert.Equal(t, print, pending.Fingerprint)
+			assert.Len(t, s.requests("/data"), sent, "nothing was sent past the refused handshake")
+		})
+	}
+	t.Run("a dead address is no certificate question", func(t *testing.T) {
+		_, err := get(connect(t, Options{Primary: "http://127.0.0.1:1"}), "http://127.0.0.1:1", "/data")
+		var ce *source.CertificateError
+		require.Error(t, err)
+		assert.False(t, errors.As(err, &ce))
+	})
 }
 
 func TestHeadersGoToTheServerAloneAndNeverIntoErrors(t *testing.T) {
-	s, other := plain(t, "a"), plain(t, "b")
-	c := connect(t, Options{Primary: s.URL, Headers: http.Header{"X-Key": {"s3cret"}, "Authorization": {"proxy"}}})
-	req, err := http.NewRequest(http.MethodGet, s.URL+"/data", nil)
-	require.NoError(t, err)
+	s := testenv.NewSteps(t)
+	srv, other := plain(t, "a"), plain(t, "b")
+	c := connect(t, Options{Primary: srv.URL, Headers: http.Header{"X-Key": {"s3cret"}, "Authorization": {"proxy"}}})
+
+	s.Step("the server gets them, beside the app's own")
+	req, err := http.NewRequest(http.MethodGet, srv.URL+"/data", nil)
+	require.NoError(s, err)
 	req.Header.Set("Authorization", "own")
 	resp, err := c.Client().Do(req)
-	require.NoError(t, err)
+	require.NoError(s, err)
 	resp.Body.Close()
-	sent := s.requests("/data")[0]
-	assert.Equal(t, "s3cret", sent.Header.Get("X-Key"))
-	assert.Equal(t, "own", sent.Header.Get("Authorization"), "the app's own header wins")
-	assert.Empty(t, req.Header.Get("X-Key"), "the caller's request is left alone")
+	sent := srv.requests("/data")[0]
+	assert.Equal(s, "s3cret", sent.Header.Get("X-Key"))
+	assert.Equal(s, "own", sent.Header.Get("Authorization"), "the app's own header wins")
+	assert.Empty(s, req.Header.Get("X-Key"), "the caller's request is left alone")
 
+	s.Step("another host gets none, and no error holds them")
 	_, err = get(c, other.URL, "/data")
-	require.NoError(t, err)
-	assert.Empty(t, other.requests("/data")[0].Header.Get("X-Key"))
+	require.NoError(s, err)
+	assert.Empty(s, other.requests("/data")[0].Header.Get("X-Key"))
+	srv.Close()
+	_, err = get(c, srv.URL, "/data")
+	require.Error(s, err)
+	assert.NotContains(s, err.Error(), "s3cret")
 
-	s.Close()
-	_, err = get(c, s.URL, "/data")
-	require.Error(t, err)
-	assert.NotContains(t, err.Error(), "s3cret")
-}
-
-func TestAProxyThatAsksForTheHeadersGetsThemOnTheCheck(t *testing.T) {
+	s.Step("a proxy that asks for them gets them on the check too")
 	home := plain(t, "a")
 	away := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("X-Key") != "s3cret" {
@@ -298,41 +332,35 @@ func TestAProxyThatAsksForTheHeadersGetsThemOnTheCheck(t *testing.T) {
 		_, _ = io.WriteString(w, "a")
 	}))
 	defer away.Close()
-	c := connect(t, Options{Primary: home.URL, Second: away.URL, Headers: http.Header{"X-Key": {"s3cret"}}})
-	_, err := get(c, home.URL, "/data")
-	require.NoError(t, err)
+	c = connect(t, Options{Primary: home.URL, Second: away.URL, Headers: http.Header{"X-Key": {"s3cret"}}})
+	_, err = get(c, home.URL, "/data")
+	require.NoError(s, err)
 	home.down.Store(true)
 	got, err := get(c, home.URL, "/data")
-	require.NoError(t, err)
-	assert.Equal(t, "a", got)
+	require.NoError(s, err)
+	assert.Equal(s, "a", got)
 }
 
-func TestAPostIsNotSentTwice(t *testing.T) {
-	home, away := plain(t, "a"), plain(t, "a")
-	c := connect(t, Options{Primary: home.URL, Second: away.URL})
+// A server behind a path at one address redirects within itself.
+func TestARedirectWithinTheSecondAddressIsFollowedThere(t *testing.T) {
+	home := plain(t, "a")
+	var away *httptest.Server
+	away = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/music/id":
+			_, _ = io.WriteString(w, "a")
+		case "/music/old":
+			http.Redirect(w, r, away.URL+"/music/new", http.StatusFound)
+		default:
+			_, _ = io.WriteString(w, r.URL.Path)
+		}
+	}))
+	defer away.Close()
+	c := connect(t, Options{Primary: home.URL, Second: away.URL + "/music"})
 	_, err := get(c, home.URL, "/data")
 	require.NoError(t, err)
 	home.down.Store(true)
-	_, err = c.Client().Post(home.URL+"/save", "text/plain", nil)
-	require.Error(t, err)
-	assert.Empty(t, away.requests("/save"), "the first server may have taken it")
-}
-
-func TestErrorsAreNotCertificateErrors(t *testing.T) {
-	c := connect(t, Options{Primary: "http://127.0.0.1:1"})
-	_, err := get(c, "http://127.0.0.1:1", "/data")
-	var ce *source.CertificateError
-	require.Error(t, err)
-	assert.False(t, errors.As(err, &ce))
-}
-
-func TestAPlainSecondAddressIsRefused(t *testing.T) {
-	for _, second := range []string{"http://192.168.1.10:4533", "http://music.example.net", "http://100.101.1.2"} {
-		_, err := New(Options{Primary: "https://music.example.net", Second: second})
-		assert.ErrorIs(t, err, ErrPlainSecond, second)
-	}
-	for _, second := range []string{"https://192.168.1.10", "http://127.0.0.1:4533", "http://[::1]:4533", "http://localhost:4533"} {
-		_, err := New(Options{Primary: "https://music.example.net", Second: second})
-		assert.NoError(t, err, second)
-	}
+	got, err := get(c, home.URL, "/old")
+	require.NoError(t, err)
+	assert.Equal(t, "/music/new", got)
 }

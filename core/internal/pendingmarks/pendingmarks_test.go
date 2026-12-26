@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strconv"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Conava/dux-music/core/internal/testenv"
@@ -137,122 +139,166 @@ func TestDropLibrary(t *testing.T) {
 	require.False(t, reopened.Has("old", "track", "4"))
 }
 
-// A flush started while another one sends returns only after the changes
-// queued before it went out, the one added during the first flush too.
-func TestASecondFlushWaitsForTheRunningOne(t *testing.T) {
-	q := Open(filepath.Join(t.TempDir(), FileName))
-	require.NoError(t, q.Add(Change{Library: "s", Kind: "track", ID: "1", Favorite: fav(true)}))
-	online := map[string]bool{"s": true}
-	entered, release := make(chan struct{}), make(chan struct{})
-	first := make(chan struct{})
-	go func() {
-		defer close(first)
-		q.Flush(context.Background(), func() map[string]bool { return online }, func(context.Context, Change) error {
-			close(entered)
+// One flush sends at a time: a second one returns only after what was queued
+// before it went out, unless its context ends first.
+func TestFlushesTakeTurns(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := testenv.NewSteps(t)
+		q := Open(filepath.Join(s.TempDir(), FileName))
+		track := func(lib, id string) Change { return Change{Library: lib, Kind: "track", ID: id, Favorite: fav(true)} }
+		require.NoError(s, q.Add(track("s", "1")))
+
+		s.Step("a flush is stuck sending")
+		release := make(chan struct{})
+		go q.Flush(context.Background(), func() map[string]bool { return map[string]bool{"s": true} }, func(context.Context, Change) error {
 			<-release
 			return nil
 		})
-	}()
-	<-entered
-	require.NoError(t, q.Add(Change{Library: "s", Kind: "track", ID: "2", Favorite: fav(true)}))
+		synctest.Wait()
+		require.NoError(s, q.Add(track("s", "2")))
 
-	// Library t appears while the second flush waits and gets a change.
-	var tAdded atomic.Bool
-	var sent []string
-	second := make(chan struct{})
-	go func() {
-		defer close(second)
-		q.Flush(context.Background(), func() map[string]bool {
-			return map[string]bool{"s": true, "t": tAdded.Load()}
-		}, func(_ context.Context, c Change) error {
+		s.Step("a waiting flush ends with its context")
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		q.Flush(ctx, func() map[string]bool { return map[string]bool{"s": true} }, func(context.Context, Change) error {
+			s.Error("sent after the context ended")
+			return nil
+		})
+
+		s.Step("a second flush waits, and looks at the libraries only on its turn")
+		var tAdded, returned atomic.Bool
+		var sent []string
+		go func() {
+			q.Flush(context.Background(), func() map[string]bool {
+				return map[string]bool{"s": true, "t": tAdded.Load()}
+			}, func(_ context.Context, c Change) error {
+				sent = append(sent, c.ID)
+				return nil
+			})
+			returned.Store(true)
+		}()
+		synctest.Wait()
+		require.False(s, returned.Load())
+		require.NoError(s, q.Add(track("t", "3")))
+		tAdded.Store(true)
+
+		s.Step("both have gone out when it returns")
+		close(release)
+		synctest.Wait()
+		require.True(s, returned.Load())
+		require.ElementsMatch(s, []string{"2", "3"}, sent)
+		require.Zero(s, q.Len())
+	})
+}
+
+func TestPacedChangesGoSlowlyAndOnAfterARefusal(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := testenv.NewSteps(t)
+		path := filepath.Join(s.TempDir(), FileName)
+		q := Open(path)
+		online := func() map[string]bool { return map[string]bool{"l": true} }
+
+		s.Step("catching up takes no room from what the user changes")
+		var owed []Change
+		for i := range maxItems + 5 {
+			owed = append(owed, Change{Library: "l", Kind: "track", ID: strconv.Itoa(i), Dislike: true})
+		}
+		q.AddPaced(owed)
+		require.NoError(s, q.Add(Change{Library: "l", Kind: "track", ID: "heart", Favorite: fav(true)}))
+		q = Open(path)
+		require.Equal(s, maxItems+6, q.Len())
+
+		s.Step("only what the user changed goes at once")
+		var sent []string
+		q.Flush(context.Background(), online, func(_ context.Context, c Change) error {
 			sent = append(sent, c.ID)
 			return nil
 		})
-	}()
-	select {
-	case <-second:
-		t.Fatal("the second flush returned while the first was sending")
-	case <-time.After(50 * time.Millisecond):
-	}
-	require.NoError(t, q.Add(Change{Library: "t", Kind: "track", ID: "3", Favorite: fav(true)}))
-	tAdded.Store(true)
-	close(release)
-	<-first
-	<-second
-	require.ElementsMatch(t, []string{"2", "3"}, sent)
-	require.Zero(t, q.Len())
+		require.Equal(s, []string{"heart"}, sent)
+
+		s.Step("a paced run sends one at a time and stops at a refusal")
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		start := time.Now()
+		var at []time.Duration
+		q.FlushPaced(ctx, online, func(context.Context, Change) error {
+			at = append(at, time.Since(start))
+			if len(at) >= 3 {
+				return ErrUnreachable
+			}
+			return nil
+		})
+		require.Equal(s, []time.Duration{0, q.Every, 2 * q.Every}, at)
+		require.Equal(s, maxItems+3, Open(path).Len(), "the rest is kept for later")
+
+		s.Step("it goes on by itself while anything is owed")
+		time.Sleep(q.Again + 4*q.Every)
+		synctest.Wait()
+		require.Len(s, at, 3+1, "one more, which failed again")
+		assert.Equal(s, q.Again+3*q.Every, at[3])
+	})
 }
 
-// Waiting for a running flush ends with the caller's context.
-func TestAWaitingFlushStopsWithItsContext(t *testing.T) {
-	q := Open(filepath.Join(t.TempDir(), FileName))
-	require.NoError(t, q.Add(Change{Library: "s", Kind: "track", ID: "1", Favorite: fav(true)}))
-	entered, release := make(chan struct{}), make(chan struct{})
-	defer close(release)
-	go q.Flush(context.Background(), func() map[string]bool { return map[string]bool{"s": true} }, func(context.Context, Change) error {
-		close(entered)
-		<-release
-		return nil
-	})
-	<-entered
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	called := false
-	q.Flush(ctx, func() map[string]bool { return map[string]bool{"s": true} }, func(context.Context, Change) error {
-		called = true
-		return nil
-	})
-	require.False(t, called)
-}
-
-func TestPacedChangesGoSlowlyAndSurviveARestart(t *testing.T) {
-	path := filepath.Join(t.TempDir(), FileName)
+// What goes to a server directly and what is queued for it don't overtake each
+// other.
+func TestAChangeSentDirectlyReplacesOnlyOlderQueuedOnes(t *testing.T) {
+	s := testenv.NewSteps(t)
+	path := filepath.Join(s.TempDir(), FileName)
 	q := Open(path)
-	var owed []Change
-	for i := range maxItems + 5 {
-		owed = append(owed, Change{Library: "l", Kind: "track", ID: strconv.Itoa(i), Dislike: true})
-	}
-	q.AddPaced(owed)
-	require.NoError(t, q.Add(Change{Library: "l", Kind: "track", ID: "heart", Favorite: fav(true)}), "catching up takes no room")
+	release, ok := q.Take("s", "track", "1")
+	require.True(s, ok)
 
-	q = Open(path)
-	require.Equal(t, maxItems+6, q.Len())
-	online := func() map[string]bool { return map[string]bool{"l": true} }
-	var sent []Change
-	q.Flush(context.Background(), online, func(_ context.Context, c Change) error {
-		sent = append(sent, c)
+	s.Step("a taken item is left to whoever has it")
+	_, again := q.Take("s", "track", "1")
+	assert.False(s, again)
+	assert.True(s, q.Taken("s", "track", "1"))
+	since := q.Seq()
+	require.NoError(s, q.Add(Change{Library: "s", Kind: "track", ID: "1", Favorite: fav(true)}))
+	online := func() map[string]bool { return map[string]bool{"s": true} }
+	q.Flush(context.Background(), online, func(context.Context, Change) error {
+		s.Error("sent beside the request under way")
 		return nil
 	})
-	require.Len(t, sent, 1, "only what the user changed goes at once")
+	release()
+	assert.False(s, q.Taken("s", "track", "1"))
 
-	q.Every = 20 * time.Millisecond
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	var at []time.Time
-	q.FlushPaced(ctx, online, func(context.Context, Change) error {
-		at = append(at, time.Now())
-		if len(at) == 3 {
-			return errors.New("refused")
-		}
-		return nil
-	})
-	require.Len(t, at, 3, "a refusal stops the run")
-	assert.GreaterOrEqual(t, at[2].Sub(at[0]), 2*q.Every)
-	assert.Equal(t, maxItems+3, Open(path).Len(), "the rest goes on from here later")
+	s.Step("what was queued during the request stays")
+	favorite, rating := q.Newer("s", "track", "1", since)
+	assert.Equal(s, []bool{true, false}, []bool{favorite, rating})
+	q.Sent("s", "track", "1", true, true, since)
+	require.True(s, Open(path).Has("s", "track", "1"))
+
+	s.Step("what the request replaced goes")
+	q.Sent("s", "track", "1", true, true, q.Seq())
+	require.False(s, Open(path).Has("s", "track", "1"))
 }
 
-// A refusal stops a paced run, which goes on by itself while anything is owed.
-func TestPacedChangesGoOnAfterARefusal(t *testing.T) {
+func TestAChangeAServerKeepsRefusingIsGivenUp(t *testing.T) {
 	q := Open(filepath.Join(t.TempDir(), FileName))
-	q.Every, q.Again = 0, time.Millisecond
-	q.AddPaced([]Change{{Library: "s", Kind: "track", ID: "1", Dislike: true}})
-	var tries atomic.Int32
-	q.FlushPaced(t.Context(), func() map[string]bool { return map[string]bool{"s": true} }, func(context.Context, Change) error {
-		if tries.Add(1) == 1 {
-			return ErrUnreachable
-		}
-		return nil
-	})
-	require.Eventually(t, func() bool { return q.Len() == 0 }, testenv.Wait, time.Millisecond)
-	require.EqualValues(t, 2, tries.Load())
+	var gaveUp []string
+	q.GaveUp = func(c Change) { gaveUp = append(gaveUp, c.ID) }
+	require.NoError(t, q.Add(Change{Library: "s", Kind: "track", ID: "1", Rating: stars(1)}))
+	tries := 0
+	for range maxTries + 1 {
+		q.Flush(context.Background(), func() map[string]bool { return map[string]bool{"s": true} }, func(context.Context, Change) error {
+			tries++
+			return errors.New("refused")
+		})
+	}
+	assert.Equal(t, maxTries, tries)
+	assert.Equal(t, []string{"1"}, gaveUp)
+	assert.Zero(t, q.Len())
+}
+
+func TestAnUnreadableQueueIsSetAsideNotOverwritten(t *testing.T) {
+	for name, content := range map[string]string{"damaged": "{", "of another version": `{"version":2,"items":[]}`} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), FileName)
+			require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+			require.NoError(t, Open(path).Add(Change{Library: "s", Kind: "track", ID: "1", Favorite: fav(true)}))
+			kept, err := os.ReadFile(path + ".unreadable")
+			require.NoError(t, err)
+			assert.Equal(t, content, string(kept))
+		})
+	}
 }

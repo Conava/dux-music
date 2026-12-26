@@ -29,9 +29,8 @@ func TestABuiltSourceListsEveryCapabilityOfItsParts(t *testing.T) {
 	st.Step("the embedded parts stamp their results with the library")
 	require.Equal(st, "yt", s.writer.library)
 	require.Equal(st, "yt", s.discovery.library)
-}
 
-func TestAFactoryBuiltWithoutSecretsStillBuildsTheParts(t *testing.T) {
+	st.Step("built without secrets it still has its parts")
 	src, err := Factory(source.Library{ID: "probe", Kind: Kind, Name: "probe"}, source.Env{CacheDir: t.TempDir()})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = src.Close() })
@@ -39,19 +38,18 @@ func TestAFactoryBuiltWithoutSecretsStillBuildsTheParts(t *testing.T) {
 	spec, ok := src.(source.SessionSignIn)
 	require.True(t, ok)
 	assert.Equal(t, "https://music.youtube.com", spec.Session().SignInURL)
-}
 
-func TestTheManagerListsTheKindAndItsSignInSpec(t *testing.T) {
-	store, err := library.Open(t.Context(), filepath.Join(t.TempDir(), "library.db"))
+	st.Step("the manager lists the kind and its sign-in spec")
+	store, err := library.Open(st.Context(), filepath.Join(t.TempDir(), "library.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = store.Close() })
 	m := library.NewManager(store, source.Registry{Kind: Factory}, source.Env{CacheDir: t.TempDir()})
 
 	assert.Equal(t, []string{Kind}, m.Kinds())
 	assert.Equal(t, []string{Kind}, m.SessionKinds())
-	spec, ok := m.SessionSpec(Kind)
+	session, ok := m.SessionSpec(Kind)
 	require.True(t, ok)
-	assert.Equal(t, []string{"SAPISID"}, spec.Required)
+	assert.Equal(t, []string{"SAPISID"}, session.Required)
 }
 
 func TestAnExpiredSessionReachesTheManagerAsSignInExpired(t *testing.T) {

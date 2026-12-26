@@ -114,6 +114,25 @@ func TestLookupUsesSidecarsAndTheServer(t *testing.T) {
 	svc.work.Wait()
 	svc.client = svc.newClient(t.TempDir())
 	nothing(source.Ref{Library: "srv", ID: "song"})
+
+	s.Step("offline, on a machine with only a loopback interface, the track's server is still asked")
+	was := online
+	online = func() bool { return false }
+	s.Cleanup(func() { online = was })
+	var asked atomic.Int32
+	quiet := quietService(s.T, s.TempDir(), func(string, any) {}, nil)
+	quiet.cfg.Libraries = libs{"srv": countingLib{asked: &asked}}
+	offlineTrack := source.Track{Library: "srv", ID: "song", Title: "t", Artist: "a"}
+
+	res, err := quiet.Lookup(context.Background(), offlineTrack)
+	require.NoError(s, err)
+	assert.True(s, res.Found)
+	assert.Positive(s, asked.Load())
+
+	asked.Store(0)
+	quiet.client = quiet.newClient(s.TempDir())
+	require.NotNil(s, quiet.Best(context.Background(), offlineTrack))
+	assert.Positive(s, asked.Load())
 }
 
 func TestProviderSettings(t *testing.T) {
@@ -879,24 +898,4 @@ func TestRetimedSeesABetterPick(t *testing.T) {
 			assert.Equal(t, tt.want, retimed(tt.a, tt.b))
 		})
 	}
-}
-
-// A machine with only a loopback interface still reaches a server on it.
-func TestOfflineStillAsksTheTracksServer(t *testing.T) {
-	online = func() bool { return false }
-	t.Cleanup(func() { online = func() bool { return true } })
-	var asked atomic.Int32
-	s := quietService(t, t.TempDir(), func(string, any) {}, nil)
-	s.cfg.Libraries = libs{"srv": countingLib{asked: &asked}}
-	track := source.Track{Library: "srv", ID: "song", Title: "t", Artist: "a"}
-
-	res, err := s.Lookup(context.Background(), track)
-	require.NoError(t, err)
-	assert.True(t, res.Found)
-	assert.Positive(t, asked.Load())
-
-	asked.Store(0)
-	s.client = s.newClient(t.TempDir())
-	require.NotNil(t, s.Best(context.Background(), track))
-	assert.Positive(t, asked.Load())
 }

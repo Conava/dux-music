@@ -34,7 +34,8 @@ func TestOutputIsCapped(t *testing.T) {
 }
 
 func TestTrackFieldsKeepZeroPlays(t *testing.T) {
-	f := TrackFields(source.Track{Year: 0})
+	f := TrackFields(source.Track{Year: 0, Duration: 3725})
 	require.Equal(t, "0", f["playcount"])
 	require.Equal(t, "", f["year"])
+	require.Equal(t, "1:02:05", f["duration"])
 }

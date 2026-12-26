@@ -86,6 +86,12 @@ func TestOwnPresetsAndOutputs(t *testing.T) {
 	assert.Equal(st, Sound{Preset: "custom", Own: "Late evening", Bands: [10]float64{2, 1}}, e.Sound)
 	assert.Equal(st, map[string][10]float64{"Late evening": {2, 1}}, e.Presets)
 
+	// a version that knows no own preset names still finds the sound
+	saved := savedEqualizer(st, dir)
+	assert.JSONEq(st, `true`, string(saved["enabled"]))
+	assert.JSONEq(st, `"custom"`, string(saved["preset"]))
+	assert.JSONEq(st, `[2,1,0,0,0,0,0,0,0,0]`, string(saved["bands"]))
+
 	st.Step("names taken by a preset, built in or own, and unusable ones are refused")
 	for _, name := range []string{"Late evening", "bass", "Bass Boost", "custom", "Flat", "", "  ", "a\nb", "12345678901234567890123456789012345678901"} {
 		refused(map[string]any{"save": name})
@@ -154,23 +160,6 @@ func TestOwnPresetsAndOutputs(t *testing.T) {
 	assert.Equal(st, e.Sound, e.For("headset"))
 	assert.Equal(st, "rock", e.For("speakers").Preset)
 	assert.Equal(st, &c, e.For("speakers").Correction)
-}
-
-// What a reading of the old keys sees keeps an own preset's sound: an older
-// version knows no own preset names.
-func TestAnOwnPresetReadsAsCustomForOlderVersions(t *testing.T) {
-	dir := t.TempDir()
-	s, err := Open(dir)
-	require.NoError(t, err)
-	_, err = s.Set(eqSet(map[string]any{"enabled": true, "bands": gains(2, 1)}))
-	require.NoError(t, err)
-	_, err = s.Set(eqSet(map[string]any{"save": "Mine"}))
-	require.NoError(t, err)
-
-	saved := savedEqualizer(t, dir)
-	assert.JSONEq(t, `true`, string(saved["enabled"]))
-	assert.JSONEq(t, `"custom"`, string(saved["preset"]))
-	assert.JSONEq(t, `[2,1,0,0,0,0,0,0,0,0]`, string(saved["bands"]))
 }
 
 // One entry the file got wrong costs that entry, not the whole equalizer, and

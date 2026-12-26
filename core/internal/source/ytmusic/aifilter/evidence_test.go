@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Conava/dux-music/core/internal/testenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -75,59 +76,58 @@ func TestAnArtistOrAlbumIsAIOnlyWhenItsCheckedTracksAreClearlyLabelled(t *testin
 	}
 }
 
-func TestEvidenceAboutAnArtistFlipsBackAndExpires(t *testing.T) {
+func TestEvidenceFlipsBackExpiresAndSurvivesARestart(t *testing.T) {
 	const artist = "UCartistCCCCCCCCCCCCCCCC"
+	st := testenv.NewSteps(t)
 	srv := evidenceServer(t, artist, 3)
-	clk := &clock{}
-	clk.now.Store(1_000_000)
-	ck := newTestChecker(t, srv, clk, "")
-	seed(t, ck, artist, "", 3, 0)
-	require.True(t, ck.ArtistAI(artist))
+	clk, dir := testClock(), t.TempDir()
+	ck := newTestChecker(t, srv, clk, dir)
+	labelled := []string{"UCartist000", "UCartist001", "UCartist002"}
 
-	// a clean track of the artist arrives: three of four is not clear
-	ck.NoteTrack("UCartist900", artist, "")
-	require.Equal(t, Clean, ck.Check(context.Background(), []string{"UCartist900"}, 0)["UCartist900"])
-	assert.False(t, ck.ArtistAI(artist), "one clean track in four flips it back")
-
-	clk.advance(22 * 24 * time.Hour)
-	assert.False(t, ck.ArtistAI(artist), "and the evidence expires")
-}
-
-func TestEvidenceSurvivesARestartAndLateVerdictsCount(t *testing.T) {
-	const artist = "UCartistDDDDDDDDDDDDDDDD"
-	dir := t.TempDir()
-	srv := evidenceServer(t, artist, 3)
-	ck := closed(t, NewChecker(CheckerOptions{Client: srv.Client(), Base: srv.URL, Dir: dir}))
-	seed(t, ck, artist, "", 3, 0)
-	require.True(t, ck.ArtistAI(artist))
-	ck.Flush()
-
-	again := closed(t, NewChecker(CheckerOptions{Client: srv.Client(), Base: srv.URL, Dir: dir}))
-	assert.True(t, again.ArtistAI(artist), "kept next to the verdicts")
-
-	// tracks whose verdict was known before they were noted count when they are
-	other := closed(t, NewChecker(CheckerOptions{Client: srv.Client(), Base: srv.URL}))
-	ids := []string{"UCartist000", "UCartist001", "UCartist002"}
-	other.Check(context.Background(), ids, 0)
-	assert.False(t, other.ArtistAI(artist))
-	for _, id := range ids {
-		other.NoteTrack(id, artist, "")
-	}
-	assert.True(t, other.ArtistAI(artist))
-}
-
-func TestEvidenceIsBoundedPerArtist(t *testing.T) {
-	const artist = "UCartistEEEEEEEEEEEEEEEE"
-	srv := newLabelServer(t)
-	ck := closed(t, NewChecker(CheckerOptions{Client: srv.Client(), Base: srv.URL}))
-	var ids []string
-	for i := range 3 * evidencePerSubject {
-		id := fmt.Sprintf("UCartist%03d", i)
-		ids = append(ids, id)
+	st.Step("tracks whose verdict was known before they were noted count when they are")
+	ck.Check(context.Background(), labelled, 0)
+	assert.False(st, ck.ArtistAI(artist))
+	for _, id := range labelled {
 		ck.NoteTrack(id, artist, "")
 	}
-	ck.Check(context.Background(), ids, 0)
+	require.True(st, ck.ArtistAI(artist))
+
+	st.Step("kept next to the verdicts")
+	ck.Flush()
+	assert.True(st, newTestChecker(t, srv, clk, dir).ArtistAI(artist))
+
+	st.Step("one clean track in four flips it back")
+	ck.NoteTrack("UCartist900", artist, "")
+	require.Equal(st, Clean, check(ck, "UCartist900", 0))
+	assert.False(st, ck.ArtistAI(artist))
+
+	st.Step("only so many tracks of an artist are kept")
+	var more []string
+	for i := range 3 * evidencePerSubject {
+		id := fmt.Sprintf("UCartist%03d", 100+i)
+		more = append(more, id)
+		ck.NoteTrack(id, artist, "")
+	}
+	ck.Check(context.Background(), more, 0)
+	func() {
+		ck.mu.Lock()
+		defer ck.mu.Unlock()
+		assert.LessOrEqual(st, len(ck.evid["A"+artist].clean)+len(ck.evid["A"+artist].labelled), evidencePerSubject)
+	}()
+
+	st.Step("and the evidence expires")
+	clk.advance(22 * 24 * time.Hour)
+	labelledN, cleanN := ck.evidenceCounts("A" + artist)
+	assert.Zero(st, labelledN+cleanN)
+
+	st.Step("a track whose verdict changes counts once, with the new one")
+	srv.mu.Lock()
+	srv.labeled["UCartist900"] = true
+	srv.mu.Unlock()
+	ck.NoteTrack("UCartist900", artist, "")
+	require.Equal(st, AI, check(ck, "UCartist900", 0))
 	ck.mu.Lock()
 	defer ck.mu.Unlock()
-	assert.LessOrEqual(t, len(ck.evid["A"+artist].clean), evidencePerSubject)
+	assert.NotContains(st, ck.evid["A"+artist].clean, "UCartist900")
+	assert.Contains(st, ck.evid["A"+artist].labelled, "UCartist900")
 }

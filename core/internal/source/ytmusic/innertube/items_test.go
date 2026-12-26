@@ -19,7 +19,7 @@ func fixture(t *testing.T, name string) Node {
 	return n
 }
 
-func TestTrackFromListItem(t *testing.T) {
+func TestTracksAreReadFromRows(t *testing.T) {
 	t.Run("song row with linked artists and album", func(t *testing.T) {
 		lt, ok := TrackFromListItem(fixture(t, "song_row.json").Get("musicResponsiveListItemRenderer"))
 		require.True(t, ok)
@@ -44,22 +44,48 @@ func TestTrackFromListItem(t *testing.T) {
 		assert.True(t, lt.Greyed)
 		assert.Empty(t, lt.LikeStatus)
 	})
+	t.Run("a queue row", func(t *testing.T) {
+		lt, ok := TrackFromPlaylistPanel(fixture(t, "panel_item.json"))
+		require.True(t, ok)
+		assert.Equal(t, "vid00000004", lt.Track.ID)
+		assert.Equal(t, "Radio Song", lt.Track.Title)
+		assert.Equal(t, "Artist One", lt.Track.Artist)
+		assert.Equal(t, "MPREb_album1", lt.Track.AlbumID)
+		assert.Equal(t, 2019, lt.Track.Year)
+		assert.Equal(t, float64(241), lt.Track.Duration)
+		// A video thumbnail has no size suffix and stays as it is.
+		assert.Equal(t, "https://i.ytimg.com/vi/vid00000004/sddefault.jpg?sqp=x", lt.Track.CoverID)
+	})
+	t.Run("a queue row with only its short byline, in each of its forms", func(t *testing.T) {
+		row := node(t, wrapper(`{"playlistPanelVideoRenderer":{"videoId":"video000000","shortBylineText":{"runs":[{"text":"Plain A & Plain B"}]}}}`, panelRow("song0000000", "")))
+		lt, ok := TrackFromPlaylistPanel(row)
+		require.True(t, ok)
+		assert.Equal(t, []source.ArtistRef{{Name: "Plain A"}, {Name: "Plain B"}}, lt.Track.Artists)
+		assert.Equal(t, []string{"video000000", "video000000", "song0000000"}[1:], PanelIDs(row))
+	})
+	t.Run("a search's top result", func(t *testing.T) {
+		lt, ok := TrackFromCard(node(t, `{"title":{"runs":[{"text":"Top","navigationEndpoint":{"watchEndpoint":{"videoId":"vid00000009","watchEndpointMusicSupportedConfigs":{"watchEndpointMusicConfig":{"musicVideoType":"MUSIC_VIDEO_TYPE_UGC"}}}}}]},"subtitle":{"runs":[{"text":"Song"},{"text":" • "},{"text":"Plain A"},{"text":" • "},{"text":"3:00"}]}}`))
+		require.True(t, ok)
+		assert.Equal(t, []any{"vid00000009", "Top", "Plain A", true, 180.0}, []any{lt.Track.ID, lt.Track.Title, lt.Track.Artist, lt.Track.Video, lt.Track.Duration})
+		_, ok = TrackFromCard(node(t, `{"title":{"runs":[{"text":"An artist"}]}}`))
+		assert.False(t, ok)
+	})
 }
 
-func TestTrackFromPlaylistPanel(t *testing.T) {
-	lt, ok := TrackFromPlaylistPanel(fixture(t, "panel_item.json"))
-	require.True(t, ok)
-	assert.Equal(t, "vid00000004", lt.Track.ID)
-	assert.Equal(t, "Radio Song", lt.Track.Title)
-	assert.Equal(t, "Artist One", lt.Track.Artist)
-	assert.Equal(t, "MPREb_album1", lt.Track.AlbumID)
-	assert.Equal(t, 2019, lt.Track.Year)
-	assert.Equal(t, float64(241), lt.Track.Duration)
-	// A video thumbnail has no size suffix and stays as it is.
-	assert.Equal(t, "https://i.ytimg.com/vi/vid00000004/sddefault.jpg?sqp=x", lt.Track.CoverID)
-}
+func TestItemsAreReadFromCardsAndRows(t *testing.T) {
+	t.Run("a search row that is no track", func(t *testing.T) {
+		row := func(page, sub string) Item {
+			it, ok := ItemFromListRow(node(t, `{"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Name"}]}}},{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[`+sub+`]}}}],`+
+				`"navigationEndpoint":{"browseEndpoint":{"browseId":"VLPL1","browseEndpointContextSupportedConfigs":{"browseEndpointContextMusicConfig":{"pageType":"`+page+`"}}}}}`))
+			require.True(t, ok, page)
+			return it
+		}
+		list := row("MUSIC_PAGE_TYPE_PLAYLIST", `{"text":"Playlist"},{"text":" • "},{"text":"Curator"},{"text":" • "},{"text":"12 songs"}`)
+		assert.Equal(t, []any{ItemPlaylist, "PL1", "Curator", 12}, []any{list.Kind, list.Playlist.ID, list.Playlist.Owner, list.Playlist.TrackCount})
+		assert.Equal(t, ItemSingle, row("MUSIC_PAGE_TYPE_ALBUM", `{"text":"EP"}`).Kind)
+		assert.Equal(t, "VLPL1", row("MUSIC_PAGE_TYPE_ARTIST", `{"text":"Artist"}`).Artist.ID)
+	})
 
-func TestItemFromTwoRow(t *testing.T) {
 	tests := []struct {
 		file  string
 		check func(t *testing.T, it Item)
@@ -118,7 +144,7 @@ func TestParsersSurviveBrokenData(t *testing.T) {
 	}
 }
 
-func TestThumbnailAndDuration(t *testing.T) {
+func TestSmallReaders(t *testing.T) {
 	th := func(urls ...string) Node {
 		arr := make([]any, len(urls))
 		for i, u := range urls {
@@ -134,9 +160,7 @@ func TestThumbnailAndDuration(t *testing.T) {
 	for in, want := range map[string]float64{"3:45": 225, "1:02:03": 3723, "0:05": 5, "2007": 0, "a:b": 0, "": 0, "1:234": 0, "1::2": 0} {
 		assert.Equal(t, want, Duration(in), in)
 	}
-}
 
-func TestArtistRuns(t *testing.T) {
 	runs := func(texts ...string) Node {
 		var rs []any
 		for _, s := range texts {
@@ -155,4 +179,40 @@ func TestArtistRuns(t *testing.T) {
 	assert.Equal(t, []string{"A"}, names(runs("Album", " • ", "A", " • ", "2020")))
 	assert.Equal(t, []string{"A"}, names(runs("A", " • ", "12 songs")))
 	assert.Empty(t, names(runs("2020")))
+}
+
+func panelRow(id, kind string) string {
+	return `{"playlistPanelVideoRenderer":{"videoId":"` + id + `","title":{"runs":[{"text":"T"}]},` +
+		`"navigationEndpoint":{"watchEndpoint":{"videoId":"` + id + `","watchEndpointMusicSupportedConfigs":{"watchEndpointMusicConfig":{"musicVideoType":"` + kind + `"}}}}}}`
+}
+
+func wrapper(primary, counterpart string) string {
+	return `{"playlistPanelVideoWrapperRenderer":{"primaryRenderer":` + primary + `,"counterpart":[{"counterpartRenderer":` + counterpart + `}]}}`
+}
+
+func node(t *testing.T, s string) Node {
+	t.Helper()
+	n, err := ParseNode([]byte(s))
+	require.NoError(t, err)
+	return n
+}
+
+func TestMusicVideosAreMarkedAndGiveTheirSong(t *testing.T) {
+	for kind, video := range map[string]bool{"MUSIC_VIDEO_TYPE_OMV": true, "MUSIC_VIDEO_TYPE_UGC": true, "MUSIC_VIDEO_TYPE_ATV": false, "": false} {
+		lt, ok := TrackFromPlaylistPanel(node(t, panelRow("aaaaaaaaaaa", kind)))
+		require.True(t, ok)
+		assert.Equal(t, video, lt.Track.Video, kind)
+	}
+	video, song := panelRow("video000000", "MUSIC_VIDEO_TYPE_OMV"), panelRow("song0000000", "MUSIC_VIDEO_TYPE_ATV")
+	for name, tt := range map[string]struct{ row, want string }{
+		"a video with its song":      {wrapper(video, song), "song0000000"},
+		"a song with its video":      {wrapper(song, video), ""},
+		"a video with another video": {wrapper(video, panelRow("video000001", "MUSIC_VIDEO_TYPE_UGC")), ""},
+		"a counterpart of no kind":   {wrapper(video, panelRow("song0000000", "")), ""},
+		"a video alone":              {video, ""},
+	} {
+		lt, ok := SongCounterpart(node(t, tt.row))
+		assert.Equal(t, tt.want != "", ok, name)
+		assert.Equal(t, tt.want, lt.Track.ID, name)
+	}
 }

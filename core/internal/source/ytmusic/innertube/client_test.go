@@ -5,8 +5,12 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -36,58 +40,151 @@ func testClient(t *testing.T, h http.Handler, o Options) *Client {
 	return c
 }
 
-func TestPostSendsSignedRequest(t *testing.T) {
-	var got *http.Request
-	var body map[string]any
-	c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got = r
-		_ = json.NewDecoder(r.Body).Decode(&body)
-		_, _ = w.Write([]byte(loggedIn))
-	}), Options{Lang: "de"})
-	c.now = func() time.Time { return time.Unix(1700000000, 0) }
-
-	_, err := c.Browse(context.Background(), "FEmusic_liked_videos", "")
-	require.NoError(t, err)
-
-	sum := sha1.Sum([]byte("1700000000 abc https://music.youtube.com"))
-	assert.Equal(t, "SAPISIDHASH 1700000000_"+hex.EncodeToString(sum[:]), got.Header.Get("Authorization"))
-	assert.Equal(t, "https://music.youtube.com", got.Header.Get("X-Origin"))
-	assert.Equal(t, "https://music.youtube.com", got.Header.Get("Origin"))
-	assert.Equal(t, "0", got.Header.Get("X-Goog-AuthUser"))
-	assert.Equal(t, "SID=s; SAPISID=abc; "+consentCookie, got.Header.Get("Cookie"))
-	assert.Equal(t, "/youtubei/v1/browse", got.URL.Path)
-	assert.Equal(t, "FEmusic_liked_videos", body["browseId"])
-	client := Node{body}.Get("context", "client")
-	assert.Equal(t, "WEB_REMIX", client.Get("clientName").Str())
-	assert.Equal(t, "de", client.Get("hl").Str())
-	assert.NotEmpty(t, client.Get("clientVersion").Str())
+// sent is one request as it left the client.
+type sent struct {
+	*http.Request
+	body Node
 }
 
-func TestNoCookiesNoAuthorization(t *testing.T) {
-	for _, auth := range []Auth{AuthNever, AuthOptional} {
-		var got *http.Request
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			got = r
-			_, _ = w.Write([]byte(`{}`))
-		}))
-		c, err := New(Options{Base: srv.URL})
-		require.NoError(t, err)
-		_, err = c.Post(context.Background(), "search", map[string]any{"query": "x"}, auth)
-		srv.Close()
-		require.NoError(t, err)
-		assert.Empty(t, got.Header.Get("Authorization"), auth)
-		assert.Equal(t, consentCookie, got.Header.Get("Cookie"))
-	}
-	// A signed-in client still sends nothing for AuthNever.
-	var got *http.Request
-	c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got = r
-		_, _ = w.Write([]byte(`{}`))
-	}), Options{})
-	_, err := c.Post(context.Background(), "player", nil, AuthNever)
+// recording answers every request as a signed-in service and keeps what left.
+func recording(t *testing.T, o Options, cookies string) (*Client, func() []sent) {
+	t.Helper()
+	var mu sync.Mutex
+	var got []sent
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		var v any
+		_ = json.Unmarshal(raw, &v)
+		mu.Lock()
+		got = append(got, sent{r, Node{v}})
+		mu.Unlock()
+		_, _ = w.Write([]byte(`{"responseContext":{"serviceTrackingParams":[{"params":[{"key":"logged_in","value":"1"}]}]},
+"actions":[{"openPopupAction":{"popup":{"multiPageMenuRenderer":{"header":{"activeAccountHeaderRenderer":{
+"accountName":{"runs":[{"text":"Test User"}]},"channelHandle":{"runs":[{"text":"@testuser"}]}}}}}}}],
+"q":[{"playlistPanelVideoRenderer":{"videoId":"vid00000001","lengthText":{"runs":[{"text":"3:45"}]}}},{"playlistPanelVideoRenderer":{"videoId":"vid00000002"}}]}`))
+	}))
+	t.Cleanup(srv.Close)
+	o.Base, o.Cookies, o.Rate = srv.URL, cookies, 1000
+	c, err := New(o)
 	require.NoError(t, err)
-	assert.Empty(t, got.Header.Get("Authorization"))
-	assert.NotContains(t, got.Header.Get("Cookie"), "SAPISID")
+	c.now = func() time.Time { return time.Unix(1700000000, 0) }
+	return c, func() []sent {
+		mu.Lock()
+		defer mu.Unlock()
+		out := got
+		got = nil
+		return out
+	}
+}
+
+// Which session headers leave the client, for every call it has.
+func TestWhatEachCallSends(t *testing.T) {
+	const session = "SID=s; SAPISID=abc"
+	sum := sha1.Sum([]byte("1700000000 abc https://music.youtube.com"))
+	hash := "SAPISIDHASH 1700000000_" + hex.EncodeToString(sum[:])
+	brand := Identity{AuthUser: 2, PageID: "123"}
+	c, took := recording(t, Options{Lang: "de", Identity: brand}, session)
+	anon, anonTook := recording(t, Options{Lang: "de"}, "")
+	const signed, none = true, false
+
+	calls := []struct {
+		name string
+		call func(context.Context, *Client) error
+		path string
+		sign bool
+		lang string
+	}{
+		{"browse", func(ctx context.Context, c *Client) error { _, err := c.Browse(ctx, "FEmusic_home", "p"); return err }, "browse", signed, "de"},
+		{"continue", func(ctx context.Context, c *Client) error { _, err := c.Continue(ctx, "tok"); return err }, "browse", signed, "de"},
+		{"next", func(ctx context.Context, c *Client) error { _, err := c.Next(ctx, "v", "l", "p"); return err }, "next", signed, "de"},
+		{"account", func(ctx context.Context, c *Client) error {
+			acc, err := c.Account(ctx)
+			if err == nil {
+				assert.Equal(t, Account{Name: "Test User", Handle: "@testuser"}, acc)
+			}
+			return err
+		}, "account/account_menu", signed, "de"},
+		{"signed once", func(ctx context.Context, c *Client) error {
+			_, _, err := c.SignedOnce(ctx, "like/like", map[string]any{})
+			return err
+		}, "like/like", signed, "en"},
+		{"accounts once", func(ctx context.Context, c *Client) error { _, _, err := c.AccountsOnce(ctx); return err }, "account/accounts_list", signed, "de"},
+		{"browse anonymously", func(ctx context.Context, c *Client) error { _, err := c.BrowseAnon(ctx, "UC1", ""); return err }, "browse", none, "de"},
+		{"continue anonymously", func(ctx context.Context, c *Client) error { _, err := c.ContinueAnon(ctx, "tok"); return err }, "browse", none, "de"},
+		{"browse in English", func(ctx context.Context, c *Client) error { _, err := c.BrowseAnonEnglish(ctx, "UC1", ""); return err }, "browse", none, "en"},
+		{"continue in English", func(ctx context.Context, c *Client) error { _, err := c.ContinueAnonEnglish(ctx, "tok"); return err }, "browse", none, "en"},
+		{"search", func(ctx context.Context, c *Client) error { _, err := c.Search(ctx, "x", "p"); return err }, "search", none, "de"},
+		{"queue", func(ctx context.Context, c *Client) error {
+			d, err := c.Durations(ctx, []string{"vid00000001", "vid00000002"})
+			assert.Equal(t, map[string]float64{"vid00000001": 225}, d, "a video without a length is left out")
+			return err
+		}, "music/get_queue", none, "de"},
+		{"a call that sends no session", func(ctx context.Context, c *Client) error {
+			_, err := c.Post(ctx, "player", nil, AuthNever)
+			return err
+		}, "player", none, "de"},
+	}
+	for _, tt := range calls {
+		t.Run(tt.name, func(t *testing.T) {
+			require.NoError(t, tt.call(t.Context(), c))
+			got := took()
+			require.Len(t, got, 1)
+			r := got[0]
+			assert.Equal(t, "/youtubei/v1/"+tt.path, r.URL.Path)
+			client := r.body.Get("context", "client")
+			assert.Equal(t, "WEB_REMIX", client.Get("clientName").Str())
+			assert.NotEmpty(t, client.Get("clientVersion").Str())
+			assert.Equal(t, tt.lang, client.Get("hl").Str())
+			assert.Equal(t, "https://music.youtube.com", r.Header.Get("Origin"))
+			if tt.sign {
+				assert.Equal(t, hash, r.Header.Get("Authorization"))
+				assert.Equal(t, "https://music.youtube.com", r.Header.Get("X-Origin"))
+				assert.Equal(t, session+"; "+consentCookie, r.Header.Get("Cookie"))
+				assert.Equal(t, "2", r.Header.Get("X-Goog-AuthUser"))
+				page := "123"
+				if tt.path == "account/accounts_list" {
+					page = "" // the switcher is asked as the Google account
+				}
+				assert.Equal(t, page, r.Header.Get("X-Goog-PageId"))
+				assert.Equal(t, page, r.body.Get("context", "user", "onBehalfOfUser").Str())
+			} else {
+				assert.Empty(t, r.Header.Get("Authorization"))
+				assert.Equal(t, consentCookie, r.Header.Get("Cookie"))
+				assert.Empty(t, r.Header.Get("X-Goog-AuthUser"))
+				assert.Empty(t, r.Header.Get("X-Goog-PageId"))
+				assert.False(t, r.body.Get("context", "user", "onBehalfOfUser").Has())
+			}
+
+			// The same call without a session sends none, or nothing at all.
+			err := tt.call(t.Context(), anon)
+			got = anonTook()
+			if len(got) == 0 {
+				assert.ErrorIs(t, err, ErrSignedOut)
+				return
+			}
+			assert.Empty(t, got[0].Header.Get("Authorization"))
+			assert.Equal(t, consentCookie, got[0].Header.Get("Cookie"))
+			assert.Empty(t, got[0].Header.Get("X-Goog-PageId"))
+		})
+	}
+
+	t.Run("ping", func(t *testing.T) {
+		_, err := c.Ping(t.Context(), c.opts.Base+"/api/stats/playback?x=1")
+		require.NoError(t, err)
+		got := took()
+		require.Len(t, got, 1)
+		assert.Equal(t, hash, got[0].Header.Get("Authorization"))
+		assert.Equal(t, session+"; "+consentCookie, got[0].Header.Get("Cookie"))
+		_, err = anon.Ping(t.Context(), c.opts.Base)
+		assert.ErrorIs(t, err, ErrSignedOut)
+		assert.Empty(t, anonTook())
+	})
+	t.Run("a brand account says so", func(t *testing.T) {
+		assert.Equal(t, []any{"de", "2", true, false}, []any{c.Lang(), c.AuthUser(), c.ActsAsPage(), anon.ActsAsPage()})
+		assert.True(t, c.SignedIn())
+		assert.Equal(t, []string{"0", "absent"}, []string{LoggedIn(node(t, loggedOut)), LoggedIn(node(t, `{}`))})
+		assert.False(t, anon.SignedIn())
+	})
 }
 
 func TestAuthRequiredSignedOut(t *testing.T) {
@@ -98,6 +195,7 @@ func TestAuthRequiredSignedOut(t *testing.T) {
 	}{
 		{"logged out reply", 200, loggedOut},
 		{"no tracking params", 200, `{"responseContext":{}}`},
+		{"no account named", 200, loggedIn},
 		{"401", 401, `{}`},
 		{"403", 403, `{}`},
 	}
@@ -107,33 +205,24 @@ func TestAuthRequiredSignedOut(t *testing.T) {
 				w.WriteHeader(tt.status)
 				_, _ = w.Write([]byte(tt.body))
 			}), Options{})
-			_, err := c.Post(context.Background(), "browse", nil, AuthRequired)
+			_, err := c.Account(context.Background())
 			assert.ErrorIs(t, err, ErrSignedOut)
 		})
 	}
-}
-
-func TestAuthRequiredWithoutCookiesFailsLocally(t *testing.T) {
-	var hits atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1) }))
-	defer srv.Close()
-	c, err := New(Options{Base: srv.URL})
-	require.NoError(t, err)
-	_, err = c.Post(context.Background(), "browse", nil, AuthRequired)
-	assert.ErrorIs(t, err, ErrSignedOut)
-	assert.Zero(t, hits.Load())
-	assert.False(t, c.SignedIn())
 }
 
 func TestRateLimitRetriesOnceAfterTheWaitItWasGiven(t *testing.T) {
 	for _, tc := range []struct {
 		name, retryAfter string
 		limited          int // requests answered 429
-		wait             time.Duration
+		waits            []time.Duration
 		wantErr          error
+		realSleep        bool
 	}{
-		{"the second try works", "7", 1, 7 * time.Second, nil},
-		{"still limited, the wait capped", "3600", 2, maxRetryAfter, ErrRateLimited},
+		{"the second try works", "7", 1, []time.Duration{7 * time.Second}, nil, false},
+		{"still limited, the wait capped", "3600", 2, []time.Duration{maxRetryAfter}, ErrRateLimited, false},
+		{"past the deadline it is named at once", "60", 2, nil, ErrRateLimited, true},
+		{"a caller that gives up while it waits", "60", 2, nil, context.Canceled, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var hits atomic.Int32
@@ -147,159 +236,175 @@ func TestRateLimitRetriesOnceAfterTheWaitItWasGiven(t *testing.T) {
 				_, _ = w.Write([]byte(loggedIn))
 			}), Options{})
 			c.sleep = func(_ context.Context, d time.Duration) error { slept = append(slept, d); return nil }
-			_, err := c.Post(context.Background(), "browse", nil, AuthRequired)
+			ctx, cancel := context.WithCancel(context.Background())
+			if tc.realSleep {
+				c.sleep = sleepCtx
+				ctx, cancel = context.WithTimeout(context.Background(), 2*time.Second)
+			}
+			if errors.Is(tc.wantErr, context.Canceled) {
+				ctx, cancel = context.WithCancel(context.Background())
+				time.AfterFunc(50*time.Millisecond, cancel)
+			}
+			defer cancel()
+			_, err := c.Post(ctx, "browse", nil, AuthRequired)
 			assert.ErrorIs(t, err, tc.wantErr)
-			assert.EqualValues(t, 2, hits.Load())
-			assert.Equal(t, []time.Duration{tc.wait}, slept)
+			assert.NotErrorIs(t, ctx.Err(), context.DeadlineExceeded, "didn't wait for the deadline")
+			assert.Equal(t, tc.waits, slept)
+			if !tc.realSleep {
+				assert.EqualValues(t, 2, hits.Load())
+			}
 		})
 	}
 }
 
-func TestRateLimitPastTheDeadlineIsNamedAtOnce(t *testing.T) {
-	c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Retry-After", "60")
-		w.WriteHeader(http.StatusTooManyRequests)
-	}), Options{})
-	c.sleep = sleepCtx
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	_, err := c.Post(ctx, "browse", nil, AuthRequired)
-	assert.ErrorIs(t, err, ErrRateLimited)
-	assert.NoError(t, ctx.Err(), "didn't wait for the deadline")
-}
-
-func TestHTTPErrorHidesRequestDetails(t *testing.T) {
-	c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-		_, _ = w.Write([]byte(`{"error":"SAPISID=abc"}`))
-	}), Options{})
-	_, err := c.Post(context.Background(), "browse", nil, AuthRequired)
-	var he HTTPError
-	require.ErrorAs(t, err, &he)
-	assert.Equal(t, 500, he.Status)
-	for _, secret := range []string{"abc", "SAPISID", "127.0.0.1", "browse"} {
-		assert.NotContains(t, err.Error(), secret)
+// Calls that are sent once say how long a refusal asks to be left alone.
+func TestASingleRequestIsNeverRepeated(t *testing.T) {
+	calls := map[string]func(*Client) (time.Duration, error){
+		"signed once": func(c *Client) (time.Duration, error) {
+			_, retry, err := c.SignedOnce(context.Background(), "like/like", map[string]any{})
+			return retry, err
+		},
+		"accounts once": func(c *Client) (time.Duration, error) {
+			_, retry, err := c.AccountsOnce(context.Background())
+			return retry, err
+		},
+		"ping": func(c *Client) (time.Duration, error) {
+			return c.Ping(context.Background(), c.opts.Base+"/api/stats/watchtime?docid=SECRET")
+		},
+	}
+	for name, call := range calls {
+		for _, tt := range []struct {
+			status int
+			body   string
+			retry  time.Duration
+			is     error // nil: an HTTPError of the status
+		}{
+			{429, "", 30 * time.Second, ErrRateLimited},
+			{403, "", 30 * time.Second, nil},
+			{500, "", 0, nil},
+			{200, loggedOut, 0, ErrSignedOut},
+		} {
+			if name == "ping" && tt.status == 200 {
+				continue // a ping's reply is not read
+			}
+			t.Run(name+" "+strconv.Itoa(tt.status), func(t *testing.T) {
+				var hits atomic.Int32
+				c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					hits.Add(1)
+					w.Header().Set("Retry-After", "30")
+					w.WriteHeader(tt.status)
+					_, _ = w.Write([]byte(tt.body))
+				}), Options{})
+				retry, err := call(c)
+				if tt.is != nil {
+					require.ErrorIs(t, err, tt.is)
+				} else {
+					var he HTTPError
+					// SignedOnce and AccountsOnce tell a refused session from a failure.
+					if !errors.Is(err, ErrSignedOut) {
+						require.ErrorAs(t, err, &he)
+						assert.Equal(t, tt.status, he.Status)
+					}
+				}
+				assert.Equal(t, tt.retry, retry)
+				assert.NotContains(t, err.Error(), "SECRET")
+				assert.EqualValues(t, 1, hits.Load())
+			})
+		}
 	}
 }
 
-func TestSetCookieRotationNotifiesOncePerMinute(t *testing.T) {
-	var n atomic.Int32
-	c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.SetCookie(w, &http.Cookie{Name: "__Secure-1PSIDTS", Value: "v" + string(rune('0'+n.Add(1))), Domain: ".youtube.com"})
-		http.SetCookie(w, &http.Cookie{Name: "other", Value: "x", Domain: ".example.com"})
-		_, _ = w.Write([]byte(loggedIn))
-	}), Options{})
-	var mu sync.Mutex
-	var headers []string
-	c.opts.OnCookies = func(h string) { mu.Lock(); headers = append(headers, h); mu.Unlock() }
-	now := time.Unix(1700000000, 0)
-	c.now = func() time.Time { return now }
-
-	post := func() {
-		_, err := c.Post(context.Background(), "browse", nil, AuthRequired)
-		require.NoError(t, err)
-	}
-	post()
-	require.Len(t, headers, 1)
-	assert.Equal(t, "SID=s; SAPISID=abc; __Secure-1PSIDTS=v1", headers[0])
-
-	now = now.Add(10 * time.Second)
-	post() // rotated again, too soon
-	assert.Len(t, headers, 1)
-
-	now = now.Add(time.Minute)
-	post() // the value is the same as sent on the last call, but differs from the notified one
-	require.Len(t, headers, 2)
-	assert.Equal(t, "SID=s; SAPISID=abc; __Secure-1PSIDTS=v3", headers[1])
-
-	now = now.Add(2 * time.Minute)
-	c2 := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(loggedIn)) }), Options{})
-	called := false
-	c2.opts.OnCookies = func(string) { called = true }
-	_, err := c2.Post(context.Background(), "browse", nil, AuthRequired)
-	require.NoError(t, err)
-	assert.False(t, called, "an unchanged jar is never reported")
-}
-
-// A rotation held back by the once-a-minute limit is reported when the minute is up, or by Flush.
-func TestAHeldBackRotationIsReportedLater(t *testing.T) {
-	for name, tc := range map[string]struct {
-		wait    time.Duration // left of the minute at the second reply
-		flush   bool
-		reports []string
+func TestFailedRepliesHideTheRequest(t *testing.T) {
+	for name, tt := range map[string]struct {
+		status    int
+		body      string
+		temporary bool
 	}{
-		"when the minute is up": {wait: 20 * time.Millisecond,
-			reports: []string{"SID=s; SAPISID=abc; __Secure-1PSIDTS=v1", "SID=s; SAPISID=abc; __Secure-1PSIDTS=v2"}},
-		"at flush": {wait: time.Hour, flush: true,
-			reports: []string{"SID=s; SAPISID=abc; __Secure-1PSIDTS=v1", "SID=s; SAPISID=abc; __Secure-1PSIDTS=v2"}},
+		"a server error":        {500, `{"error":"SAPISID=abc"}`, true},
+		"a refused call":        {400, `{}`, false},
+		"a body beyond the cap": {200, `{"x":"` + strings.Repeat("a", 1<<20) + `"}`, false},
+		"not JSON":              {200, `SAPISID=abc`, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			var n atomic.Int32
 			c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				http.SetCookie(w, &http.Cookie{Name: "__Secure-1PSIDTS", Value: "v" + string(rune('0'+n.Add(1))), Domain: ".youtube.com"})
-				_, _ = w.Write([]byte(loggedIn))
+				w.WriteHeader(tt.status)
+				_, _ = w.Write([]byte(tt.body))
 			}), Options{})
-			var mu sync.Mutex
-			var reports []string
-			c.opts.OnCookies = func(h string) { mu.Lock(); reports = append(reports, h); mu.Unlock() }
-			got := func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), reports...) }
-			start := time.Unix(1700000000, 0)
-			c.now = func() time.Time { return start }
+			c.maxBody = 1 << 10
+			_, err := c.Post(context.Background(), "browse", nil, AuthRequired)
+			require.Error(t, err)
+			for _, secret := range []string{"abc", "SAPISID", "127.0.0.1", "browse"} {
+				assert.NotContains(t, err.Error(), secret)
+			}
+			var he HTTPError
+			if tt.status != 200 {
+				require.ErrorAs(t, err, &he)
+				assert.Equal(t, tt.status, he.Status)
+				assert.Equal(t, tt.temporary, he.Temporary())
+			}
+		})
+	}
+}
+
+// Rotated cookies are reported at most once a minute, a held-back one when the
+// minute is up or by Flush.
+func TestRotatedCookiesAreReported(t *testing.T) {
+	const jar = "SID=s; SAPISID=abc; __Secure-1PSIDTS="
+	start := time.Unix(1700000000, 0)
+	rotating := func(t *testing.T) (*Client, func() []string, func(time.Duration)) {
+		var n atomic.Int32
+		c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			v := n.Add(1)
+			http.SetCookie(w, &http.Cookie{Name: "__Secure-1PSIDTS", Value: "v" + strconv.Itoa(int(min(v, 3))), Domain: ".youtube.com"})
+			http.SetCookie(w, &http.Cookie{Name: "other", Value: "x", Domain: ".example.com"})
+			// A stray expiry drops a cookie, but never the session itself.
+			if v > 3 {
+				http.SetCookie(w, &http.Cookie{Name: "SID", Domain: ".youtube.com", MaxAge: -1})
+				http.SetCookie(w, &http.Cookie{Name: "SAPISID", Domain: ".youtube.com", MaxAge: -1})
+			}
+			_, _ = w.Write([]byte(loggedIn))
+		}), Options{})
+		var mu sync.Mutex
+		var reports []string
+		c.opts.OnCookies = func(h string) { mu.Lock(); reports = append(reports, h); mu.Unlock() }
+		post := func(at time.Duration) {
+			c.now = func() time.Time { return start.Add(at) }
 			_, err := c.Post(context.Background(), "browse", nil, AuthRequired)
 			require.NoError(t, err)
-			c.now = func() time.Time { return start.Add(cookieNotifyEvery - tc.wait) }
-			_, err = c.Post(context.Background(), "browse", nil, AuthRequired)
-			require.NoError(t, err)
-			if tc.flush {
+		}
+		return c, func() []string { mu.Lock(); defer mu.Unlock(); return slices.Clone(reports) }, post
+	}
+
+	t.Run("once a minute, and an unchanged jar never", func(t *testing.T) {
+		c, got, post := rotating(t)
+		post(0)
+		assert.Equal(t, []string{jar + "v1"}, got())
+		post(10 * time.Second)
+		assert.Len(t, got(), 1, "too soon")
+		post(70 * time.Second)
+		assert.Equal(t, []string{jar + "v1", jar + "v3"}, got())
+		post(3 * time.Minute)
+		assert.Equal(t, "SAPISID=abc; __Secure-1PSIDTS=v3", got()[2])
+		post(5 * time.Minute)
+		c.Flush()
+		assert.Len(t, got(), 3)
+	})
+	for name, tt := range map[string]struct {
+		wait  time.Duration // left of the minute at the second reply
+		flush bool
+	}{"a held-back one when the minute is up": {20 * time.Millisecond, false}, "a held-back one at flush": {time.Hour, true}} {
+		t.Run(name, func(t *testing.T) {
+			c, got, post := rotating(t)
+			post(0)
+			post(cookieNotifyEvery - tt.wait)
+			if tt.flush {
 				assert.Len(t, got(), 1, "held back")
 				c.Flush()
 			}
-			assert.Eventually(t, func() bool { return len(got()) == len(tc.reports) }, testenv.Wait, 5*time.Millisecond)
-			assert.Equal(t, tc.reports, got())
-			c.Flush()
-			assert.Equal(t, tc.reports, got(), "an unchanged jar isn't reported again")
+			want := []string{jar + "v1", jar + "v2"}
+			assert.Eventually(t, func() bool { return len(got()) == len(want) }, testenv.Wait, 5*time.Millisecond)
+			assert.Equal(t, want, got())
 		})
-	}
-}
-
-func TestAccount(t *testing.T) {
-	c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "/youtubei/v1/account/account_menu", r.URL.Path)
-		_, _ = w.Write([]byte(`{"responseContext":{"serviceTrackingParams":[{"params":[{"key":"logged_in","value":"1"}]}]},
-"actions":[{"openPopupAction":{"popup":{"multiPageMenuRenderer":{"header":{"activeAccountHeaderRenderer":{
-"accountName":{"runs":[{"text":"Test User"}]},"channelHandle":{"runs":[{"text":"@testuser"}]}}}}}}}]}`))
-	}), Options{})
-	acc, err := c.Account(context.Background())
-	require.NoError(t, err)
-	assert.Equal(t, Account{Name: "Test User", Handle: "@testuser"}, acc)
-}
-
-func TestBodyCapped(t *testing.T) {
-	c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"x":"` + strings.Repeat("a", 1<<20) + `"}`))
-	}), Options{})
-	c.maxBody = 1 << 10
-	_, err := c.Post(context.Background(), "browse", nil, AuthNever)
-	assert.Error(t, err)
-}
-
-func TestPublicCallsSendNoSession(t *testing.T) {
-	var got *http.Request
-	c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got = r
-		_, _ = w.Write([]byte(`{}`))
-	}), Options{})
-	calls := map[string]func() error{
-		"search":        func() error { _, err := c.Search(context.Background(), "x", ""); return err },
-		"browse":        func() error { _, err := c.BrowseAnon(context.Background(), "UC1", ""); return err },
-		"continue":      func() error { _, err := c.ContinueAnon(context.Background(), "tok"); return err },
-		"personal home": func() error { _, err := c.Browse(context.Background(), "FEmusic_home", ""); return err },
-	}
-	for name, call := range calls {
-		got = nil
-		require.NoError(t, call(), name)
-		signed := got.Header.Get("Authorization") != ""
-		assert.Equal(t, name == "personal home", signed, name)
 	}
 }
 
@@ -323,4 +428,14 @@ func TestBaseFromEnvAcceptsLoopbackOnly(t *testing.T) {
 		t.Setenv("DMUSIC_YTMUSIC_BASE", in)
 		assert.Equal(t, want, BaseFromEnv(), in)
 	}
+}
+
+func TestAClientKeepsTheRealRateUnlessToldOtherwise(t *testing.T) {
+	real, err := New(Options{})
+	require.NoError(t, err)
+	assert.EqualValues(t, rateLimit, real.lim.rate)
+
+	quick, err := New(Options{Rate: 1000})
+	require.NoError(t, err)
+	assert.EqualValues(t, 1000, quick.lim.rate)
 }

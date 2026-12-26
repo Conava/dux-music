@@ -87,6 +87,29 @@ func TestAnArtistThatCannotBeShownIsRefused(t *testing.T) {
 		assert.Error(t, err)
 		assert.Empty(t, f.hits)
 	})
+	t.Run("bad arguments for songs", func(t *testing.T) {
+		d, f, _ := newTestDiscovery(t, songsRoutes("artist-songs.json"))
+		for name, c := range map[string]struct {
+			artist, sort  string
+			offset, limit int
+		}{
+			"bad artist":      {"a/b", source.SortPlays, 0, 2},
+			"unknown sort":    {artistID, "popular", 0, 2},
+			"empty sort":      {artistID, "", 0, 2},
+			"negative offset": {artistID, source.SortPlays, -1, 2},
+			"offset past end": {artistID, source.SortPlays, 6, 2},
+			"no limit":        {artistID, source.SortPlays, 0, 0},
+			"negative limit":  {artistID, source.SortPlays, 0, -5},
+		} {
+			_, _, err := d.CatalogArtistSongs(t.Context(), c.artist, c.sort, c.offset, c.limit)
+			assert.Error(t, err, name)
+		}
+		page, next, err := d.CatalogArtistSongs(t.Context(), artistID, source.SortPlays, 5, 2)
+		require.NoError(t, err)
+		assert.Empty(t, page, "an offset at the end is an empty last page")
+		assert.Equal(t, -1, next)
+		assert.Equal(t, 1, f.count(songsBrowse))
+	})
 }
 
 const (
@@ -102,54 +125,107 @@ func artistRoutes() map[string]string {
 	}
 }
 
-func TestArtistSongsPlaylistOpensWithEveryRow(t *testing.T) {
-	t.Parallel()
-	srv := newCoreServer(t)
-	first := coreFixture(t, "artist-songs.json")
-	rows := corePath(t, mustJSON(t, first), "contents", "singleColumnBrowseResultsRenderer", "tabs", 0, "tabRenderer", "content", "sectionListRenderer", "contents", 0, "musicPlaylistShelfRenderer", "contents").([]any)
-	raw, err := json.Marshal(rows[:len(rows)-1])
-	require.NoError(t, err)
-	moved := string(raw)
-	for _, m := range coreVideoIDs.FindAllStringSubmatch(moved, -1) {
-		moved = strings.ReplaceAll(moved, m[1], m[1][:9]+"QQ")
-	}
-	srv.browse["VL"+artistSongsID] = first
-	srv.cont["CONT-artist-songs-1"] = coreWithLoggedIn(`{"continuationContents":{"musicPlaylistShelfContinuation":{"contents":` + moved + `}}}`)
-	src := coreSource(t, srv)
+func TestArtistReleasesJoinAlbumsAndSinglesInSortOrder(t *testing.T) {
+	t.Run("newest first", func(t *testing.T) {
+		d, f, _ := newTestDiscovery(t, artistRoutes())
 
-	pl, err := src.CatalogPlaylist(coreCtx(t), artistSongsID)
-	require.NoError(t, err)
+		got, err := d.CatalogArtistReleases(t.Context(), artistID, source.SortNewest)
+		require.NoError(t, err)
 
-	assert.Len(t, pl.Tracks, 2*(len(rows)-1), "the first page and its continuation")
-	assert.Equal(t, 1, srv.count("continue:"))
-}
-
-func TestDiscoveryArtistReleasesJoinAlbumsAndSinglesNewestFirst(t *testing.T) {
-	d, f, _ := newTestDiscovery(t, artistRoutes())
-
-	got, err := d.CatalogArtistReleases(t.Context(), artistID, source.SortNewest)
-	require.NoError(t, err)
-
-	types := map[string]int{}
-	seen := map[string]bool{}
-	unknown := false
-	for i, a := range got {
-		types[a.ReleaseType]++
-		assert.False(t, seen[a.ID], "duplicate %s", a.ID)
-		seen[a.ID] = true
-		unknown = unknown || a.Year == 0
-		assert.False(t, unknown && a.Year != 0, "unknown years come last")
-		if i > 0 && a.Year != 0 {
-			assert.LessOrEqual(t, a.Year, got[i-1].Year)
+		types := map[string]int{}
+		seen := map[string]bool{}
+		unknown := false
+		for i, a := range got {
+			types[a.ReleaseType]++
+			assert.False(t, seen[a.ID], "duplicate %s", a.ID)
+			seen[a.ID] = true
+			unknown = unknown || a.Year == 0
+			assert.False(t, unknown && a.Year != 0, "unknown years come last")
+			if i > 0 && a.Year != 0 {
+				assert.LessOrEqual(t, a.Year, got[i-1].Year)
+			}
 		}
-	}
-	assert.Positive(t, types[source.ReleaseAlbum])
-	assert.Positive(t, types[source.ReleaseSingle])
-	assert.Equal(t, len(got), types[source.ReleaseAlbum]+types[source.ReleaseSingle], "every release has a type")
+		assert.Positive(t, types[source.ReleaseAlbum])
+		assert.Positive(t, types[source.ReleaseSingle])
+		assert.Equal(t, len(got), types[source.ReleaseAlbum]+types[source.ReleaseSingle], "every release has a type")
 
-	_, err = d.CatalogArtistReleases(t.Context(), artistID, source.SortNewest)
-	require.NoError(t, err)
-	assert.Equal(t, 1, f.count("browse MPAD"+artistID+" ggMIegYIAhoCAQI%3D"), "the result is cached")
+		_, err = d.CatalogArtistReleases(t.Context(), artistID, source.SortNewest)
+		require.NoError(t, err)
+		assert.Equal(t, 1, f.count("browse MPAD"+artistID+" ggMIegYIAhoCAQI%3D"), "the result is cached")
+	})
+	t.Run("popular sums the songs' plays per release", func(t *testing.T) {
+		songs := strings.NewReplacer(
+			"MPREb_yw4jv9byKCr", "MPREb_MD3Idh7KEhP", // Get Lucky, 1.9B, alone onto Human After All
+			"MPREb_uWQeJO6Z53u", "MPREb_K8qWMWVqXGi", // One More Time, 865M, onto Random Access Memories
+			"MPREb_dMHztPsrDgN", "MPREb_K8qWMWVqXGi", // Around the World, 306M, too: with the 1.2B song already there it sums to 2.37B, above Human After All's single 1.9B
+		).Replace(discFixture(t, "artist-songs.json"))
+		d, _, _ := newTestDiscovery(t, songsRoutes(songs))
+
+		got, err := d.CatalogArtistReleases(t.Context(), artistID, source.SortPopular)
+		require.NoError(t, err)
+
+		assert.Equal(t, []string{
+			"MPREb_K8qWMWVqXGi", "MPREb_MD3Idh7KEhP",
+			"MPREb_OgeEnoHTsCm", "MPREb_X1DQ1j0PPrX", "MPREb_7VGCTgAVWt7", "MPREb_0TDFwaZe4b2",
+			"MPREb_BQHrCwSBM37", "MPREb_juoC2uOEXE1", "MPREb_AkAwWpvJOOS", "MPREb_3vX2038FZkI",
+		}, discIDs(got, func(a source.Album) string { return a.ID }), "summed plays first, the rest newest first")
+
+		newest, err := d.CatalogArtistReleases(t.Context(), artistID, source.SortNewest)
+		require.NoError(t, err)
+		assert.Equal(t, "MPREb_OgeEnoHTsCm", newest[0].ID)
+
+		_, err = d.CatalogArtistReleases(t.Context(), artistID, "plays")
+		assert.Error(t, err)
+	})
+	t.Run("albums credited to others are left out", func(t *testing.T) {
+		more := mustJSON(t, []byte(discFixture(t, "artist-more.json"))).(map[string]any)
+		items := corePath(t, more, "contents", "singleColumnBrowseResultsRenderer", "tabs", 0, "tabRenderer", "content", "sectionListRenderer", "contents", 0, "gridRenderer", "items").([]any)
+		extra := func(id, title string, subtitle []any) any {
+			raw, err := json.Marshal(items[0])
+			require.NoError(t, err)
+			var item map[string]any
+			require.NoError(t, json.Unmarshal([]byte(strings.ReplaceAll(string(raw), "MPREb_OgeEnoHTsCm", id)), &item))
+			row := item["musicTwoRowItemRenderer"].(map[string]any)
+			row["title"].(map[string]any)["runs"].([]any)[0].(map[string]any)["text"] = title
+			row["subtitle"] = map[string]any{"runs": subtitle}
+			return item
+		}
+		other := []any{
+			map[string]any{"text": "Album"}, map[string]any{"text": " \u2022 "},
+			map[string]any{"text": "Someone Else", "navigationEndpoint": map[string]any{"browseEndpoint": map[string]any{
+				"browseId":                              "UCotherartist00000000000",
+				"browseEndpointContextSupportedConfigs": map[string]any{"browseEndpointContextMusicConfig": map[string]any{"pageType": "MUSIC_PAGE_TYPE_ARTIST"}},
+			}}},
+		}
+		unlinked := []any{map[string]any{"text": "Álbum"}, map[string]any{"text": " \u2022 "}, map[string]any{"text": "2021"}}
+		row := corePath(t, more, "contents", "singleColumnBrowseResultsRenderer", "tabs", 0, "tabRenderer", "content", "sectionListRenderer", "contents", 0).(map[string]any)
+		row["gridRenderer"].(map[string]any)["items"] = append(items, extra("MPREb_OtherArtist1", "Credited Elsewhere", other), extra("MPREb_Unlinked01", "Unlinked Credit", unlinked))
+		routes := artistRoutes()
+		routes["browse MPAD"+artistID+" ggMIegYIARoCAQI%3D"] = discMarshal(t, more)
+		d, _, _ := newTestDiscovery(t, routes)
+
+		got, err := d.CatalogArtistReleases(t.Context(), artistID, source.SortNewest)
+		require.NoError(t, err)
+
+		names := discIDs(got, func(a source.Album) string { return a.Name })
+		assert.NotContains(t, names, "Credited Elsewhere")
+		assert.Contains(t, names, "Unlinked Credit")
+	})
+	t.Run("only linked credits judge whose it is", func(t *testing.T) {
+		for name, tc := range map[string]struct {
+			artists []source.ArtistRef
+			want    bool
+		}{
+			"no credits":         {nil, true},
+			"only unlinked":      {[]source.ArtistRef{{Name: "Álbum"}}, true},
+			"linked match":       {[]source.ArtistRef{{ID: "x"}, {ID: artistID}}, true},
+			"linked other":       {[]source.ArtistRef{{ID: "x"}}, false},
+			"unlinked and other": {[]source.ArtistRef{{Name: "Álbum"}, {ID: "x"}}, false},
+			"unlinked and match": {[]source.ArtistRef{{Name: "Álbum"}, {ID: artistID}}, true},
+		} {
+			assert.Equal(t, tc.want, isBy(source.Album{Artists: tc.artists}, artistID), name)
+		}
+	})
 }
 
 func TestAnArtistListThatIsCutShortFailsInsteadOfBeingKept(t *testing.T) {
@@ -191,57 +267,6 @@ func TestAnArtistListThatIsCutShortFailsInsteadOfBeingKept(t *testing.T) {
 			d, _, _ := newTestDiscovery(t, tc.routes(t))
 			assert.Error(t, tc.read(t, d))
 		})
-	}
-}
-
-func TestDiscoveryArtistReleasesSkipAlbumsOfOtherArtists(t *testing.T) {
-	more := mustJSON(t, []byte(discFixture(t, "artist-more.json"))).(map[string]any)
-	items := corePath(t, more, "contents", "singleColumnBrowseResultsRenderer", "tabs", 0, "tabRenderer", "content", "sectionListRenderer", "contents", 0, "gridRenderer", "items").([]any)
-	extra := func(id, title string, subtitle []any) any {
-		raw, err := json.Marshal(items[0])
-		require.NoError(t, err)
-		var item map[string]any
-		require.NoError(t, json.Unmarshal([]byte(strings.ReplaceAll(string(raw), "MPREb_OgeEnoHTsCm", id)), &item))
-		row := item["musicTwoRowItemRenderer"].(map[string]any)
-		row["title"].(map[string]any)["runs"].([]any)[0].(map[string]any)["text"] = title
-		row["subtitle"] = map[string]any{"runs": subtitle}
-		return item
-	}
-	other := []any{
-		map[string]any{"text": "Album"}, map[string]any{"text": " \u2022 "},
-		map[string]any{"text": "Someone Else", "navigationEndpoint": map[string]any{"browseEndpoint": map[string]any{
-			"browseId":                              "UCotherartist00000000000",
-			"browseEndpointContextSupportedConfigs": map[string]any{"browseEndpointContextMusicConfig": map[string]any{"pageType": "MUSIC_PAGE_TYPE_ARTIST"}},
-		}}},
-	}
-	unlinked := []any{map[string]any{"text": "Álbum"}, map[string]any{"text": " \u2022 "}, map[string]any{"text": "2021"}}
-	row := corePath(t, more, "contents", "singleColumnBrowseResultsRenderer", "tabs", 0, "tabRenderer", "content", "sectionListRenderer", "contents", 0).(map[string]any)
-	row["gridRenderer"].(map[string]any)["items"] = append(items, extra("MPREb_OtherArtist1", "Credited Elsewhere", other), extra("MPREb_Unlinked01", "Unlinked Credit", unlinked))
-	routes := artistRoutes()
-	routes["browse MPAD"+artistID+" ggMIegYIARoCAQI%3D"] = discMarshal(t, more)
-	d, _, _ := newTestDiscovery(t, routes)
-
-	got, err := d.CatalogArtistReleases(t.Context(), artistID, source.SortNewest)
-	require.NoError(t, err)
-
-	names := discIDs(got, func(a source.Album) string { return a.Name })
-	assert.NotContains(t, names, "Credited Elsewhere")
-	assert.Contains(t, names, "Unlinked Credit")
-}
-
-func TestIsByJudgesLinkedCreditsOnly(t *testing.T) {
-	for name, tc := range map[string]struct {
-		artists []source.ArtistRef
-		want    bool
-	}{
-		"no credits":         {nil, true},
-		"only unlinked":      {[]source.ArtistRef{{Name: "Álbum"}}, true},
-		"linked match":       {[]source.ArtistRef{{ID: "x"}, {ID: artistID}}, true},
-		"linked other":       {[]source.ArtistRef{{ID: "x"}}, false},
-		"unlinked and other": {[]source.ArtistRef{{Name: "Álbum"}, {ID: "x"}}, false},
-		"unlinked and match": {[]source.ArtistRef{{Name: "Álbum"}, {ID: artistID}}, true},
-	} {
-		assert.Equal(t, tc.want, isBy(source.Album{Artists: tc.artists}, artistID), name)
 	}
 }
 
@@ -312,6 +337,27 @@ func allSongs(t *testing.T, d *discovery, sort string) []source.Track {
 }
 
 func TestArtistSongsPageThroughEverySongOnceInSortOrder(t *testing.T) {
+	t.Run("the songs playlist opens with every row", func(t *testing.T) {
+		t.Parallel()
+		srv := newCoreServer(t)
+		first := coreFixture(t, "artist-songs.json")
+		rows := corePath(t, mustJSON(t, first), "contents", "singleColumnBrowseResultsRenderer", "tabs", 0, "tabRenderer", "content", "sectionListRenderer", "contents", 0, "musicPlaylistShelfRenderer", "contents").([]any)
+		raw, err := json.Marshal(rows[:len(rows)-1])
+		require.NoError(t, err)
+		moved := string(raw)
+		for _, m := range coreVideoIDs.FindAllStringSubmatch(moved, -1) {
+			moved = strings.ReplaceAll(moved, m[1], m[1][:9]+"QQ")
+		}
+		srv.browse["VL"+artistSongsID] = first
+		srv.cont["CONT-artist-songs-1"] = coreWithLoggedIn(`{"continuationContents":{"musicPlaylistShelfContinuation":{"contents":` + moved + `}}}`)
+		src := coreSource(t, srv)
+
+		pl, err := src.CatalogPlaylist(coreCtx(t), artistSongsID)
+		require.NoError(t, err)
+
+		assert.Len(t, pl.Tracks, 2*(len(rows)-1), "the first page and its continuation")
+		assert.Equal(t, 1, srv.count("continue:"))
+	})
 	t.Run("every page of both sorts comes from one read", func(t *testing.T) {
 		d, f, rem := newTestDiscovery(t, songsRoutes("artist-songs.json"))
 
@@ -342,106 +388,82 @@ func TestArtistSongsPageThroughEverySongOnceInSortOrder(t *testing.T) {
 	})
 }
 
-func TestArtistSongsRefuseBadArguments(t *testing.T) {
-	d, f, _ := newTestDiscovery(t, songsRoutes("artist-songs.json"))
-	for name, c := range map[string]struct {
-		artist, sort  string
-		offset, limit int
-	}{
-		"bad artist":      {"a/b", source.SortPlays, 0, 2},
-		"unknown sort":    {artistID, "popular", 0, 2},
-		"empty sort":      {artistID, "", 0, 2},
-		"negative offset": {artistID, source.SortPlays, -1, 2},
-		"offset past end": {artistID, source.SortPlays, 6, 2},
-		"no limit":        {artistID, source.SortPlays, 0, 0},
-		"negative limit":  {artistID, source.SortPlays, 0, -5},
-	} {
-		_, _, err := d.CatalogArtistSongs(t.Context(), c.artist, c.sort, c.offset, c.limit)
-		assert.Error(t, err, name)
-	}
-	page, next, err := d.CatalogArtistSongs(t.Context(), artistID, source.SortPlays, 5, 2)
-	require.NoError(t, err)
-	assert.Empty(t, page, "an offset at the end is an empty last page")
-	assert.Equal(t, -1, next)
-	assert.Equal(t, 1, f.count(songsBrowse))
-}
+func TestArtistSongsAreReadOncePerArtist(t *testing.T) {
+	t.Run("shared while fresh, read again when stale", func(t *testing.T) {
+		d, f, _ := newTestDiscovery(t, songsRoutes("artist-songs.json"))
+		now := time.Unix(1_700_000_000, 0)
+		var clock sync.Mutex
+		d.now = func() time.Time { clock.Lock(); defer clock.Unlock(); return now }
+		_, err := d.CatalogArtist(t.Context(), artistID)
+		require.NoError(t, err)
 
-func TestArtistSongsAreReadOncePerArtistWhileFresh(t *testing.T) {
-	t.Parallel()
-	d, f, _ := newTestDiscovery(t, songsRoutes("artist-songs.json"))
-	now := time.Unix(1_700_000_000, 0)
-	var clock sync.Mutex
-	d.now = func() time.Time { clock.Lock(); defer clock.Unlock(); return now }
-	_, err := d.CatalogArtist(t.Context(), artistID)
-	require.NoError(t, err)
-
-	var wg sync.WaitGroup
-	for i := range 8 {
-		wg.Go(func() {
-			if i%2 == 0 {
-				_, _, err := d.CatalogArtistSongs(t.Context(), artistID, source.SortPlays, 0, 100)
+		var wg sync.WaitGroup
+		for i := range 8 {
+			wg.Go(func() {
+				if i%2 == 0 {
+					_, _, err := d.CatalogArtistSongs(t.Context(), artistID, source.SortPlays, 0, 100)
+					assert.NoError(t, err)
+					return
+				}
+				_, err := d.CatalogArtistReleases(t.Context(), artistID, source.SortPopular)
 				assert.NoError(t, err)
-				return
-			}
-			_, err := d.CatalogArtistReleases(t.Context(), artistID, source.SortPopular)
-			assert.NoError(t, err)
-		})
-	}
-	wg.Wait()
-	assert.Equal(t, 1, f.count(songsBrowse), "concurrent misses share one read")
-
-	clock.Lock()
-	now = now.Add(11 * time.Minute)
-	clock.Unlock()
-	_, _, err = d.CatalogArtistSongs(t.Context(), artistID, source.SortNewest, 0, 100)
-	require.NoError(t, err)
-	assert.Equal(t, 2, f.count(songsBrowse), "a stale list is read again")
-}
-
-func TestArtistSongsReadSurvivesTheFirstCallerCancelling(t *testing.T) {
-	d, f, _ := newTestDiscovery(t, songsRoutes("artist-songs.json"))
-	reached, release := make(chan struct{}), make(chan struct{})
-	var once, releaseOnce sync.Once
-	t.Cleanup(func() { releaseOnce.Do(func() { close(release) }) })
-	f.gate = func(k string) {
-		if k == songsBrowse {
-			once.Do(func() { close(reached) })
-			<-release
+			})
 		}
-	}
-	first, cancel := context.WithCancel(t.Context())
-	firstErr := make(chan error, 1)
-	go func() {
-		_, _, err := d.CatalogArtistSongs(first, artistID, source.SortPlays, 0, 100)
-		firstErr <- err
-	}()
-	select {
-	case <-reached:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the read never started")
-	}
-	type result struct {
-		songs []source.Track
-		err   error
-	}
-	second := make(chan result, 1)
-	go func() {
-		songs, _, err := d.CatalogArtistSongs(t.Context(), artistID, source.SortPlays, 0, 100)
-		second <- result{songs, err}
-	}()
-	cancel()
-	select {
-	case err := <-firstErr:
-		require.ErrorIs(t, err, context.Canceled)
-	case <-time.After(5 * time.Second):
-		t.Fatal("the first caller kept waiting after cancelling")
-	}
-	releaseOnce.Do(func() { close(release) })
+		wg.Wait()
+		assert.Equal(t, 1, f.count(songsBrowse), "concurrent misses share one read")
 
-	got := <-second
-	require.NoError(t, got.err)
-	assert.Len(t, got.songs, 5)
-	assert.Equal(t, 1, f.count(songsBrowse), "the second waiter shares the one read")
+		clock.Lock()
+		now = now.Add(11 * time.Minute)
+		clock.Unlock()
+		_, _, err = d.CatalogArtistSongs(t.Context(), artistID, source.SortNewest, 0, 100)
+		require.NoError(t, err)
+		assert.Equal(t, 2, f.count(songsBrowse), "a stale list is read again")
+	})
+	t.Run("the first caller cancelling doesn't end the read", func(t *testing.T) {
+		d, f, _ := newTestDiscovery(t, songsRoutes("artist-songs.json"))
+		reached, release := make(chan struct{}), make(chan struct{})
+		var once, releaseOnce sync.Once
+		t.Cleanup(func() { releaseOnce.Do(func() { close(release) }) })
+		f.gate = func(k string) {
+			if k == songsBrowse {
+				once.Do(func() { close(reached) })
+				<-release
+			}
+		}
+		first, cancel := context.WithCancel(t.Context())
+		firstErr := make(chan error, 1)
+		go func() {
+			_, _, err := d.CatalogArtistSongs(first, artistID, source.SortPlays, 0, 100)
+			firstErr <- err
+		}()
+		select {
+		case <-reached:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the read never started")
+		}
+		type result struct {
+			songs []source.Track
+			err   error
+		}
+		second := make(chan result, 1)
+		go func() {
+			songs, _, err := d.CatalogArtistSongs(t.Context(), artistID, source.SortPlays, 0, 100)
+			second <- result{songs, err}
+		}()
+		cancel()
+		select {
+		case err := <-firstErr:
+			require.ErrorIs(t, err, context.Canceled)
+		case <-time.After(5 * time.Second):
+			t.Fatal("the first caller kept waiting after cancelling")
+		}
+		releaseOnce.Do(func() { close(release) })
+
+		got := <-second
+		require.NoError(t, got.err)
+		assert.Len(t, got.songs, 5)
+		assert.Equal(t, 1, f.count(songsBrowse), "the second waiter shares the one read")
+	})
 }
 
 // songRows makes rows like the first of the recorded songs playlist, with the
@@ -495,31 +517,6 @@ func TestArtistSongsReadStopsAtItsBounds(t *testing.T) {
 			assert.Equal(t, c.wantPages, reads)
 		})
 	}
-}
-
-func TestArtistReleasesPopularSumsTheSongsPlaysPerRelease(t *testing.T) {
-	songs := strings.NewReplacer(
-		"MPREb_yw4jv9byKCr", "MPREb_MD3Idh7KEhP", // Get Lucky, 1.9B, alone onto Human After All
-		"MPREb_uWQeJO6Z53u", "MPREb_K8qWMWVqXGi", // One More Time, 865M, onto Random Access Memories
-		"MPREb_dMHztPsrDgN", "MPREb_K8qWMWVqXGi", // Around the World, 306M, too: with the 1.2B song already there it sums to 2.37B, above Human After All's single 1.9B
-	).Replace(discFixture(t, "artist-songs.json"))
-	d, _, _ := newTestDiscovery(t, songsRoutes(songs))
-
-	got, err := d.CatalogArtistReleases(t.Context(), artistID, source.SortPopular)
-	require.NoError(t, err)
-
-	assert.Equal(t, []string{
-		"MPREb_K8qWMWVqXGi", "MPREb_MD3Idh7KEhP",
-		"MPREb_OgeEnoHTsCm", "MPREb_X1DQ1j0PPrX", "MPREb_7VGCTgAVWt7", "MPREb_0TDFwaZe4b2",
-		"MPREb_BQHrCwSBM37", "MPREb_juoC2uOEXE1", "MPREb_AkAwWpvJOOS", "MPREb_3vX2038FZkI",
-	}, discIDs(got, func(a source.Album) string { return a.ID }), "summed plays first, the rest newest first")
-
-	newest, err := d.CatalogArtistReleases(t.Context(), artistID, source.SortNewest)
-	require.NoError(t, err)
-	assert.Equal(t, "MPREb_OgeEnoHTsCm", newest[0].ID)
-
-	_, err = d.CatalogArtistReleases(t.Context(), artistID, "plays")
-	assert.Error(t, err)
 }
 
 func pluck[T, V any](list []T, f func(T) V) []V {

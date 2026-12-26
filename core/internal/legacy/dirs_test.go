@@ -238,9 +238,15 @@ func TestMigrateSkipsFilesThatAreNotWhatTheirNameSays(t *testing.T) {
 	write(t, filepath.Join(e.config, "dplayer", "broken.json"), bad)
 	write(t, filepath.Join(e.config, "dplayer", "junk.db"), "plain text")
 	write(t, filepath.Join(e.cache, "dplayer", "keep"), "k")
+	huge := filepath.Join(e.config, "dplayer", "huge.json")
+	write(t, huge, bad)
+	require.NoError(t, os.Truncate(huge, maxJSON+1))
 
 	require.NoError(t, MigrateDirs("dplayer", "dmusic", e.run))
 
 	assert.Equal(t, bad, read(t, filepath.Join(e.config, "dmusic", "broken.json")))
 	assert.Equal(t, "plain text", read(t, filepath.Join(e.config, "dmusic", "junk.db")))
+	info, err := os.Stat(filepath.Join(e.config, "dmusic", "huge.json"))
+	require.NoError(t, err)
+	assert.EqualValues(t, maxJSON+1, info.Size())
 }

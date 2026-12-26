@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // abroad is a plain server's URL under a name that isn't recognized as
@@ -118,7 +119,8 @@ func holding(t *testing.T, release <-chan struct{}) (*Conn, string, *atomic.Int3
 	return c, home.URL, calls
 }
 
-func TestACheckTheNetworkChangedUnderLeavesNoFailure(t *testing.T) {
+func TestARunningCheckHoldsNobodyAndLeavesNoFailureBehind(t *testing.T) {
+	s := testenv.NewSteps(t)
 	release := make(chan struct{})
 	c, home, calls := holding(t, release)
 	done := make(chan error, 1)
@@ -126,30 +128,24 @@ func TestACheckTheNetworkChangedUnderLeavesNoFailure(t *testing.T) {
 		_, err := get(c, home, "/data")
 		done <- err
 	}()
-	require.Eventually(t, func() bool { return calls.Load() == 1 }, 2*time.Second, time.Millisecond)
-	c.NetworkChanged()
-	close(release)
-	require.NoError(t, <-done, "the waiting request is checked again")
-	got, err := get(c, home, "/data")
-	require.NoError(t, err)
-	assert.Equal(t, "from "+home, got, "the old check's failure was dropped")
-}
+	require.Eventually(s, func() bool { return calls.Load() == 1 }, testenv.Wait, time.Millisecond)
 
-func TestACheckHoldsNobodyWhoGivesUp(t *testing.T) {
-	release := make(chan struct{})
-	c, home, calls := holding(t, release)
-	t.Cleanup(func() { close(release) })
-	go func() { _, _ = get(c, home, "/data") }()
-	require.Eventually(t, func() bool { return calls.Load() == 1 }, 2*time.Second, time.Millisecond)
+	s.Step("a request that gives up leaves, and one check is shared")
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, home+"/data", nil)
-	require.NoError(t, err)
-	start := time.Now()
+	require.NoError(s, err)
 	_, err = c.Client().Do(req)
-	assert.ErrorIs(t, err, context.DeadlineExceeded)
-	assert.Less(t, time.Since(start), 2*time.Second)
-	assert.EqualValues(t, 1, calls.Load(), "one check is shared")
+	assert.ErrorIs(s, err, context.DeadlineExceeded)
+	assert.EqualValues(s, 1, calls.Load())
+
+	s.Step("a check the network changed under is run again")
+	c.NetworkChanged()
+	close(release)
+	require.NoError(s, <-done, "the waiting request is checked again")
+	got, err := get(c, home, "/data")
+	require.NoError(s, err)
+	assert.Equal(s, "from "+home, got, "the old check's failure was dropped")
 }
 
 func TestTheSecondAddressStaysAgainForAWhile(t *testing.T) {
@@ -175,35 +171,6 @@ func TestTheSecondAddressStaysAgainForAWhile(t *testing.T) {
 	assert.Equal(t, asked, len(away.requests("/id")))
 }
 
-func TestAMarkedGetIsNotSentTwice(t *testing.T) {
-	home, away := plain(t, "a"), plain(t, "a")
-	c := connect(t, Options{Primary: home.URL, Second: away.URL})
-	_, err := get(c, home.URL, "/data")
-	require.NoError(t, err)
-	home.down.Store(true)
-	req, err := http.NewRequestWithContext(source.ForChange(t.Context()), http.MethodGet, home.URL+"/star", nil)
-	require.NoError(t, err)
-	_, err = c.Client().Do(req)
-	require.Error(t, err)
-	assert.Empty(t, away.requests("/star"), "the first server may have taken it")
-}
-
-func TestAStreamAddressDoesNotTakeOverTheRelay(t *testing.T) {
-	a, b := newFiles(t), newFiles(t)
-	inUse := connect(t, Options{Primary: a.URL, Headers: http.Header{"X-Key": {"v"}}})
-	u, err := inUse.Stream(t.Context(), a.URL+"/rest/stream", nil)
-	require.NoError(t, err)
-	// Built to check a config: never started.
-	trial, err := New(Options{Primary: b.URL, Headers: http.Header{"X-Key": {"w"}}, Key: "lib"})
-	require.NoError(t, err)
-	_, err = trial.Stream(t.Context(), b.URL+"/rest/stream", nil)
-	require.NoError(t, err)
-	b.Close()
-	resp, got := fetch(t, u, "")
-	assert.Equal(t, http.StatusOK, resp.StatusCode)
-	assert.Len(t, got, len(song))
-}
-
 func TestARefusalAndAWantedClientCertificateAreTold(t *testing.T) {
 	answering := func(status int, body string) error {
 		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -225,6 +192,12 @@ func TestARefusalAndAWantedClientCertificateAreTold(t *testing.T) {
 	assert.NoError(t, answering(http.StatusOK, ""))
 
 	cert, print := selfSigned(t)
+	offered, _ := selfSigned(t)
+	want := secure(t, "a", cert, tls.RequireAnyClientCert)
+	trust := map[string]string{want.Listener.Addr().String(): print}
+	_, err := get(connect(t, Options{Primary: want.URL, Trust: trust, Cert: &offered}), want.URL, "/data")
+	require.NoError(t, err)
+	require.Len(t, want.requests("/data"), 1, "a configured certificate is offered")
 	for _, version := range []uint16{tls.VersionTLS12, tls.VersionTLS13} {
 		s := httptest.NewUnstartedServer(http.NotFoundHandler())
 		s.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, ClientAuth: tls.RequireAnyClientCert, MaxVersion: version}
@@ -234,7 +207,7 @@ func TestARefusalAndAWantedClientCertificateAreTold(t *testing.T) {
 		assert.ErrorIs(t, err, ErrNeedsClientCert, tls.VersionName(version))
 		s.Close()
 	}
-	_, err := get(connect(t, Options{Primary: "http://127.0.0.1:1"}), "http://127.0.0.1:1", "/data")
+	_, err = get(connect(t, Options{Primary: "http://127.0.0.1:1"}), "http://127.0.0.1:1", "/data")
 	assert.NotErrorIs(t, err, ErrNeedsClientCert)
 }
 

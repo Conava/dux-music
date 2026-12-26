@@ -95,13 +95,12 @@ func TestHidingLeavesAnArtistsSongListWholeForRulesAndPagedForTheScreen(t *testi
 		off = next
 	}
 	assert.Equal(st, []string{"khnokW3Mw24", "wU26xVT_vBU", "Jb6gcoR266U", "qe8Q7mjxjig"}, got, "every unlabelled song once")
-}
 
-func TestAnArtistsPageThatAllLabelledSongsLeaveEmptyStillEnds(t *testing.T) {
+	st.Step("a page that labelled songs leave empty still names the next")
 	probe := newHideRig(t, songsRoutes("artist-songs.json"))
-	all, _, err := probe.d.CatalogArtistSongs(t.Context(), artistID, source.SortPlays, 0, 10000)
+	all, _, err = probe.d.CatalogArtistSongs(t.Context(), artistID, source.SortPlays, 0, 10000)
 	require.NoError(t, err)
-	rig := newHideRig(t, songsRoutes("artist-songs.json"), discIDs(all, discTrackID)[:3]...)
+	rig = newHideRig(t, songsRoutes("artist-songs.json"), discIDs(all, discTrackID)[:3]...)
 	p, next, err := rig.d.CatalogArtistSongs(t.Context(), artistID, source.SortPlays, 0, 3)
 	require.NoError(t, err)
 	assert.Empty(t, p)
@@ -208,7 +207,8 @@ func TestAutoplayChecksOnlyThePicksNotTheWholeRadio(t *testing.T) {
 	assert.Len(t, kept, 1, "the labelled one leaves")
 }
 
-func TestARadioWaitsForLabelsOnceForAllItsPages(t *testing.T) {
+// radioPagesRoutes serves a radio of as many pages as one reads.
+func radioPagesRoutes(t *testing.T) map[string]string {
 	panel := discJSONAt(t, "next-radio.json", "contents", "singleColumnMusicWatchNextResultsRenderer", "tabbedRenderer", "watchNextTabbedResultsRenderer", "tabs").([]any)[0].(map[string]any)["tabRenderer"].(map[string]any)["content"].(map[string]any)["musicQueueRenderer"].(map[string]any)["content"].(map[string]any)["playlistPanelRenderer"].(map[string]any)
 	ids := []string{"IluRBvnYMoY", "IuwwuuvnvCs", "D-NvQ6VJYtE", "s3a4OQR-10M", "WuzkuHDrBAo"}
 	routes := map[string]string{"next IluRBvnYMoY RDAMVMIluRBvnYMoY": discFixture(t, "next-radio.json")}
@@ -224,18 +224,12 @@ func TestARadioWaitsForLabelsOnceForAllItsPages(t *testing.T) {
 		routes["next continuation "+token] = page
 		token = next
 	}
-	rig := newHideRig(t, routes)
-	rig.labels.delay = 5 * time.Second
-	rig.d.hide.budget = 500 * time.Millisecond
-
-	start := time.Now()
-	got, err := rig.d.Radio(t.Context(), "IluRBvnYMoY", 50)
-	require.NoError(t, err)
-	assert.Greater(t, len(got), 10, "the radio read its pages")
-	assert.Less(t, time.Since(start), 1500*time.Millisecond, "one wait for labels, not one per page")
+	return routes
 }
 
 func TestSeeAllChecksTheWholePageBeforeShowingIt(t *testing.T) {
+	st := testenv.NewSteps(t)
+	st.Step("a further page")
 	routes := discoverWithMore(t)
 	s, _ := newShelfSource(t, routes, nil)
 	l := withLabels(t, s, 100*time.Millisecond)
@@ -266,27 +260,12 @@ func TestSeeAllChecksTheWholePageBeforeShowingIt(t *testing.T) {
 		assert.NotEqual(t, aifilter.Unknown, s.hide.checks.Known(id), "%s is shown unchecked", id)
 	}
 	assert.Equal(t, len(want), l.requests())
-}
 
-func TestASearchOpensTheFilterConnectionOnlyWhileHidingIsOn(t *testing.T) {
-	rig := newHideRig(t, map[string]string{"search q": discFixture(t, "search-all.json")})
-	rig.d.SetHideAI(false)
-	_, err := rig.d.CatalogSearch(t.Context(), "q", 10)
-	require.NoError(t, err)
-	time.Sleep(100 * time.Millisecond)
-	assert.Zero(t, rig.labels.opened(), "nothing is opened while the option is off")
-
-	rig.d.SetHideAI(true)
-	_, err = rig.d.CatalogSearch(t.Context(), "q", 10)
-	require.NoError(t, err)
-	assert.Eventually(t, func() bool { return rig.labels.opened() == 1 }, testenv.Wait, time.Millisecond)
-}
-
-func TestSeeAllAnswersWithEveryTrackCheckedWhenAsked(t *testing.T) {
+	st.Step("the whole shelf, when See all asks for it")
 	doc := discJSONAt(t, "discover-mix.json").(map[string]any)
 	shelfNode := doc["contents"].(map[string]any)["twoColumnBrowseResultsRenderer"].(map[string]any)["secondaryContents"].(map[string]any)["sectionListRenderer"].(map[string]any)["contents"].([]any)[0].(map[string]any)["musicPlaylistShelfRenderer"].(map[string]any)
-	rows := shelfNode["contents"].([]any)
-	body := discMarshal(t, rows[:len(rows)-1])
+	allRows := shelfNode["contents"].([]any)
+	body := discMarshal(t, allRows[:len(allRows)-1])
 	idPattern := regexp.MustCompile(`"videoId":"([A-Za-z0-9_-]{11})"`)
 	var origin []string
 	for _, m := range idPattern.FindAllStringSubmatch(body, -1) {
@@ -304,12 +283,12 @@ func TestSeeAllAnswersWithEveryTrackCheckedWhenAsked(t *testing.T) {
 		require.NoError(t, json.Unmarshal([]byte(c), &copy))
 		many = append(many, copy...)
 	}
-	shelfNode["contents"] = append(many, rows[len(rows)-1])
-	routes := map[string]string{"browse FEmusic_mixed_for_you": "mixed-for-you.json", discoverMixBrowse: discMarshal(t, doc)}
+	shelfNode["contents"] = append(many, allRows[len(allRows)-1])
+	routes = map[string]string{"browse FEmusic_mixed_for_you": "mixed-for-you.json", discoverMixBrowse: discMarshal(t, doc)}
 
-	s, _ := newShelfSource(t, routes, nil)
+	s, _ = newShelfSource(t, routes, nil)
 	labelled := "dsc00000001"
-	l := withLabels(t, s, 300*time.Millisecond, labelled)
+	l = withLabels(t, s, 300*time.Millisecond, labelled)
 	s.SetHideAI(true)
 
 	shelf, err := s.HomeShelf(source.WithSeeAll(t.Context()), source.ShelfDiscover)
@@ -321,6 +300,20 @@ func TestSeeAllAnswersWithEveryTrackCheckedWhenAsked(t *testing.T) {
 	}
 	assert.False(t, shelf.Unchecked)
 	assert.Equal(t, len(shelf.Items)+1, l.requests(), "every track was asked about, the labelled one included")
+}
+
+func TestASearchOpensTheFilterConnectionOnlyWhileHidingIsOn(t *testing.T) {
+	rig := newHideRig(t, map[string]string{"search q": discFixture(t, "search-all.json")})
+	rig.d.SetHideAI(false)
+	_, err := rig.d.CatalogSearch(t.Context(), "q", 10)
+	require.NoError(t, err)
+	time.Sleep(100 * time.Millisecond)
+	assert.Zero(t, rig.labels.opened(), "nothing is opened while the option is off")
+
+	rig.d.SetHideAI(true)
+	_, err = rig.d.CatalogSearch(t.Context(), "q", 10)
+	require.NoError(t, err)
+	assert.Eventually(t, func() bool { return rig.labels.opened() == 1 }, testenv.Wait, time.Millisecond)
 }
 
 func TestAShelfSaysWhenItLeftWithTracksStillUnchecked(t *testing.T) {

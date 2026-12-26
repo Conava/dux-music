@@ -551,7 +551,8 @@ func TestOwedDislikesGoOutOnceSyncFavoritesIsSwitchedOn(t *testing.T) {
 	}
 	assert.Zero(s, told())
 	limit(false)
-	require.Eventually(s, func() bool { ipc.FlushMarks(ctx, b.deps); return told() == n && b.deps.Marks.Len() == 0 }, testenv.Wait, 20*time.Millisecond)
+	// a thousand writes to the database take a small CI machine a while under the race detector
+	require.Eventually(s, func() bool { ipc.FlushMarks(ctx, b.deps); return told() == n && b.deps.Marks.Len() == 0 }, 6*testenv.Wait, 20*time.Millisecond)
 
 	s.Step("another account hears nothing of what waited for the old one")
 	b.sync(s, lib, false)

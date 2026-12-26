@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The switches for what is recorded and sent: on unless turned off, apart from
-// the one that reports plays, and an older file keeps its values.
+// A switch has its default in a file from before it, refuses nonsense and is
+// saved.
 func TestServiceSwitches(t *testing.T) {
 	get := map[string]func(Settings) bool{
 		"recordHistory":        func(s Settings) bool { return s.RecordHistory },
@@ -18,9 +18,12 @@ func TestServiceSwitches(t *testing.T) {
 		"similarArtistsOnline": func(s Settings) bool { return s.SimilarArtistsOnline },
 		"onlineSearch":         func(s Settings) bool { return s.OnlineSearch },
 		"reportPlays":          func(s Settings) bool { return s.ReportPlays },
+		"checkNewReleases":     func(s Settings) bool { return s.CheckNewReleases },
+		"skipNonMusic":         func(s Settings) bool { return s.PlayerOptions().SkipOfftopic },
 	}
 	for key, byDefault := range map[string]bool{
 		"recordHistory": true, "recordSuggestions": true, "similarArtistsOnline": true, "onlineSearch": true, "reportPlays": false,
+		"checkNewReleases": true, "skipNonMusic": false,
 	} {
 		t.Run(key, func(t *testing.T) {
 			dir := t.TempDir()

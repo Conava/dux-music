@@ -162,6 +162,16 @@ func TestReadBothGenerations(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, Song{ID: "ddddddddddd", Title: "Only liked", Duration: 61, AlbumID: "MPREb_d", Album: "D",
 		Artists: []source.ArtistRef{{ID: "UCdee", Name: "Dee"}}, Picture: "https://i.ytimg.com/vi/d/hq.jpg"}, b.Songs["ddddddddddd"])
+
+	// likes that can't be read from the settings come from the database, and
+	// the rest of the backup with them
+	db, _ := database(t, schema72, false, library13...)
+	for name, value := range map[string]string{"empty": "", "of another kind": `{"a":1}`, "cut short": `[{"id":`, "null": "null"} {
+		b, err := readZip(t, archive(t, entry{"song.db", db}, entry{"settings.json", settings("likedSongsJson", value)}), time.UTC)
+		require.NoError(t, err, name)
+		assert.Equal(t, []string{"aaaaaaaaaaa", "bbbbbbbbbbb"}, b.Likes, name)
+		assert.Len(t, b.Playlists, 2, name)
+	}
 }
 
 // Metrolist keeps every playlist the user ever opened; its library shows the
@@ -188,18 +198,6 @@ func TestReadPlaylists(t *testing.T) {
 				assert.Equal(t, tc.want, b.Playlists)
 			}
 		})
-	}
-}
-
-// Likes that can't be read from the settings come from the database, and the
-// rest of the backup with them.
-func TestReadUnreadableLikes(t *testing.T) {
-	db, _ := database(t, schema72, false, library13...)
-	for name, value := range map[string]string{"empty": "", "of another kind": `{"a":1}`, "cut short": `[{"id":`, "null": "null"} {
-		b, err := readZip(t, archive(t, entry{"song.db", db}, entry{"settings.json", settings("likedSongsJson", value)}), time.UTC)
-		require.NoError(t, err, name)
-		assert.Equal(t, []string{"aaaaaaaaaaa", "bbbbbbbbbbb"}, b.Likes, name)
-		assert.Len(t, b.Playlists, 2, name)
 	}
 }
 

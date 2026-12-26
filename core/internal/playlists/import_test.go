@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -16,6 +17,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/source/local"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // linkSource knows links of the made-up "v:<id>" service and describes
@@ -111,94 +113,111 @@ func index(t *testing.T, store *library.Store, lib string, tracks ...source.Trac
 
 func TestImportOfLinks(t *testing.T) {
 	ctx := context.Background()
-	svc, src := linkRig(t, source.Library{ID: "b", Name: "Beta", Enabled: true}, source.Library{ID: "a", Name: "Alpha", Enabled: false})
-	index(t, svc.Libraries.Store(), "b", source.Track{ID: "indexed", Title: "From the index", Artist: "Idx", ArtistID: "UCidx", Duration: 9})
-	path := write(t, "Road.csv", "Title,Artist,Album,URL\nIn file,Idx,,"+watch+"indexed\nTitle two,\"Ann, Bob\",Record,"+watch+"two\n,,,"+watch+"gone\nRadio,x,,https://radio.example/s\n")
+	s := testenv.NewSteps(t)
+	svc, src := linkRig(s.T, source.Library{ID: "b", Name: "Beta", Enabled: true}, source.Library{ID: "a", Name: "Alpha", Enabled: false})
 
+	s.Step("indexed tracks come from the index, the rest is completed in one request")
+	index(s.T, svc.Libraries.Store(), "b", source.Track{ID: "indexed", Title: "From the index", Artist: "Idx", ArtistID: "UCidx", Duration: 9})
+	path := write(s.T, "Road.csv", "Title,Artist,Album,URL\nIn file,Idx,,"+watch+"indexed\nTitle two,\"Ann, Bob\",Record,"+watch+"two\n,,,"+watch+"gone\nRadio,x,,https://radio.example/s\n")
 	res, err := svc.Import(ctx, path, "")
-	require.NoError(t, err)
+	require.NoError(s, err)
 	svc.Wait()
-
-	assert.Equal(t, "Road", res.Playlist.Name)
-	assert.Equal(t, 1, res.Missed)
-	assert.Equal(t, []string{"https://radio.example/s"}, res.Unresolved)
+	assert.Equal(s, "Road", res.Playlist.Name)
+	assert.Equal(s, 1, res.Missed)
+	assert.Equal(s, []string{"https://radio.example/s"}, res.Unresolved)
 	got, err := svc.Store.Get(ctx, res.Playlist.ID)
-	require.NoError(t, err)
-	assert.Equal(t, []string{"b:indexed", "b:two", "b:gone"}, ids(got.Tracks), "the disabled library takes nothing")
-	assert.Equal(t, "From the index", got.Tracks[0].Title)
-	// Completed afterwards in one request, which left the indexed track out.
-	assert.Equal(t, [][]string{{"two", "gone"}}, src["b"].batches)
-	assert.Equal(t, source.Track{Library: "b", ID: "two", Title: "Full two", Artist: "Ann", ArtistID: "UCann", Album: "Record", Duration: 200, CoverID: "art-two"}, got.Tracks[1])
-	assert.Equal(t, source.Track{Library: "b", ID: "gone", Title: "gone", CoverID: "still-gone"}, got.Tracks[2], "what the service no longer has keeps the file's facts")
-}
+	require.NoError(s, err)
+	assert.Equal(s, []string{"b:indexed", "b:two", "b:gone"}, ids(got.Tracks), "the disabled library takes nothing")
+	assert.Equal(s, "From the index", got.Tracks[0].Title)
+	assert.Equal(s, [][]string{{"two", "gone"}}, src["b"].batches)
+	assert.Equal(s, source.Track{Library: "b", ID: "two", Title: "Full two", Artist: "Ann", ArtistID: "UCann", Album: "Record", Duration: 200, CoverID: "art-two"}, got.Tracks[1])
+	assert.Equal(s, source.Track{Library: "b", ID: "gone", Title: "gone", CoverID: "still-gone"}, got.Tracks[2], "what the service no longer has keeps the file's facts")
 
-func TestImportCompletesInPacedBatches(t *testing.T) {
-	ctx := context.Background()
-	svc, src := linkRig(t, source.Library{ID: "a", Name: "A", Enabled: true})
+	s.Step("a long list is completed in batches, which a refusal ends")
 	var b strings.Builder
 	for i := range 120 {
 		fmt.Fprintf(&b, "%st%d\n", watch, i)
 	}
-	res, err := svc.Import(ctx, write(t, "big.m3u", b.String()), "")
-	require.NoError(t, err)
+	src["b"].batches = nil
+	res, err = svc.Import(ctx, write(s.T, "big.m3u", b.String()), "")
+	require.NoError(s, err)
 	svc.Wait()
-	require.Len(t, src["a"].batches, 3)
-	assert.Len(t, src["a"].batches[0], 50)
-	got, err := svc.Store.Get(ctx, res.Playlist.ID)
-	require.NoError(t, err)
-	assert.Equal(t, "Full t119", got.Tracks[119].Title)
-
-	src["a"].fail, src["a"].batches = true, nil
-	_, err = svc.Import(ctx, write(t, "big.m3u", b.String()), "again")
-	require.NoError(t, err)
+	require.Len(s, src["b"].batches, 3)
+	assert.Len(s, src["b"].batches[0], 50)
+	got, err = svc.Store.Get(ctx, res.Playlist.ID)
+	require.NoError(s, err)
+	assert.Equal(s, "Full t119", got.Tracks[119].Title)
+	src["b"].fail, src["b"].batches = true, nil
+	_, err = svc.Import(ctx, write(s.T, "big.m3u", b.String()), "again")
+	require.NoError(s, err)
 	svc.Wait()
-	assert.Len(t, src["a"].batches, 1, "a refusal ends the completion")
-}
+	assert.Len(s, src["b"].batches, 1)
 
-// The window reloads a filled playlist now and then, not after every batch.
-func TestCompletionAnnouncesEveryFewBatches(t *testing.T) {
-	ctx := context.Background()
-	svc, src := linkRig(t, source.Library{ID: "a", Name: "A", Enabled: true})
+	s.Step("the window reloads a filled playlist now and then, not after every batch")
 	var tracks []source.Track
 	for i := range 12 * batchSize {
-		tracks = append(tracks, source.Track{Library: "a", ID: fmt.Sprintf("t%d", i)})
+		tracks = append(tracks, source.Track{Library: "b", ID: fmt.Sprintf("t%d", i)})
 	}
 	p, err := svc.Store.Create(ctx, "Long", tracks)
-	require.NoError(t, err)
+	require.NoError(s, err)
 	told := 0
 	svc.Publish = func(string, any) { told++ }
+	src["b"].fail, src["b"].batches = false, nil
 	svc.CompleteNow(ctx, p.ID)
-	require.Len(t, src["a"].batches, 12)
-	assert.Equal(t, 2, told)
+	require.Len(s, src["b"].batches, 12)
+	assert.Equal(s, 2, told)
 }
 
 // A file of nothing but links needs a library for them; one with other
-// entries imports those and counts the links as missed.
-func TestImportWithoutALibraryForTheLinks(t *testing.T) {
+// entries imports those and counts the links as missed. A zip is a backup
+// whatever its name is, and only a regular file is read.
+func TestWhatAFileImportNeeds(t *testing.T) {
 	ctx := context.Background()
 	for name, libs := range map[string][]source.Library{
-		"none":     nil,
-		"disabled": {{ID: "a", Name: "A"}},
+		"no library for the links": nil,
+		"a disabled library":       {{ID: "a", Name: "A"}},
 	} {
-		svc, _ := linkRig(t, libs...)
-		_, err := svc.Import(ctx, write(t, "p.m3u", watch+"one\n"+watch+"two\n"), "")
-		var code source.CodeError
-		require.ErrorAs(t, err, &code, name)
-		assert.Equal(t, "needsYouTubeMusic", code.Code, name)
-		list, err := svc.Store.List(ctx)
-		require.NoError(t, err)
-		assert.Empty(t, list, name)
+		t.Run(name, func(t *testing.T) {
+			svc, _ := linkRig(t, libs...)
+			_, err := svc.Import(ctx, write(t, "p.m3u", watch+"one\n"+watch+"two\n"), "")
+			var code source.CodeError
+			require.ErrorAs(t, err, &code)
+			assert.Equal(t, "needsYouTubeMusic", code.Code)
+			list, err := svc.Store.List(ctx)
+			require.NoError(t, err)
+			assert.Empty(t, list)
 
-		// a WAV file without samples: enough to be a loose track
-		file := write(t, "local.wav", "RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x40\x1f\x00\x00\x80\x3e\x00\x00\x02\x00\x10\x00data\x00\x00\x00\x00")
-		res, err := svc.Import(ctx, write(t, "mixed.m3u", file+"\n"+watch+"one\n"), "")
-		require.NoError(t, err, name)
-		assert.Equal(t, 1, res.Missed, name)
-		assert.Equal(t, 1, res.Playlist.TrackCount, name)
+			// a WAV file without samples: enough to be a loose track
+			file := write(t, "local.wav", "RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x40\x1f\x00\x00\x80\x3e\x00\x00\x02\x00\x10\x00data\x00\x00\x00\x00")
+			res, err := svc.Import(ctx, write(t, "mixed.m3u", file+"\n"+watch+"one\n"), "")
+			require.NoError(t, err)
+			assert.Equal(t, 1, res.Missed)
+			assert.Equal(t, 1, res.Playlist.TrackCount)
+		})
 	}
+	t.Run("a backup by its content", func(t *testing.T) {
+		svc, _ := linkRig(t)
+		var asked string
+		svc.Backup = func(_ context.Context, path string) (BackupSummary, error) {
+			asked = path
+			return BackupSummary{Playlists: 2}, nil
+		}
+		path := write(t, "Metrolist.m3u", "PK\x03\x04rest")
+		res, err := svc.Import(ctx, path, "")
+		require.NoError(t, err)
+		assert.Equal(t, path, asked)
+		assert.Equal(t, &BackupSummary{Playlists: 2}, res.Backup)
+		assert.Nil(t, res.Playlist)
+	})
+	t.Run("a FIFO fails at once", func(t *testing.T) {
+		fifo := filepath.Join(t.TempDir(), "pipe.m3u")
+		require.NoError(t, syscall.Mkfifo(fifo, 0o600))
+		svc, _ := linkRig(t)
+		_, err := svc.Import(ctx, fifo, "")
+		assert.Error(t, err)
+	})
 }
 
-// Filling writes the tracks that change and nothing else, so it isn't an edit.
 func TestFillAndReplace(t *testing.T) {
 	ctx := context.Background()
 	svc, _ := linkRig(t)
@@ -244,21 +263,4 @@ func TestFillAndReplace(t *testing.T) {
 
 	_, err = svc.Store.Fill(ctx, "gone", func(tr source.Track) (source.Track, bool) { return tr, false })
 	assert.ErrorIs(t, err, source.ErrNotFound)
-}
-
-// A zip is a backup whatever its name is.
-func TestImportTellsABackupByContent(t *testing.T) {
-	ctx := context.Background()
-	svc, _ := linkRig(t)
-	var asked string
-	svc.Backup = func(_ context.Context, path string) (BackupSummary, error) {
-		asked = path
-		return BackupSummary{Playlists: 2}, nil
-	}
-	path := write(t, "Metrolist.m3u", "PK\x03\x04rest")
-	res, err := svc.Import(ctx, path, "")
-	require.NoError(t, err)
-	assert.Equal(t, path, asked)
-	assert.Equal(t, &BackupSummary{Playlists: 2}, res.Backup)
-	assert.Nil(t, res.Playlist)
 }

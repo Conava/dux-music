@@ -90,7 +90,26 @@ func TestOnlyChangedFilesAreWritten(t *testing.T) {
 	c.Flush()
 	assert.Equal(s, []string{evidenceFile}, written())
 
+	s.Step("a failed write is tried again")
+	require.NoError(s, os.Remove(dir))
+	require.NoError(s, os.WriteFile(dir, nil, 0o600))
+	c.Check(t.Context(), []string{"ddddddddddD"}, 0)
+	c.Flush()
+	require.NoError(s, os.Remove(dir))
+	require.NoError(s, os.Mkdir(dir, 0o700))
+	c.Flush()
+	assert.Equal(s, []string{cleanFile}, written())
+
 	s.Step("nothing new writes nothing")
+	c.Flush()
+	assert.Empty(s, written())
+
+	s.Step("rows noted again while browsing add nothing")
+	c.NoteTrack("bbbbbbbbbbB", "UCsomeartist", "")
+	c.Flush()
+	written()
+	c.NoteTrack("aaaaaaaaaaA", "UCsomeartist", "")
+	c.NoteTrack("bbbbbbbbbbB", "UCsomeartist", "")
 	c.Flush()
 	assert.Empty(s, written())
 

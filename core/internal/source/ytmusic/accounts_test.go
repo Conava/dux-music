@@ -42,6 +42,36 @@ func switcherSource(t *testing.T, config map[string]any) (*Source, *http.Request
 }
 
 func TestAccountsListTheSwitcherWithTheCurrentOneMarked(t *testing.T) {
+	t.Run("choices carry what the library stores", func(t *testing.T) {
+		st := testenv.NewSteps(t)
+		s, _ := switcherSource(t, nil)
+
+		st.Step("the person and their brand account can be chosen")
+		got, err := s.Accounts(t.Context())
+		require.NoError(st, err)
+
+		assert.Equal(st, source.AccountChoice{ID: "0", Name: "Test Account", Handle: "@testaccount", Email: "test.account@example.com",
+			Photo: "https://lh3.googleusercontent.com/fixture-c", Selected: true, Key: "g100000000000000000010:",
+			Config: map[string]any{"accountIndex": 0, "accountKey": "g100000000000000000010:", "accountPage": nil, "username": "@testaccount", "account": "Test Account"}}, got[0])
+		assert.Equal(st, source.AccountChoice{ID: "0:100000000000000000099", Name: "Test Brand", Handle: "@testbrand", Brand: true,
+			Key: "g100000000000000000010:100000000000000000099", Photo: "https://lh3.googleusercontent.com/fixture-d",
+			Config: map[string]any{"accountIndex": 0, "accountKey": "g100000000000000000010:100000000000000000099", "accountPage": "100000000000000000099", "username": "@testbrand", "account": "Test Brand"}}, got[1])
+
+		st.Step("a second account of the same name shows its own email")
+		got, err = s.Accounts(t.Context())
+		require.NoError(st, err)
+		assert.Equal(st, "1", got[2].ID)
+		assert.Equal(st, "second.person@example.com", got[2].Email)
+		assert.Equal(st, "@samename", got[2].Config["username"])
+	})
+	t.Run("a library without an account lists none", func(t *testing.T) {
+		s, last := switcherSource(t, map[string]any{source.ConfigAnonymous: true})
+		_, err := s.Accounts(t.Context())
+		require.ErrorIs(t, err, errNoAccounts)
+		assert.False(t, s.SignInRefused())
+		assert.Empty(t, last.URL)
+	})
+
 	tests := []struct {
 		name     string
 		config   map[string]any
@@ -68,29 +98,6 @@ func TestAccountsListTheSwitcherWithTheCurrentOneMarked(t *testing.T) {
 	}
 }
 
-func TestAccountChoicesCarryWhatTheLibraryStores(t *testing.T) {
-	st := testenv.NewSteps(t)
-	s, _ := switcherSource(t, nil)
-
-	st.Step("the person and their brand account can be chosen")
-	got, err := s.Accounts(t.Context())
-	require.NoError(st, err)
-
-	assert.Equal(st, source.AccountChoice{ID: "0", Name: "Test Account", Handle: "@testaccount", Email: "test.account@example.com",
-		Photo: "https://lh3.googleusercontent.com/fixture-c", Selected: true, Key: "g100000000000000000010:",
-		Config: map[string]any{"accountIndex": 0, "accountKey": "g100000000000000000010:", "accountPage": nil, "username": "@testaccount", "account": "Test Account"}}, got[0])
-	assert.Equal(st, source.AccountChoice{ID: "0:100000000000000000099", Name: "Test Brand", Handle: "@testbrand", Brand: true,
-		Key: "g100000000000000000010:100000000000000000099", Photo: "https://lh3.googleusercontent.com/fixture-d",
-		Config: map[string]any{"accountIndex": 0, "accountKey": "g100000000000000000010:100000000000000000099", "accountPage": "100000000000000000099", "username": "@testbrand", "account": "Test Brand"}}, got[1])
-
-	st.Step("a second account of the same name shows its own email")
-	got, err = s.Accounts(t.Context())
-	require.NoError(st, err)
-	assert.Equal(st, "1", got[2].ID)
-	assert.Equal(st, "second.person@example.com", got[2].Email)
-	assert.Equal(st, "@samename", got[2].Config["username"])
-}
-
 // A stored account that is out of range falls back to the first.
 func TestRequestsActAsTheStoredAccount(t *testing.T) {
 	for _, tc := range []struct {
@@ -112,15 +119,6 @@ func TestRequestsActAsTheStoredAccount(t *testing.T) {
 			assert.Equal(t, tc.page, last.Header.Get("X-Goog-PageId"))
 		})
 	}
-}
-
-// A library without an account has no accounts, and asking isn't a refusal.
-func TestALibraryWithoutAnAccountListsNone(t *testing.T) {
-	s, last := switcherSource(t, map[string]any{source.ConfigAnonymous: true})
-	_, err := s.Accounts(t.Context())
-	require.ErrorIs(t, err, errNoAccounts)
-	assert.False(t, s.SignInRefused())
-	assert.Empty(t, last.URL)
 }
 
 // The browser's sign-in order moves the index of an account; a library that

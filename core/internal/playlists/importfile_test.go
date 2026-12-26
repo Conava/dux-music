@@ -117,6 +117,8 @@ func TestReadingExportsOfOtherServices(t *testing.T) {
 		{"PLS", "mix.pls", []byte("[playlist]\nFile1=/music/halogen.flac\n"), nil},
 		{"a Metrolist playlist", "mix.csv", []byte("Title,Artist,Album,URL\nHalogen,Neon Tundra,Fold,https://x\n"), nil},
 		{"another app's backup", "backup.zip", zipped(t, map[string]string{"song.db": "x"}), nil},
+		// it may be another app's, which Import reports in its own words
+		{"a cut off archive", "data.zip", zipped(t, map[string]string{"YourLibrary.json": spotifyLibrary})[:60], nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -162,13 +164,4 @@ func TestDamagedAndHostileImportFilesAreRefused(t *testing.T) {
 			assert.Empty(t, got)
 		})
 	}
-}
-
-// An archive that can't be opened may be another app's backup, which Import
-// reports by its own words.
-func TestACutOffArchiveIsLeftToImport(t *testing.T) {
-	got, err := readList(t, "data.zip", zipped(t, map[string]string{"YourLibrary.json": spotifyLibrary})[:60])
-
-	require.NoError(t, err)
-	assert.Nil(t, got)
 }

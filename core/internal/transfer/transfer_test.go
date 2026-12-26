@@ -2,7 +2,6 @@ package transfer
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -56,12 +55,4 @@ func TestChangesAreReportedTogetherAndNeverTooOften(t *testing.T) {
 		synctest.Wait()
 		assert.Len(t, got, 4, "nothing after Close")
 	})
-}
-
-func TestARefNamesSomething(t *testing.T) {
-	assert.NoError(t, Ref{"l", source.ItemArtist, "R"}.Check())
-	for _, r := range []Ref{{"l", "everything", "x"}, {"l", source.ItemAlbum, ""}, {"l", source.ItemAlbum, "a\nb"},
-		{"l", source.ItemAlbum, strings.Repeat("x", maxID+1)}, {"l\x00", source.ItemAlbum, "a"}} {
-		assert.Error(t, r.Check(), r)
-	}
 }

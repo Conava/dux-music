@@ -31,25 +31,22 @@ func TestRecentSearchesAreTheLastTwentyNewestFirstAndOutliveARestart(t *testing.
 	info, err := os.Stat(path)
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
-}
 
-func TestRecentSearchesAreRemovedOneByOneAndAtOnce(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "searches.json")
-	require.NoError(t, os.WriteFile(path, []byte(`{"recent":["one","two"],"later":true}`), 0o600))
-	r := Open(path)
-	require.NoError(t, r.Remove("one"))
-	assert.Equal(t, []string{"two"}, Open(path).List())
+	// removed one by one and at once
+	r = Open(path)
+	require.NoError(t, r.Remove("Q10"))
+	assert.Equal(t, "q24", Open(path).List()[0])
 	require.NoError(t, r.Clear())
 	assert.Empty(t, Open(path).List())
+
+	// what isn't understood is kept, a damaged file starts empty
+	require.NoError(t, os.WriteFile(path, []byte(`{"recent":["one"],"later":true}`), 0o600))
+	require.NoError(t, Open(path).Clear())
 	data, err := os.ReadFile(path)
 	require.NoError(t, err)
-	assert.Contains(t, string(data), `"later"`, "what isn't understood is kept")
-}
-
-func TestADamagedFileStartsEmpty(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "searches.json")
+	assert.Contains(t, string(data), `"later"`)
 	require.NoError(t, os.WriteFile(path, []byte("{nope"), 0o600))
-	r := Open(path)
+	r = Open(path)
 	assert.Empty(t, r.List())
 	require.NoError(t, r.Add("fresh"))
 	assert.Equal(t, []string{"fresh"}, Open(path).List())

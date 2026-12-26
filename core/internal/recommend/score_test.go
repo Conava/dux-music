@@ -68,6 +68,8 @@ func tasteIn(fill func(l *diary)) float64 {
 	return NewModel(l.Records, noon).ArtistTaste("l", "", "a")
 }
 
+// What lifts an artist: owning a little, a follow clearly, and what is played
+// most above what is only liked.
 func TestBeingInALibraryCountsALittle(t *testing.T) {
 	holding := func(songs int) float64 { return tasteIn(func(l *diary) { l.inLibrary("l", "a", songs) }) }
 	assert.Greater(t, holding(1), 0.0)
@@ -80,9 +82,7 @@ func TestBeingInALibraryCountsALittle(t *testing.T) {
 	m := NewModel(l.Records, noon)
 	assert.Equal(t, 1.0, m.Weigh(song("b", 1)), "nothing known")
 	assert.True(t, m.unheard([]string{"a"}), "owning isn't hearing")
-}
 
-func TestAFollowLiftsAnArtistClearly(t *testing.T) {
 	heard := func(l *diary) {
 		each(5, func(i int) { l.hear(song("a", i), ago(float64(i)), 200, history.Heard{}) })
 	}
@@ -91,8 +91,33 @@ func TestAFollowLiftsAnArtistClearly(t *testing.T) {
 	assert.Greater(t, followed-plain, 0.15)
 	assert.Greater(t, tasteIn(func(l *diary) { l.follow("l", "a") }), 0.25, "a follow alone")
 	assert.InDelta(t, followed, tasteIn(func(l *diary) { heard(l); l.follow("l", "a"); l.follow("m", "a") }), 1e-9, "followed in two libraries")
+
+	often := func(songs, times int) float64 {
+		return tasteIn(func(l *diary) {
+			for i := range songs {
+				l.Server = append(l.Server, history.ServerPlays{Track: song("a", i), Count: times, Last: ago(10).Unix(), Read: noon.Unix()})
+			}
+		})
+	}
+	likes := func(songs int) float64 {
+		return tasteIn(func(l *diary) {
+			for i := range songs {
+				l.Favorites.Tracks = append(l.Favorites.Tracks, source.Track{Library: "l", ID: fmt.Sprint(i), Title: fmt.Sprint(i), Artist: "a"})
+			}
+		})
+	}
+	assert.Greater(t, often(10, 30), often(10, 6)+0.1, "five times as often")
+	assert.Greater(t, often(5, 30), likes(8), "150 plays against 8 likes")
+	assert.Greater(t, often(10, 10), often(1, 100), "many songs against one on repeat")
+
+	// the libraries' artists reach the model a build makes
+	shop := newListener(t, 2, Online{})
+	require.NoError(t, shop.svc.Prepare(t.Context()))
+	assert.Greater(t, shop.svc.model.Load().ArtistTaste("l", "", "artist 0"), 0.0)
 }
 
+// A liked song, a favorite album and a rating count once however many
+// libraries hold them; songs that differ in a voiced mark stay two.
 func TestALikedSongCountsOnce(t *testing.T) {
 	like := func(l *diary, library, title string) {
 		tr := source.Track{Library: library, ID: library + title, Title: title, Artist: "a"}
@@ -102,9 +127,7 @@ func TestALikedSongCountsOnce(t *testing.T) {
 	assert.Greater(t, one, 0.0)
 	assert.InDelta(t, one, tasteIn(func(l *diary) { like(l, "l", "Don't Stop"); like(l, "m", "Don\u2019t stop") }), 1e-9, "in two libraries")
 	assert.Greater(t, tasteIn(func(l *diary) { like(l, "l", "Don't Stop"); like(l, "m", "Go") }), one, "two songs")
-}
 
-func TestSongsThatDifferInAVoicedMarkAreTwo(t *testing.T) {
 	liked := func(titles ...string) float64 {
 		return tasteIn(func(l *diary) {
 			for _, title := range titles {
@@ -113,9 +136,7 @@ func TestSongsThatDifferInAVoicedMarkAreTwo(t *testing.T) {
 		})
 	}
 	assert.Greater(t, liked("\u30d0\u30ab", "\u30cf\u30ab"), liked("\u30d0\u30ab"))
-}
 
-func TestAFavoriteAlbumAndARatingCountOnce(t *testing.T) {
 	album := func(libraries ...string) float64 {
 		return tasteIn(func(l *diary) {
 			for _, lib := range libraries {
@@ -154,102 +175,76 @@ func TestAFavoriteAlbumAndARatingCountOnce(t *testing.T) {
 	assert.InDelta(t, rated("l"), rated("l", "m"), 1e-9, "a rated artist")
 }
 
-func TestWhatIsPlayedMostWeighsMost(t *testing.T) {
-	played := func(songs, times int) float64 {
-		return tasteIn(func(l *diary) {
-			for i := range songs {
-				l.Server = append(l.Server, history.ServerPlays{Track: song("a", i), Count: times, Last: ago(10).Unix(), Read: noon.Unix()})
-			}
-		})
-	}
-	liked := func(songs int) float64 {
-		return tasteIn(func(l *diary) {
-			for i := range songs {
-				l.Favorites.Tracks = append(l.Favorites.Tracks, source.Track{Library: "l", ID: fmt.Sprint(i), Title: fmt.Sprint(i), Artist: "a"})
-			}
-		})
-	}
-	assert.Greater(t, played(10, 30), played(10, 6)+0.1, "five times as often")
-	assert.Greater(t, played(5, 30), liked(8), "150 plays against 8 likes")
-	assert.Greater(t, played(10, 10), played(1, 100), "many songs against one on repeat")
-}
-
 // A hidden artist is stored under the name's key as it was made then.
 func TestAHiddenArtistStaysHiddenWhenTheKeyOfTheNameChanges(t *testing.T) {
-	l := newListener(t, 2, Online{})
-	ctx := t.Context()
-	old := history.ArtistChoice{Key: "d\u2010block", Artist: "D\u2010Block", HiddenAt: noon.Unix()}
-	require.NoError(t, l.store.ChooseArtist(ctx, old))
+	t.Run("one old key", func(t *testing.T) {
+		l := newListener(t, 2, Online{})
+		ctx := t.Context()
+		old := history.ArtistChoice{Key: "d\u2010block", Artist: "D\u2010Block", HiddenAt: noon.Unix()}
+		require.NoError(t, l.store.ChooseArtist(ctx, old))
 
-	hidden, err := l.svc.BlockedArtists(ctx)
-	require.NoError(t, err)
-	require.Len(t, hidden, 1)
-	assert.True(t, l.svc.Autoplay(ctx).Hidden(source.Track{Library: "l", ID: "x", Artist: "D-Block"}))
-
-	require.NoError(t, l.svc.UnblockArtist(ctx, Artist{Artist: "D-Block"}))
-	require.NoError(t, l.svc.Undo(ctx, Artist{Artist: "D-Block"}))
-	l.restart(Online{})
-	hidden, err = l.svc.BlockedArtists(ctx)
-	require.NoError(t, err)
-	assert.Len(t, hidden, 1, "one row, not one under each key")
-}
-
-func TestOwnedArtistsReachTheModel(t *testing.T) {
-	l := newListener(t, 2, Online{})
-	require.NoError(t, l.svc.Prepare(t.Context()))
-	assert.Greater(t, l.svc.model.Load().ArtistTaste("l", "", "artist 0"), 0.0)
-}
-
-func TestTwoOldKeysThatFallTogetherBecomeOneChoice(t *testing.T) {
-	l := newListener(t, 2, Online{})
-	ctx := t.Context()
-	at := noon.Unix()
-	require.NoError(t, l.store.ChooseArtist(ctx, history.ArtistChoice{Key: "d\u2010block", Artist: "D\u2010Block", LessAt: at}))
-	require.NoError(t, l.store.ChooseArtist(ctx, history.ArtistChoice{Key: "d\u2013block", Artist: "D\u2013Block", HiddenAt: at}))
-	stored := func() history.ArtistChoice {
-		all, err := l.store.ArtistChoices(ctx)
+		hidden, err := l.svc.BlockedArtists(ctx)
 		require.NoError(t, err)
-		require.Len(t, all, 1)
-		assert.Equal(t, "d-block", all[0].Key)
-		return all[0]
-	}
+		require.Len(t, hidden, 1)
+		assert.True(t, l.svc.Autoplay(ctx).Hidden(source.Track{Library: "l", ID: "x", Artist: "D-Block"}))
 
-	hidden, err := l.svc.BlockedArtists(ctx)
-	require.NoError(t, err)
-	require.Len(t, hidden, 1)
-	assert.Equal(t, []int64{at, at}, []int64{stored().LessAt, stored().HiddenAt})
+		require.NoError(t, l.svc.UnblockArtist(ctx, Artist{Artist: "D-Block"}))
+		require.NoError(t, l.svc.Undo(ctx, Artist{Artist: "D-Block"}))
+		l.restart(Online{})
+		hidden, err = l.svc.BlockedArtists(ctx)
+		require.NoError(t, err)
+		assert.Len(t, hidden, 1, "one row, not one under each key")
+	})
+	t.Run("two old keys become one choice", func(t *testing.T) {
+		l := newListener(t, 2, Online{})
+		ctx := t.Context()
+		at := noon.Unix()
+		require.NoError(t, l.store.ChooseArtist(ctx, history.ArtistChoice{Key: "d\u2010block", Artist: "D\u2010Block", LessAt: at}))
+		require.NoError(t, l.store.ChooseArtist(ctx, history.ArtistChoice{Key: "d\u2013block", Artist: "D\u2013Block", HiddenAt: at}))
+		stored := func() history.ArtistChoice {
+			all, err := l.store.ArtistChoices(ctx)
+			require.NoError(t, err)
+			require.Len(t, all, 1)
+			assert.Equal(t, "d-block", all[0].Key)
+			return all[0]
+		}
 
-	require.NoError(t, l.svc.UnblockArtist(ctx, Artist{Artist: "D-Block"}))
-	assert.Equal(t, []int64{at, 0}, []int64{stored().LessAt, stored().HiddenAt})
-	require.NoError(t, l.svc.Undo(ctx, Artist{Artist: "D-Block"}))
-	l.restart(Online{})
-	hidden, err = l.svc.BlockedArtists(ctx)
-	require.NoError(t, err)
-	assert.Len(t, hidden, 1)
-	assert.Equal(t, []int64{at, at}, []int64{stored().LessAt, stored().HiddenAt})
-}
+		hidden, err := l.svc.BlockedArtists(ctx)
+		require.NoError(t, err)
+		require.Len(t, hidden, 1)
+		assert.Equal(t, []int64{at, at}, []int64{stored().LessAt, stored().HiddenAt})
 
-func TestAHiddenArtistStaysHiddenWhenTheNewKeyCantBeSaved(t *testing.T) {
-	l := newListener(t, 2, Online{})
-	ctx := t.Context()
-	require.NoError(t, l.store.ChooseArtist(ctx, history.ArtistChoice{Key: "d\u2010block", Artist: "D\u2010Block", HiddenAt: noon.Unix()}))
-	db, err := sql.Open("sqlite", l.path+"?_pragma=busy_timeout(5000)")
-	require.NoError(t, err)
-	defer db.Close()
-	_, err = db.ExecContext(ctx, "CREATE TRIGGER full BEFORE INSERT ON artist_choices BEGIN SELECT RAISE(ABORT, 'disk full'); END")
-	require.NoError(t, err)
+		require.NoError(t, l.svc.UnblockArtist(ctx, Artist{Artist: "D-Block"}))
+		assert.Equal(t, []int64{at, 0}, []int64{stored().LessAt, stored().HiddenAt})
+		require.NoError(t, l.svc.Undo(ctx, Artist{Artist: "D-Block"}))
+		l.restart(Online{})
+		hidden, err = l.svc.BlockedArtists(ctx)
+		require.NoError(t, err)
+		assert.Len(t, hidden, 1)
+		assert.Equal(t, []int64{at, at}, []int64{stored().LessAt, stored().HiddenAt})
+	})
+	t.Run("the new key can't be saved", func(t *testing.T) {
+		l := newListener(t, 2, Online{})
+		ctx := t.Context()
+		require.NoError(t, l.store.ChooseArtist(ctx, history.ArtistChoice{Key: "d\u2010block", Artist: "D\u2010Block", HiddenAt: noon.Unix()}))
+		db, err := sql.Open("sqlite", l.path+"?_pragma=busy_timeout(5000)")
+		require.NoError(t, err)
+		defer db.Close()
+		_, err = db.ExecContext(ctx, "CREATE TRIGGER full BEFORE INSERT ON artist_choices BEGIN SELECT RAISE(ABORT, 'disk full'); END")
+		require.NoError(t, err)
 
-	assert.True(t, l.svc.Autoplay(ctx).Hidden(source.Track{Library: "l", ID: "x", Artist: "D-Block"}))
-	hidden, err := l.svc.BlockedArtists(ctx)
-	require.NoError(t, err)
-	assert.Len(t, hidden, 1)
+		assert.True(t, l.svc.Autoplay(ctx).Hidden(source.Track{Library: "l", ID: "x", Artist: "D-Block"}))
+		hidden, err := l.svc.BlockedArtists(ctx)
+		require.NoError(t, err)
+		assert.Len(t, hidden, 1)
 
-	// The row under the old key must not bring the artist back.
-	_, err = db.ExecContext(ctx, "DROP TRIGGER full")
-	require.NoError(t, err)
-	require.NoError(t, l.svc.UnblockArtist(ctx, Artist{Artist: "D-Block"}))
-	l.restart(Online{})
-	hidden, err = l.svc.BlockedArtists(ctx)
-	require.NoError(t, err)
-	assert.Empty(t, hidden)
+		// The row under the old key must not bring the artist back.
+		_, err = db.ExecContext(ctx, "DROP TRIGGER full")
+		require.NoError(t, err)
+		require.NoError(t, l.svc.UnblockArtist(ctx, Artist{Artist: "D-Block"}))
+		l.restart(Online{})
+		hidden, err = l.svc.BlockedArtists(ctx)
+		require.NoError(t, err)
+		assert.Empty(t, hidden)
+	})
 }

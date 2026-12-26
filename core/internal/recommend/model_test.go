@@ -58,9 +58,13 @@ func (l *diary) react(t source.Track, at time.Time, what string, value int) {
 	l.Reactions = append(l.Reactions, history.Reaction{At: at.Unix(), Library: t.Library, Kind: source.ItemTrack, ID: t.ID, What: what, Value: value})
 }
 
+// Listens fade over months, a tile tires within a week.
 func TestListensFade(t *testing.T) {
 	for days, want := range map[float64]float64{0: 1, 30: 0.73, 90: 0.51, 365: 0.31} {
 		assert.InDelta(t, want, age(days), 0.01, "after %v days", days)
+	}
+	for days, want := range map[float64]float64{0: 1, 1: 0.94, 3: 0.89, 7: 0.81} {
+		assert.InDelta(t, want, tiredness(days), 0.01, "after %v days", days)
 	}
 }
 
@@ -154,12 +158,6 @@ func TestVisibilityOfAnArtist(t *testing.T) {
 		assert.Less(t, v, before, "%d days ignored", n)
 		assert.GreaterOrEqual(t, v, 0.7)
 		before = math.Max(v, minVisible+1e-9)
-	}
-}
-
-func TestATileTiresFasterThanItsArtist(t *testing.T) {
-	for days, want := range map[float64]float64{0: 1, 1: 0.94, 3: 0.89, 7: 0.81} {
-		assert.InDelta(t, want, tiredness(days), 0.01, "after %v days", days)
 	}
 }
 

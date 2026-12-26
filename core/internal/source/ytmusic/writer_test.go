@@ -238,18 +238,6 @@ func longOwnPlaylist(t *testing.T, token string) string {
 	return string(out)
 }
 
-func TestWriterFollowsPlaylistContinuations(t *testing.T) {
-	f := ownPlaylist(t)
-	f.page["VL"+ownID] = longOwnPlaylist(t, "CONT-playlist-own-1")
-	f.page["CONT-playlist-own-1"] = `{"onResponseReceivedActions":[{"appendContinuationItemsAction":{"continuationItems":[` +
-		`{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"vLast","playlistSetVideoId":"SLAST"},` +
-		`"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Last"}]}}}]}}]}}]}`
-	w := newTestWriter(t, f)
-	require.NoError(t, w.UpdatePlaylist(context.Background(), ownID, source.PlaylistEdit{RemoveIndexes: []int{5}}))
-	acts := actionsOf(t, f.writes()[0])
-	assert.Equal(t, "SLAST", acts[0]["setVideoId"])
-}
-
 // Positions are counted over every page, and a video that is in the list twice
 // is told apart by the row, not by the video.
 func TestWriterFindsATrackBeyondTheFirstPageAndOneThatAppearsTwice(t *testing.T) {
@@ -357,7 +345,7 @@ func TestAnEditForAnOlderPlaylistIsRefused(t *testing.T) {
 	}
 }
 
-func TestWriterRefusesBadPositionsAndStalePlaylists(t *testing.T) {
+func TestWriterReportsWhatCannotBeDone(t *testing.T) {
 	ctx := context.Background()
 	t.Run("negative positions never reach the network", func(t *testing.T) {
 		f := ownPlaylist(t)
@@ -382,6 +370,30 @@ func TestWriterRefusesBadPositionsAndStalePlaylists(t *testing.T) {
 		assert.ErrorContains(t, w.UpdatePlaylist(ctx, ownID, source.PlaylistEdit{RemoveIndexes: []int{0}}), "changed")
 		assert.Empty(t, f.writes())
 	})
+	t.Run("an answer without success is an error naming the action", func(t *testing.T) {
+		ctx := context.Background()
+		failing := func(ep string) *fakeYT {
+			f := ownPlaylist(t)
+			f.reply = map[string]string{ep: `"status":"STATUS_FAILED"`}
+			return f
+		}
+		f := failing("browse/edit_playlist")
+		w := newTestWriter(t, f)
+		n := "x"
+		assert.ErrorContains(t, w.UpdatePlaylist(ctx, ownID, source.PlaylistEdit{Name: &n}), "rename")
+		assert.ErrorContains(t, w.UpdatePlaylist(ctx, ownID, source.PlaylistEdit{Add: []string{"a"}}), "add")
+		assert.ErrorContains(t, w.UpdatePlaylist(ctx, ownID, source.PlaylistEdit{RemoveIndexes: []int{0}}), "remove")
+		assert.ErrorContains(t, w.MovePlaylistTrack(ctx, ownID, 0, 1, nil), "move")
+
+		f = failing("playlist/delete")
+		w = newTestWriter(t, f)
+		assert.ErrorContains(t, w.DeletePlaylist(ctx, ownID), "delete")
+
+		f = &fakeYT{reply: map[string]string{"playlist/create": `"status":"STATUS_FAILED"`}}
+		w = newTestWriter(t, f)
+		_, err := w.CreatePlaylist(ctx, "x", nil)
+		assert.ErrorContains(t, err, "create")
+	})
 	t.Run("an empty edit sends nothing", func(t *testing.T) {
 		f := ownPlaylist(t)
 		w := newTestWriter(t, f)
@@ -390,31 +402,6 @@ func TestWriterRefusesBadPositionsAndStalePlaylists(t *testing.T) {
 		assert.Zero(t, f.count())
 		assert.Empty(t, f.writes())
 	})
-}
-
-func TestWriterRepliesWithoutSuccessAreErrorsNamingTheAction(t *testing.T) {
-	ctx := context.Background()
-	failing := func(ep string) *fakeYT {
-		f := ownPlaylist(t)
-		f.reply = map[string]string{ep: `"status":"STATUS_FAILED"`}
-		return f
-	}
-	f := failing("browse/edit_playlist")
-	w := newTestWriter(t, f)
-	n := "x"
-	assert.ErrorContains(t, w.UpdatePlaylist(ctx, ownID, source.PlaylistEdit{Name: &n}), "rename")
-	assert.ErrorContains(t, w.UpdatePlaylist(ctx, ownID, source.PlaylistEdit{Add: []string{"a"}}), "add")
-	assert.ErrorContains(t, w.UpdatePlaylist(ctx, ownID, source.PlaylistEdit{RemoveIndexes: []int{0}}), "remove")
-	assert.ErrorContains(t, w.MovePlaylistTrack(ctx, ownID, 0, 1, nil), "move")
-
-	f = failing("playlist/delete")
-	w = newTestWriter(t, f)
-	assert.ErrorContains(t, w.DeletePlaylist(ctx, ownID), "delete")
-
-	f = &fakeYT{reply: map[string]string{"playlist/create": `"status":"STATUS_FAILED"`}}
-	w = newTestWriter(t, f)
-	_, err := w.CreatePlaylist(ctx, "x", nil)
-	assert.ErrorContains(t, err, "create")
 }
 
 func TestWriterSetFavoriteHitsTheRightEndpoint(t *testing.T) {

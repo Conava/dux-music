@@ -3,7 +3,9 @@ package stream
 import (
 	"bytes"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -69,8 +71,10 @@ func TestProxyServesTheFileByRangeWhileUpstreamRefusesRangeHeaders(t *testing.T)
 	}
 	assert.Zero(st, f.get(func(f *fakeYT) int { return f.rangeHeader }), "a Range header reached upstream")
 
-	st.Step("a plain GET streams the whole file")
+	st.Step("a plain GET streams the whole file, also through a redirect to an allowed host")
+	f.set(func(f *fakeYT) { f.hop = true })
 	resp, body := fetch(t, http.MethodGet, u, "")
+	f.set(func(f *fakeYT) { f.hop = false })
 	assert.Equal(st, 200, resp.StatusCode)
 	assert.Equal(st, itoa(size), resp.Header.Get("Content-Length"))
 	assert.True(st, bytes.Equal(f.data, body))
@@ -92,7 +96,7 @@ func TestProxyServesTheFileByRangeWhileUpstreamRefusesRangeHeaders(t *testing.T)
 func TestProxyResolvesAgainAfterAnExpiredURLButOnlyOnce(t *testing.T) {
 	st := testenv.NewSteps(t)
 	f := newFakeYT(t, 3_000_000)
-	_, u := newTestProxy(t, f)
+	p, u := newTestProxy(t, f)
 
 	st.Step("an expired URL is resolved again behind the request")
 	hits := f.get(func(f *fakeYT) int { return f.playerHits })
@@ -111,6 +115,24 @@ func TestProxyResolvesAgainAfterAnExpiredURLButOnlyOnce(t *testing.T) {
 	require.NoError(st, err)
 	defer resp.Body.Close()
 	assert.Equal(st, http.StatusBadGateway, resp.StatusCode)
+	assert.ErrorContains(st, p.Failure(testVideoID), "403")
+
+	st.Step("a video that stops resolving says why")
+	r := p.r
+	r.forget(testVideoID, PreferOpus, r.cache[cacheKey{testVideoID, PreferOpus}].f.URL)
+	f.set(func(f *fakeYT) {
+		f.fail403 = 0
+		f.playerBody = `{"playabilityStatus":{"status":"ERROR","reason":"Video unavailable"}}`
+	})
+	resp, _ = fetch(t, http.MethodGet, u, "")
+	assert.Equal(st, http.StatusBadGateway, resp.StatusCode)
+	assert.ErrorIs(st, p.Failure(testVideoID), ErrUnavailable)
+	f.set(func(f *fakeYT) { f.playerBody = "" })
+
+	st.Step("a request that works forgets the failure")
+	resp, _ = fetch(t, http.MethodGet, u, "bytes=0-9")
+	assert.Equal(st, 206, resp.StatusCode)
+	assert.NoError(st, p.Failure(testVideoID))
 }
 
 func TestProxyServesOnlyItsOwnURLsUntilClosed(t *testing.T) {
@@ -163,7 +185,7 @@ func TestProxyServesOnlyItsOwnURLsUntilClosed(t *testing.T) {
 	assert.Error(st, err)
 }
 
-func TestUpstreamAllowList(t *testing.T) {
+func TestOnlyTheServicesHostsAreFetched(t *testing.T) {
 	prod := New(Options{})
 	test := New(Options{Base: "http://127.0.0.1:4000"})
 	tests := []struct {
@@ -190,31 +212,59 @@ func TestUpstreamAllowList(t *testing.T) {
 			assert.Equal(t, tt.ok, tt.r.allowedUpstream(tt.url))
 		})
 	}
-}
-
-func TestProxyFollowsRedirectsToAllowedHosts(t *testing.T) {
-	f := newFakeYT(t, 1_500_000)
-	f.set(func(f *fakeYT) { f.hop = true })
-	_, u := newTestProxy(t, f)
-	resp, body := fetch(t, http.MethodGet, u, "")
-	assert.Equal(t, http.StatusOK, resp.StatusCode)
-	assert.Equal(t, f.data[:len(body)], body)
-	assert.NotEmpty(t, body)
-}
-
-func TestRedirectPolicy(t *testing.T) {
-	prod := New(Options{})
-	test := New(Options{Base: "http://127.0.0.1:4000"})
-	hop := func(r *Resolver, to string, n int) error {
-		req, err := http.NewRequest(http.MethodGet, to, nil)
+	// Redirects are held to the same hosts.
+	for _, hop := range []struct {
+		r  *Resolver
+		to string
+		n  int
+		ok bool
+	}{
+		{prod, "https://rr2---sn-x.googlevideo.com/videoplayback", 1, true},
+		{prod, "https://www.youtube.com/sw.js_data", 1, true},
+		{prod, "https://evil.example/x", 1, false},
+		{prod, "http://rr2.googlevideo.com/x", 1, false},
+		{prod, "https://rr2.googlevideo.com/x", 5, false},
+		{test, "http://127.0.0.1:4000/y", 1, true},
+		{test, "http://127.0.0.1:4001/y", 1, false},
+	} {
+		req, err := http.NewRequest(http.MethodGet, hop.to, nil)
 		require.NoError(t, err)
-		return r.http.CheckRedirect(req, make([]*http.Request, n))
+		assert.Equal(t, hop.ok, hop.r.http.CheckRedirect(req, make([]*http.Request, hop.n)) == nil, "redirect %d to %s", hop.n, hop.to)
 	}
-	assert.NoError(t, hop(prod, "https://rr2---sn-x.googlevideo.com/videoplayback", 1))
-	assert.NoError(t, hop(prod, "https://www.youtube.com/sw.js_data", 1))
-	assert.Error(t, hop(prod, "https://evil.example/x", 1))
-	assert.Error(t, hop(prod, "http://rr2.googlevideo.com/x", 1))
-	assert.Error(t, hop(prod, "https://rr2.googlevideo.com/x", 5))
-	assert.NoError(t, hop(test, "http://127.0.0.1:4000/y", 1))
-	assert.Error(t, hop(test, "http://127.0.0.1:4001/y", 1))
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (rt roundTrip) RoundTrip(req *http.Request) (*http.Response, error) { return rt(req) }
+
+func TestProxyUsesAnotherMediaNodeWhenOneCantBeReached(t *testing.T) {
+	f := newFakeYT(t, 1_000_000)
+	body := fixturePlayer(t, func(fs []map[string]any) {
+		for _, m := range fs {
+			m["url"] = "https://rr1---sn-gone.googlevideo.com/videoplayback?mn=sn-gone%2Csn-there&ip="
+			m["contentLength"] = "1000000"
+		}
+	})
+	f.set(func(f *fakeYT) { f.playerBody = string(body) })
+	fake, err := url.Parse(f.URL)
+	require.NoError(t, err)
+	r := New(Options{})
+	r.http.Transport = roundTrip(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Hostname() == "rr1---sn-gone.googlevideo.com" {
+			return nil, &net.DNSError{Err: "no such host", IsNotFound: true}
+		}
+		req = req.Clone(req.Context())
+		req.URL.Scheme, req.URL.Host, req.Host = fake.Scheme, fake.Host, ""
+		return http.DefaultTransport.RoundTrip(req)
+	})
+	p := NewProxy(r)
+	t.Cleanup(func() { p.Close() })
+	u, err := p.URL(t.Context(), testVideoID, PreferOpus)
+	require.NoError(t, err)
+	resp, got := fetch(t, http.MethodGet, u, "")
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.True(t, bytes.Equal(f.data, got))
+	cached, err := r.Resolve(t.Context(), testVideoID, PreferOpus)
+	require.NoError(t, err)
+	assert.Contains(t, cached.URL, "sn-there", "later requests go straight there")
 }

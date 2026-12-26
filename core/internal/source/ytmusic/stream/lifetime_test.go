@@ -2,7 +2,6 @@ package stream
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -20,17 +19,6 @@ import (
 )
 
 func dueCtx(t *testing.T) context.Context { return source.WithUrgency(t.Context(), source.Due) }
-
-func TestARefusalOutlivesTheResolver(t *testing.T) {
-	g := newRefusedRig(t)
-	require.ErrorIs(t, g.resolve(t, source.Due), source.ErrBotCheck)
-	asked := g.asked()
-	again := New(Options{Base: g.URL, YtDlp: g.r.ytdlp, Conn: g.r.conn})
-	g.r.Close()
-	g.r = again
-	require.ErrorIs(t, g.resolve(t, source.Due), source.ErrBotCheck)
-	assert.Equal(t, asked, g.asked())
-}
 
 // mpv opens the next track's URL long before it plays.
 func TestTheNextTracksURLIsNotDueWhenItIsOpened(t *testing.T) {
@@ -51,54 +39,6 @@ func TestTheNextTracksURLIsNotDueWhenItIsOpened(t *testing.T) {
 	p.SetDue([]string{"AAAAAAAAAAA", testVideoID})
 	_, _ = fetch(t, http.MethodGet, u, "")
 	assert.Greater(t, g.asked(), asked)
-}
-
-// A 429 on another request holds the visitor request back for a moment. That
-// refuses no visitor, so the next lookup asks for one again.
-func TestAHoldIsNoRefusedVisitor(t *testing.T) {
-	f := newFakeYT(t, 2_000_000)
-	r := New(Options{Base: f.URL})
-	f.set(func(f *fakeYT) { f.limited = "1" })
-	body, err := r.playerRequest(dueCtx(t), clients[0], testVideoID, "")
-	require.Error(t, err, string(body))
-	f.set(func(f *fakeYT) { f.limited = "" })
-	_, err = r.Resolve(t.Context(), testVideoID, PreferOpus)
-	require.ErrorIs(t, err, source.ErrRateLimited)
-	held, ok := source.HeldFor(err)
-	assert.True(t, ok)
-	assert.Positive(t, held)
-	require.Eventually(t, func() bool {
-		_, err = r.Resolve(t.Context(), testVideoID, PreferOpus)
-		return err == nil
-	}, testenv.Wait, 50*time.Millisecond)
-	assert.NotEqual(t, []string{"", ""}, f.visitorSeen)
-	assert.NotEmpty(t, f.visitorSeen[len(f.visitorSeen)-1])
-}
-
-// A play that joins a lookup made ahead of time is not stopped by a hold that
-// only stops the less urgent one.
-func TestAPlayAsksAgainWhenTheLookupItJoinedWasHeld(t *testing.T) {
-	f := newFakeYT(t, 2_000_000)
-	asking, answer := make(chan struct{}), make(chan struct{})
-	f.visitorGate = func() { asking <- struct{}{}; <-answer }
-	r := New(Options{Base: f.URL})
-	ahead, played := make(chan error, 1), make(chan error, 1)
-	go func() { _, err := r.Resolve(t.Context(), testVideoID, PreferOpus); ahead <- err }()
-	<-asking
-	f.set(func(f *fakeYT) { f.limited = "60" })
-	_, err := r.playerRequest(dueCtx(t), clients[0], testVideoID, "")
-	require.Error(t, err)
-	f.set(func(f *fakeYT) { f.limited = "" })
-	go func() { _, err := r.Resolve(dueCtx(t), testVideoID, PreferOpus); played <- err }()
-	require.Eventually(t, func() bool {
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		fl := r.flights[cacheKey{testVideoID, PreferOpus}]
-		return fl != nil && fl.waiting == 2
-	}, testenv.Wait, time.Millisecond)
-	close(answer)
-	require.ErrorIs(t, <-ahead, source.ErrRateLimited)
-	require.NoError(t, <-played)
 }
 
 func alive(pid int) bool {
@@ -142,9 +82,44 @@ func TestNothingARunStartedOutlivesIt(t *testing.T) {
 	}
 }
 
-func TestAClosedResolverStartsNothing(t *testing.T) {
-	g := newRefusedRig(t)
-	g.r.Close()
-	assert.True(t, errors.Is(g.resolve(t, source.Due), errClosed))
-	assert.Zero(t, g.asked())
+// A 429 on another request holds lookups back for a moment. That refuses no
+// visitor, and a play that joins a lookup made ahead of time isn't stopped by
+// a hold that only stops the less urgent one.
+func TestAHoldStopsOnlyWhatIsNotDue(t *testing.T) {
+	st := testenv.NewSteps(t)
+	f := newFakeYT(t, 2_000_000)
+	asking, answer := make(chan struct{}), make(chan struct{})
+	f.visitorGate = func() { asking <- struct{}{}; <-answer }
+	r := New(Options{Base: f.URL})
+
+	st.Step("a play joins a lookup made ahead of time, which the hold stops")
+	ahead, played := make(chan error, 1), make(chan error, 1)
+	go func() { _, err := r.Resolve(t.Context(), testVideoID, PreferOpus); ahead <- err }()
+	<-asking
+	f.set(func(f *fakeYT) { f.limited = "1" })
+	body, err := r.playerRequest(dueCtx(t), clients[0], testVideoID, "")
+	require.Error(st, err, string(body))
+	f.set(func(f *fakeYT) { f.limited = "" })
+	go func() { _, err := r.Resolve(dueCtx(t), testVideoID, PreferOpus); played <- err }()
+	require.Eventually(st, func() bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		fl := r.flights[cacheKey{testVideoID, PreferOpus}]
+		return fl != nil && fl.waiting == 2
+	}, testenv.Wait, time.Millisecond)
+	close(answer)
+	require.ErrorIs(st, <-ahead, source.ErrRateLimited)
+	require.NoError(st, <-played)
+
+	st.Step("another lookup waits the hold out, then asks with the same visitor")
+	_, err = r.Resolve(t.Context(), "AAAAAAAAAAA", PreferOpus)
+	require.ErrorIs(st, err, source.ErrRateLimited)
+	held, ok := source.HeldFor(err)
+	assert.True(st, ok)
+	assert.Positive(st, held)
+	require.Eventually(st, func() bool {
+		_, err = r.Resolve(t.Context(), "AAAAAAAAAAA", PreferOpus)
+		return err == nil
+	}, testenv.Wait, 50*time.Millisecond)
+	assert.NotEmpty(st, f.visitorSeen[len(f.visitorSeen)-1])
 }

@@ -1016,7 +1016,7 @@
   {
     "term": "Albums",
     "context": "Albums",
-    "reference": "Common/UiLabels.qml:34, Modules/ArtistPage.qml:611, Modules/DetailsDialog.qml:70",
+    "reference": "Common/UiLabels.qml:34, Modules/ArtistPage.qml:617, Modules/DetailsDialog.qml:70",
     "comment": "navigation destination"
   },
   {
@@ -1070,7 +1070,7 @@
   {
     "term": "All songs",
     "context": "All songs",
-    "reference": "Modules/ArtistPage.qml:602, Modules/ArtistSongsPage.qml:140",
+    "reference": "Modules/ArtistPage.qml:608, Modules/ArtistSongsPage.qml:140",
     "comment": "page and section of every song of an artist"
   },
   {
@@ -1250,7 +1250,7 @@
   {
     "term": "Artist",
     "context": "Artist",
-    "reference": "Common/Phrases.qml:228, Common/UiConfig.qml:508, Common/UiLabels.qml:72, Common/UiLabels.qml:265, Modules/ArtistPage.qml:476, Modules/DetailsDialog.qml:68, Modules/ItemMenu.qml:134, Modules/SearchPage.qml:208, Modules/Settings/DownloadsSettings.qml:492, Modules/Settings/SaveRuleDialog.qml:108, Modules/StatisticsPage.qml:258",
+    "reference": "Common/Phrases.qml:228, Common/UiConfig.qml:508, Common/UiLabels.qml:72, Common/UiLabels.qml:265, Modules/ArtistPage.qml:482, Modules/DetailsDialog.qml:68, Modules/ItemMenu.qml:134, Modules/SearchPage.qml:208, Modules/Settings/DownloadsSettings.qml:492, Modules/Settings/SaveRuleDialog.qml:108, Modules/StatisticsPage.qml:258",
     "comment": "kind of the top search result | track list column"
   },
   {
@@ -2624,13 +2624,13 @@
   {
     "term": "Couldn't load the albums",
     "context": "Couldn't load the albums",
-    "reference": "Modules/ArtistPage.qml:283, Modules/ArtistPage.qml:304",
+    "reference": "Modules/ArtistPage.qml:289, Modules/ArtistPage.qml:310",
     "comment": "toast when an artist's album list can't be loaded"
   },
   {
     "term": "Couldn't load the artist",
     "context": "Couldn't load the artist",
-    "reference": "Modules/ArtistPage.qml:749",
+    "reference": "Modules/ArtistPage.qml:755",
     "comment": "page title when an artist of an online library can't load"
   },
   {
@@ -3632,7 +3632,7 @@
   {
     "term": "EPs and singles",
     "context": "EPs and singles",
-    "reference": "Modules/ArtistPage.qml:146, Modules/ArtistPage.qml:620, Modules/ArtistReleasesPage.qml:95",
+    "reference": "Modules/ArtistPage.qml:146, Modules/ArtistPage.qml:626, Modules/ArtistReleasesPage.qml:95",
     "comment": "an artist's singles and EPs"
   },
   {
@@ -4136,7 +4136,7 @@
   {
     "term": "From %1",
     "context": "From %1",
-    "reference": "Modules/ArtistPage.qml:798",
+    "reference": "Modules/ArtistPage.qml:804",
     "comment": "where an artist's biography comes from, %1 is the source"
   },
   {
@@ -5204,7 +5204,7 @@
   {
     "term": "More",
     "context": "More",
-    "reference": "Common/UiLabels.qml:644, Modules/AlbumPage.qml:102, Modules/ArtistPage.qml:469, Modules/FolderEntry.qml:153, Modules/FoldersPage.qml:446, Modules/MediaTile.qml:272, Modules/NowPlayingView.qml:181, Modules/NowPlayingZone.qml:441, Modules/PlaylistPage.qml:310, Modules/QueueList.qml:329, Modules/RowEnd.qml:447",
+    "reference": "Common/UiLabels.qml:644, Modules/AlbumPage.qml:102, Modules/ArtistPage.qml:475, Modules/FolderEntry.qml:153, Modules/FoldersPage.qml:446, Modules/MediaTile.qml:272, Modules/NowPlayingView.qml:181, Modules/NowPlayingZone.qml:441, Modules/PlaylistPage.qml:310, Modules/QueueList.qml:329, Modules/RowEnd.qml:447",
     "comment": "track row menu button"
   },
   {
@@ -5840,7 +5840,7 @@
   {
     "term": "Not found",
     "context": "Not found",
-    "reference": "Common/Phrases.qml:451, Modules/AlbumPage.qml:223, Modules/ArtistPage.qml:738, Modules/PlaylistPage.qml:263",
+    "reference": "Common/Phrases.qml:451, Modules/AlbumPage.qml:223, Modules/ArtistPage.qml:744, Modules/PlaylistPage.qml:263",
     "comment": "page title when an album, artist or playlist doesn't exist | why an album, playlist or artist can't be cached or downloaded"
   },
   {
@@ -5924,7 +5924,7 @@
   {
     "term": "Nothing matches \"%1\".",
     "context": "Nothing matches \"%1\".",
-    "reference": "Modules/ArtistPage.qml:842, Modules/CatalogSearchPage.qml:173, Modules/FoldersPage.qml:470, Modules/PlaylistPage.qml:284, Modules/SearchPage.qml:565",
+    "reference": "Modules/ArtistPage.qml:848, Modules/CatalogSearchPage.qml:173, Modules/FoldersPage.qml:470, Modules/PlaylistPage.qml:284, Modules/SearchPage.qml:565",
     "comment": "search page empty result"
   },
   {
@@ -6608,7 +6608,7 @@
   {
     "term": "Playlists with this artist",
     "context": "Playlists with this artist",
-    "reference": "Modules/ArtistPage.qml:809",
+    "reference": "Modules/ArtistPage.qml:815",
     "comment": "artist page section"
   },
   {
@@ -7718,7 +7718,7 @@
   {
     "term": "Search in %1",
     "context": "Search in %1",
-    "reference": "Modules/ArtistPage.qml:460, Modules/BrowseList.qml:244, Modules/PlaylistPage.qml:300, Modules/SearchPage.qml:777",
+    "reference": "Modules/ArtistPage.qml:466, Modules/BrowseList.qml:244, Modules/PlaylistPage.qml:300, Modules/SearchPage.qml:777",
     "comment": "a page's own search field, %1 is the page, playlist or artist"
   },
   {
@@ -7790,7 +7790,7 @@
   {
     "term": "Sections",
     "context": "Sections",
-    "reference": "Modules/ArtistPage.qml:932, Modules/LibraryHomePage.qml:291",
+    "reference": "Modules/ArtistPage.qml:938, Modules/LibraryHomePage.qml:291",
     "comment": "page options: the artist page's sections that can be shown | page options: the sections of a library page that can be shown"
   },
   {
@@ -8042,7 +8042,7 @@
   {
     "term": "Show all",
     "context": "Show all",
-    "reference": "Modules/ArtistPage.qml:656",
+    "reference": "Modules/ArtistPage.qml:662",
     "comment": "expands an artist's list of albums"
   },
   {
@@ -8066,7 +8066,7 @@
   {
     "term": "Show less",
     "context": "Show less",
-    "reference": "Modules/ArtistPage.qml:786, Modules/ArtistPage.qml:788",
+    "reference": "Modules/ArtistPage.qml:792, Modules/ArtistPage.qml:794",
     "comment": "collapses an artist's biography"
   },
   {
@@ -8078,7 +8078,7 @@
   {
     "term": "Show more",
     "context": "Show more",
-    "reference": "Modules/ArtistPage.qml:786, Modules/ArtistPage.qml:788, Modules/FoldersPage.qml:460, Modules/ImportPage.qml:302",
+    "reference": "Modules/ArtistPage.qml:792, Modules/ArtistPage.qml:794, Modules/FoldersPage.qml:460, Modules/ImportPage.qml:302",
     "comment": "button that shows more of a long list | expands an artist's biography"
   },
   {
@@ -8258,7 +8258,7 @@
   {
     "term": "Similar artists",
     "context": "Similar artists",
-    "reference": "Modules/ArtistPage.qml:695, Modules/ArtistPage.qml:701, Modules/Settings/OnlineChoices.qml:36, Modules/Settings/OnlineSettings.qml:181",
+    "reference": "Modules/ArtistPage.qml:701, Modules/ArtistPage.qml:707, Modules/Settings/OnlineChoices.qml:36, Modules/Settings/OnlineSettings.qml:181",
     "comment": "artist page section | setting: ask ListenBrainz for artists similar to those played"
   },
   {
@@ -8618,13 +8618,13 @@
   {
     "term": "Subscribe",
     "context": "Subscribe",
-    "reference": "Modules/ArtistPage.qml:534",
+    "reference": "Modules/ArtistPage.qml:540",
     "comment": "button that follows an artist on the service"
   },
   {
     "term": "Subscribed",
     "context": "Subscribed",
-    "reference": "Modules/ArtistPage.qml:535",
+    "reference": "Modules/ArtistPage.qml:541",
     "comment": "button state: the artist is followed on the service"
   },
   {
@@ -9224,7 +9224,7 @@
   {
     "term": "Top songs",
     "context": "Top songs",
-    "reference": "Modules/ArtistPage.qml:915",
+    "reference": "Modules/ArtistPage.qml:921",
     "comment": "artist page section: the artist's most played songs"
   },
   {
@@ -9320,7 +9320,7 @@
   {
     "term": "Try again",
     "context": "Try again",
-    "reference": "Modules/AlbumPage.qml:236, Modules/ArtistPage.qml:751, Modules/ArtistReleasesPage.qml:158, Modules/ArtistSongsPage.qml:229, Modules/CatalogSearchPage.qml:153, Modules/ExplorePage.qml:134, Modules/PlaylistPage.qml:272, Modules/ServiceShelfPage.qml:200, Modules/ServiceShelfPage.qml:235, Modules/Settings/AccountsFailed.qml:20, Modules/Settings/LibraryDialog.qml:607, Modules/Settings/LibraryDialog.qml:610, Modules/Settings/LibraryPage.qml:531, Modules/Settings/ServerSignIn.qml:575, Modules/Settings/SessionSignIn.qml:484, Modules/Settings/SessionSignIn.qml:607",
+    "reference": "Modules/AlbumPage.qml:236, Modules/ArtistPage.qml:757, Modules/ArtistReleasesPage.qml:158, Modules/ArtistSongsPage.qml:229, Modules/CatalogSearchPage.qml:153, Modules/ExplorePage.qml:134, Modules/PlaylistPage.qml:272, Modules/ServiceShelfPage.qml:200, Modules/ServiceShelfPage.qml:235, Modules/Settings/AccountsFailed.qml:20, Modules/Settings/LibraryDialog.qml:607, Modules/Settings/LibraryDialog.qml:610, Modules/Settings/LibraryPage.qml:531, Modules/Settings/ServerSignIn.qml:575, Modules/Settings/SessionSignIn.qml:484, Modules/Settings/SessionSignIn.qml:607",
     "comment": "library action that checks an unavailable library again"
   },
   {

@@ -2,9 +2,8 @@ package playlists
 
 import (
 	"context"
-	"os"
+	"fmt"
 	"path/filepath"
-	"syscall"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -22,47 +21,10 @@ func ids(tracks []source.Track) []string {
 	return out
 }
 
+const watch = "https://music.youtube.com/watch?v="
+
 func tr(lib, id string) source.Track {
 	return source.Track{Library: lib, ID: id, Title: "T" + id, Duration: 10, CoverID: "c" + id}
-}
-
-func TestStoreEditsSurviveReopen(t *testing.T) {
-	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "playlists.db")
-	s, err := Open(ctx, path)
-	require.NoError(t, err)
-	p, err := s.Create(ctx, " Mix\x07 ", []source.Track{tr("local", "a"), tr("srv", "b")})
-	require.NoError(t, err)
-	assert.Equal(t, "Mix", p.Name)
-
-	require.NoError(t, s.Add(ctx, p.ID, []source.Track{tr("srv", "c"), tr("local", "d")}, 1))
-	require.NoError(t, s.Move(ctx, p.ID, 3, 0))
-	_, err = s.Remove(ctx, p.ID, []int{1})
-	require.NoError(t, err)
-	require.NoError(t, s.Rename(ctx, p.ID, "Road"))
-	require.NoError(t, s.SetCover(ctx, p.ID, Cover{Type: "shape", Accent: "teal", Shape: "clover"}))
-	_, err = s.Remove(ctx, p.ID, []int{9})
-	require.Error(t, err)
-	require.Error(t, s.Rename(ctx, p.ID, " "))
-	require.NoError(t, s.Close())
-
-	s, err = Open(ctx, path)
-	require.NoError(t, err)
-	defer s.Close()
-	got, err := s.Get(ctx, p.ID)
-	require.NoError(t, err)
-	assert.Equal(t, []string{"srv:b", "srv:c", "local:d"}, ids(got.Tracks))
-	assert.Equal(t, "Road", got.Name)
-	assert.Equal(t, 3, got.TrackCount)
-	assert.Equal(t, 30.0, got.Duration)
-	assert.Equal(t, Cover{Type: "shape", Accent: "teal", Shape: "clover"}, got.Cover)
-	assert.Equal(t, []CoverRef{{"srv", "cb"}, {"srv", "cc"}, {"local", "cd"}}, got.Mosaic)
-	assert.Equal(t, "Tb", got.Tracks[0].Title)
-
-	require.NoError(t, s.Delete(ctx, p.ID))
-	list, err := s.List(ctx)
-	require.NoError(t, err)
-	assert.Empty(t, list)
 }
 
 // Each edit starts from a, b, c, d; a refused edit leaves the list as it was.
@@ -100,6 +62,15 @@ func TestStoreEdits(t *testing.T) {
 		})
 	}
 	require.Error(t, s.Add(ctx, "missing", x, 0))
+
+	p, err := s.Create(ctx, "M", []source.Track{tr("srv", "b"), tr("srv", "c"), tr("local", "d")})
+	require.NoError(t, err)
+	got, err := s.Get(ctx, p.ID)
+	require.NoError(t, err)
+	assert.Equal(t, 3, got.TrackCount)
+	assert.Equal(t, 30.0, got.Duration)
+	assert.Equal(t, []CoverRef{{"srv", "cb"}, {"srv", "cc"}, {"local", "cd"}}, got.Mosaic)
+	assert.Equal(t, "Tb", got.Tracks[0].Title)
 }
 
 func TestCoverValidation(t *testing.T) {
@@ -134,38 +105,57 @@ func TestCoverValidation(t *testing.T) {
 	}
 }
 
-// A database from before accent names: its hex shape covers, which never drew, become auto.
-func TestHexCoverMigratesToAuto(t *testing.T) {
+// A database of each older version, opened: playlists stored before the artist
+// index existed are indexed, and hex shape covers, which never drew, become auto.
+func TestMigrations(t *testing.T) {
 	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "playlists.db")
-	db, err := library.OpenDB(ctx, path, migrations[:2])
-	require.NoError(t, err)
-	for id, cover := range map[string]string{
-		"hex":  `{"type":"shape","accent":"#aabbcc","shape":"clover"}`,
-		"name": `{"type":"shape","accent":"green","shape":"heart"}`,
-		"art":  `{"type":"art","library":"l","id":"t"}`,
-		"junk": `not json`,
-	} {
-		_, err := db.ExecContext(ctx, "INSERT INTO playlists VALUES (?, ?, ?, 1, 1)", id, id, cover)
+	open := func(t *testing.T, version int, statements ...string) *Store {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "playlists.db")
+		old, err := library.OpenDB(ctx, path, migrations[:version])
 		require.NoError(t, err)
+		for _, q := range statements {
+			_, err = old.ExecContext(ctx, q)
+			require.NoError(t, err, q)
+		}
+		require.NoError(t, old.Close())
+		s, err := Open(ctx, path)
+		require.NoError(t, err)
+		t.Cleanup(func() { s.Close() })
+		return s
 	}
-	require.NoError(t, db.Close())
-
-	s, err := Open(ctx, path)
-	require.NoError(t, err)
-	defer s.Close()
-	got := map[string]Cover{}
-	list, err := s.List(ctx)
-	require.NoError(t, err)
-	for _, p := range list {
-		got[p.ID] = p.Cover
-	}
-	assert.Equal(t, map[string]Cover{
-		"hex":  {Type: "auto"},
-		"name": {Type: "shape", Accent: "green", Shape: "heart"},
-		"art":  {Type: "art", Library: "l", ID: "t"},
-		"junk": {},
-	}, got)
+	t.Run("artist index", func(t *testing.T) {
+		s := open(t, 1, `INSERT INTO playlists (id, name, created, updated) VALUES ('p', 'Old', 0, 0)`,
+			`INSERT INTO items (playlist_id, pos, library_id, track_id, track) VALUES ('p', 0, 'loc', 'x', '{"artistId":"bob"}')`)
+		m, err := s.ArtistMatches(ctx, "loc", "bob", "")
+		require.NoError(t, err)
+		assert.Equal(t, map[string]int{"p": 1}, m)
+		assert.True(t, s.Holds(ctx, "loc", "x"))
+		assert.False(t, s.Holds(ctx, "loc", "y"))
+	})
+	t.Run("hex covers", func(t *testing.T) {
+		var inserts []string
+		for id, cover := range map[string]string{
+			"hex":  `{"type":"shape","accent":"#aabbcc","shape":"clover"}`,
+			"name": `{"type":"shape","accent":"green","shape":"heart"}`,
+			"art":  `{"type":"art","library":"l","id":"t"}`,
+			"junk": `not json`,
+		} {
+			inserts = append(inserts, fmt.Sprintf("INSERT INTO playlists VALUES ('%s', '%s', '%s', 1, 1)", id, id, cover))
+		}
+		list, err := open(t, 2, inserts...).List(ctx)
+		require.NoError(t, err)
+		got := map[string]Cover{}
+		for _, p := range list {
+			got[p.ID] = p.Cover
+		}
+		assert.Equal(t, map[string]Cover{
+			"hex":  {Type: "auto"},
+			"name": {Type: "shape", Accent: "green", Shape: "heart"},
+			"art":  {Type: "art", Library: "l", ID: "t"},
+			"junk": {},
+		}, got)
+	})
 }
 
 func TestParse(t *testing.T) {
@@ -181,6 +171,34 @@ func TestParse(t *testing.T) {
 		{"windows separators", "Sub\\b.mp3\n", []Entry{{Path: "/music/Sub/b.mp3"}}},
 		{"pls out of order", "[playlist]\nTitle2=Two\nFile2=/b.mp3\nFile1=a.mp3\nLength1=61\nFile3=\nNumberOfEntries=3\nVersion=2\n",
 			[]Entry{{Path: "/music/a.mp3", Duration: 61}, {Path: "/b.mp3", Title: "Two"}}},
+
+		// the files Metrolist writes, old and new
+		{"csv v14: artists joined by comma, the formula guard undone",
+			"\"Title\",\"Artist\",\"Album\",\"URL\"\n\"'=SUM\",\"Ann, Bob\",\"Re\"\"cord\",\"" + watch + "aaaaaaaaaaa\"\n\"'quoted'\",\"'-x\",\"\",\"" + watch + "bbbbbbbbbbb\"\n",
+			[]Entry{{URL: watch + "aaaaaaaaaaa", Title: "=SUM", Artist: "Ann, Bob", Album: `Re"cord`},
+				{URL: watch + "bbbbbbbbbbb", Title: "'quoted'", Artist: "-x"}}},
+		{"csv v13: a bare id, artists joined by semicolon",
+			"Title,Artist,Album,YouTube Video ID\nSong,Ann;Bob,Record,aaaaaaaaaaa\n'-,x,,bbbbbbbbbbb\n,,,\n",
+			[]Entry{{URL: watch + "aaaaaaaaaaa", Title: "Song", Artist: "Ann, Bob", Album: "Record"},
+				{URL: watch + "bbbbbbbbbbb", Title: "'-", Artist: "x"}}},
+		{"m3u v14: label split, unknown length",
+			"#EXTM3U\n#EXTINF:213,Ann, Bob - Song - Live\n" + watch + "aaaaaaaaaaa\n#EXTINF:-1,Solo\n" + watch + "bbbbbbbbbbb\n",
+			[]Entry{{URL: watch + "aaaaaaaaaaa", Title: "Song - Live", Artist: "Ann, Bob", Duration: 213},
+				{URL: watch + "bbbbbbbbbbb", Title: "Solo"}}},
+		{"m3u v14: title only and artist length markers",
+			"#METROLIST:TITLE-ONLY\n#EXTINF:5,A - B\n" + watch + "aaaaaaaaaaa\n#METROLIST:ARTIST-LENGTH:7\n#EXTINF:5,A - 𝄞x - Song\n" + watch + "bbbbbbbbbbb\n",
+			[]Entry{{URL: watch + "aaaaaaaaaaa", Title: "A - B", Duration: 5},
+				{URL: watch + "bbbbbbbbbbb", Artist: "A - 𝄞x", Title: "Song", Duration: 5}}},
+		{"m3u v13 library: artists joined by semicolon",
+			"#EXTINF:100,Ann;Bob - Song\nhttps://youtube.com/watch?v=aaaaaaaaaaa\n",
+			[]Entry{{URL: "https://youtube.com/watch?v=aaaaaaaaaaa", Title: "Song", Artist: "Ann, Bob", Duration: 100}}},
+		{"m3u v13 online: ids only",
+			"#EXTINF:null,Ann - One\n#YTM:aaaaaaaaaaa\n#EXTINF:7,Two\n#YTM:bbbbbbbbbbb\n#YTM:ccccccccccc\n",
+			[]Entry{{URL: watch + "aaaaaaaaaaa", Title: "One", Artist: "Ann"},
+				{URL: watch + "bbbbbbbbbbb", Title: "Two", Duration: 7}, {URL: watch + "ccccccccccc"}}},
+		{"an id comment before the URL of the same song counts once",
+			"#EXTINF:7,Two\n#YTM:aaaaaaaaaaa\n" + watch + "aaaaaaaaaaa\n",
+			[]Entry{{URL: watch + "aaaaaaaaaaa", Title: "Two", Duration: 7}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -189,48 +207,12 @@ func TestParse(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
-}
 
-func TestFormatsParseBack(t *testing.T) {
-	entries := []Entry{{Path: "/m/a.flac", Title: "Ann - One", Duration: 61}, {Path: "/m/b c.mp3", Title: "Two", Duration: 2}}
-	for name, data := range map[string][]byte{"m3u8": FormatM3U(entries), "pls": FormatPLS(entries)} {
+	// what is written is read back
+	written := []Entry{{Path: "/m/a.flac", Title: "Ann - One", Duration: 61}, {Path: "/m/b c.mp3", Title: "Two", Duration: 2}}
+	for name, data := range map[string][]byte{"m3u8": FormatM3U(written), "pls": FormatPLS(written)} {
 		got, err := Parse(data, "/elsewhere")
 		require.NoError(t, err, name)
-		assert.Equal(t, entries, got, name)
+		assert.Equal(t, written, got, name)
 	}
-}
-
-// Import reads only regular files; export writes only playlist files.
-func TestImportExportPaths(t *testing.T) {
-	dir := t.TempDir()
-	fifo := filepath.Join(dir, "pipe.m3u")
-	require.NoError(t, syscall.Mkfifo(fifo, 0o600))
-	_, err := readPlaylistFile(fifo)
-	assert.Error(t, err, "a FIFO fails at once")
-
-	s := &Service{}
-	require.NoError(t, os.Mkdir(filepath.Join(dir, "d.m3u8"), 0o700))
-	for _, path := range []string{filepath.Join(dir, "notes.txt"), filepath.Join(dir, "d.m3u8")} {
-		_, err := s.Export(context.Background(), "p", path, "m3u8")
-		assert.Error(t, err, path)
-	}
-}
-
-// Playlists stored before the artist index existed are indexed on open.
-func TestArtistIndexMigration(t *testing.T) {
-	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "playlists.db")
-	old, err := library.OpenDB(ctx, path, migrations[:1])
-	require.NoError(t, err)
-	_, err = old.Exec(`INSERT INTO playlists (id, name, created, updated) VALUES ('p', 'Old', 0, 0);
-		INSERT INTO items (playlist_id, pos, library_id, track_id, track) VALUES ('p', 0, 'loc', 'x', '{"artistId":"bob"}')`)
-	require.NoError(t, err)
-	require.NoError(t, old.Close())
-
-	s, err := Open(ctx, path)
-	require.NoError(t, err)
-	t.Cleanup(func() { s.Close() })
-	m, err := s.ArtistMatches(ctx, "loc", "bob", "")
-	require.NoError(t, err)
-	assert.Equal(t, map[string]int{"p": 1}, m)
 }

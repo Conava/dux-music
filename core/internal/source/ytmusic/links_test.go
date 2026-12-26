@@ -37,18 +37,15 @@ func TestLinkedTrackKnowsYouTubeLinksOnly(t *testing.T) {
 			assert.Equal(t, "https://i.ytimg.com/vi/"+tt.want+"/mqdefault.jpg", got.CoverID, "a cover without a request")
 		}
 	}
-}
 
-// A picture address becomes the cover id the source sizes itself.
-func TestLinkedCover(t *testing.T) {
-	tests := []struct{ url, want string }{
+	// Only covers on the services' own hosts are taken, without their size.
+	covers := []struct{ url, want string }{
 		{"https://lh3.googleusercontent.com/abc=w544-h544-l90-rj", "https://lh3.googleusercontent.com/abc"},
 		{"https://i.ytimg.com/vi/x/hqdefault.jpg", "https://i.ytimg.com/vi/x/hqdefault.jpg"},
 		{"https://evil.example/cover.jpg", ""},
 		{"file:///etc/passwd", ""},
 	}
-	s := &Source{}
-	for _, tt := range tests {
+	for _, tt := range covers {
 		got, ok := s.LinkedCover(tt.url)
 		assert.Equal(t, tt.want, got, tt.url)
 		assert.Equal(t, tt.want != "", ok, tt.url)

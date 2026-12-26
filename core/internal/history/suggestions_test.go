@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -257,13 +258,21 @@ func TestSuggestionsFromTheWireAreChecked(t *testing.T) {
 	}
 }
 
-func TestSuggestionsOverTheSocket(t *testing.T) {
+func TestHistoryOverTheSocket(t *testing.T) {
 	t.Setenv("XDG_RUNTIME_DIR", testenv.SocketDir(t))
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	s := openStore(t)
 	r := ipc.NewRegistry()
-	Register(r, func() *Store { return s }, func(string, any) {})
+	var none atomic.Bool
+	var told []any
+	Register(r, func() *Store {
+		if none.Load() {
+			return nil
+		}
+		return s
+	}, func(_ string, data any) { told = append(told, data) })
+	require.NoError(t, s.Add(ctx, source.Track{Library: "l", ID: "t", Title: "one", AlbumID: "A", Album: "Alpha", Artist: "Ann"}, time.Now()))
 	srv := ipc.NewServer(r, ipc.NewBus())
 	require.NoError(t, srv.Listen())
 	go func() { _ = srv.Serve(ctx) }()
@@ -283,91 +292,74 @@ func TestSuggestionsOverTheSocket(t *testing.T) {
 	assert.Contains(t, sent, `"stored":1`)
 	assert.Contains(t, call(`{"id":2,"method":"history.suggestedArtists"}`), `{"library":"yt","artistId":"UC","artist":"X","shown":1,"opened":0,"played":0,"rejected":0,"passed":0,"shownDays":1,"openedDays":0,"playedDays":0}`)
 	assert.Contains(t, call(`{"id":3,"method":"history.suggested","params":{}}`), `"error":"items is not a list"`)
+	// history.clear goes last: the others read what it deletes
+	for _, c := range []struct{ method, want string }{
+		{`"history.list","params":{"limit":1,"before":0}`, `"title":"one"`},
+		{`"history.top","params":{"kind":"album"}`, `"Alpha"`},
+		{`"history.recent","params":{"kind":"artist"}`, `"Ann"`},
+		{`"history.albums"`, `"Alpha"`},
+		{`"history.stats","params":{"days":400}`, `"plays":1`},
+		{`"history.clear"`, `"ok":true`},
+	} {
+		assert.Contains(t, call(`{"id":4,"method":`+c.method+`}`), c.want, c.method)
+	}
+	assert.Equal(t, []any{map[string]any{"type": "cleared"}}, told)
+	none.Store(true)
+	assert.Contains(t, call(`{"id":5,"method":"history.list"}`), "history is not available")
 }
 
-// Rows go once 400 newer days have some, whatever the clock says meanwhile.
+// Which day a row is of, and who was passed over on it.
 func TestOldSuggestionsGoByDaysThatHaveRows(t *testing.T) {
 	ctx := context.Background()
-	s := openStore(t)
-	start := time.Date(2026, 3, 10, 12, 0, 0, 0, time.Local)
-	put := func(at time.Time, id string) {
-		s.now = func() time.Time { return at }
-		require.NoError(t, s.Suggested(ctx, []Suggestion{suggestion(id)}))
-	}
-	days := func() []string { return lines(t, s, "SELECT count(DISTINCT day) || ' ' || min(day) FROM suggestions") }
-	for i := range 10 {
-		put(start.AddDate(0, 0, i), "a")
-	}
-	put(start.AddDate(2, 0, 0), "wrong-clock")
-	put(start.AddDate(0, 0, 10), "right-again")
-	assert.Equal(t, []string{"12 20260310"}, days())
-	got, err := s.SuggestedArtists(ctx, 400)
-	require.NoError(t, err)
-	var ids []string
-	for _, a := range got {
-		ids = append(ids, a.ArtistID)
-	}
-	assert.ElementsMatch(t, []string{"UCa", "UCright-again"}, ids, "a day still to come doesn't count")
-	for i := 11; i <= 400; i++ {
-		put(start.AddDate(0, 0, i), "a")
-	}
-	assert.Equal(t, []string{"400 20260312"}, days())
-}
-
-// The day is that of the zone the listens are stored in, also after a journey.
-func TestSuggestionsTakeTheDayOfTheListensZone(t *testing.T) {
-	ctx := context.Background()
-	s := openStore(t)
-	s.loc = time.FixedZone("west", -5*3600)
-	s.now = func() time.Time { return time.Date(2026, 3, 11, 2, 0, 0, 0, time.UTC) }
-	require.NoError(t, s.Suggested(ctx, []Suggestion{suggestion("a")}))
-	assert.Equal(t, []string{"20260310"}, lines(t, s, "SELECT day FROM suggestions"))
-	got, err := s.SuggestedArtists(ctx, 1)
-	require.NoError(t, err)
-	assert.Len(t, got, 1)
-}
-
-// An artist the user took something of on a shelf that day wasn't passed over
-// there.
-func TestATakenArtistIsNotPassedOver(t *testing.T) {
-	ctx := context.Background()
-	s := openStore(t)
-	other := func(s *Suggestion) { s.ID, s.ArtistID, s.Artist = "b", "UCa", "Artist a" }
-	require.NoError(t, s.Suggested(ctx, []Suggestion{suggestion("a"), suggestion("b", other)}))
-	require.NoError(t, s.Suggested(ctx, []Suggestion{suggestion("a", wasPassed), suggestion("b", other, wasPlayed), suggestion("c"), suggestion("c", wasPassed)}))
-	got, err := s.SuggestedArtists(ctx, 1)
-	require.NoError(t, err)
-	passed := map[string]int{}
-	for _, a := range got {
-		passed[a.ArtistID] = a.Passed
-	}
-	assert.Equal(t, map[string]int{"UCa": 0, "UCc": 1}, passed)
-}
-
-// Undo of a removal takes the rejection back.
-func TestAnUndoneRemovalIsNoRejection(t *testing.T) {
-	ctx := context.Background()
-	for _, tc := range []struct {
-		name string
-		// later is the days between the removal and its Undo.
-		later int
-	}{{name: "the same day"}, {name: "over midnight", later: 1}} {
-		t.Run(tc.name, func(t *testing.T) {
-			s := recordStore(t)
-			v := player.TurnedDown{Track: source.Track{Library: "yt", ID: "v", ArtistID: "UC", Artist: "X"},
-				Why: &player.Why{Mode: player.ContinueSimilar, Signal: "genre", Seed: source.Ref{Library: "nd", ID: "7"}}}
-			require.NoError(t, s.TurnedDown(ctx, v))
-			day := suggestionDay(s.now().In(time.UTC), 0)
-			assert.Equal(t, []string{fmt.Sprintf("%d autoplay yt/v track X shown=0 opened=0 played=0 rejected=1 at=- why=similar-genre:track:nd/7", day)}, lines(t, s, suggestionRows))
-			now := s.now()
-			s.now = func() time.Time { return now.AddDate(0, 0, tc.later) }
-			v.Undone = true
-			require.NoError(t, s.TurnedDown(ctx, v))
-			assert.Empty(t, lines(t, s, suggestionRows))
-			require.NoError(t, s.TurnedDown(ctx, v))
-			assert.Empty(t, lines(t, s, suggestionRows))
-		})
-	}
+	t.Run("rows go once 400 newer days have some, whatever the clock says", func(t *testing.T) {
+		s := openStore(t)
+		start := time.Date(2026, 3, 10, 12, 0, 0, 0, time.Local)
+		put := func(at time.Time, id string) {
+			s.now = func() time.Time { return at }
+			require.NoError(t, s.Suggested(ctx, []Suggestion{suggestion(id)}))
+		}
+		days := func() []string { return lines(t, s, "SELECT count(DISTINCT day) || ' ' || min(day) FROM suggestions") }
+		for i := range 10 {
+			put(start.AddDate(0, 0, i), "a")
+		}
+		put(start.AddDate(2, 0, 0), "wrong-clock")
+		put(start.AddDate(0, 0, 10), "right-again")
+		assert.Equal(t, []string{"12 20260310"}, days())
+		got, err := s.SuggestedArtists(ctx, 400)
+		require.NoError(t, err)
+		var ids []string
+		for _, a := range got {
+			ids = append(ids, a.ArtistID)
+		}
+		assert.ElementsMatch(t, []string{"UCa", "UCright-again"}, ids, "a day still to come doesn't count")
+		for i := 11; i <= 400; i++ {
+			put(start.AddDate(0, 0, i), "a")
+		}
+		assert.Equal(t, []string{"400 20260312"}, days())
+	})
+	t.Run("the day is that of the listens' zone", func(t *testing.T) {
+		s := openStore(t)
+		s.loc = time.FixedZone("west", -5*3600)
+		s.now = func() time.Time { return time.Date(2026, 3, 11, 2, 0, 0, 0, time.UTC) }
+		require.NoError(t, s.Suggested(ctx, []Suggestion{suggestion("a")}))
+		assert.Equal(t, []string{"20260310"}, lines(t, s, "SELECT day FROM suggestions"))
+		got, err := s.SuggestedArtists(ctx, 1)
+		require.NoError(t, err)
+		assert.Len(t, got, 1)
+	})
+	t.Run("a taken artist is not passed over", func(t *testing.T) {
+		s := openStore(t)
+		other := func(s *Suggestion) { s.ID, s.ArtistID, s.Artist = "b", "UCa", "Artist a" }
+		require.NoError(t, s.Suggested(ctx, []Suggestion{suggestion("a"), suggestion("b", other)}))
+		require.NoError(t, s.Suggested(ctx, []Suggestion{suggestion("a", wasPassed), suggestion("b", other, wasPlayed), suggestion("c"), suggestion("c", wasPassed)}))
+		got, err := s.SuggestedArtists(ctx, 1)
+		require.NoError(t, err)
+		passed := map[string]int{}
+		for _, a := range got {
+			passed[a.ArtistID] = a.Passed
+		}
+		assert.Equal(t, map[string]int{"UCa": 0, "UCc": 1}, passed)
+	})
 }
 
 // heardAfter is every listen that followed a suggestion from its own shelf and
@@ -418,21 +410,45 @@ func TestASuggestionJoinsTheListensThatFollowed(t *testing.T) {
 	assert.Equal(t, []string{"discover track/b: b", "mixes track/f: f", "new-releases album/A: a"}, lines(t, s, heardAfter))
 }
 
+// A removed autoplay pick is a rejection, and its Undo takes it back.
 func TestATurnedDownAutoplayPickIsARejection(t *testing.T) {
 	ctx := context.Background()
-	s := recordStore(t)
-	track := source.Track{Library: "yt", ID: "v", Artists: []source.ArtistRef{{ID: "UC", Name: "X"}, {ID: "UC2", Name: "Y"}}}
-	why := &player.Why{Mode: player.ContinueSimilar, Seed: source.Ref{Library: "yt", ID: "seed"}, Policy: 3}
-	require.NoError(t, s.TurnedDown(ctx, player.TurnedDown{Track: track, Why: why}))
-	require.NoError(t, s.TurnedDown(ctx, player.TurnedDown{Track: source.Track{Library: "l", ID: "w", ArtistID: "a", Artist: "Ann"}}))
-	require.NoError(t, s.Clear(ctx))
-	require.NoError(t, s.TurnedDown(ctx, player.TurnedDown{Track: track, Why: why, Told: time.Now().Add(-time.Hour)}))
-	assert.Empty(t, lines(t, s, suggestionRows), "told before the data was deleted")
-	require.NoError(t, s.TurnedDown(ctx, player.TurnedDown{Track: track, Why: why}))
-	require.NoError(t, s.TurnedDown(ctx, player.TurnedDown{Track: source.Track{Library: "l", ID: "w", ArtistID: "a", Artist: "Ann"}}))
-	day := suggestionDay(s.now(), 0)
-	assert.Equal(t, []string{
-		fmt.Sprintf("%d autoplay yt/v track X shown=0 opened=0 played=0 rejected=1 at=- why=similar:track:yt/seed policy=3", day),
-		fmt.Sprintf("%d autoplay l/w track Ann shown=0 opened=0 played=0 rejected=1 at=-", day),
-	}, lines(t, s, suggestionRows))
+	t.Run("rejections", func(t *testing.T) {
+		s := recordStore(t)
+		track := source.Track{Library: "yt", ID: "v", Artists: []source.ArtistRef{{ID: "UC", Name: "X"}, {ID: "UC2", Name: "Y"}}}
+		why := &player.Why{Mode: player.ContinueSimilar, Seed: source.Ref{Library: "yt", ID: "seed"}, Policy: 3}
+		require.NoError(t, s.TurnedDown(ctx, player.TurnedDown{Track: track, Why: why}))
+		require.NoError(t, s.TurnedDown(ctx, player.TurnedDown{Track: source.Track{Library: "l", ID: "w", ArtistID: "a", Artist: "Ann"}}))
+		require.NoError(t, s.Clear(ctx))
+		require.NoError(t, s.TurnedDown(ctx, player.TurnedDown{Track: track, Why: why, Told: time.Now().Add(-time.Hour)}))
+		assert.Empty(t, lines(t, s, suggestionRows), "told before the data was deleted")
+		require.NoError(t, s.TurnedDown(ctx, player.TurnedDown{Track: track, Why: why}))
+		require.NoError(t, s.TurnedDown(ctx, player.TurnedDown{Track: source.Track{Library: "l", ID: "w", ArtistID: "a", Artist: "Ann"}}))
+		day := suggestionDay(s.now(), 0)
+		assert.Equal(t, []string{
+			fmt.Sprintf("%d autoplay yt/v track X shown=0 opened=0 played=0 rejected=1 at=- why=similar:track:yt/seed policy=3", day),
+			fmt.Sprintf("%d autoplay l/w track Ann shown=0 opened=0 played=0 rejected=1 at=-", day),
+		}, lines(t, s, suggestionRows))
+	})
+	for _, tc := range []struct {
+		name string
+		// later is the days between the removal and its Undo.
+		later int
+	}{{name: "the same day"}, {name: "over midnight", later: 1}} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := recordStore(t)
+			v := player.TurnedDown{Track: source.Track{Library: "yt", ID: "v", ArtistID: "UC", Artist: "X"},
+				Why: &player.Why{Mode: player.ContinueSimilar, Signal: "genre", Seed: source.Ref{Library: "nd", ID: "7"}}}
+			require.NoError(t, s.TurnedDown(ctx, v))
+			day := suggestionDay(s.now().In(time.UTC), 0)
+			assert.Equal(t, []string{fmt.Sprintf("%d autoplay yt/v track X shown=0 opened=0 played=0 rejected=1 at=- why=similar-genre:track:nd/7", day)}, lines(t, s, suggestionRows))
+			now := s.now()
+			s.now = func() time.Time { return now.AddDate(0, 0, tc.later) }
+			v.Undone = true
+			require.NoError(t, s.TurnedDown(ctx, v))
+			assert.Empty(t, lines(t, s, suggestionRows))
+			require.NoError(t, s.TurnedDown(ctx, v))
+			assert.Empty(t, lines(t, s, suggestionRows))
+		})
+	}
 }

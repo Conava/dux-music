@@ -148,6 +148,14 @@ func TestNothingIsAskedWhileSwitchedOff(t *testing.T) {
 	require.NotEmpty(t, r.ask(t, "", radiohead))
 	r.off.Store(true)
 	assert.Empty(t, r.ask(t, "", radiohead), "nor is a kept answer used")
+
+	// a lookup refused because the switch went off isn't kept as "no such artist"
+	r.off.Store(false)
+	r.cfg.MBID = func(context.Context, string) (string, error) { r.off.Store(true); return "", nil }
+	assert.Empty(t, r.ask(t, "Muse", ""))
+	r.off.Store(false)
+	r.cfg.MBID = func(context.Context, string) (string, error) { return radiohead, nil }
+	assert.NotEmpty(t, r.ask(t, "Muse", ""))
 }
 
 func TestOneRequestASecond(t *testing.T) {
@@ -170,7 +178,7 @@ func TestOneRequestASecond(t *testing.T) {
 	})
 }
 
-// Turned off while a request waits for its turn, it isn't sent.
+// Turned off while a request or a lookup waits for its turn, it isn't sent.
 func TestSwitchingOffStopsWaitingRequests(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t, t.TempDir())
@@ -184,6 +192,25 @@ func TestSwitchingOffStopsWaitingRequests(t *testing.T) {
 		r.off.Store(true)
 		<-done
 		assert.Len(t, r.lb.asked, 1)
+
+		// nor does a lookup that waited for its turn
+		r.off.Store(false)
+		var lookups []string
+		release := make(chan struct{})
+		r.cfg.MBID = func(_ context.Context, name string) (string, error) {
+			lookups = append(lookups, name)
+			<-release
+			return "", nil
+		}
+		var wg sync.WaitGroup
+		for _, name := range []string{"A", "B"} {
+			wg.Go(func() { assert.Empty(t, r.ask(t, name, "")) })
+			synctest.Wait()
+		}
+		r.off.Store(true)
+		close(release)
+		wg.Wait()
+		assert.Equal(t, []string{"A"}, lookups)
 	})
 }
 
@@ -249,27 +276,27 @@ func TestBackoffGrowsAndEndsWithAnAnswer(t *testing.T) {
 	})
 }
 
+// What backs off after a lookup went wrong.
 func TestAFailedLookupBacksOffTheLookupsOnly(t *testing.T) {
 	r := newRig(t, t.TempDir())
+
+	// a caller that gave up says nothing about the service
+	ctx, cancel := context.WithCancel(context.Background())
+	r.cfg.MBID = func(context.Context, string) (string, error) { cancel(); return "", ctx.Err() }
+	_, err := r.SimilarArtists(ctx, "Muse", "")
+	require.ErrorIs(t, err, context.Canceled)
+	r.cfg.MBID = func(context.Context, string) (string, error) { return radiohead, nil }
+	assert.NotEmpty(t, r.ask(t, "Muse", ""))
+
+	// a failed lookup holds back lookups, not requests by id
 	calls := 0
 	r.cfg.MBID = func(context.Context, string) (string, error) { calls++; return "", errors.New("MusicBrainz is busy") }
-	_, err := r.SimilarArtists(context.Background(), "A", "")
+	_, err = r.SimilarArtists(context.Background(), "A", "")
 	require.Error(t, err)
 	_, err = r.SimilarArtists(context.Background(), "B", "")
 	require.ErrorIs(t, err, ErrBackingOff)
 	assert.Equal(t, 1, calls)
 	assert.NotEmpty(t, r.ask(t, "", radiohead))
-}
-
-// A caller that gave up says nothing about the service.
-func TestAGivenUpRequestDoesNotBackOff(t *testing.T) {
-	r := newRig(t, t.TempDir())
-	ctx, cancel := context.WithCancel(context.Background())
-	r.cfg.MBID = func(context.Context, string) (string, error) { cancel(); return "", ctx.Err() }
-	_, err := r.SimilarArtists(ctx, "A", "")
-	require.ErrorIs(t, err, context.Canceled)
-	r.cfg.MBID = func(context.Context, string) (string, error) { return radiohead, nil }
-	assert.NotEmpty(t, r.ask(t, "A", ""))
 }
 
 func TestWhatTheServerSendsIsChecked(t *testing.T) {
@@ -318,37 +345,4 @@ func TestTheCacheIsBounded(t *testing.T) {
 	assert.Len(t, left, 3)
 	assert.NoFileExists(t, filepath.Join(dir, "old0.json"), "the oldest goes")
 	assert.FileExists(t, filepath.Join(dir, "id-"+radiohead+".json"))
-}
-
-// A caller that waited for its turn while the switch went off asks nobody.
-func TestSwitchingOffStopsAWaitingLookup(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t, t.TempDir())
-		var lookups []string
-		release := make(chan struct{})
-		r.cfg.MBID = func(_ context.Context, name string) (string, error) {
-			lookups = append(lookups, name)
-			<-release
-			return "", nil
-		}
-		var wg sync.WaitGroup
-		for _, name := range []string{"A", "B"} {
-			wg.Go(func() { assert.Empty(t, r.ask(t, name, "")) })
-			synctest.Wait()
-		}
-		r.off.Store(true)
-		close(release)
-		wg.Wait()
-		assert.Equal(t, []string{"A"}, lookups)
-	})
-}
-
-// A lookup refused because the switch went off isn't kept as "no such artist".
-func TestALookupCutOffBySwitchingOffIsNotKept(t *testing.T) {
-	r := newRig(t, t.TempDir())
-	r.cfg.MBID = func(context.Context, string) (string, error) { r.off.Store(true); return "", nil }
-	assert.Empty(t, r.ask(t, "Radiohead", ""))
-	r.off.Store(false)
-	r.cfg.MBID = func(context.Context, string) (string, error) { return radiohead, nil }
-	assert.NotEmpty(t, r.ask(t, "Radiohead", ""))
 }

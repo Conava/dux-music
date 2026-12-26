@@ -871,78 +871,74 @@ func TestTheDaemonPreparesInTheBackgroundAndSaysSo(t *testing.T) {
 	}
 }
 
-func TestALibraryThatIsGoneLeavesHomeAtOnce(t *testing.T) {
-	l := newListener(t, 80, Online{})
-	l.imports(l.shop.order[:150], 6, 100)
-	require.NotEmpty(t, l.home())
-	told := l.told.Load()
-	l.shop.off.Store(true)
-	l.svc.LibrariesChanged(t.Context())
-	assert.Greater(t, l.told.Load(), told)
-	h, err := l.svc.Home(t.Context())
-	require.NoError(t, err)
-	assert.Empty(t, h.Shelves)
-}
-
+// What happens to a Home that is built: a window told to wait hears of the
+// next build, a choice and a lost library show at once, a failed build and a
+// deleted history are made up for.
 func TestAWindowToldToWaitHearsOfABuildThatChangesNothing(t *testing.T) {
-	l := newListener(t, 60, Online{})
+	s := testenv.NewSteps(t)
+	ctx := t.Context()
+	l := newListener(s.T, 80, Online{})
 	l.imports(l.shop.order[:150], 6, 100)
-	require.NotEmpty(t, l.home())
+	require.Contains(s, l.home(), ShelfForgotten)
+	shelves := func() []Shelf {
+		h, err := l.svc.Home(ctx)
+		require.NoError(s, err)
+		return h.Shelves
+	}
+
+	s.Step("told to wait, it hears of a build that changes nothing, once")
 	l.svc.Changed(false)
-	h, err := l.svc.Home(t.Context())
-	require.NoError(t, err)
-	require.True(t, h.Preparing)
+	h, err := l.svc.Home(ctx)
+	require.NoError(s, err)
+	require.True(s, h.Preparing)
 	told := l.told.Load()
-	require.NoError(t, l.svc.Prepare(t.Context()))
-	assert.Equal(t, told+1, l.told.Load())
-	require.NoError(t, l.svc.Prepare(t.Context()))
-	assert.Equal(t, told+1, l.told.Load(), "nobody waits any more")
-}
+	require.NoError(s, l.svc.Prepare(ctx))
+	assert.Equal(s, told+1, l.told.Load())
+	require.NoError(s, l.svc.Prepare(ctx))
+	assert.Equal(s, told+1, l.told.Load(), "nobody waits any more")
 
-func TestABuildBeforeTheDeletionIsReportedKeepsNoOldShelves(t *testing.T) {
-	l := newListener(t, 60, Online{})
-	l.imports(l.shop.order[:150], 6, 100)
-	require.Contains(t, l.home(), ShelfForgotten)
-	require.NoError(t, l.store.Clear(t.Context()))
-	require.NoError(t, l.svc.Prepare(t.Context()))
-	rows, err := l.store.Recommended(t.Context(), 0)
-	require.NoError(t, err)
-	assert.NotContains(t, readKept(rows), ShelfForgotten)
-}
+	s.Step("a failed build stays owed")
+	l.svc.Changed(true)
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	require.Error(s, l.svc.Prepare(cancelled))
+	assert.True(s, l.svc.dirty)
+	assert.True(s, l.svc.urgent)
+	h, err = l.svc.Home(ctx)
+	require.NoError(s, err)
+	assert.True(s, h.Preparing)
+	require.NoError(s, l.svc.Prepare(ctx))
 
-func TestAChoiceDoesntWaitForABuild(t *testing.T) {
-	l := newListener(t, 60, Online{})
-	l.imports(l.shop.order[:150], 6, 100)
+	s.Step("a choice doesn't wait for a build")
 	gone := artistsOn(l.home()[ShelfForgotten])[0]
 	l.svc.building.Lock()
-	defer l.svc.building.Unlock()
 	done := make(chan error, 1)
-	go func() { done <- l.svc.BlockArtist(t.Context(), Artist{Artist: gone}) }()
+	go func() { done <- l.svc.BlockArtist(ctx, Artist{Artist: gone}) }()
 	select {
 	case err := <-done:
-		require.NoError(t, err)
+		require.NoError(s, err)
 	case <-time.After(testenv.Wait):
-		t.Fatal("hiding waits for the build")
+		s.Fatal("hiding waits for the build")
 	}
-	h, err := l.svc.Home(t.Context())
-	require.NoError(t, err)
-	for _, shelf := range h.Shelves {
-		assert.NotContains(t, artistsOn(shelf), gone)
+	for _, shelf := range shelves() {
+		assert.NotContains(s, artistsOn(shelf), gone)
 	}
-}
+	l.svc.building.Unlock()
 
-func TestAFailedBuildIsMadeUpFor(t *testing.T) {
-	l := newListener(t, 60, Online{})
-	l.home()
-	l.svc.Changed(true)
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	require.Error(t, l.svc.Prepare(ctx))
-	assert.True(t, l.svc.dirty)
-	assert.True(t, l.svc.urgent)
-	h, err := l.svc.Home(t.Context())
-	require.NoError(t, err)
-	assert.True(t, h.Preparing)
+	s.Step("a build before the deletion is reported keeps no old shelves")
+	require.NoError(s, l.store.Clear(ctx))
+	require.NoError(s, l.svc.Prepare(ctx))
+	rows, err := l.store.Recommended(ctx, 0)
+	require.NoError(s, err)
+	assert.NotContains(s, readKept(rows), ShelfForgotten)
+
+	s.Step("a library that is gone leaves Home at once")
+	require.NotEmpty(s, l.home())
+	told = l.told.Load()
+	l.shop.off.Store(true)
+	l.svc.LibrariesChanged(ctx)
+	assert.Greater(s, l.told.Load(), told)
+	assert.Empty(s, shelves())
 }
 
 func TestNothingIsWorkedOutWhileNobodyLooks(t *testing.T) {

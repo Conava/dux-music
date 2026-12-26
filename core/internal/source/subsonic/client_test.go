@@ -16,6 +16,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -130,6 +131,8 @@ func newSource(t *testing.T, f *fakeServer, password string) *Source {
 	return &Source{lib: source.Library{ID: "nd"}, client: c, coverDir: t.TempDir()}
 }
 
+// The password never goes out, every request has a fresh salt, and only wrong
+// credentials count as a refused sign-in.
 func TestTokenAuth(t *testing.T) {
 	f := newFake(t, "demo", map[string]string{"ping": strings.Replace(okEnvelope, "%s", "", 1)})
 
@@ -147,6 +150,11 @@ func TestTokenAuth(t *testing.T) {
 	var apiErr *APIError
 	require.ErrorAs(t, err, &apiErr)
 	assert.True(t, apiErr.AuthFailed())
+
+	for code, refused := range map[int]bool{40: true, 41: false, 42: false, 44: true, 70: false} {
+		err := fmt.Errorf("ping: %w", &APIError{Code: code})
+		assert.Equal(t, refused, errors.Is(err, source.ErrSignInRefused), code)
+	}
 }
 
 func TestDecodeEnvelope(t *testing.T) {
@@ -174,18 +182,6 @@ func TestDecodeEnvelope(t *testing.T) {
 	}
 }
 
-func TestPingReportsOpenSubsonicExtensions(t *testing.T) {
-	f := newFake(t, "demo", map[string]string{
-		"ping":                      strings.Replace(okEnvelope, "%s", "", 1),
-		"getOpenSubsonicExtensions": strings.Replace(okEnvelope, "%s", `,"openSubsonicExtensions":[{"name":"formPost","versions":[1]},{"name":"songLyrics","versions":[1,2]}]`, 1),
-	})
-	info, err := newSource(t, f, "demo").Ping(context.Background())
-	require.NoError(t, err)
-	assert.True(t, info.OpenSubsonic)
-	assert.Equal(t, "navidrome", info.Type)
-	assert.Equal(t, []string{"formPost", "songLyrics"}, info.Extensions)
-}
-
 func TestBrowseRecordedResponses(t *testing.T) {
 	f := newFake(t, "demo", nil)
 	s := newSource(t, f, "demo")
@@ -210,28 +206,6 @@ func TestBrowseRecordedResponses(t *testing.T) {
 		Composer: "Back On Earth", Format: "MP3", Bitrate: 194, Added: 1743027995,
 	}, album.Tracks[0])
 	assert.Equal(t, 1233, album.PlayCount, "the server's own play counts")
-}
-
-func TestPlaylistEditsSendRepeatedParams(t *testing.T) {
-	f := newFake(t, "demo", map[string]string{
-		"createPlaylist": strings.Replace(okEnvelope, "%s", `,"playlist":{"id":"p1","name":"Mix","songCount":2,"owner":"demo"}`, 1),
-		"updatePlaylist": strings.Replace(okEnvelope, "%s", "", 1),
-	})
-	s := newSource(t, f, "demo")
-	ctx := context.Background()
-
-	pl, err := s.CreatePlaylist(ctx, "Mix", []string{"a", "b"})
-	require.NoError(t, err)
-	assert.Equal(t, "p1", pl.ID)
-	assert.Equal(t, []string{"a", "b"}, f.query("createPlaylist")["songId"])
-
-	name := "Renamed"
-	require.NoError(t, s.UpdatePlaylist(ctx, "p1", source.PlaylistEdit{Name: &name, Add: []string{"c"}, RemoveIndexes: []int{0, 3}}))
-	q := f.query("updatePlaylist")
-	assert.Equal(t, "p1", q.Get("playlistId"))
-	assert.Equal(t, "Renamed", q.Get("name"))
-	assert.Equal(t, []string{"c"}, q["songIdToAdd"])
-	assert.Equal(t, []string{"0", "3"}, q["songIndexToRemove"])
 }
 
 func TestPlaylistWritesUseFormPostWhenAdvertised(t *testing.T) {
@@ -262,11 +236,29 @@ func TestPlaylistWritesUseFormPostWhenAdvertised(t *testing.T) {
 			}
 			assert.Equal(t, ids, f.query("createPlaylist")["songId"])
 			assert.Equal(t, ids, f.query("updatePlaylist")["songIdToAdd"])
+
+			name := "Renamed"
+			require.NoError(t, s.UpdatePlaylist(context.Background(), "p1", source.PlaylistEdit{Name: &name, Add: []string{"c"}, RemoveIndexes: []int{0, 3}}))
+			q := f.query("updatePlaylist")
+			assert.Equal(t, "p1", q.Get("playlistId"))
+			assert.Equal(t, "Renamed", q.Get("name"))
+			assert.Equal(t, []string{"c"}, q["songIdToAdd"])
+			assert.Equal(t, []string{"0", "3"}, q["songIndexToRemove"])
+
+			// Subsonic has no move call: the playlist is written anew
+			f.bodies["getPlaylist"] = reply(`"playlist":{"id":"p1","entry":[{"id":"a"},{"id":"b"},{"id":"c"}]}`)
+			require.NoError(t, s.MovePlaylistTrack(context.Background(), "p1", 0, 2, nil))
+			q = f.query("createPlaylist")
+			assert.Equal(t, "p1", q.Get("playlistId"))
+			assert.Empty(t, q.Get("name"))
+			assert.Equal(t, []string{"b", "c", "a"}, q["songId"])
+			assert.Error(t, s.MovePlaylistTrack(context.Background(), "p1", 0, 3, nil))
 		})
 	}
 }
 
-// net/http puts the full request URL, token included, into its errors.
+// net/http puts the full request URL, token included, into its errors. A proxy
+// whose server is down counts as no connection.
 func TestErrorsNeverCarryTheToken(t *testing.T) {
 	c, err := NewClient("https://127.0.0.1:1", "demo", "secret", AuthPassword, "", nil)
 	require.NoError(t, err)
@@ -277,6 +269,19 @@ func TestErrorsNeverCarryTheToken(t *testing.T) {
 	assert.NotContains(t, err.Error(), "127.0.0.1:1/rest")
 	var ue *url.Error
 	assert.False(t, errors.As(err, &ue))
+
+	var code atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(int(code.Load())) }))
+	t.Cleanup(srv.Close)
+	c, err = NewClient(srv.URL, "demo", "pw", AuthToken, "", srv.Client())
+	require.NoError(t, err)
+	src := &Source{client: c}
+	for status, away := range map[int32]bool{502: true, 500: false} {
+		code.Store(status)
+		_, _, err := src.OriginalFileURL(t.Context(), "s1")
+		require.Error(t, err)
+		assert.Equal(t, away, errors.Is(source.Unreachable(err), source.ErrNoConnection), status)
+	}
 }
 
 func TestCoverIsCachedAsLocalFile(t *testing.T) {
@@ -298,6 +303,8 @@ func TestCoverIsCachedAsLocalFile(t *testing.T) {
 	assert.ErrorContains(t, err, "gone")
 }
 
+// Favorites and ratings go to the server, and a play of a track it has deleted
+// is told apart from other failures.
 func TestFavoritesAndRatingsGoToTheServer(t *testing.T) {
 	ok := strings.Replace(okEnvelope, "%s", "", 1)
 	f := newFake(t, "demo", map[string]string{
@@ -319,6 +326,10 @@ func TestFavoritesAndRatingsGoToTheServer(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, fav.Tracks, 1)
 	assert.True(t, fav.Tracks[0].Favorite)
+
+	f.bodies["ping"] = ok
+	f.bodies["scrobble"] = `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":70,"message":"Song not found"}}}`
+	assert.ErrorIs(t, s.Scrobble(ctx, "s1", time.Unix(0, 0)), source.ErrNotFound)
 }
 
 func TestTrackCountAndServerReplayGain(t *testing.T) {
@@ -346,6 +357,12 @@ func TestTrackCountAndServerReplayGain(t *testing.T) {
 	assert.Equal(t, -7.25, *tracks[0].ReplayGain.Track)
 	assert.Equal(t, -6.0, *tracks[0].ReplayGain.Album)
 	assert.Nil(t, tracks[1].ReplayGain)
+
+	// the server says whether it is scanning
+	for scanning, body := range map[bool]string{true: `"scanStatus":{"scanning":true,"count":10}`, false: `"scanStatus":{"scanning":false,"count":10}`} {
+		f.bodies["getScanStatus"] = reply(body)
+		assert.Equal(t, scanning, s.CatalogBusy(ctx), body)
+	}
 }
 
 func TestTrackPages(t *testing.T) {
@@ -445,15 +462,9 @@ func TestRecentPlaysReadsLastPlayedAlbums(t *testing.T) {
 	assert.Equal(t, "recent", f.query("getAlbumList2").Get("type"))
 }
 
-func TestAPIErrorSignInRefused(t *testing.T) {
-	for code, refused := range map[int]bool{40: true, 41: false, 42: false, 44: true, 70: false} {
-		err := fmt.Errorf("ping: %w", &APIError{Code: code})
-		assert.Equal(t, refused, errors.Is(err, source.ErrSignInRefused), code)
-	}
-}
-
 // For the built-in player a song plays as it is when its format is one it
-// decodes, and as Opus otherwise, also when the server doesn't say.
+// decodes, and as Opus otherwise, also when the server doesn't say. The
+// original file is never transcoded.
 func TestStreamURLForAskedFormats(t *testing.T) {
 	song := func(suffix string) string {
 		return strings.Replace(okEnvelope, "%s", `,"song":{"id":"s1","suffix":"`+suffix+`"}`, 1)
@@ -476,9 +487,7 @@ func TestStreamURLForAskedFormats(t *testing.T) {
 			assert.Equal(t, "s1", q.Query().Get("id"))
 		})
 	}
-}
 
-func TestTheOriginalFileIsNotTranscoded(t *testing.T) {
 	f := newFake(t, "demo", map[string]string{"getSong": strings.Replace(okEnvelope, "%s", `,"song":{"id":"s1","suffix":"flac"}`, 1)})
 	u, suffix, err := newSource(t, f, "demo").OriginalFileURL(context.Background(), "s1")
 	require.NoError(t, err)
@@ -527,21 +536,6 @@ func TestSimilarTracks(t *testing.T) {
 	got, err = s.SimilarTracks(ctx, source.Track{}, 5)
 	require.NoError(t, err)
 	assert.Empty(t, got)
-}
-
-func TestAProxyWithoutItsServerCountsAsUnreachable(t *testing.T) {
-	var code atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(int(code.Load())) }))
-	t.Cleanup(srv.Close)
-	c, err := NewClient(srv.URL, "demo", "pw", AuthToken, "", srv.Client())
-	require.NoError(t, err)
-	src := &Source{client: c}
-	for status, away := range map[int32]bool{502: true, 500: false} {
-		code.Store(status)
-		_, _, err := src.OriginalFileURL(t.Context(), "s1")
-		require.Error(t, err)
-		assert.Equal(t, away, errors.Is(source.Unreachable(err), source.ErrNoConnection), status)
-	}
 }
 
 // The public cover goes to Discord, where anyone can read it: it must never carry the sign-in.

@@ -80,6 +80,15 @@ func TestCorrectionFiles(t *testing.T) {
 		require.NoError(t, err, name)
 		assert.Equal(t, Correction{Name: "Arden HD 60", Preamp: tc.preamp, Filters: tc.filters}, got, name)
 	}
+
+	// only a regular file is read: a pipe would block and a device never ends
+	dir := t.TempDir()
+	fifo := filepath.Join(dir, "pipe")
+	require.NoError(t, syscall.Mkfifo(fifo, 0o600))
+	for _, path := range []string{fifo, "/dev/zero", dir, filepath.Join(dir, "missing")} {
+		_, err := LoadCorrection(path)
+		assert.Error(t, err, path)
+	}
 }
 
 func repeat(f Filter, n int) []Filter {
@@ -100,16 +109,5 @@ func TestCorrectionName(t *testing.T) {
 		strings.Repeat("ü", 100) + ".eq.txt": strings.Repeat("ü", 60),
 	} {
 		assert.Equal(t, want, correctionName("/some/where/"+file), "%q", file)
-	}
-}
-
-// Only a regular file is read: a pipe would block and a device never ends.
-func TestCorrectionNeedsARegularFile(t *testing.T) {
-	dir := t.TempDir()
-	fifo := filepath.Join(dir, "pipe")
-	require.NoError(t, syscall.Mkfifo(fifo, 0o600))
-	for _, path := range []string{fifo, "/dev/zero", dir, filepath.Join(dir, "missing")} {
-		_, err := LoadCorrection(path)
-		assert.Error(t, err, path)
 	}
 }

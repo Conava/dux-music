@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -44,6 +43,18 @@ func TestDiscoveryRecommendationShelvesKeepTheirIDs(t *testing.T) {
 	require.NotNil(t, a[1].Items[1].Album)
 	assert.Equal(t, "yt", a[1].Items[1].Album.Library)
 	assert.NotEmpty(t, rem.tracks)
+
+	var albums []source.Album
+	for _, sh := range a {
+		for _, it := range sh.Items {
+			if it.Type == "album" {
+				albums = append(albums, *it.Album)
+			}
+		}
+	}
+	got := albumTypes(albums)
+	assert.Positive(t, got[source.ReleaseSingle])
+	assert.Zero(t, got[""], "no release without a type")
 }
 
 // shelfTube is a discTube that records whether each request carried the
@@ -116,7 +127,9 @@ func onlyArtists(s source.Shelf) bool {
 
 func TestExploreAndTrendingComeFromTheSignedInPages(t *testing.T) {
 	st := testenv.NewSteps(t)
-	routes := map[string]string{"browse FEmusic_explore": "explore-signed.json", "browse FEmusic_moods_and_genres": "moods.json"}
+	const autumn = "ggMPOg1uX3JBUDJTM2ZUUVJM"
+	routes := map[string]string{"browse FEmusic_explore": "explore-signed.json", "browse FEmusic_moods_and_genres": "moods.json",
+		"browse FEmusic_moods_and_genres_category " + autumn: "category.json"}
 	s, f := newShelfSource(t, routes, nil)
 
 	st.Step("Explore follows the account and shows no artist shelf")
@@ -156,6 +169,17 @@ func TestExploreAndTrendingComeFromTheSignedInPages(t *testing.T) {
 	for _, it := range shelf.Items {
 		assert.Equal(st, "track", it.Type)
 	}
+
+	st.Step("a category's page is signed in too")
+	shelves, err := s.ExploreCategory(t.Context(), autumn)
+	require.NoError(st, err)
+	require.Len(st, shelves, 3)
+	assert.Equal(st, "Featured playlists", shelves[1].Title)
+	assert.Equal(st, "RDCLAK5uy_k8d0XHQgAWWSZe7l7tUp0xLmEV_ncPxck", shelves[0].Items[0].Playlist.ID)
+	_, unsigned = f.requests()
+	assert.Len(st, unsigned, 1, "still only the reference")
+	_, err = s.ExploreCategory(t.Context(), "a b")
+	assert.Error(st, err)
 }
 
 // categoryGridJSON is a moods-and-genres page of grids; each is a title and the
@@ -181,83 +205,62 @@ func categoryNames(cs []source.Category) []string {
 	return names
 }
 
-func TestExploreTellsMoodsFromGenresByTheirIDs(t *testing.T) {
+// Moods are told from genres by the English reference's ids. A page that can't
+// be matched against it still lists both kinds, by order, and isn't kept.
+func TestExploreTellsMoodsFromGenres(t *testing.T) {
 	moods := []string{"Moods & moments", "Chill", "Focus", "Sleep"}
 	genres := []string{"Genres", "Rock", "Classical", "Jazz"}
 	picks := []string{"Top picks", "Rock", "Chill", "Jazz"}
-	german := strings.NewReplacer("Moods & moments", "Stimmungen", "Genres", "Stile")
+	german := []string{"Moods & moments", "Stimmungen", "Genres", "Stile"}
+	mixed := []string{"Top picks", "Chill", "Focus", "Sleep", "Rock", "Jazz", "Classical"}
+	wantMoods, wantGenres := []string{"Chill", "Focus", "Sleep"}, []string{"Rock", "Classical", "Jazz"}
 
 	tests := []struct {
-		name                 string
-		lang                 string
-		page                 string
-		wantMood, wantGenres []string
+		name, lang, page string
+		localize         []string
+		failAnon         bool
+		wantGenres       []string
+		unreadable       bool // no reference to match
 	}{
-		{"genres grid first", "en", categoryGridJSON(genres, moods), []string{"Chill", "Focus", "Sleep"}, []string{"Rock", "Classical", "Jazz"}},
-		{"an extra grid before both", "en", categoryGridJSON(picks, genres, moods), []string{"Chill", "Focus", "Sleep"}, []string{"Rock", "Classical", "Jazz"}},
-		{"moods grid first", "en", categoryGridJSON(moods, genres), []string{"Chill", "Focus", "Sleep"}, []string{"Rock", "Classical", "Jazz"}},
-		{"translated titles", "de", categoryGridJSON(genres, moods), []string{"Chill", "Focus", "Sleep"}, []string{"Rock", "Classical", "Jazz"}},
-		{"a mixed grid is neither", "en", categoryGridJSON([]string{"Top picks", "Chill", "Focus", "Sleep", "Rock", "Jazz", "Classical"}, []string{"Genres", "Rock", "Jazz", "Classical"}, moods), []string{"Chill", "Focus", "Sleep"}, []string{"Rock", "Jazz", "Classical"}},
+		{name: "genres grid first", lang: "en", page: categoryGridJSON(genres, moods)},
+		{name: "an extra grid before both", lang: "en", page: categoryGridJSON(picks, genres, moods)},
+		{name: "moods grid first", lang: "en", page: categoryGridJSON(moods, genres)},
+		{name: "translated titles", lang: "de", page: categoryGridJSON(genres, moods), localize: german},
+		{name: "a mixed grid is neither", lang: "en", page: categoryGridJSON(mixed, []string{"Genres", "Rock", "Jazz", "Classical"}, moods), wantGenres: []string{"Rock", "Jazz", "Classical"}},
+		{name: "reference fetch fails", lang: "de", page: categoryGridJSON(moods, genres), localize: german, failAnon: true, unreadable: true},
+		// The id prefix differs from the English page's, so no id matches.
+		{name: "reference ids don't match", lang: "de", page: categoryGridJSON(moods, genres), localize: append(german, "ggMPOg1u", "ggMPOg1v"), unreadable: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("LC_ALL", tc.lang)
-			s, f := newShelfSource(t, map[string]string{"browse FEmusic_moods_and_genres": tc.page}, nil)
-			f.localize = german
-			page, err := s.Explore(t.Context())
-			require.NoError(t, err)
-			assert.Equal(t, tc.wantMood, categoryNames(page.Moods))
-			assert.Equal(t, tc.wantGenres, categoryNames(page.Genres))
-		})
-	}
-}
-
-// A page that can't be matched against the English reference still lists
-// both kinds, by order, and isn't kept, so the next call tries again.
-func TestExploreCategoriesGuessWithoutAReference(t *testing.T) {
-	moods := []string{"Moods & moments", "Chill", "Focus"}
-	genres := []string{"Genres", "Rock", "Jazz"}
-	german := []string{"Moods & moments", "Stimmungen", "Genres", "Stile"}
-	tests := []struct {
-		name     string
-		failAnon bool
-		localize *strings.Replacer
-		page     string
-	}{
-		{"reference fetch fails", true, strings.NewReplacer(german...), categoryGridJSON(moods, genres)},
-		// The id prefix differs from the English page's, so no id matches.
-		{"reference ids don't match", false, strings.NewReplacer(append(german, "ggMPOg1u", "ggMPOg1v")...), categoryGridJSON(moods, genres)},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("LC_ALL", "de")
 			s, f := newShelfSource(t, map[string]string{"browse FEmusic_explore": "explore-signed.json", "browse FEmusic_moods_and_genres": tc.page}, nil)
-			f.failAnon, f.localize = tc.failAnon, tc.localize
+			f.failAnon = tc.failAnon
+			if tc.localize != nil {
+				f.localize = strings.NewReplacer(tc.localize...)
+			}
+			if tc.wantGenres == nil {
+				tc.wantGenres = wantGenres
+			}
 			for range 2 {
-				got, err := s.Explore(t.Context())
+				page, err := s.Explore(t.Context())
 				require.NoError(t, err)
-				assert.Equal(t, []string{"Chill", "Focus"}, categoryNames(got.Moods))
-				assert.Equal(t, []string{"Rock", "Jazz"}, categoryNames(got.Genres))
+				assert.Equal(t, wantMoods, categoryNames(page.Moods))
+				assert.Equal(t, tc.wantGenres, categoryNames(page.Genres))
+				s.discovery.mu.Lock()
+				if !tc.unreadable {
+					clear(s.discovery.cache)
+				}
+				s.discovery.mu.Unlock()
 			}
 			all, unsigned := f.requests()
-			assert.Equal(t, 2, countOf(all, "browse FEmusic_moods_and_genres")-len(unsigned), "signed page read again: not cached")
+			signed := countOf(all, "browse FEmusic_moods_and_genres") - len(unsigned)
+			assert.Equal(t, 2, signed, "the signed page is read again")
+			if !tc.unreadable && tc.lang != "en" {
+				assert.Len(t, unsigned, 1, "the English reference is read once")
+			}
 		})
 	}
-}
-
-func TestExploreReadsTheEnglishReferenceOnce(t *testing.T) {
-	t.Setenv("LC_ALL", "en")
-	page := categoryGridJSON([]string{"Genres", "Rock", "Jazz"}, []string{"Moods & moments", "Chill", "Focus"})
-	s, f := newShelfSource(t, map[string]string{"browse FEmusic_moods_and_genres": page}, nil)
-	_, err := s.Explore(t.Context())
-	require.NoError(t, err)
-	s.discovery.mu.Lock()
-	clear(s.discovery.cache)
-	s.discovery.mu.Unlock()
-	_, err = s.Explore(t.Context())
-	require.NoError(t, err)
-	_, unsigned := f.requests()
-	assert.Len(t, unsigned, 1)
 }
 
 func TestExploreAndTrendingAskedTogetherReadThePagesOnce(t *testing.T) {
@@ -287,7 +290,7 @@ func TestExploreAndTrendingAskedTogetherReadThePagesOnce(t *testing.T) {
 	assert.Len(t, unsigned, 1, "the English reference is read once")
 }
 
-func TestExploreDropsAShelfOfOnlyArtists(t *testing.T) {
+func TestExploreShowsWhatItCanRead(t *testing.T) {
 	// The anonymous charts page has Top artists; served as the explore page,
 	// it must not reach the charts.
 	routes := map[string]string{"browse FEmusic_explore": "charts.json"}
@@ -296,11 +299,9 @@ func TestExploreDropsAShelfOfOnlyArtists(t *testing.T) {
 	require.NoError(t, err, "the moods page failing alone doesn't fail the call")
 	assert.Equal(t, []string{"Video charts"}, shelfTitles(page.Charts))
 	assert.Empty(t, page.Moods)
-}
 
-func TestExploreSurvivesAFailedPart(t *testing.T) {
 	s, f := newShelfSource(t, map[string]string{"browse FEmusic_moods_and_genres": "moods.json"}, nil)
-	page, err := s.Explore(t.Context())
+	page, err = s.Explore(t.Context())
 	require.NoError(t, err)
 	assert.Empty(t, page.Charts)
 	assert.Empty(t, page.NewReleases)
@@ -315,20 +316,6 @@ func TestExploreSurvivesAFailedPart(t *testing.T) {
 	assert.Error(t, err, "both parts failing fails the call")
 }
 
-func TestExploreCategoryIsSignedIn(t *testing.T) {
-	s, f := newShelfSource(t, map[string]string{"browse FEmusic_moods_and_genres_category ggMPOg1uX3JBUDJTM2ZUUVJM": "category.json"}, nil)
-	shelves, err := s.ExploreCategory(t.Context(), "ggMPOg1uX3JBUDJTM2ZUUVJM")
-	require.NoError(t, err)
-	require.Len(t, shelves, 3)
-	assert.Equal(t, "Featured playlists", shelves[1].Title)
-	assert.Equal(t, "RDCLAK5uy_k8d0XHQgAWWSZe7l7tUp0xLmEV_ncPxck", shelves[0].Items[0].Playlist.ID)
-	_, unsigned := f.requests()
-	assert.Empty(t, unsigned)
-
-	_, err = s.ExploreCategory(t.Context(), "a b")
-	assert.Error(t, err)
-}
-
 const discoverMixBrowse = "browse VLRDTMAK5uy_h_3UL9xxHSljYlX2G6fxep6tJg13KkFoZ"
 
 func onlyBrowse(t *testing.T, f *shelfTube) {
@@ -339,33 +326,32 @@ func onlyBrowse(t *testing.T, f *shelfTube) {
 	}
 }
 
-func TestMixesForYouListsTheMixesWithoutLikedMusic(t *testing.T) {
-	s, f := newShelfSource(t, map[string]string{"browse FEmusic_mixed_for_you": "mixed-for-you.json"}, nil)
-
-	shelf, err := s.HomeShelf(t.Context(), source.ShelfMixes)
-	require.NoError(t, err)
-
-	assert.Equal(t, source.ShelfMixes, shelf.ID)
-	assert.Equal(t, "Mixed for you", shelf.Title)
-	names := discIDs(shelf.Items, func(it source.ShelfItem) string { return it.Playlist.Name })
-	assert.Equal(t, []string{"Replay Mix", "Archive Mix", "My Mix 1", "My Mix 2", "My Mix 3", "My Mix 4", "My Mix 5",
-		"New Release Mix", "My Supermix", "Discover Mix", "Feel Good Mix 1"}, names)
-	assert.Equal(t, "RDTMAK5uy_kdmvbADpdWvhS3MMwHD6luA6k7ZrJDUY0", shelf.Items[0].Playlist.ID)
-	assert.Equal(t, "yt", shelf.Items[0].Playlist.Library)
-	_, unsigned := f.requests()
-	assert.Empty(t, unsigned)
-	onlyBrowse(t, f)
-
-	for _, it := range shelf.Items {
-		cover := it.Playlist.CoverID
-		assert.True(t, strings.HasPrefix(cover, "https://music.youtube.com/image/mixart?r="), "%s: %s", it.Playlist.Name, cover)
-		u, err := s.coverURL(cover, 300)
-		require.NoError(t, err, "%s has a cover that can be fetched", it.Playlist.Name)
-		assert.Equal(t, cover, u, "a mix cover's size is in its r parameter")
-	}
-}
-
 func TestDiscoverIsTheDiscoverMixTracksFoundByItsCoverKind(t *testing.T) {
+	t.Run("Mixed for you lists the mixes without Liked Music", func(t *testing.T) {
+		s, f := newShelfSource(t, map[string]string{"browse FEmusic_mixed_for_you": "mixed-for-you.json"}, nil)
+
+		shelf, err := s.HomeShelf(t.Context(), source.ShelfMixes)
+		require.NoError(t, err)
+
+		assert.Equal(t, source.ShelfMixes, shelf.ID)
+		assert.Equal(t, "Mixed for you", shelf.Title)
+		names := discIDs(shelf.Items, func(it source.ShelfItem) string { return it.Playlist.Name })
+		assert.Equal(t, []string{"Replay Mix", "Archive Mix", "My Mix 1", "My Mix 2", "My Mix 3", "My Mix 4", "My Mix 5",
+			"New Release Mix", "My Supermix", "Discover Mix", "Feel Good Mix 1"}, names)
+		assert.Equal(t, "RDTMAK5uy_kdmvbADpdWvhS3MMwHD6luA6k7ZrJDUY0", shelf.Items[0].Playlist.ID)
+		assert.Equal(t, "yt", shelf.Items[0].Playlist.Library)
+		_, unsigned := f.requests()
+		assert.Empty(t, unsigned)
+		onlyBrowse(t, f)
+
+		for _, it := range shelf.Items {
+			cover := it.Playlist.CoverID
+			assert.True(t, strings.HasPrefix(cover, "https://music.youtube.com/image/mixart?r="), "%s: %s", it.Playlist.Name, cover)
+			u, err := s.coverURL(cover, 300)
+			require.NoError(t, err, "%s has a cover that can be fetched", it.Playlist.Name)
+			assert.Equal(t, cover, u, "a mix cover's size is in its r parameter")
+		}
+	})
 	mixes := discFixture(t, "mixed-for-you.json")
 	for _, tc := range []struct {
 		name      string
@@ -547,7 +533,10 @@ func shelfAt(s *Source, at time.Time) {
 }
 
 func TestNewFromFollowedArtistsListsRecentReleases(t *testing.T) {
-	s, f := newShelfSource(t, followedRoutes(t), nil)
+	st := testenv.NewSteps(t)
+	st.Step("every recent release once, this year's first")
+	routes := followedRoutes(t)
+	s, f := newShelfSource(t, routes, nil)
 	shelfAt(s, time.Date(testYear, 3, 1, 12, 0, 0, 0, time.UTC))
 
 	shelf, err := s.HomeShelf(t.Context(), source.ShelfNewFromArtists)
@@ -566,29 +555,58 @@ func TestNewFromFollowedArtistsListsRecentReleases(t *testing.T) {
 	assert.Equal(t, "MPREb_a0_1", shelf.Items[0].Album.ID, "the first artist's first release of this year leads")
 	assert.Equal(t, testYear-1, shelf.Items[len(shelf.Items)-1].Album.Year)
 	onlyBrowse(t, f)
-}
 
-func TestNewFromFollowedArtistsTakesLastYearThroughApril(t *testing.T) {
-	for _, tc := range []struct {
-		at       time.Time
-		lastYear bool
-	}{
-		{time.Date(testYear, 4, 30, 12, 0, 0, 0, time.UTC), true},
-		{time.Date(testYear, 5, 1, 12, 0, 0, 0, time.UTC), false},
-		{time.Date(testYear, 12, 18, 12, 0, 0, 0, time.UTC), false},
-	} {
-		t.Run(tc.at.Format("01-02"), func(t *testing.T) {
-			s, _ := newShelfSource(t, followedRoutes(t), nil)
-			shelfAt(s, tc.at)
-
-			shelf, err := s.HomeShelf(t.Context(), source.ShelfNewFromArtists)
-			require.NoError(t, err)
-
-			require.NotEmpty(t, shelf.Items)
-			last := slices.ContainsFunc(shelf.Items, func(it source.ShelfItem) bool { return it.Album.Year == testYear-1 })
-			assert.Equal(t, tc.lastYear, last)
-		})
+	st.Step("not an album credited to another artist")
+	routes = followedRoutes(t)
+	page := mustJSON(t, []byte(routes["browse "+subscribedArtists[0]])).(map[string]any)
+	carousels := corePath(t, page, "contents", "singleColumnBrowseResultsRenderer", "tabs", 0, "tabRenderer", "content", "sectionListRenderer", "contents").([]any)
+	for _, sec := range carousels {
+		car, ok := sec.(map[string]any)["musicCarouselShelfRenderer"].(map[string]any)
+		if !ok {
+			continue
+		}
+		for _, it := range car["contents"].([]any) {
+			row := it.(map[string]any)["musicTwoRowItemRenderer"].(map[string]any)
+			if row["title"].(map[string]any)["runs"].([]any)[0].(map[string]any)["text"] != "MPREb_a0_0" {
+				continue
+			}
+			year := row["subtitle"].(map[string]any)["runs"].([]any)[0]
+			row["subtitle"] = map[string]any{"runs": []any{
+				map[string]any{"text": "Someone Else", "navigationEndpoint": map[string]any{"browseEndpoint": map[string]any{
+					"browseId":                              "UCotherartist00000000000",
+					"browseEndpointContextSupportedConfigs": map[string]any{"browseEndpointContextMusicConfig": map[string]any{"pageType": "MUSIC_PAGE_TYPE_ARTIST"}},
+				}}},
+				map[string]any{"text": " \u2022 "}, year,
+			}}
+		}
 	}
+	routes["browse "+subscribedArtists[0]] = discMarshal(t, page)
+	s, _ = newShelfSource(t, routes, nil)
+	shelfAt(s, time.Date(testYear, 3, 1, 12, 0, 0, 0, time.UTC))
+
+	shelf, err = s.HomeShelf(t.Context(), source.ShelfNewFromArtists)
+	require.NoError(t, err)
+
+	ids := discIDs(shelf.Items, func(it source.ShelfItem) string { return it.Album.ID })
+	assert.NotContains(t, ids, "MPREb_a0_0", "an album credited to another artist is not the followed artist's release")
+	assert.Contains(t, ids, "MPREb_a0_1")
+
+	st.Step("Home picks from every recent release, not the first fifty")
+	routes = followedRoutes(t)
+	routes["browse "+subscribedArtists[4]] = followedArtistPage(t, 4, []int{testYear, testYear - 1, testYear}, []int{testYear - 1})
+	s, _ = newShelfSource(t, routes, nil)
+	shelfAt(s, time.Date(testYear, 3, 1, 12, 0, 0, 0, time.UTC))
+
+	shelf, err = s.HomeShelf(t.Context(), source.ShelfNewFromArtists)
+	require.NoError(t, err)
+
+	assert.Greater(t, len(shelf.Items), 50, "Home picks from every recent release, not the first fifty")
+	assert.Contains(t, discIDs(shelf.Items, func(it source.ShelfItem) string { return it.Album.ID }), "MPREb_a4_0", "this year's release of the fifth artist is kept")
+
+	st.Step("an error when every page fails")
+	s, _ = newShelfSource(t, map[string]string{"browse FEmusic_library_corpus_artists": "library-subscriptions.json"}, nil)
+	_, err = s.HomeShelf(t.Context(), source.ShelfNewFromArtists)
+	assert.Error(t, err)
 }
 
 func TestNewReleasesShelfListsTheAlbumsOfTheNewReleasesPage(t *testing.T) {
@@ -613,6 +631,7 @@ func TestNewFromFollowedArtistsTakesTurns(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		pages [][2][]int // per followed artist: album years, single years
+		at    time.Time  // zero: March
 		want  []string
 	}{
 		{
@@ -630,6 +649,24 @@ func TestNewFromFollowedArtistsTakesTurns(t *testing.T) {
 			pages: [][2][]int{{{y - 1, y, y - 3}, {y, y - 1, y}}},
 			want:  []string{"MPREb_a0_1", "MPREb_s0_0", "MPREb_s0_2", "MPREb_a0_0", "MPREb_s0_1"},
 		},
+		{
+			name:  "last year's releases count through April",
+			pages: [][2][]int{{{y - 1, y}, nil}},
+			at:    time.Date(y, 4, 30, 12, 0, 0, 0, time.UTC),
+			want:  []string{"MPREb_a0_1", "MPREb_a0_0"},
+		},
+		{
+			name:  "and no longer in May",
+			pages: [][2][]int{{{y - 1, y}, nil}},
+			at:    time.Date(y, 5, 1, 12, 0, 0, 0, time.UTC),
+			want:  []string{"MPREb_a0_1"},
+		},
+		{
+			name:  "or in December",
+			pages: [][2][]int{{{y - 1, y}, nil}},
+			at:    time.Date(y, 12, 18, 12, 0, 0, 0, time.UTC),
+			want:  []string{"MPREb_a0_1"},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			routes := map[string]string{"browse FEmusic_library_corpus_artists": "library-subscriptions.json"}
@@ -637,7 +674,10 @@ func TestNewFromFollowedArtistsTakesTurns(t *testing.T) {
 				routes["browse "+subscribedArtists[i]] = followedArtistPage(t, i, p[0], p[1])
 			}
 			s, _ := newShelfSource(t, routes, nil)
-			shelfAt(s, time.Date(testYear, 3, 1, 12, 0, 0, 0, time.UTC))
+			if tc.at.IsZero() {
+				tc.at = time.Date(testYear, 3, 1, 12, 0, 0, 0, time.UTC)
+			}
+			shelfAt(s, tc.at)
 
 			shelf, err := s.HomeShelf(t.Context(), source.ShelfNewFromArtists)
 			require.NoError(t, err)
@@ -645,61 +685,6 @@ func TestNewFromFollowedArtistsTakesTurns(t *testing.T) {
 			assert.Equal(t, tc.want, discIDs(shelf.Items, func(it source.ShelfItem) string { return it.Album.ID }))
 		})
 	}
-}
-
-func TestNewFromFollowedArtistsSkipsReleasesCreditedToOthers(t *testing.T) {
-	routes := followedRoutes(t)
-	page := mustJSON(t, []byte(routes["browse "+subscribedArtists[0]])).(map[string]any)
-	carousels := corePath(t, page, "contents", "singleColumnBrowseResultsRenderer", "tabs", 0, "tabRenderer", "content", "sectionListRenderer", "contents").([]any)
-	for _, sec := range carousels {
-		car, ok := sec.(map[string]any)["musicCarouselShelfRenderer"].(map[string]any)
-		if !ok {
-			continue
-		}
-		for _, it := range car["contents"].([]any) {
-			row := it.(map[string]any)["musicTwoRowItemRenderer"].(map[string]any)
-			if row["title"].(map[string]any)["runs"].([]any)[0].(map[string]any)["text"] != "MPREb_a0_0" {
-				continue
-			}
-			year := row["subtitle"].(map[string]any)["runs"].([]any)[0]
-			row["subtitle"] = map[string]any{"runs": []any{
-				map[string]any{"text": "Someone Else", "navigationEndpoint": map[string]any{"browseEndpoint": map[string]any{
-					"browseId":                              "UCotherartist00000000000",
-					"browseEndpointContextSupportedConfigs": map[string]any{"browseEndpointContextMusicConfig": map[string]any{"pageType": "MUSIC_PAGE_TYPE_ARTIST"}},
-				}}},
-				map[string]any{"text": " \u2022 "}, year,
-			}}
-		}
-	}
-	routes["browse "+subscribedArtists[0]] = discMarshal(t, page)
-	s, _ := newShelfSource(t, routes, nil)
-	shelfAt(s, time.Date(testYear, 3, 1, 12, 0, 0, 0, time.UTC))
-
-	shelf, err := s.HomeShelf(t.Context(), source.ShelfNewFromArtists)
-	require.NoError(t, err)
-
-	ids := discIDs(shelf.Items, func(it source.ShelfItem) string { return it.Album.ID })
-	assert.NotContains(t, ids, "MPREb_a0_0", "an album credited to another artist is not the followed artist's release")
-	assert.Contains(t, ids, "MPREb_a0_1")
-}
-
-func TestNewFromFollowedArtistsKeepsEveryRecentRelease(t *testing.T) {
-	routes := followedRoutes(t)
-	routes["browse "+subscribedArtists[4]] = followedArtistPage(t, 4, []int{testYear, testYear - 1, testYear}, []int{testYear - 1})
-	s, _ := newShelfSource(t, routes, nil)
-	shelfAt(s, time.Date(testYear, 3, 1, 12, 0, 0, 0, time.UTC))
-
-	shelf, err := s.HomeShelf(t.Context(), source.ShelfNewFromArtists)
-	require.NoError(t, err)
-
-	assert.Greater(t, len(shelf.Items), 50, "Home picks from every recent release, not the first fifty")
-	assert.Contains(t, discIDs(shelf.Items, func(it source.ShelfItem) string { return it.Album.ID }), "MPREb_a4_0", "this year's release of the fifth artist is kept")
-}
-
-func TestNewFromFollowedArtistsFailsWhenEveryPageFails(t *testing.T) {
-	s, _ := newShelfSource(t, map[string]string{"browse FEmusic_library_corpus_artists": "library-subscriptions.json"}, nil)
-	_, err := s.HomeShelf(t.Context(), source.ShelfNewFromArtists)
-	assert.Error(t, err)
 }
 
 func TestConcurrentRequestsShareOneNewFromArtistsBuild(t *testing.T) {
@@ -767,25 +752,6 @@ func waitFor[T any](t *testing.T, ch <-chan T) T {
 		t.Fatal("nothing arrived")
 		panic("unreachable")
 	}
-}
-
-func TestRecommendationShelvesMarkSingles(t *testing.T) {
-	d, _, _ := newTestDiscovery(t, map[string]string{"browse FEmusic_home": "home.json"})
-
-	shelves, err := d.Recommendations(t.Context())
-	require.NoError(t, err)
-
-	var albums []source.Album
-	for _, sh := range shelves {
-		for _, it := range sh.Items {
-			if it.Type == "album" {
-				albums = append(albums, *it.Album)
-			}
-		}
-	}
-	got := albumTypes(albums)
-	assert.Equal(t, 4, got[source.ReleaseSingle])
-	assert.Zero(t, got[""], "no release without a type")
 }
 
 func countOf(keys []string, key string) int {

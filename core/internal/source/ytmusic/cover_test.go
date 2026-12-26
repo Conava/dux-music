@@ -102,11 +102,9 @@ func TestCoverIsFetchedOnceAndBadAnswersAreErrors(t *testing.T) {
 	assert.ErrorContains(st, err, "404")
 	_, err = src.Cover(t.Context(), srv.URL+"/away", 0)
 	assert.ErrorIs(st, err, source.ErrRedirected, "a redirect off the host list is refused")
-}
 
-func TestAPlaceholderIsNoCoverAndAskedForOnce(t *testing.T) {
-	t.Parallel()
-	srv := newCoreServer(t)
+	st.Step("a placeholder is no cover and asked for once")
+	srv = newCoreServer(t)
 	for _, size := range []string{"300", "512"} {
 		srv.moved["/mix=w"+size+"-h"+size+"-l90-rj"] = "https://www.gstatic.com/youtube/media/placeholder.png"
 	}
@@ -128,7 +126,7 @@ func TestAPlaceholderIsNoCoverAndAskedForOnce(t *testing.T) {
 	require.NoError(t, os.Chtimes(filepath.Join(dir, files[0].Name()), old, old))
 	clear(srv.moved)
 	srv.assets["/mix=w300-h300-l90-rj"] = coreImage(t)
-	src := coreSource(t, srv)
+	src = coreSource(t, srv)
 	src.coverDir = dir
 	_, err = src.Cover(t.Context(), srv.URL+"/mix", 300)
 	assert.NoError(t, err)

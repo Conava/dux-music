@@ -29,26 +29,20 @@ func spelled(split int) *duxlyrics.Result {
 	return r
 }
 
-func TestTimingOfASource(t *testing.T) {
-	plain := &duxlyrics.Result{Found: true, Lyrics: duxlyrics.Lyrics{Plain: "text"}}
-	tests := []struct {
-		name string
-		res  *duxlyrics.Result
-		want string
-	}{
-		{"text", plain, "plain"},
-		{"lines", song(duxlyrics.LRCLIB, 0), "line"},
-		{"words, hyphens apart", spelled(0), "word"},
-		{"words with a stray split", spelled(30), "word"},
-		{"many words in parts", spelled(4), "syllable"},
-	}
-	for _, tt := range tests {
-		assert.Equal(t, tt.want, timingOf(tt.res), tt.name)
-	}
-}
-
-// The menu says what the automatic pick shows and what it did.
+// The menu says what each source's timing is, what the automatic pick shows and
+// what it did.
 func TestAutoSaysWhatWasDone(t *testing.T) {
+	plain := &duxlyrics.Result{Found: true, Lyrics: duxlyrics.Lyrics{Plain: "text"}}
+	for want, res := range map[string][]*duxlyrics.Result{
+		"plain":    {plain},
+		"line":     {song(duxlyrics.LRCLIB, 0)},
+		"word":     {spelled(0), spelled(30)}, // hyphens apart, or a stray split
+		"syllable": {spelled(4)},              // many words in parts
+	} {
+		for _, r := range res {
+			assert.Equal(t, want, timingOf(r))
+		}
+	}
 	kugou, lrclib, better := duxlyrics.KuGou, duxlyrics.LRCLIB, duxlyrics.BetterLyrics
 	kugouWords := func() *duxlyrics.Result {
 		r := song(kugou, 0)
@@ -99,44 +93,45 @@ func TestAutoSaysWhatWasDone(t *testing.T) {
 // A source chosen by hand shows as it sent its lyrics, whatever Automatic does
 // with them, and only the user's own offset moves it.
 func TestChosenLyricsAreRaw(t *testing.T) {
-	p := newPlayer(t, t.TempDir(), t.TempDir())
-	p.track.Duration = 25 // the server's lyrics go on past its end
-	p.here = true
-	ref := p.track.Ref()
-	p.play()
-	require.NoError(t, p.Choose(context.Background(), ref, ServerSource))
-	p.work.Wait()
-	raw := byWords("", p.starts)
-	res := p.last.Result
-	require.Len(t, res.Synced, len(raw.Synced))
-	assert.Equal(t, raw.Synced[len(raw.Synced)-1].Words, res.Synced[len(raw.Synced)-1].Words)
+	t.Run("as sent", func(t *testing.T) {
+		p := newPlayer(t, t.TempDir(), t.TempDir())
+		p.track.Duration = 25 // the server's lyrics go on past its end
+		p.here = true
+		ref := p.track.Ref()
+		p.play()
+		require.NoError(t, p.Choose(context.Background(), ref, ServerSource))
+		p.work.Wait()
+		raw := byWords("", p.starts)
+		res := p.last.Result
+		require.Len(t, res.Synced, len(raw.Synced))
+		assert.Equal(t, raw.Synced[len(raw.Synced)-1].Words, res.Synced[len(raw.Synced)-1].Words)
 
-	list, err := p.Choices(context.Background(), ref)
-	require.NoError(t, err)
-	assert.Equal(t, "word", list.Choices[0].Timing)
-	require.NotNil(t, list.Auto)
+		list, err := p.Choices(context.Background(), ref)
+		require.NoError(t, err)
+		assert.Equal(t, "word", list.Choices[0].Timing)
+		require.NotNil(t, list.Auto)
 
-	_, err = p.SetOffset(-18, false)
-	require.NoError(t, err)
-	assert.InDelta(t, -18, p.offset(key(&p.track), p.last), 1e-9)
-	auto := p.last
-	auto.Chosen = false
-	assert.Zero(t, p.offset(key(&p.track), auto), "Automatic may time the same lyrics otherwise")
-}
-
-// A choice saved without its timing gets it when the track plays again.
-func TestOlderChoicesAreCompleted(t *testing.T) {
-	p := newPlayer(t, t.TempDir(), t.TempDir())
-	path := p.chosenPath(key(&p.track))
-	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
-	require.NoError(t, os.WriteFile(path, fmt.Appendf(nil, `{"found":true,"source":%q,"plain":"text"}`, ServerSource), 0o600))
-	p.play()
-	assert.Equal(t, []string{"wrong", "early"}, p.timings(t), "the text, then the lyrics as sent")
-	assert.True(t, p.last.Chosen)
-	data, err := os.ReadFile(path)
-	require.NoError(t, err)
-	var kept storedChoice
-	require.NoError(t, json.Unmarshal(data, &kept))
-	assert.True(t, kept.Raw)
-	assert.NotEmpty(t, kept.Synced)
+		_, err = p.SetOffset(-18, false)
+		require.NoError(t, err)
+		assert.InDelta(t, -18, p.offset(key(&p.track), p.last), 1e-9)
+		auto := p.last
+		auto.Chosen = false
+		assert.Zero(t, p.offset(key(&p.track), auto), "Automatic may time the same lyrics otherwise")
+	})
+	// saved without its timing, it is completed when the track plays again
+	t.Run("an older choice", func(t *testing.T) {
+		p := newPlayer(t, t.TempDir(), t.TempDir())
+		path := p.chosenPath(key(&p.track))
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+		require.NoError(t, os.WriteFile(path, fmt.Appendf(nil, `{"found":true,"source":%q,"plain":"text"}`, ServerSource), 0o600))
+		p.play()
+		assert.Equal(t, []string{"wrong", "early"}, p.timings(t), "the text, then the lyrics as sent")
+		assert.True(t, p.last.Chosen)
+		data, err := os.ReadFile(path)
+		require.NoError(t, err)
+		var kept storedChoice
+		require.NoError(t, json.Unmarshal(data, &kept))
+		assert.True(t, kept.Raw)
+		assert.NotEmpty(t, kept.Synced)
+	})
 }

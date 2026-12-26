@@ -2,14 +2,10 @@ package playlists
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
-	"net"
 	"sync"
 	"testing"
 	"time"
 
-	duxipc "github.com/duxlabs-dev/dux-go/ipc"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -85,42 +81,6 @@ func TestOnlyEditsByHandAreReactions(t *testing.T) {
 	svc.Wait()
 	require.NoError(t, svc.Delete(ctx, p.ID))
 	told()
-}
-
-// The queue saved through the window and a removal taken back are no adds by
-// hand.
-func TestTheWindowSaysWhatIsNoEditByHand(t *testing.T) {
-	ctx := context.Background()
-	svc, _ := knownRig(t)
-	var got []string
-	svc.Publish = func(topic string, data any) {
-		if c, ok := data.(ipc.PlaylistChange); ok {
-			got = append(got, fmt.Sprintf("added=%t undo=%t %d", c.Added, c.Undo, len(c.Tracks)))
-		}
-	}
-	call := func(method string, params map[string]any) {
-		t.Helper()
-		server, client := net.Pipe()
-		defer server.Close()
-		defer client.Close()
-		go handle(ctx, duxipc.NewConnWriter(server), ipc.Request{ID: 1, Method: method, Params: params}, svc)
-		var reply struct {
-			Error string `json:"error"`
-		}
-		require.NoError(t, json.NewDecoder(client).Decode(&reply))
-		require.Empty(t, reply.Error)
-	}
-	track := []any{map[string]any{"library": "a", "id": "x"}}
-	call("localPlaylists.create", map[string]any{"name": "saved", "tracks": track, "reason": "queue"})
-	all, err := svc.Store.List(ctx)
-	require.NoError(t, err)
-	id := all[0].ID
-	// the queue saved into a playlist that has the track: the person chose to add it
-	call("localPlaylists.add", map[string]any{"id": id, "tracks": track, "reason": "queue", "duplicates": "add"})
-	assert.Empty(t, got)
-	call("localPlaylists.remove", map[string]any{"id": id, "positions": []any{0.0}})
-	call("localPlaylists.add", map[string]any{"id": id, "tracks": track, "reason": "undo"})
-	assert.Equal(t, []string{"added=false undo=false 1", "added=true undo=true 1"}, got)
 }
 
 // An add from another client between a removal and its record must neither

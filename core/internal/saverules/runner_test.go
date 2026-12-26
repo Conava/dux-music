@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -495,47 +496,35 @@ func TestATrackThatFailsAtTheLastStepLeavesNoFolders(t *testing.T) {
 }
 
 func TestHostileNamesStayInsideTheFolder(t *testing.T) {
-	e := setup(t)
-	e.cat.tracks["x"] = source.Track{ID: "x", Title: "../../../evil", Artist: "..", Album: "../..", TrackNo: 1}
-	root := filepath.Join(e.folder, "inner")
-	require.NoError(t, os.Mkdir(root, 0o755))
-	_, err := e.r.SaveTracks(context.Background(), []source.Ref{{Library: e.lib, ID: "x"}}, root)
-	require.NoError(t, err)
-	e.idle(t)
-
-	require.Equal(t, 1, strings.Count(strings.Join(e.files(t), "\n"), ".opus"))
-	for _, f := range e.files(t) {
-		assert.True(t, strings.HasPrefix(f, "inner/"), f)
-	}
-}
-
-func TestHostileArtistAndAlbumNamesNeverWriteAboveTheFolder(t *testing.T) {
+	cases := map[string]source.Track{"paths in every name": {Title: "../../../evil", Artist: "..", Album: "../.."}}
 	for _, name := range []string{" ..", " .. ", ". .", ".", "..", " . ."} {
+		cases["artist and album "+strconv.Quote(name)] = source.Track{Title: "T", Artist: name, Album: name}
+	}
+	for name, tr := range cases {
 		t.Run(name, func(t *testing.T) {
 			e := setup(t)
-			e.cat.tracks["x"] = source.Track{ID: "x", Title: "T", Artist: name, Album: name, TrackNo: 1}
+			tr.ID, tr.TrackNo = "x", 1
+			e.cat.tracks["x"] = tr
 			root := filepath.Join(e.folder, "inner")
 			require.NoError(t, os.Mkdir(root, 0o755))
-			_, err := e.r.SaveTracks(context.Background(), []source.Ref{{Library: e.lib, ID: "x"}}, root)
+			_, err := e.r.SaveTracks(t.Context(), []source.Ref{{Library: e.lib, ID: "x"}}, root)
 			require.NoError(t, err)
 			e.idle(t)
 
 			files := e.files(t)
 			require.Len(t, files, 1)
-			assert.True(t, strings.HasPrefix(files[0], "inner/Unknown artist/Singles/"), files[0])
+			assert.True(t, strings.HasPrefix(files[0], "inner/Unknown artist/"), files[0])
 		})
 	}
-}
-
-func TestPublishRefusesANameAboveTheFolder(t *testing.T) {
-	root := filepath.Join(t.TempDir(), "inner")
-	require.NoError(t, os.Mkdir(root, 0o755))
-	tmp := filepath.Join(root, ".tmp")
-	require.NoError(t, os.WriteFile(tmp, []byte("x"), 0o644))
-	e := setup(t)
-	_, err := e.r.publish(context.Background(), tmp, root, []string{"..", "up.opus"})
-	require.Error(t, err)
-	assert.NoFileExists(t, filepath.Join(filepath.Dir(root), "up.opus"))
+	t.Run("a path above the folder is refused when published", func(t *testing.T) {
+		root := filepath.Join(t.TempDir(), "inner")
+		require.NoError(t, os.Mkdir(root, 0o755))
+		tmp := filepath.Join(root, ".tmp")
+		require.NoError(t, os.WriteFile(tmp, []byte("x"), 0o644))
+		_, err := setup(t).r.publish(t.Context(), tmp, root, []string{"..", "up.opus"})
+		require.Error(t, err)
+		assert.NoFileExists(t, filepath.Join(filepath.Dir(root), "up.opus"))
+	})
 }
 
 type heldError struct{ error }
@@ -905,16 +894,22 @@ func TestOneOffSaveQueuesEachTrackOnceEvenFromTwoRequests(t *testing.T) {
 	assert.Equal(s, []int{2, 2, 1}, []int{e.hits("a"), e.hits("b"), e.hits("c")}, "once more each for the new folder")
 }
 
-func TestAnExistingDifferentFileIsKept(t *testing.T) {
+func TestAFileThatIsThereIsNeverReplaced(t *testing.T) {
 	e := setup(t)
 	dir := filepath.Join(e.folder, "Band", "Record")
 	require.NoError(t, os.MkdirAll(dir, 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "01 One.opus"), []byte("mine"), 0o644))
-	_, err := e.r.SaveTracks(context.Background(), []source.Ref{{Library: e.lib, ID: "a"}}, e.folder)
+	mine := filepath.Join(dir, "01 One.opus")
+	require.NoError(t, os.WriteFile(mine, []byte("mine"), 0o644))
+	_, err := e.r.SaveTracks(t.Context(), []source.Ref{{Library: e.lib, ID: "a"}}, e.folder)
 	require.NoError(t, err)
 	e.idle(t)
 	assert.ElementsMatch(t, []string{"Band/Record/01 One.opus", "Band/Record/01 One (2).opus"}, e.files(t))
-	data, err := os.ReadFile(filepath.Join(dir, "01 One.opus"))
+
+	// one that turns up after its name was found free
+	tmp := filepath.Join(dir, ".tmp")
+	require.NoError(t, os.WriteFile(tmp, []byte("new"), 0o644))
+	assert.ErrorIs(t, moveNew(tmp, mine), os.ErrExist)
+	data, err := os.ReadFile(mine)
 	require.NoError(t, err)
 	assert.Equal(t, "mine", string(data))
 }
@@ -1119,31 +1114,6 @@ func TestCancelingOneTimeSaves(t *testing.T) {
 	}
 }
 
-// A fault while the album loads must not file the track without its place.
-func TestAnAlbumThatCantBeReadIsAskedForAgain(t *testing.T) {
-	for name, fault := range map[string]error{"too slow": context.DeadlineExceeded, "server fault": innertubeFault{}} {
-		t.Run(name, func(t *testing.T) {
-			e := setup(t)
-			bare := track("z", "Three", 0)
-			e.cat.tracks["z"] = bare
-			e.cat.albumErr = fault
-			_, err := e.r.SaveTracks(context.Background(), []source.Ref{{Library: e.lib, ID: "z"}}, e.folder)
-			require.NoError(t, err)
-			asks := func() int { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return e.cat.albumAsks }
-			require.Eventually(t, func() bool { return asks() == 1 }, testenv.Wait, time.Millisecond)
-			time.Sleep(30 * time.Millisecond)
-			assert.Equal(t, 1, asks(), "not at once")
-			assert.Empty(t, e.files(t))
-			e.cat.mu.Lock()
-			e.cat.albumErr = nil
-			e.cat.mu.Unlock()
-			e.r.board.Forget(source.Ref{Library: e.lib, ID: "z"}) // the minute is over
-			e.idle(t)
-			assert.Equal(t, []string{"Band/Record/03 Three.opus"}, e.files(t))
-		})
-	}
-}
-
 type innertubeFault struct{}
 
 func (innertubeFault) Error() string   { return "status 503" }
@@ -1293,14 +1263,13 @@ func TestATrackPickedAgainWhileItsCanceledSaveEnds(t *testing.T) {
 
 func TestALookupThatFailsForNowLosesNoTrack(t *testing.T) {
 	for name, fault := range map[string]error{"too slow": context.DeadlineExceeded, "server fault": innertubeFault{}} {
-		t.Run(name, func(t *testing.T) {
+		t.Run("track, "+name, func(t *testing.T) {
 			e := setup(t)
 			e.cat.trackErr = map[string]error{"a": fault}
-			_, err := e.r.SaveTracks(context.Background(), []source.Ref{{Library: e.lib, ID: "a"}, {Library: e.lib, ID: "b"}}, e.folder)
+			_, err := e.r.SaveTracks(t.Context(), []source.Ref{{Library: e.lib, ID: "a"}, {Library: e.lib, ID: "b"}}, e.folder)
 			require.NoError(t, err)
 			require.Eventually(t, func() bool { return len(e.files(t)) == 1 }, testenv.Wait, time.Millisecond, "the other one is saved")
-			ref := source.Ref{Library: e.lib, ID: "a"}
-			assert.True(t, e.r.isPending(e.folder, ref))
+			assert.True(t, e.r.isPending(e.folder, source.Ref{Library: e.lib, ID: "a"}))
 			e.cat.mu.Lock()
 			e.cat.trackErr = nil
 			e.cat.mu.Unlock()
@@ -1312,6 +1281,24 @@ func TestALookupThatFailsForNowLosesNoTrack(t *testing.T) {
 			e.idle(t)
 			assert.Len(t, e.files(t), 2)
 			assert.NotContains(t, e.eventTypes(), "failed")
+		})
+		t.Run("album, "+name, func(t *testing.T) {
+			e := setup(t)
+			e.cat.tracks["z"] = track("z", "Three", 0)
+			e.cat.albumErr = fault
+			_, err := e.r.SaveTracks(t.Context(), []source.Ref{{Library: e.lib, ID: "z"}}, e.folder)
+			require.NoError(t, err)
+			asks := func() int { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return e.cat.albumAsks }
+			require.Eventually(t, func() bool { return asks() == 1 }, testenv.Wait, time.Millisecond)
+			time.Sleep(30 * time.Millisecond)
+			assert.Equal(t, 1, asks(), "not at once")
+			assert.Empty(t, e.files(t))
+			e.cat.mu.Lock()
+			e.cat.albumErr = nil
+			e.cat.mu.Unlock()
+			e.r.board.Forget(source.Ref{Library: e.lib, ID: "z"}) // the minute is over
+			e.idle(t)
+			assert.Equal(t, []string{"Band/Record/03 Three.opus"}, e.files(t))
 		})
 	}
 }

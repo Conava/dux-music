@@ -55,6 +55,12 @@ func (f *fakeWeb) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		reply(map[string]any{"artists": []any{}})
+	case "/v3/music/mb-known":
+		if q.Get("api_key") != "secretkey" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		reply(map[string]any{"artistthumb": []any{map[string]any{"url": "http://" + r.Host + "/wiki/Special:FilePath/Known.png"}}})
 	case "/ws/2/artist/mb-known":
 		reply(map[string]any{"relations": []any{map[string]any{"type": "wikidata", "url": map[string]any{"resource": "https://www.wikidata.org/wiki/Q1"}}}})
 	case "/wiki/Special:EntityData/Q1.json":

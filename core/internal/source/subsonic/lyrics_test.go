@@ -25,15 +25,11 @@ func TestPickLyricsPrefersSyncedAndAppliesOffset(t *testing.T) {
 	assert.Equal(t, "second", l.Synced[1].Text)
 	assert.Equal(t, "first\nsecond", l.Plain)
 	assert.True(t, pickLyrics(nil).Empty())
-}
 
-// A server that doesn't parse an LRC tag sends it as one unsynced set.
-func TestPickLyricsParsesLRCSentAsPlain(t *testing.T) {
-	var out struct {
-		StructuredLyrics list[structuredLyrics] `json:"structuredLyrics"`
-	}
+	// a server that doesn't parse an LRC tag sends it as one unsynced set
+	out.StructuredLyrics = nil
 	require.NoError(t, json.Unmarshal([]byte(`{"structuredLyrics":[{"synced":false,"line":[{"value":"[00:01.50]first"},{"value":"[00:04.00]second"}]}]}`), &out))
-	l := pickLyrics(out.StructuredLyrics)
+	l = pickLyrics(out.StructuredLyrics)
 	require.Len(t, l.Synced, 2)
 	assert.InDelta(t, 1.5, float64(l.Synced[0].Start), 0.001)
 	assert.Equal(t, "second", l.Synced[1].Text)

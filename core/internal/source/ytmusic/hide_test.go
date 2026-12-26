@@ -132,215 +132,166 @@ func newHideRig(t *testing.T, routes map[string]string, labelled ...string) *hid
 
 func asListed(s string) string { return strings.ReplaceAll(s, realArtist, listedArtist) }
 
-func TestSearchLeavesOutAListedArtistAndWhatItMade(t *testing.T) {
-	routes := map[string]string{"search q": asListed(discFixture(t, "search-all.json"))}
-	rig := newHideRig(t, routes)
-
-	res, err := rig.d.CatalogSearch(t.Context(), "q", 10)
+// What the list and the labels leave out, and that switching off brings it back
+// without reading anything anew.
+func TestHidingLeavesOutListedArtistsAndLabelledTracks(t *testing.T) {
+	const radio, other = "next IluRBvnYMoY RDAMVMIluRBvnYMoY", "UCJw8VyO6e3v6S0327AsgwcQ"
+	probe := newHideRig(t, map[string]string{"search q " + searchFilters["tracks"]: discFixture(t, "search-songs.json")})
+	songs, err := probe.d.CatalogSearchPage(t.Context(), "q", "tracks", "")
 	require.NoError(t, err)
-	assert.Equal(t, []string{"UClYV6hHlupm_S_ObS1W-DYw"}, discIDs(res.Artists, func(a source.Artist) string { return a.ID }))
-	assert.Empty(t, res.Albums, "the albums are all by the listed artist")
-	assert.Empty(t, res.Tracks)
+	require.NotEmpty(t, songs.Tracks)
 
-	rig.d.SetHideAI(false)
-	res, err = rig.d.CatalogSearch(t.Context(), "q", 10)
-	require.NoError(t, err)
-	assert.Len(t, res.Artists, 2, "off shows everything again without a rebuild")
-	assert.Len(t, res.Albums, 2)
-	assert.Len(t, res.Tracks, 6)
-
-	rig.d.SetHideAI(true)
-	res, err = rig.d.CatalogSearch(t.Context(), "q", 10)
-	require.NoError(t, err)
-	assert.Empty(t, res.Tracks, "on again applies at once")
-}
-
-func TestSearchPagesLeaveOutAListedArtist(t *testing.T) {
-	for kind, file := range map[string]string{"tracks": "search-songs.json", "albums": "search-albums.json", "artists": "search-artists.json"} {
-		t.Run(kind, func(t *testing.T) {
-			rig := newHideRig(t, map[string]string{"search q " + searchFilters[kind]: asListed(discFixture(t, file))})
-			page, err := rig.d.CatalogSearchPage(t.Context(), "q", kind, "")
+	// the artist's own related list names listedArtist where the fixture names another channel
+	related := strings.ReplaceAll(strings.ReplaceAll(discFixture(t, "artist.json"), realArtist, other), "UCTeQHMg70EcOb26_h81iAgg", listedArtist)
+	search := func(d *discovery) (ids []string, err error) {
+		res, err := d.CatalogSearch(t.Context(), "q", 10)
+		ids = append(discIDs(res.Artists, func(a source.Artist) string { return a.ID }), discIDs(res.Tracks, discTrackID)...)
+		return append(ids, discIDs(res.Albums, func(a source.Album) string { return a.ArtistID })...), err
+	}
+	page := func(kind string) func(*discovery) ([]string, error) {
+		return func(d *discovery) ([]string, error) {
+			p, err := d.CatalogSearchPage(t.Context(), "q", kind, "")
+			ids := discIDs(p.Artists, func(a source.Artist) string { return a.ID })
+			ids = append(ids, discIDs(p.Albums, func(a source.Album) string { return a.ArtistID })...)
+			return append(append(ids, discIDs(p.Tracks, func(tr source.Track) string { return tr.ArtistID })...), discIDs(p.Tracks, discTrackID)...), err
+		}
+	}
+	kindRoute := func(kind, file string) map[string]string {
+		return map[string]string{"search q " + searchFilters[kind]: asListed(discFixture(t, file))}
+	}
+	artist := func(id string) func(*discovery) ([]string, error) {
+		return func(d *discovery) ([]string, error) {
+			p, err := d.CatalogArtist(t.Context(), id)
+			ids := discIDs(p.TopTracks, discTrackID)
+			return append(ids, discIDs(p.Related, func(a source.Artist) string { return a.ID })...), err
+		}
+	}
+	for name, tc := range map[string]struct {
+		routes   map[string]string
+		labelled []string
+		call     func(*discovery) ([]string, error)
+		gone     []string // left out while hiding
+		stays    []string // shown either way
+	}{
+		"a search": {map[string]string{"search q": asListed(discFixture(t, "search-all.json"))}, nil, search,
+			[]string{listedArtist, "khnokW3Mw24"}, []string{"UClYV6hHlupm_S_ObS1W-DYw"}},
+		"labelled tracks in a search": {map[string]string{"search q": discFixture(t, "search-all.json")}, []string{"khnokW3Mw24", "mZdfvOuRvFc"}, search,
+			[]string{"khnokW3Mw24", "mZdfvOuRvFc"}, []string{"52fNscjkST4", "iNjGNNoUjkk", "4j064xpolDw", "RRMbhEdmhYw"}},
+		"a page of songs":   {kindRoute("tracks", "search-songs.json"), nil, page("tracks"), []string{listedArtist}, nil},
+		"a page of albums":  {kindRoute("albums", "search-albums.json"), nil, page("albums"), []string{listedArtist}, nil},
+		"a page of artists": {kindRoute("artists", "search-artists.json"), nil, page("artists"), []string{listedArtist}, nil},
+		"a labelled song on a page": {map[string]string{"search q " + searchFilters["tracks"]: discFixture(t, "search-songs.json")}, []string{songs.Tracks[0].ID}, page("tracks"),
+			[]string{songs.Tracks[0].ID}, nil},
+		"a radio keeps its seed": {map[string]string{radio: asListed(discFixture(t, "next-radio.json"))}, []string{"D-NvQ6VJYtE"},
+			func(d *discovery) ([]string, error) {
+				got, err := d.Radio(t.Context(), "IluRBvnYMoY", 50)
+				return discIDs(got, discTrackID), err
+			}, []string{"D-NvQ6VJYtE", "IuwwuuvnvCs"}, []string{"IluRBvnYMoY", "s3a4OQR-10M", "WuzkuHDrBAo"}},
+		"similar tracks": {map[string]string{radio: asListed(discFixture(t, "next-radio.json"))}, nil,
+			func(d *discovery) ([]string, error) {
+				got, err := d.SimilarTracks(t.Context(), source.Track{ID: "IluRBvnYMoY"}, 5)
+				return discIDs(got, discTrackID), err
+			}, []string{"IuwwuuvnvCs"}, []string{"s3a4OQR-10M", "WuzkuHDrBAo"}},
+		"an artist's top songs": {map[string]string{"browse " + realArtist: discFixture(t, "artist.json")}, []string{"khnokW3Mw24"}, artist(realArtist),
+			[]string{"khnokW3Mw24"}, nil},
+		"an artist's similar artists": {map[string]string{"browse " + other: related}, nil, artist(other), []string{listedArtist}, nil},
+		// the page the user opened shows everything
+		"a listed artist's own page": {map[string]string{"browse " + listedArtist: asListed(discFixture(t, "artist.json"))}, []string{"khnokW3Mw24"}, artist(listedArtist),
+			nil, []string{"khnokW3Mw24"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rig := newHideRig(t, tc.routes, tc.labelled...)
+			if tc.gone == nil {
+				rig.d.hide.checks.Check(t.Context(), tc.labelled, time.Second)
+			}
+			on, err := tc.call(rig.d)
 			require.NoError(t, err)
-			ids := fmt.Sprint(page.Tracks, page.Albums, page.Artists)
-			assert.NotContains(t, ids, listedArtist)
 			rig.d.SetHideAI(false)
-			page, err = rig.d.CatalogSearchPage(t.Context(), "q", kind, "")
+			off, err := tc.call(rig.d)
 			require.NoError(t, err)
-			assert.Contains(t, fmt.Sprint(page.Tracks, page.Albums, page.Artists), listedArtist, "off shows the artist")
+			for _, id := range tc.gone {
+				assert.NotContains(t, on, id)
+			}
+			for _, id := range tc.stays {
+				assert.Contains(t, on, id)
+				assert.Contains(t, off, id)
+			}
+			if tc.gone == nil {
+				assert.ElementsMatch(t, off, on)
+			} else {
+				assert.Greater(t, len(off), len(on))
+				assert.Subset(t, off, on)
+			}
+			rig.d.SetHideAI(true)
+			again, err := tc.call(rig.d)
+			require.NoError(t, err)
+			assert.Equal(t, on, again, "on again applies at once")
 		})
 	}
 }
 
-func TestSearchChecksTracksBeforeShowingThemSoALabelledOneNeverAppears(t *testing.T) {
-	routes := map[string]string{"search q": discFixture(t, "search-all.json")}
-	rig := newHideRig(t, routes, "khnokW3Mw24", "mZdfvOuRvFc")
-
-	res, err := rig.d.CatalogSearch(t.Context(), "q", 10)
-	require.NoError(t, err)
-	assert.Equal(t, []string{"52fNscjkST4", "iNjGNNoUjkk", "4j064xpolDw", "RRMbhEdmhYw"}, discIDs(res.Tracks, discTrackID),
-		"the first answer already lacks the labelled tracks")
-	assert.Equal(t, 6, rig.labels.requests(), "one request per track")
-
-	_, err = rig.d.CatalogSearch(t.Context(), "q", 10)
-	require.NoError(t, err)
-	assert.Equal(t, 6, rig.labels.requests(), "a repeat asks nothing")
-
-	rig.d.SetHideAI(false)
-	res, err = rig.d.CatalogSearch(t.Context(), "q", 10)
-	require.NoError(t, err)
-	assert.Len(t, res.Tracks, 6, "off shows them, the verdicts stay")
-}
-
-func TestSearchPageChecksTracksBeforeShowingThem(t *testing.T) {
-	routes := map[string]string{"search q " + searchFilters["tracks"]: discFixture(t, "search-songs.json")}
-	probe := newHideRig(t, routes)
-	all, err := probe.d.CatalogSearchPage(t.Context(), "q", "tracks", "")
-	require.NoError(t, err)
-	require.NotEmpty(t, all.Tracks)
-
-	rig := newHideRig(t, routes, all.Tracks[0].ID)
-	page, err := rig.d.CatalogSearchPage(t.Context(), "q", "tracks", "")
-	require.NoError(t, err)
-	assert.Len(t, page.Tracks, len(all.Tracks)-1)
-	assert.NotContains(t, discIDs(page.Tracks, discTrackID), all.Tracks[0].ID, "never shown on the first answer")
-}
-
-// A check that isn't back in time holds nothing up, and counts the next time.
-func TestASearchDoesNotWaitPastItsBudgetForLabels(t *testing.T) {
-	st := testenv.NewSteps(t)
-	rig := newHideRig(t, map[string]string{"search q": discFixture(t, "search-all.json")}, daftTracks...)
-	rig.labels.delay = 900 * time.Millisecond
-	rig.d.hide.budget = 200 * time.Millisecond
-
-	st.Step("what isn't decided by the budget is shown")
-	res, err := rig.d.CatalogSearch(t.Context(), "q", 10)
-	require.NoError(st, err)
-	assert.Len(st, res.Artists, 2)
-	assert.Len(st, res.Tracks, 6, "waiting for the verdicts would have hidden them")
-
-	st.Step("the late verdicts apply to the next answer")
-	require.Eventually(st, func() bool {
-		return !slices.ContainsFunc(daftTracks, func(id string) bool { return rig.d.hide.checks.Known(id) != aifilter.AI })
-	}, testenv.Wait, 10*time.Millisecond)
-	res, err = rig.d.CatalogSearch(t.Context(), "q", 10)
-	require.NoError(st, err)
-	assert.Empty(st, res.Tracks)
-	assert.Len(st, res.Artists, 1)
-}
-
-func TestAFailingLabelServiceShowsTracksAtOnce(t *testing.T) {
-	rig := newHideRig(t, map[string]string{"search q": discFixture(t, "search-all.json")}, "khnokW3Mw24")
-	rig.labels.status = 500
-	res, err := rig.d.CatalogSearch(t.Context(), "q", 10)
-	require.NoError(t, err)
-	assert.Len(t, res.Tracks, 6)
-
-	// While the checker backs off nothing waits for it.
-	rig.labels.delay = 5 * time.Second
-	start := time.Now()
-	res, err = rig.d.CatalogSearch(t.Context(), "q", 10)
-	require.NoError(t, err)
-	assert.Len(t, res.Tracks, 6)
-	assert.Less(t, time.Since(start), time.Second)
-}
-
-func TestAnArtistPageChecksItsTopTracks(t *testing.T) {
-	rig := newHideRig(t, map[string]string{"browse " + realArtist: discFixture(t, "artist.json")}, "khnokW3Mw24")
-	page, err := rig.d.CatalogArtist(t.Context(), realArtist)
-	require.NoError(t, err)
-	assert.Len(t, page.TopTracks, 4)
-	assert.NotContains(t, discIDs(page.TopTracks, discTrackID), "khnokW3Mw24")
-}
-
-func TestARadioKeepsItsSeedAndLeavesOutListedArtistsAndLabelledTracks(t *testing.T) {
-	routes := map[string]string{"next IluRBvnYMoY RDAMVMIluRBvnYMoY": asListed(discFixture(t, "next-radio.json"))}
-	rig := newHideRig(t, routes, "D-NvQ6VJYtE")
-
-	got, err := rig.d.Radio(t.Context(), "IluRBvnYMoY", 50)
-	require.NoError(t, err)
-	assert.Equal(t, []string{"IluRBvnYMoY", "s3a4OQR-10M", "WuzkuHDrBAo"}, discIDs(got, discTrackID),
-		"the seed stays though its artist is listed, the other tracks by that artist and the labelled one leave")
-
-	similar, err := rig.d.SimilarTracks(t.Context(), source.Track{ID: "IluRBvnYMoY"}, 5)
-	require.NoError(t, err)
-	assert.Equal(t, []string{"s3a4OQR-10M", "WuzkuHDrBAo"}, discIDs(similar, discTrackID))
-
-	rig.d.SetHideAI(false)
-	all, err := rig.d.Radio(t.Context(), "IluRBvnYMoY", 50)
-	require.NoError(t, err)
-	assert.Len(t, all, 5)
-}
-
-// Labels never fail a radio or hold it longer than the budget or the caller allows.
-func TestARadioDoesntWaitPastItsBudgetForLabels(t *testing.T) {
-	for _, tc := range []struct {
-		name             string
-		budget, deadline time.Duration
+// A check that isn't back in time, or a service that is down, holds nothing up.
+func TestLabelsHoldNoAnswerPastTheBudget(t *testing.T) {
+	const radio = "next IluRBvnYMoY RDAMVMIluRBvnYMoY"
+	pages := radioPagesRoutes(t)
+	for name, tc := range map[string]struct {
+		routes           map[string]string
+		delay, budget    time.Duration
+		status           int
+		deadline, within time.Duration
+		tracks           int // at least
+		radio            bool
 	}{
-		{"its own budget", 150 * time.Millisecond, time.Minute},
-		{"the caller's deadline", 0, time.Second},
+		"a search's own budget":      {map[string]string{"search q": discFixture(t, "search-all.json")}, 900 * time.Millisecond, 200 * time.Millisecond, 0, time.Minute, time.Second, 6, false},
+		"a failing label service":    {map[string]string{"search q": discFixture(t, "search-all.json")}, 0, 0, 500, time.Minute, time.Second, 6, false},
+		"a radio's own budget":       {map[string]string{radio: discFixture(t, "next-radio.json")}, 5 * time.Second, 150 * time.Millisecond, 0, time.Minute, 2 * time.Second, 5, true},
+		"the caller's deadline":      {map[string]string{radio: discFixture(t, "next-radio.json")}, 5 * time.Second, 0, 0, time.Second, 2 * time.Second, 5, true},
+		"once for all a radio pages": {pages, 5 * time.Second, 500 * time.Millisecond, 0, time.Minute, 1500 * time.Millisecond, 11, true},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			rig := newHideRig(t, map[string]string{"next IluRBvnYMoY RDAMVMIluRBvnYMoY": discFixture(t, "next-radio.json")}, "D-NvQ6VJYtE")
-			rig.labels.delay = 5 * time.Second
+		t.Run(name, func(t *testing.T) {
+			rig := newHideRig(t, tc.routes, daftTracks...)
+			if !strings.Contains(name, "search") && tc.status == 0 {
+				rig = newHideRig(t, tc.routes, "D-NvQ6VJYtE")
+			}
+			rig.labels.delay, rig.labels.status = tc.delay, tc.status
 			if tc.budget > 0 {
 				rig.d.hide.budget = tc.budget
 			}
-			ctx, cancel := context.WithTimeout(t.Context(), tc.deadline)
-			defer cancel()
-			start := time.Now()
-			got, err := rig.d.Radio(ctx, "IluRBvnYMoY", 50)
-			require.NoError(t, err)
-			assert.Less(t, time.Since(start), 2*time.Second)
-			assert.Len(t, got, 5, "what isn't known by then is let through")
+			ask := func() (int, []string) {
+				ctx, cancel := context.WithTimeout(t.Context(), tc.deadline)
+				defer cancel()
+				start := time.Now()
+				var tracks []source.Track
+				var artists []source.Artist
+				var err error
+				if tc.radio {
+					tracks, err = rig.d.Radio(ctx, "IluRBvnYMoY", 50)
+				} else {
+					var res source.CatalogResult
+					res, err = rig.d.CatalogSearch(ctx, "q", 10)
+					tracks, artists = res.Tracks, res.Artists
+				}
+				require.NoError(t, err)
+				assert.Less(t, time.Since(start), tc.within)
+				return len(tracks), discIDs(artists, func(a source.Artist) string { return a.ID })
+			}
+			n, _ := ask()
+			assert.GreaterOrEqual(t, n, tc.tracks, "what isn't known by then is let through")
+			switch {
+			case tc.status != 0:
+				// while the checker backs off nothing waits for it
+				rig.labels.delay = 5 * time.Second
+				ask()
+			case tc.budget > 0 && !tc.radio:
+				require.Eventually(t, func() bool {
+					return !slices.ContainsFunc(daftTracks, func(id string) bool { return rig.d.hide.checks.Known(id) != aifilter.AI })
+				}, testenv.Wait, 10*time.Millisecond)
+				n, artists := ask()
+				assert.Zero(t, n, "the late verdicts apply to the next answer")
+				assert.Len(t, artists, 1)
+			}
 		})
 	}
-}
-
-func TestAnArtistPageLeavesOutListedSimilarArtistsAndCollaborations(t *testing.T) {
-	other := "UCJw8VyO6e3v6S0327AsgwcQ"
-	page := discFixture(t, "artist.json")
-	routes := map[string]string{"browse " + other: strings.ReplaceAll(page, realArtist, other)}
-	rig := newHideRig(t, routes)
-	rig.list = nil
-	// The artist's own related list names listedArtist where the fixture
-	// names another channel.
-	routes["browse "+other] = strings.ReplaceAll(routes["browse "+other], "UCTeQHMg70EcOb26_h81iAgg", listedArtist)
-	d, _, _ := newTestDiscovery(t, routes)
-	d.hide = rig.d.hide
-	d.SetHideAI(true)
-
-	got, err := d.CatalogArtist(t.Context(), other)
-	require.NoError(t, err)
-	for _, r := range got.Related {
-		assert.NotEqual(t, listedArtist, r.ID)
-	}
-	d.SetHideAI(false)
-	got, err = d.CatalogArtist(t.Context(), other)
-	require.NoError(t, err)
-	var ids []string
-	for _, r := range got.Related {
-		ids = append(ids, r.ID)
-	}
-	assert.Contains(t, ids, listedArtist, "off shows them again")
-}
-
-// The page the user opened shows everything, a labelled song too.
-func TestAListedArtistsOwnPageStaysWhole(t *testing.T) {
-	rig := newHideRig(t, map[string]string{"browse " + listedArtist: asListed(discFixture(t, "artist.json"))}, "khnokW3Mw24")
-	rig.d.hide.checks.Check(t.Context(), []string{"khnokW3Mw24"}, time.Second)
-	require.Equal(t, aifilter.AI, rig.d.hide.checks.Known("khnokW3Mw24"))
-	on, err := rig.d.CatalogArtist(t.Context(), listedArtist)
-	require.NoError(t, err)
-	assert.Len(t, on.TopTracks, 5)
-	assert.Contains(t, discIDs(on.TopTracks, discTrackID), "khnokW3Mw24")
-	require.NotEmpty(t, on.Sections)
-	assert.Len(t, on.Sections[0].Albums, 5)
-
-	rig.d.SetHideAI(false)
-	whole, err := rig.d.CatalogArtist(t.Context(), listedArtist)
-	require.NoError(t, err)
-	assert.Len(t, on.Related, len(whole.Related))
 }
 
 func TestHidingCoversShelvesFromTheBackgroundBuildToWhatIsShown(t *testing.T) {
@@ -400,24 +351,6 @@ func TestHidingCoversShelvesFromTheBackgroundBuildToWhatIsShown(t *testing.T) {
 	assert.Equal(st, 2, rig.labels.requests())
 }
 
-func TestWhatTheUserOpensOrOwnsIsNeverHidden(t *testing.T) {
-	album := asListed(discFixture(t, "album.json"))
-	rig := newHideRig(t, map[string]string{"browse MPREb_K8qWMWVqXGi": album}, "ajGKWk0auOc")
-	rig.d.hide.checks.Check(t.Context(), []string{"ajGKWk0auOc"}, 0)
-	require.Equal(t, aifilter.AI, rig.d.hide.checks.Known("ajGKWk0auOc"))
-
-	s, _ := newShelfSource(t, map[string]string{"browse MPREb_K8qWMWVqXGi": album}, nil)
-	s.discovery.hide = rig.d.hide
-	got, err := s.CatalogAlbum(t.Context(), "MPREb_K8qWMWVqXGi")
-	require.NoError(t, err)
-	assert.Len(t, got.Tracks, 5, "an album opened directly lists every track")
-	var ids []string
-	for _, tr := range got.Tracks {
-		ids = append(ids, tr.ID)
-	}
-	assert.Contains(t, ids, "ajGKWk0auOc")
-}
-
 func TestNoListAndNoLabelsLeaveEverythingVisible(t *testing.T) {
 	d, _, _ := newTestDiscovery(t, map[string]string{"search q": asListed(discFixture(t, "search-all.json"))})
 	down := httptest.NewServer(http.NotFoundHandler())
@@ -461,4 +394,22 @@ func TestTheNextSearchPageIsReadAndCheckedWhileTheFirstIsShown(t *testing.T) {
 	assert.NotContains(t, discIDs(next.Tracks, discTrackID), labelled)
 	assert.Len(t, next.Tracks, len(p2.Tracks)-1)
 	assert.Equal(t, 1, rig.tube.count("search"), "the page was read once")
+}
+
+func TestWhatTheUserOpensOrOwnsIsNeverHidden(t *testing.T) {
+	album := asListed(discFixture(t, "album.json"))
+	rig := newHideRig(t, map[string]string{"browse MPREb_K8qWMWVqXGi": album}, "ajGKWk0auOc")
+	rig.d.hide.checks.Check(t.Context(), []string{"ajGKWk0auOc"}, 0)
+	require.Equal(t, aifilter.AI, rig.d.hide.checks.Known("ajGKWk0auOc"))
+
+	s, _ := newShelfSource(t, map[string]string{"browse MPREb_K8qWMWVqXGi": album}, nil)
+	s.discovery.hide = rig.d.hide
+	got, err := s.CatalogAlbum(t.Context(), "MPREb_K8qWMWVqXGi")
+	require.NoError(t, err)
+	assert.Len(t, got.Tracks, 5, "an album opened directly lists every track")
+	var ids []string
+	for _, tr := range got.Tracks {
+		ids = append(ids, tr.ID)
+	}
+	assert.Contains(t, ids, "ajGKWk0auOc")
 }

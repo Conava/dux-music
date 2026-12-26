@@ -16,6 +16,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/source/ytmusic/link"
+	"github.com/Conava/dux-music/core/internal/testenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -124,53 +125,63 @@ func TestReasonsLeakNothing(t *testing.T) {
 }
 
 func TestARefusedConnectionIsLeftAlone(t *testing.T) {
+	st := testenv.NewSteps(t)
 	g := newRefusedRig(t)
-	require.ErrorIs(t, g.resolve(t, source.Background), source.ErrBotCheck)
-	assert.Equal(t, 3, g.asked(), "once with the visitor, once without, once as the second client")
-	assert.Equal(t, 1, g.get(func(f *fakeYT) int { return f.visitorHits }))
-	assert.Equal(t, []string{"CgtuTERhbWhxeElkWSizjPHYBjIKCgJVUxIEGgAgbEgB%3D%3D", "", ""}, g.visitorSeen)
-	assert.Equal(t, 1, g.runs())
+	assert.Zero(st, g.r.StreamsWait())
 
+	st.Step("one round finds it out")
+	require.ErrorIs(st, g.resolve(t, source.Download), source.ErrBotCheck)
+	assert.Equal(st, 3, g.asked(), "once with the visitor, once without, once as the second client")
+	assert.Equal(st, 1, g.get(func(f *fakeYT) int { return f.visitorHits }))
+	assert.Equal(st, []string{"CgtuTERhbWhxeElkWSizjPHYBjIKCgJVUxIEGgAgbEgB%3D%3D", "", ""}, g.visitorSeen)
+	assert.Equal(st, 1, g.runs())
+
+	st.Step("nothing is asked again right away, and downloads know how long to wait")
 	for range 20 {
-		require.ErrorIs(t, g.resolve(t, source.Background), source.ErrBotCheck)
-		require.ErrorIs(t, g.resolve(t, source.Queued), source.ErrBotCheck)
-		require.ErrorIs(t, g.resolve(t, source.Due), source.ErrBotCheck)
+		require.ErrorIs(st, g.resolve(t, source.Background), source.ErrBotCheck)
+		require.ErrorIs(st, g.resolve(t, source.Queued), source.ErrBotCheck)
+		require.ErrorIs(st, g.resolve(t, source.Due), source.ErrBotCheck)
 	}
-	assert.Equal(t, 3, g.asked(), "too soon for anyone")
+	assert.Equal(st, 3, g.asked())
+	g.clock.add(time.Minute)
+	assert.Equal(st, refusalPeriod-time.Minute, g.r.StreamsWait())
 
+	st.Step("a due play asks once per interval")
 	for range 5 {
 		g.clock.add(askEvery)
 		for range 3 {
-			require.ErrorIs(t, g.resolve(t, source.Due), source.ErrBotCheck)
+			require.ErrorIs(st, g.resolve(t, source.Due), source.ErrBotCheck)
 		}
 	}
-	assert.Equal(t, 8, g.asked(), "one request per interval, however many plays")
-	assert.Equal(t, 1, g.get(func(f *fakeYT) int { return f.visitorHits }), "no new visitor")
-	assert.Equal(t, 1, g.runs(), "and no yt-dlp")
+	assert.Equal(st, 8, g.asked())
+	assert.Equal(st, 1, g.get(func(f *fakeYT) int { return f.visitorHits }), "no new visitor")
+	assert.Equal(st, 1, g.runs(), "and no yt-dlp")
 
+	st.Step("a resolver built again on the same connection remembers it")
+	again := New(Options{Base: g.URL, YtDlp: g.r.ytdlp, Conn: g.r.conn})
+	g.r.Close()
+	g.r = again
+	require.ErrorIs(st, g.resolve(t, source.Background), source.ErrBotCheck)
+	assert.Equal(st, 8, g.asked())
+
+	st.Step("it is forgotten in the end")
 	g.clock.add(refusalPeriod)
-	require.Error(t, g.resolve(t, source.Background))
-	assert.Equal(t, 2, g.runs(), "it is forgotten in the end")
-}
+	assert.Zero(st, g.r.StreamsWait())
+	require.Error(st, g.resolve(t, source.Background))
+	assert.Equal(st, 2, g.runs())
 
-func TestAPlayThatWorksEndsTheRefusal(t *testing.T) {
-	g := newRefusedRig(t)
-	require.Error(t, g.resolve(t, source.Due))
+	st.Step("a play that works ends it for everything else")
 	g.recover()
-	require.Error(t, g.resolve(t, source.Background))
+	require.Error(st, g.resolve(t, source.Background))
 	g.clock.add(askEvery)
-	require.NoError(t, g.resolve(t, source.Due))
-	require.NoError(t, g.resolve(t, source.Background))
-}
+	require.NoError(st, g.resolve(t, source.Due))
+	require.NoError(st, g.resolve(t, source.Background))
 
-func TestDownloadsWaitOutARefusal(t *testing.T) {
-	g := newRefusedRig(t)
-	assert.Zero(t, g.r.StreamsWait())
-	require.Error(t, g.resolve(t, source.Download))
-	g.clock.add(time.Minute)
-	assert.Equal(t, refusalPeriod-time.Minute, g.r.StreamsWait())
-	g.clock.add(refusalPeriod)
-	assert.Zero(t, g.r.StreamsWait())
+	st.Step("a closed resolver asks nothing")
+	asked := g.asked()
+	g.r.Close()
+	assert.ErrorIs(st, g.resolve(t, source.Due), errClosed)
+	assert.Equal(st, asked, g.asked())
 }
 
 func TestRetryAfterSetsTheRefusal(t *testing.T) {
@@ -224,16 +235,38 @@ func moving(t *testing.T, f *fakeYT, o Options) (*Resolver, func(address string)
 }
 
 func TestAnotherNetworkStartsOver(t *testing.T) {
+	st := testenv.NewSteps(t)
 	f := blockedYT(t)
-	r, move := moving(t, f, Options{})
-	due := source.WithUrgency(t.Context(), source.Due)
-	_, err := r.Resolve(due, testVideoID, PreferOpus)
-	require.ErrorIs(t, err, source.ErrBotCheck)
+	started := filepath.Join(t.TempDir(), "started")
+	r, move := moving(t, f, Options{YtDlp: fakeYtDlp(t, "touch "+started+"; exec sleep 30")})
+
+	st.Step("a yt-dlp run that hangs on the old network gives way to the new one")
+	go func() {
+		for {
+			if _, err := os.Stat(started); !errors.Is(err, os.ErrNotExist) {
+				break
+			}
+			time.Sleep(time.Millisecond)
+		}
+		f.set(func(f *fakeYT) { f.playerBody = "" })
+		move("192.168.1.5")
+	}()
+	begun := time.Now()
+	_, err := r.Resolve(source.WithUrgency(t.Context(), source.Due), testVideoID, PreferOpus)
+	require.NoError(st, err)
+	assert.Less(st, time.Since(begun), 10*time.Second)
+
+	st.Step("a refusal was about the old address, and so was the visitor")
+	f.set(func(f *fakeYT) { f.playerBody = botCheck })
+	r.ytdlpTimeout = 100 * time.Millisecond
+	_, err = r.Resolve(source.WithUrgency(t.Context(), source.Due), "AAAAAAAAAAA", PreferOpus)
+	require.ErrorIs(st, err, source.ErrBotCheck)
 	f.set(func(f *fakeYT) { f.playerBody = "" })
-	move("192.168.1.5")
-	_, err = r.Resolve(t.Context(), testVideoID, PreferOpus)
-	require.NoError(t, err, "the refusal was about the old address")
-	assert.Equal(t, 2, f.get(func(f *fakeYT) int { return f.visitorHits }), "with a visitor of its own")
+	visitors := f.get(func(f *fakeYT) int { return f.visitorHits })
+	move("192.168.7.7")
+	_, err = r.Resolve(t.Context(), "BBBBBBBBBBB", PreferOpus)
+	require.NoError(st, err)
+	assert.Equal(st, visitors+1, f.get(func(f *fakeYT) int { return f.visitorHits }))
 }
 
 func TestAURLFromTheOldAddressIsResolvedAgain(t *testing.T) {
@@ -259,25 +292,4 @@ func TestAURLFromTheOldAddressIsResolvedAgain(t *testing.T) {
 			}
 		})
 	}
-}
-
-// A yt-dlp run that hangs on the old network gives way to the new one.
-func TestAnExtractionMovesToTheNewNetwork(t *testing.T) {
-	f := blockedYT(t)
-	started := filepath.Join(t.TempDir(), "started")
-	r, move := moving(t, f, Options{YtDlp: fakeYtDlp(t, "touch "+started+"; exec sleep 30")})
-	go func() {
-		for {
-			if _, err := os.Stat(started); !errors.Is(err, os.ErrNotExist) {
-				break
-			}
-			time.Sleep(time.Millisecond)
-		}
-		f.set(func(f *fakeYT) { f.playerBody = "" })
-		move("192.168.1.5")
-	}()
-	start := time.Now()
-	_, err := r.Resolve(source.WithUrgency(t.Context(), source.Due), testVideoID, PreferOpus)
-	require.NoError(t, err)
-	assert.Less(t, time.Since(start), 10*time.Second)
 }

@@ -184,21 +184,21 @@ func TestQuickConnectFailures(t *testing.T) {
 		assert.NotErrorIs(t, err, source.ErrQuickConnectOff)
 		assert.NotErrorIs(t, err, source.ErrQuickConnectExpired)
 	})
-}
 
-func TestQuickConnectStartRetriesWithGETOn405(t *testing.T) {
-	f := newQCFake(t)
-	f.getOnly = true
-	code, secret, err := newQCSource(t, f, memSecrets{}).QuickConnectStart(context.Background())
-	require.NoError(t, err)
-	assert.NotEmpty(t, code)
-	assert.NotEmpty(t, secret)
+	t.Run("a server that only takes GET", func(t *testing.T) {
+		f := newQCFake(t)
+		f.getOnly = true
+		code, secret, err := newQCSource(t, f, memSecrets{}).QuickConnectStart(context.Background())
+		require.NoError(t, err)
+		assert.NotEmpty(t, code)
+		assert.NotEmpty(t, secret)
 
-	f = newQCFake(t)
-	f.getOnly = true
-	f.set("/QuickConnect/Initiate", 401)
-	_, _, err = newQCSource(t, f, memSecrets{}).QuickConnectStart(context.Background())
-	assert.ErrorIs(t, err, source.ErrQuickConnectOff)
+		f = newQCFake(t)
+		f.getOnly = true
+		f.set("/QuickConnect/Initiate", 401)
+		_, _, err = newQCSource(t, f, memSecrets{}).QuickConnectStart(context.Background())
+		assert.ErrorIs(t, err, source.ErrQuickConnectOff)
+	})
 }
 
 // Jellyfin has no ratings. Quick Connect is offered from the start and then
@@ -281,43 +281,38 @@ func TestRefusedTokenWithoutPasswordIsOneRequest(t *testing.T) {
 // A password account whose password was changed fails one sign-in, not one
 // per call: each failed sign-in counts toward the server's lockout.
 func TestRefusedPasswordIsOneSignIn(t *testing.T) {
-	f := newQCFake(t)
-	f.set("/Users/AuthenticateByName", 401)
-	lib := source.Library{ID: "pw", Kind: Kind, Name: "PW", Config: map[string]any{"url": f.URL, "username": "dani"}}
-	src, err := Factory(lib, source.Env{Secrets: memSecrets{"pw/password": "changed"}, CacheDir: t.TempDir()})
-	require.NoError(t, err)
-	s := src.(*Source)
-	s.client.http = f.Client()
+	for _, overlapping := range []bool{false, true} {
+		t.Run(map[bool]string{false: "one after another", true: "at the same time"}[overlapping], func(t *testing.T) {
+			f := newQCFake(t)
+			f.set("/Users/AuthenticateByName", 401)
+			lib := source.Library{ID: "pw", Kind: Kind, Name: "PW", Config: map[string]any{"url": f.URL, "username": "dani"}}
+			src, err := Factory(lib, source.Env{Secrets: memSecrets{"pw/password": "changed"}, CacheDir: t.TempDir()})
+			require.NoError(t, err)
+			s := src.(*Source)
+			s.client.http = f.Client()
 
-	for range 3 {
-		_, err = s.Artists(context.Background())
-		assert.ErrorIs(t, err, source.ErrSignInRefused)
+			if !overlapping {
+				for range 3 {
+					_, err = s.Artists(context.Background())
+					assert.ErrorIs(t, err, source.ErrSignInRefused)
+				}
+				assert.Equal(t, 1, f.count("/Users/AuthenticateByName"))
+				return
+			}
+			var wg sync.WaitGroup
+			for range 8 {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					_, err := s.Artists(context.Background())
+					assert.ErrorIs(t, err, source.ErrSignInRefused)
+				}()
+			}
+			wg.Wait()
+			assert.Equal(t, 1, f.count("/Users/AuthenticateByName"), "calls that run together share the one failed sign-in")
+			assert.True(t, s.SignInRefused(), "the manager can see the refusal")
+		})
 	}
-	assert.Equal(t, 1, f.count("/Users/AuthenticateByName"))
-}
-
-// Calls that run together share the one failed sign-in.
-func TestRefusedPasswordIsOneSignInWhenCallsOverlap(t *testing.T) {
-	f := newQCFake(t)
-	f.set("/Users/AuthenticateByName", 401)
-	lib := source.Library{ID: "pw", Kind: Kind, Name: "PW", Config: map[string]any{"url": f.URL, "username": "dani"}}
-	src, err := Factory(lib, source.Env{Secrets: memSecrets{"pw/password": "changed"}, CacheDir: t.TempDir()})
-	require.NoError(t, err)
-	s := src.(*Source)
-	s.client.http = f.Client()
-
-	var wg sync.WaitGroup
-	for range 8 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			_, err := s.Artists(context.Background())
-			assert.ErrorIs(t, err, source.ErrSignInRefused)
-		}()
-	}
-	wg.Wait()
-	assert.Equal(t, 1, f.count("/Users/AuthenticateByName"))
-	assert.True(t, s.SignInRefused(), "the manager can see the refusal")
 }
 
 // Reading a library's session stops at the first read that fails, since each
@@ -331,14 +326,6 @@ func (c countingSecrets) Get(string, string) (string, error) {
 func (countingSecrets) Set(string, string, string) error { return nil }
 func (countingSecrets) Delete(string) error              { return nil }
 
-func TestQuickConnectFactoryReadsKeyringOnceWhenLocked(t *testing.T) {
-	lib := source.Library{ID: "qc", Kind: Kind, Name: "QC", Config: map[string]any{"url": "http://127.0.0.1:1", "auth": "quickConnect", "username": "dani"}}
-	reads := 0
-	_, err := Factory(lib, source.Env{Secrets: countingSecrets{&reads}})
-	require.Error(t, err)
-	assert.Equal(t, 1, reads)
-}
-
 // A keyring that can't be read is not a missing session: the library
 // reports the keyring, not "sign in again".
 type lockedSecrets struct{ err error }
@@ -347,6 +334,8 @@ func (l lockedSecrets) Get(string, string) (string, error) { return "", l.err }
 func (lockedSecrets) Set(string, string, string) error     { return nil }
 func (lockedSecrets) Delete(string) error                  { return nil }
 
+// A keyring that can't be read is not a missing session, and reading stops at
+// the first failure: each read of a locked keyring can ask to unlock it.
 func TestQuickConnectFactoryKeyring(t *testing.T) {
 	lib := source.Library{ID: "qc", Kind: Kind, Name: "QC", Config: map[string]any{"url": "http://127.0.0.1:1", "auth": "quickConnect", "username": "dani"}}
 	locked := errors.New("the keyring is locked")
@@ -355,6 +344,11 @@ func TestQuickConnectFactoryKeyring(t *testing.T) {
 
 	_, err = Factory(lib, source.Env{Secrets: lockedSecrets{source.ErrNoSecret}})
 	assert.NoError(t, err, "nothing stored is no session, not a failure")
+
+	reads := 0
+	_, err = Factory(lib, source.Env{Secrets: countingSecrets{&reads}})
+	require.Error(t, err)
+	assert.Equal(t, 1, reads)
 
 	lib.Config["auth"] = ""
 	_, err = Factory(lib, source.Env{Secrets: lockedSecrets{source.ErrNoSecret}})

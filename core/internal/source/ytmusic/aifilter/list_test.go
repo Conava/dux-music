@@ -30,43 +30,37 @@ func listBody(n int) string {
 }
 
 func TestParseListKeepsOnlyExactIDs(t *testing.T) {
-	t.Run("a list is parsed or refused", func(t *testing.T) {
-		cases := map[string]struct {
-			in      string
-			want    int
-			wantErr bool
-		}{
-			"ids and comments":        {"! c\n" + channel(1) + "\n\n" + channel(2) + "\r\n", 2, false},
-			"a duplicate counts once": {channel(1) + "\n" + channel(1) + "\n", 1, false},
-			"a byte order mark":       {"\ufeff! c\n" + channel(1) + "\n", 1, false},
-			"an empty answer":         {"", 0, false},
-			"a web page":              {"<!DOCTYPE html>\n<html>\n<body>nope</body>\n</html>\n", 0, true},
-			"mostly junk":             {channel(1) + "\nhello\nworld\nfoo\n", 0, true},
-			"one bad line in many":    {listBody(300) + "not an id\n", 300, false},
-			"a name is no id":         {"UCshort\n" + channel(1) + "\n", 1, true},
-		}
-		for name, c := range cases {
-			t.Run(name, func(t *testing.T) {
-				set, err := ParseList(strings.NewReader(c.in))
-				if c.wantErr {
-					require.Error(t, err)
-					return
-				}
-				require.NoError(t, err)
-				assert.Equal(t, c.want, set.Len())
-			})
-		}
-	})
-	t.Run("the set has exact ids only", func(t *testing.T) {
-		set, err := ParseList(strings.NewReader(channel(1) + "\n" + channel(7) + "\n"))
-		require.NoError(t, err)
-		assert.True(t, set.Has(channel(1)))
-		assert.True(t, set.Has(channel(7)))
-		assert.False(t, set.Has(channel(2)))
-		assert.False(t, set.Has("UC"))
-		assert.False(t, set.Has(""))
-		assert.False(t, set.Has(strings.Repeat("x", 24)))
-	})
+	cases := map[string]struct {
+		in      string
+		want    int
+		wantErr bool
+	}{
+		"ids and comments":        {"! c\n" + channel(1) + "\n\n" + channel(2) + "\r\n", 2, false},
+		"a duplicate counts once": {channel(1) + "\n" + channel(1) + "\n", 1, false},
+		"a byte order mark":       {"\ufeff! c\n" + channel(1) + "\n", 1, false},
+		"an empty answer":         {"", 0, false},
+		"a web page":              {"<!DOCTYPE html>\n<html>\n<body>nope</body>\n</html>\n", 0, true},
+		"mostly junk":             {channel(1) + "\nhello\nworld\nfoo\n", 0, true},
+		"one bad line in many":    {listBody(300) + "not an id\n", 300, false},
+		"a name is no id":         {"UCshort\n" + channel(1) + "\n", 1, true},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			set, err := ParseList(strings.NewReader(c.in))
+			if c.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, c.want, set.Len())
+		})
+	}
+	// membership is by the whole id only
+	set, err := ParseList(strings.NewReader(channel(1) + "\n" + channel(7) + "\n"))
+	require.NoError(t, err)
+	for id, has := range map[string]bool{channel(1): true, channel(7): true, channel(2): false, "UC": false, "": false, strings.Repeat("x", 24): false} {
+		assert.Equal(t, has, set.Has(id), id)
+	}
 }
 
 type listServer struct {
@@ -146,111 +140,108 @@ func TestListRefreshStoresTheListAndAsksAgainAfterADayWithTheETag(t *testing.T) 
 }
 
 func TestListKeepsTheOldCopyOnAnyFailure(t *testing.T) {
-	cases := map[string]func(*listServer){
-		"a server error":     func(s *listServer) { s.status.Store(500) },
-		"a missing file":     func(s *listServer) { s.status.Store(404) },
-		"a web page":         func(s *listServer) { s.body.Store("<html>\n<body>\nx\n</body>\n</html>\n") },
-		"an implausible cut": func(s *listServer) { s.body.Store(listBody(5)) },
-		"half of the list":   func(s *listServer) { s.body.Store(listBody(20)) },
+	cases := map[string]struct {
+		spoil    func(*listServer)
+		maxBytes int
+	}{
+		"a server error":      {spoil: func(s *listServer) { s.status.Store(500) }},
+		"a missing file":      {spoil: func(s *listServer) { s.status.Store(404) }},
+		"a web page":          {spoil: func(s *listServer) { s.body.Store("<html>\n<body>\nx\n</body>\n</html>\n") }},
+		"an implausible cut":  {spoil: func(s *listServer) { s.body.Store(listBody(5)) }},
+		"half of the list":    {spoil: func(s *listServer) { s.body.Store(listBody(20)) }},
+		"an oversized answer": {func(s *listServer) { s.body.Store(listBody(500)) }, len(listBody(60))},
+		// a cap that falls on a line end would leave a list that still parses
+		"cut at a line end": {func(s *listServer) { s.body.Store(listBody(70)) }, len(listBody(60)) - 1},
+		"no answer at all":  {spoil: func(s *listServer) { s.Close() }},
 	}
-	for name, spoil := range cases {
+	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			srv := newListServer(t, listBody(50))
-			clk := &clock{}
-			clk.now.Store(1_000_000)
-			l := newTestList(t, srv, clk, t.TempDir())
+			clk := testClock()
+			l := closed(t, NewList(ListOptions{URL: srv.URL, Dir: t.TempDir(), Client: srv.Client(), Now: clk.Now, MinIDs: 10, MaxBytes: c.maxBytes}))
 			require.NoError(t, l.Refresh(context.Background()))
-			spoil(srv)
+			c.spoil(srv)
 			clk.advance(25 * time.Hour)
 			require.Error(t, l.Refresh(context.Background()))
 			assert.True(t, l.Listed(channel(3)), "the old copy still answers")
 			assert.True(t, l.Listed(channel(49)))
+			assert.False(t, l.Listed(channel(55)))
 		})
 	}
 }
 
-func TestListRefusesAnOversizedAnswer(t *testing.T) {
-	srv := newListServer(t, listBody(500))
-	l := closed(t, NewList(ListOptions{URL: srv.URL, Dir: t.TempDir(), Client: srv.Client(), MinIDs: 10, MaxBytes: 1000}))
-	require.Error(t, l.Refresh(context.Background()))
-	assert.False(t, l.Listed(channel(3)))
-
-	// a cap that falls on a line end would leave a list that still parses
-	cut := closed(t, NewList(ListOptions{URL: srv.URL, Dir: t.TempDir(), Client: srv.Client(), MinIDs: 10, MaxBytes: len(listBody(40)) - 1}))
-	require.Error(t, cut.Refresh(context.Background()))
-	assert.False(t, cut.Listed(channel(3)))
-}
-
-func TestListWaitsOnAMeteredConnection(t *testing.T) {
-	srv := newListServer(t, listBody(50))
-	metered := true
-	l := closed(t, NewList(ListOptions{URL: srv.URL, Dir: t.TempDir(), Client: srv.Client(), MinIDs: 10, Metered: func() bool { return metered }}))
-	require.Error(t, l.Refresh(context.Background()))
-	assert.EqualValues(t, 0, srv.hits.Load())
-	metered = false
-	require.NoError(t, l.Refresh(context.Background()))
-	assert.EqualValues(t, 1, srv.hits.Load())
-}
-
-func TestListedNeverWaitsForTheNetwork(t *testing.T) {
+func TestListAsksOnlyWhenItShould(t *testing.T) {
+	st := testenv.NewSteps(t)
 	release := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-release:
 		case <-r.Context().Done():
 		}
 	}))
-	defer srv.Close()
-	defer close(release)
-	l := closed(t, NewList(ListOptions{URL: srv.URL, Dir: t.TempDir(), Client: srv.Client(), MinIDs: 10}))
-	start := time.Now()
-	assert.False(t, l.Listed(channel(1)))
-	assert.Less(t, time.Since(start), 2*time.Second)
-}
+	t.Cleanup(slow.Close)
+	t.Cleanup(func() { close(release) })
 
-func TestListAFailedRefreshIsRetriedLaterNotAtOnce(t *testing.T) {
+	st.Step("asking whether a channel is listed never waits for the network")
+	waiting := closed(t, NewList(ListOptions{URL: slow.URL, Dir: t.TempDir(), Client: slow.Client(), MinIDs: 10}))
+	start := time.Now()
+	assert.False(st, waiting.Listed(channel(1)))
+	assert.Less(st, time.Since(start), 2*time.Second)
+
+	st.Step("not on a metered connection")
 	srv := newListServer(t, listBody(50))
+	clk := testClock()
+	var metered atomic.Bool
+	metered.Store(true)
+	l := closed(t, NewList(ListOptions{URL: srv.URL, Dir: t.TempDir(), Client: srv.Client(), Now: clk.Now, MinIDs: 10, Metered: metered.Load}))
+	require.Error(st, l.Refresh(context.Background()))
+	assert.Zero(st, srv.hits.Load())
+	metered.Store(false)
+
+	st.Step("a failed refresh is retried later, not at once")
 	srv.status.Store(500)
-	clk := &clock{}
-	clk.now.Store(1_000_000)
-	l := newTestList(t, srv, clk, t.TempDir())
-	require.Error(t, l.Refresh(context.Background()))
-	require.NoError(t, l.Refresh(context.Background()), "inside the pause nothing is asked")
-	assert.EqualValues(t, 1, srv.hits.Load())
+	require.Error(st, l.Refresh(context.Background()))
+	require.NoError(st, l.Refresh(context.Background()))
+	assert.EqualValues(st, 1, srv.hits.Load())
 	srv.status.Store(0)
 	clk.advance(retryAfter(1) + time.Second)
-	require.NoError(t, l.Refresh(context.Background()))
-	assert.EqualValues(t, 2, srv.hits.Load())
-	assert.True(t, l.Listed(channel(3)))
+	require.NoError(st, l.Refresh(context.Background()))
+	assert.EqualValues(st, 2, srv.hits.Load())
+	assert.True(st, l.Listed(channel(3)))
+
+	st.Step("a list that can't be kept on disk still answers")
+	file := filepath.Join(t.TempDir(), "file")
+	require.NoError(st, os.WriteFile(file, nil, 0o600))
+	for _, dir := range []string{"", file} {
+		unkept := closed(t, NewList(ListOptions{URL: srv.URL, Dir: dir, Client: srv.Client(), MinIDs: 10}))
+		require.NoError(st, unkept.Refresh(context.Background()), dir)
+		assert.True(st, unkept.Listed(channel(3)), dir)
+	}
 }
 
 func TestListDoesNotTrustWhatADiskCopyClaims(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
 		ids         int
-		fetched     string
+		meta        string
 		notModified bool
-		cutCopy     bool
+		etag        string // what is asked with
 	}{
-		{"a cut copy is not confirmed by a 304", 3, "1000000", true, true},
-		{"a fetch time in the future is due", 50, "4000000000", false, false},
+		{"a cut copy is not confirmed by a 304", 3, `{"etag":"\"v1\"","fetched":1000000}`, true, ""},
+		{"a fetch time in the future is due", 50, `{"etag":"\"v1\"","fetched":4000000000}`, false, `"v1"`},
+		{"junk for the fetch time is due", 50, `not json`, false, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := newListServer(t, listBody(50))
 			srv.notModify.Store(tc.notModified)
-			clk := &clock{}
-			clk.now.Store(1_000_000)
 			dir := t.TempDir()
 			require.NoError(t, os.WriteFile(filepath.Join(dir, listFile), []byte(listBody(tc.ids)), 0o600))
-			require.NoError(t, os.WriteFile(filepath.Join(dir, metaFile), []byte(`{"etag":"\"v1\"","fetched":`+tc.fetched+`}`), 0o600))
-			l := newTestList(t, srv, clk, dir)
-
+			require.NoError(t, os.WriteFile(filepath.Join(dir, metaFile), []byte(tc.meta), 0o600))
+			l := newTestList(t, srv, testClock(), dir)
 			require.NoError(t, l.Refresh(context.Background()))
 			assert.EqualValues(t, 1, srv.hits.Load())
+			assert.Equal(t, tc.etag, srv.sawETag.Load())
 			assert.True(t, l.Listed(channel(40)))
-			if tc.cutCopy {
-				assert.Empty(t, srv.sawETag.Load(), "without the ETag of the cut copy")
-			}
 		})
 	}
 }

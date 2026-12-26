@@ -14,6 +14,18 @@ import (
 	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
+// full is a limiter with every slot taken.
+func full(t *testing.T) (*limiter, []func()) {
+	l := newLimiter()
+	var held []func()
+	for range maxInFlight {
+		release, err := l.acquire(t.Context())
+		require.NoError(t, err)
+		held = append(held, release)
+	}
+	return l, held
+}
+
 func (l *limiter) waiting() int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -24,13 +36,7 @@ func (l *limiter) waiting() int {
 // background, then prefetch; equal priorities keep their order.
 func TestLimiterServesForegroundBeforeBackgroundBeforePrefetch(t *testing.T) {
 	t.Parallel()
-	l := newLimiter()
-	var held []func()
-	for range maxInFlight {
-		release, err := l.acquire(t.Context())
-		require.NoError(t, err)
-		held = append(held, release)
-	}
+	l, held := full(t)
 
 	type ask struct {
 		name string
@@ -69,13 +75,7 @@ func TestLimiterServesForegroundBeforeBackgroundBeforePrefetch(t *testing.T) {
 
 func TestLimiterWaiterThatGivesUpLeavesTheQueue(t *testing.T) {
 	t.Parallel()
-	l := newLimiter()
-	var held []func()
-	for range maxInFlight {
-		release, err := l.acquire(t.Context())
-		require.NoError(t, err)
-		held = append(held, release)
-	}
+	l, held := full(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	errc := make(chan error, 1)
 	go func() { _, err := l.acquire(ctx); errc <- err }()
@@ -95,13 +95,7 @@ func TestLimiterWaiterThatGivesUpLeavesTheQueue(t *testing.T) {
 // older background ones when its turn comes.
 func TestLimiterServesAWaiterRaisedWhileQueued(t *testing.T) {
 	t.Parallel()
-	l := newLimiter()
-	var held []func()
-	for range maxInFlight {
-		release, err := l.acquire(t.Context())
-		require.NoError(t, err)
-		held = append(held, release)
-	}
+	l, held := full(t)
 	var raised atomic.Bool
 	ctxs := map[string]context.Context{
 		"older": t.Context(),

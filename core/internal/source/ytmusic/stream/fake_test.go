@@ -38,6 +38,8 @@ type fakeYT struct {
 	limited     string // Retry-After of a 429 from the player, "-" for none
 	address     string // media URLs work only from the address they were asked for
 	visitorGate func() // called before the visitor request is answered, when set
+	swData      string // served instead of the visitor data when set
+	page        string // the service's front page
 }
 
 func newFakeYT(t *testing.T, size int) *fakeYT {
@@ -50,14 +52,23 @@ func newFakeYT(t *testing.T, size int) *fakeYT {
 	mux.HandleFunc("/sw.js_data", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.visitorHits++
-		gate := f.visitorGate
+		gate, sw := f.visitorGate, f.swData
 		f.mu.Unlock()
 		if gate != nil {
 			gate()
 		}
+		if sw != "" {
+			fmt.Fprint(w, sw)
+			return
+		}
 		fmt.Fprint(w, ")]}'\n[[\"yt.sw.adr\",null,[[[\"en\",\"US\",null,\"1.2.3.4\",null,null,null,null,null,null,null,\"\",\"\",\"CgtuTERhbWhxeElkWSizjPHYBjIKCgJVUxIEGgAgbEgB%3D%3D\",null]]]]]")
 	})
 	mux.HandleFunc("/youtubei/v1/player", f.player)
+	mux.HandleFunc("/{$}", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		fmt.Fprint(w, f.page)
+	})
 	mux.HandleFunc("/videoplayback", f.media)
 	f.Server = httptest.NewServer(mux)
 	t.Cleanup(f.Close)

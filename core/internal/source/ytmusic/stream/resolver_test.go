@@ -121,35 +121,32 @@ func TestPickFormat(t *testing.T) {
 	}
 }
 
-func TestParsePlayerUnplayableVideos(t *testing.T) {
-	tests := []struct {
-		name        string
-		body        string
-		unavailable bool
-	}{
-		{"removed", `{"playabilityStatus":{"status":"ERROR","reason":"Video unavailable"}}`, true},
-		{"region", `{"playabilityStatus":{"status":"UNPLAYABLE","reason":"The uploader has not made this video available in your country"}}`, true},
-		{"bot check", `{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Sign in to confirm you're not a bot"}}`, false},
-		{"another video answered", `{"playabilityStatus":{"status":"OK"},"videoDetails":{"videoId":"AAAAAAAAAAA"},"streamingData":{"adaptiveFormats":[]}}`, false},
-		{"not json", `<html>`, false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			_, err := parsePlayer([]byte(tt.body), testVideoID, time.Now())
-			require.Error(t, err)
-			assert.Equal(t, tt.unavailable, errors.Is(err, ErrUnavailable))
-		})
-	}
-}
-
-func TestResolveNativeReturnsAFormatTheProxyCanUseAndRemembersItsLoudness(t *testing.T) {
+func TestResolve(t *testing.T) {
 	st := testenv.NewSteps(t)
 	f := newFakeYT(t, 2_000_000)
 	r := New(Options{Base: f.URL})
+	hits := func() int { return f.get(func(f *fakeYT) int { return f.playerHits }) }
 
-	st.Step("loudness is unknown before the video is resolved")
+	st.Step("what is not a video id is never asked")
+	for _, id := range []string{"", "short", "has space!!", "../etc/pass", "AAAAAAAAAAAA"} {
+		_, err := r.Resolve(t.Context(), id, PreferOpus)
+		assert.Error(st, err, id)
+	}
 	_, ok := r.Loudness(testVideoID)
 	assert.False(st, ok)
+	assert.Zero(st, hits())
+
+	st.Step("plays of one video share one extraction")
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			_, err := r.Resolve(t.Context(), testVideoID, PreferOpus)
+			assert.NoError(st, err)
+		})
+	}
+	wg.Wait()
+	assert.Equal(st, 1, hits())
+	assert.Equal(st, 1, f.get(func(f *fakeYT) int { return f.visitorHits }))
 
 	st.Step("the format has what the proxy needs, asked with a visitor")
 	got, err := r.Resolve(t.Context(), testVideoID, PreferOpus)
@@ -162,47 +159,74 @@ func TestResolveNativeReturnsAFormatTheProxyCanUseAndRemembersItsLoudness(t *tes
 	assert.WithinDuration(st, time.Now().Add(5*time.Hour), got.Expires, time.Minute)
 	require.NotNil(st, got.LoudnessDB)
 	assert.Equal(st, []string{"CgtuTERhbWhxeElkWSizjPHYBjIKCgJVUxIEGgAgbEgB%3D%3D"}, f.visitorSeen)
-
-	st.Step("its loudness is known without asking again")
 	db, ok := r.Loudness(testVideoID)
 	require.True(st, ok)
 	assert.InDelta(st, *got.LoudnessDB, db, 0.001)
-	assert.Equal(st, 1, f.get(func(f *fakeYT) int { return f.playerHits }))
+	assert.Equal(st, 1, hits())
+
+	st.Step("a URL the media host refuses gets a new visitor")
+	f.set(func(f *fakeYT) { f.fail403 = 1 })
+	_, err = r.Resolve(t.Context(), "AAAAAAAAAAA", PreferOpus)
+	require.NoError(st, err)
+	assert.Equal(st, 3, hits())
+	assert.Equal(st, 2, f.get(func(f *fakeYT) int { return f.visitorHits }))
+
+	st.Step("the cache stays bounded")
+	r.mu.Lock()
+	full := r.cache[cacheKey{testVideoID, PreferOpus}]
+	for i := range maxCacheItems {
+		r.cache[cacheKey{fmt.Sprintf("filler%05d", i), PreferOpus}] = full
+	}
+	r.mu.Unlock()
+	aac, err := r.Resolve(t.Context(), "BBBBBBBBBBB", PreferAAC)
+	require.NoError(st, err)
+	assert.Equal(st, "m4a", aac.Container)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	assert.LessOrEqual(st, len(r.cache), maxCacheItems)
 }
 
-func TestResolveSharesOneExtractionAndCachesIt(t *testing.T) {
-	f := newFakeYT(t, 2_000_000)
-	r := New(Options{Base: f.URL})
-	var wg sync.WaitGroup
-	for range 8 {
-		wg.Go(func() {
-			_, err := r.Resolve(t.Context(), testVideoID, PreferOpus)
-			assert.NoError(t, err)
+// What yt-dlp can't help with isn't given to it.
+func TestYtDlpRunsOnlyWhenItMayHelp(t *testing.T) {
+	tests := []struct {
+		name, body string
+		is         error
+		runs       bool
+		asked      int // player requests
+	}{
+		{"removed", `{"playabilityStatus":{"status":"ERROR","reason":"Video unavailable\u0007"}}`, ErrUnavailable, false, 1},
+		// The shape the visionos client gets for an age-restricted song, scrubbed.
+		{"age gate", `{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Sign in to confirm your age","desktopLegacyAgeGateReason":1,"errorScreen":{"playerErrorMessageRenderer":{"reason":{"simpleText":"Sign in to confirm your age"}}}},"videoDetails":{"videoId":"` + testVideoID + `"}}`, source.ErrAgeRestricted, false, 1},
+		{"age gate without its reason", `{"playabilityStatus":{"status":"LOGIN_REQUIRED","desktopLegacyAgeGateReason":1}}`, source.ErrAgeRestricted, false, 1},
+		{"age verification", `{"playabilityStatus":{"status":"AGE_VERIFICATION_REQUIRED","reason":"Age verification required"}}`, source.ErrAgeRestricted, false, 1},
+		{"bot check", botCheck, source.ErrBotCheck, true, 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFakeYT(t, 2_000_000)
+			f.set(func(f *fakeYT) { f.playerBody = tt.body })
+			ran := filepath.Join(t.TempDir(), "ran")
+			_, err := New(Options{Base: f.URL, YtDlp: fakeYtDlp(t, "touch "+ran+"; exit 1")}).Resolve(t.Context(), testVideoID, PreferOpus)
+			require.ErrorIs(t, err, tt.is)
+			assert.NotContains(t, err.Error(), "\a")
+			_, statErr := os.Stat(ran)
+			assert.Equal(t, tt.runs, statErr == nil)
+			assert.Equal(t, tt.asked, f.get(func(f *fakeYT) int { return f.playerHits }))
 		})
 	}
-	wg.Wait()
-	_, err := r.Resolve(t.Context(), testVideoID, PreferOpus)
-	require.NoError(t, err)
-	assert.Equal(t, 1, f.get(func(f *fakeYT) int { return f.playerHits }))
-	assert.Equal(t, 1, f.get(func(f *fakeYT) int { return f.visitorHits }))
-}
-
-func TestResolveRejectsAnIdThatIsNotAVideoId(t *testing.T) {
-	r := New(Options{Base: "http://127.0.0.1:1"})
-	for _, id := range []string{"", "short", "has space!!", "../etc/pass", "AAAAAAAAAAAA"} {
-		_, err := r.Resolve(t.Context(), id, PreferOpus)
-		assert.Error(t, err, id)
-	}
-}
-
-func TestResolveRotatesTheVisitorWhenTheProbeIsRefused(t *testing.T) {
-	f := newFakeYT(t, 2_000_000)
-	f.set(func(f *fakeYT) { f.fail403 = 1 }) // the first probe
-	r := New(Options{Base: f.URL})
-	_, err := r.Resolve(t.Context(), testVideoID, PreferOpus)
-	require.NoError(t, err)
-	assert.Equal(t, 2, f.get(func(f *fakeYT) int { return f.playerHits }))
-	assert.Equal(t, 2, f.get(func(f *fakeYT) int { return f.visitorHits }))
+	t.Run("without it, it is asked for", func(t *testing.T) {
+		f := blockedYT(t)
+		f.set(func(f *fakeYT) { f.playerBody = signInWall })
+		_, err := New(Options{Base: f.URL}).Resolve(t.Context(), testVideoID, PreferOpus)
+		require.ErrorIs(t, err, source.ErrNeedsYtDlp)
+		assert.Equal(t, 3, f.get(func(f *fakeYT) int { return f.playerHits }), "one retry with a new session, then the second client")
+	})
+	t.Run("network trouble is not asked of it", func(t *testing.T) {
+		_, err := New(Options{Base: "http://127.0.0.1:1"}).Resolve(t.Context(), testVideoID, PreferOpus)
+		require.Error(t, err)
+		assert.NotErrorIs(t, err, source.ErrNeedsYtDlp)
+		assert.NotContains(t, err.Error(), "127.0.0.1:1/")
+	})
 }
 
 // fakeYtDlp writes an executable that stands in for yt-dlp.
@@ -226,15 +250,6 @@ func blockedYT(t *testing.T) *fakeYT {
 	return f
 }
 
-func TestResolveWithoutYtDlpAsksForIt(t *testing.T) {
-	f := blockedYT(t)
-	f.set(func(f *fakeYT) { f.playerBody = signInWall })
-	_, err := New(Options{Base: f.URL}).Resolve(t.Context(), testVideoID, PreferOpus)
-	require.Error(t, err)
-	assert.True(t, errors.Is(err, source.ErrNeedsYtDlp), err.Error())
-	assert.Equal(t, 3, f.get(func(f *fakeYT) int { return f.playerHits }), "one retry with a new session, then the second client")
-}
-
 func TestResolveFallsBackToYtDlpWithArgvOnly(t *testing.T) {
 	f := blockedYT(t)
 	args := filepath.Join(t.TempDir(), "args")
@@ -252,6 +267,7 @@ EOF`, args, f.mediaURL(251), len(f.data)))
 	raw, err := os.ReadFile(args)
 	require.NoError(t, err)
 	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+	assert.Equal(t, "bestaudio[ext=m4a]/bestaudio", ytdlpSelector(PreferAAC))
 	assert.Equal(t, []string{"--ignore-config", "-J", "--no-warnings", "--no-playlist", "-f", "bestaudio[acodec=opus]/bestaudio", "--", "https://music.youtube.com/watch?v=" + testVideoID}, lines, "no cookies and nothing else of an account")
 }
 
@@ -269,6 +285,8 @@ func TestResolveYtDlpFailuresAreCodedAndBounded(t *testing.T) {
 		{"output over the cap", `head -c 9000000 /dev/zero | tr '\0' 'a'`, 0, false},
 		{"hangs", `exec sleep 30`, 300 * time.Millisecond, false},
 		{"url on a foreign host", `echo '{"url":"https://evil.example/x?clen=2000000","ext":"webm","filesize":2000000}'`, 0, false},
+		{"no URL at all", `echo '{"ext":"webm","filesize":2000000}'`, 0, false},
+		{"length unknown", fmt.Sprintf(`echo '{"requested_formats":[{"url":"%s/videoplayback"}],"ext":"m4a"}'`, f.URL), 0, false},
 		{"format the app can't read", fmt.Sprintf(`echo '{"url":"%s","ext":"flac","filesize":2000000}'`, f.mediaURL(251)), 0, false},
 		{"video removed", `echo 'ERROR: [youtube] x: Video unavailable' >&2; exit 1`, 0, true},
 	}
@@ -288,51 +306,25 @@ func TestResolveYtDlpFailuresAreCodedAndBounded(t *testing.T) {
 	}
 }
 
-func TestResolveNetworkTroubleIsNotAskedOfYtDlp(t *testing.T) {
-	r := New(Options{Base: "http://127.0.0.1:1"})
-	_, err := r.Resolve(t.Context(), testVideoID, PreferOpus)
-	require.Error(t, err)
-	assert.False(t, errors.Is(err, source.ErrNeedsYtDlp))
-	assert.NotContains(t, err.Error(), "127.0.0.1:1/")
-}
-
-func TestResolveUnavailableVideoIsAPlainError(t *testing.T) {
-	f := newFakeYT(t, 2_000_000)
-	f.set(func(f *fakeYT) {
-		f.playerBody = `{"playabilityStatus":{"status":"ERROR","reason":"Video unavailable\u0007"}}`
-	})
-	_, err := New(Options{Base: f.URL, YtDlp: fakeYtDlp(t, "exit 9")}).Resolve(t.Context(), testVideoID, PreferOpus)
-	require.Error(t, err)
-	assert.True(t, errors.Is(err, ErrUnavailable))
-	assert.NotContains(t, err.Error(), "\a")
-	assert.Equal(t, 1, f.get(func(f *fakeYT) int { return f.playerHits }), "no retry and no yt-dlp")
-}
-
-func TestResolveAgeRestrictedVideoIsCodedWithoutYtDlp(t *testing.T) {
-	tests := []struct {
-		name string
-		body string
-		age  bool
-	}{
-		// The shape the visionos client gets for an age-restricted song, scrubbed.
-		{"age gate", `{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Sign in to confirm your age","desktopLegacyAgeGateReason":1,"errorScreen":{"playerErrorMessageRenderer":{"reason":{"simpleText":"Sign in to confirm your age"}}}},"videoDetails":{"videoId":"` + testVideoID + `"}}`, true},
-		{"age gate without its reason", `{"playabilityStatus":{"status":"LOGIN_REQUIRED","desktopLegacyAgeGateReason":1}}`, true},
-		{"age verification", `{"playabilityStatus":{"status":"AGE_VERIFICATION_REQUIRED","reason":"Age verification required"}}`, true},
-		{"bot check", botCheck, false},
+func TestParsePlayerReadsLooseFields(t *testing.T) {
+	body := func(audio string) []byte {
+		return []byte(`{"playabilityStatus":{"status":"OK"},"playerConfig":{"audioConfig":` + audio + `},"streamingData":{"adaptiveFormats":[` +
+			`{"itag":140,"mimeType":"audio/mp4; codecs=\"mp4a\"","url":"https://x.googlevideo.com/v?clen=9&dur=12.5","bitrate":null,"contentLength":"1.5e6","audioSampleRate":{}}]}}`)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := newFakeYT(t, 2_000_000)
-			f.set(func(f *fakeYT) { f.playerBody = tt.body })
-			ran := filepath.Join(t.TempDir(), "ran")
-			_, err := New(Options{Base: f.URL, YtDlp: fakeYtDlp(t, "touch "+ran+"; exit 1")}).Resolve(t.Context(), testVideoID, PreferOpus)
-			require.Error(t, err)
-			assert.Equal(t, tt.age, errors.Is(err, source.ErrAgeRestricted), err.Error())
-			_, statErr := os.Stat(ran)
-			assert.Equal(t, tt.age, errors.Is(statErr, os.ErrNotExist), "yt-dlp runs only when it may help")
-			if tt.age {
-				assert.Equal(t, 1, f.get(func(f *fakeYT) int { return f.playerHits }), "a new visitor gets the same gate")
-			}
-		})
+	for audio, want := range map[string]float64{
+		`{"perceptualLoudnessDb":-7}`:                          7,
+		`{"perceptualLoudnessDb":-7,"loudnessTargetLkfs":-10}`: 3,
+		`{"loudnessDb":2,"perceptualLoudnessDb":-7}`:           2,
+	} {
+		info, err := parsePlayer(body(audio), testVideoID, time.Now())
+		require.NoError(t, err, audio)
+		f, err := info.pick(PreferOpus)
+		require.NoError(t, err, audio)
+		assert.Equal(t, int64(1_500_000), f.length, "a number in an unexpected shape still reads")
+		assert.Equal(t, nominalBitrate[140], f.bitrate)
+		assert.Zero(t, f.sampleRate, "and a field of an unexpected type is absent")
+		assert.InDelta(t, 12.5, f.duration, 0.01)
+		require.NotNil(t, f.loudness, audio)
+		assert.InDelta(t, want, *f.loudness, 0.001, audio)
 	}
 }

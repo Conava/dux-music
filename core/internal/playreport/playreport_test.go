@@ -173,39 +173,54 @@ func TestOnlyWhatWasHeardIsReported(t *testing.T) {
 		assert.Equal(t, []string{"heard 155-158 final"}, g.took())
 		g.listen(60)
 		assert.Empty(t, g.took(), "a library that can't report")
-	})
-}
 
-func TestAShortTrackCountsFromItsHalfAndARepeatIsItsOwnPlay(t *testing.T) {
-	bubble(t, func(t *testing.T, g *rig) {
-		g.start("a", 40)
-		g.listen(20)
-		assert.Equal(t, []string{"open a", "heard 0-20"}, g.took())
-		g.listen(18)
-		g.now += 1000
-		g.position(0, true)
-		assert.Equal(t, []string{"heard 20-38 final"}, g.took())
-		g.listen(20)
-		assert.Equal(t, []string{"open a", "heard 0-20"}, g.took())
-	})
-}
-
-func TestARepeatedTrackStopsAfterTen(t *testing.T) {
-	bubble(t, func(t *testing.T, g *rig) {
-		g.start("a", 40)
-		opened := 0
-		for range 15 {
-			g.listen(38)
+		g.start("b", 200)
+		for i := range 15 {
 			g.now += 1000
-			g.position(0, true)
+			g.Position(player.Position{Position: float64(2 * (i + 1)), Playing: true, Speed: 2, At: g.now})
 		}
-		for _, line := range g.took() {
-			if line == "open a" {
-				opened++
-			}
-		}
-		assert.Equal(t, maxRepeats, opened)
+		synctest.Wait()
+		assert.Equal(t, []string{"open b", "heard 0-30"}, g.took(), "a faster speed is listening too")
 	})
+}
+
+// A short track counts from its half, and each loop of a repeat is its own
+// play, up to maxRepeats. One too short to fall 15 s back counts its loops too.
+func TestARepeatIsItsOwnPlayUpToTen(t *testing.T) {
+	for _, duration := range []float64{40, 12} {
+		t.Run(fmt.Sprint(duration), func(t *testing.T) {
+			bubble(t, func(t *testing.T, g *rig) {
+				length := int(duration)
+				loop := func() {
+					g.listen(length - 2)
+					g.now += 1000
+					g.position(0, true)
+				}
+				g.start("a", duration)
+				g.listen(length / 2)
+				assert.Equal(t, []string{"open a", fmt.Sprintf("heard 0-%d", length/2)}, g.took())
+				for range maxRepeats + 5 {
+					loop()
+				}
+				opened := 1
+				for _, line := range g.took() {
+					if line == "open a" {
+						opened++
+					}
+				}
+				assert.Equal(t, maxRepeats, opened)
+
+				g.listen(5)
+				g.status(player.StatePaused, "yt", "a", duration)
+				assert.Empty(t, g.took(), "a pause doesn't send what was skipped")
+				g.status(player.StatePlaying, "yt", "a", duration)
+				loop()
+				assert.Empty(t, g.took())
+				g.listen(length / 2)
+				assert.Equal(t, []string{"open a", fmt.Sprintf("heard 0-%d", length/2)}, g.took(), "a pause starts the count anew")
+			})
+		})
+	}
 }
 
 func TestNothingUnheardIsReported(t *testing.T) {
@@ -236,6 +251,17 @@ func TestNothingUnheardIsReported(t *testing.T) {
 			g.status(player.StatePlaying, "yt", "a", 200)
 			g.listen(60)
 		},
+		// Another source for the library, built after a sign-in or account
+		// change, doesn't get the rest of a play the one before began.
+		"another source for the library": func(g *rig) {
+			g.start("a", 200)
+			g.listen(30)
+			g.took()
+			old := g.acc
+			g.acc = &account{}
+			g.listen(40)
+			g.acc.told = append(g.acc.told, old.told...)
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			bubble(t, func(t *testing.T, g *rig) {
@@ -244,21 +270,6 @@ func TestNothingUnheardIsReported(t *testing.T) {
 			})
 		})
 	}
-}
-
-// Another source for the library, built after a sign-in or account change,
-// doesn't get the rest of a play the one before began.
-func TestAPlayStaysWithItsAccount(t *testing.T) {
-	bubble(t, func(t *testing.T, g *rig) {
-		g.start("a", 200)
-		g.listen(30)
-		g.took()
-		old := g.acc
-		g.acc = &account{}
-		g.listen(40)
-		assert.Empty(t, g.took())
-		assert.Empty(t, old.told)
-	})
 }
 
 func (g *rig) song(id string) {
@@ -315,18 +326,52 @@ func TestStopRules(t *testing.T) {
 	}
 }
 
+// A refused start or follow-up pauses longer each time, and a long wait the
+// service asks for is kept up to a day.
 func TestRefusalsPauseLongerEachTime(t *testing.T) {
-	bubble(t, func(t *testing.T, g *rig) {
-		for _, pause := range []time.Duration{time.Hour, 6 * time.Hour, 24 * time.Hour, 24 * time.Hour} {
-			g.acc.fail = &source.ReportError{Failure: source.ReportRefused}
-			g.song("a")
-			assert.Equal(t, []string{"open a"}, g.took())
-			time.Sleep(pause - time.Minute)
-			g.song("b")
-			assert.Empty(t, g.took(), "%v", pause)
-			time.Sleep(time.Minute)
-		}
-	})
+	for name, followUp := range map[string]bool{"of the start": false, "of the follow-up": true} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				dir := t.TempDir()
+				refusing := func(after time.Duration) *rig {
+					g := newRig(t, dir) // restarted each time
+					err := &source.ReportError{Failure: source.ReportRefused, RetryAfter: after}
+					if followUp {
+						g.acc.refuse = err
+					} else {
+						g.acc.fail = err
+					}
+					return g
+				}
+				for _, pause := range []time.Duration{time.Hour, 6 * time.Hour, 24 * time.Hour, 24 * time.Hour} {
+					g := refusing(0)
+					g.song("a")
+					assert.NotEmpty(t, g.took())
+					time.Sleep(pause - time.Minute)
+					g.song("b")
+					assert.Empty(t, g.took(), "%v", pause)
+					time.Sleep(time.Minute)
+				}
+				g := newRig(t, dir)
+				g.song("ok")
+				g.took()
+				g = refusing(100 * time.Hour)
+				g.song("x")
+				g.took()
+				g.acc.fail, g.acc.refuse = nil, nil
+				time.Sleep(24 * time.Hour)
+				g.song("y")
+				assert.NotEmpty(t, g.took(), "a day at most")
+				g = refusing(0)
+				g.song("z")
+				time.Sleep(time.Hour)
+				g.acc.fail, g.acc.refuse = nil, nil
+				g.took()
+				g.song("w")
+				assert.NotEmpty(t, g.took(), "an accepted play starts the row anew")
+			})
+		})
+	}
 }
 
 func TestAtMostSixtyPlaysAnHour(t *testing.T) {
@@ -349,136 +394,80 @@ func TestAtMostSixtyPlaysAnHour(t *testing.T) {
 
 func failure(f source.ReportFailure) error { return &source.ReportError{Failure: f} }
 
-// Stretches heard while off are never sent, and nothing is asked in between.
 func TestSwitchingOffActsAtOnce(t *testing.T) {
-	bubble(t, func(t *testing.T, g *rig) {
-		g.start("a", 200)
-		g.listen(45)
-		g.took()
-		g.set(false)
-		g.listen(60)
-		g.set(true)
-		g.listen(60)
-		g.status(player.StatePaused, "yt", "a", 200)
-		assert.Empty(t, g.took(), "the rest of the play")
-		g.song("b")
-		assert.Equal(t, []string{"open b", "heard 0-30"}, g.took(), "the next play")
-
-		// The switch is read before each request, also before its event came.
-		g.listen(20)
-		g.on = false
-		g.listen(20)
-		assert.Empty(t, g.took())
-	})
-}
-
-func TestSwitchingOffCancelsTheRequestOnItsWay(t *testing.T) {
-	bubble(t, func(t *testing.T, g *rig) {
-		g.acc.hang = true
-		g.song("a")
-		g.set(false)
-		assert.Equal(t, []string{"open a", "cancelled"}, g.took())
-		assert.Zero(t, g.state.Until)
-	})
-}
-
-func TestAfterTooManyRepeatsNothingIsCollected(t *testing.T) {
-	bubble(t, func(t *testing.T, g *rig) {
-		loop := func() {
-			g.listen(38)
-			g.now += 1000
-			g.position(0, true)
-		}
-		g.start("a", 40)
-		for range maxRepeats {
-			loop()
-		}
-		g.took()
-		for range 3 {
-			loop()
-		}
-		g.listen(5)
-		g.status(player.StatePaused, "yt", "a", 40)
-		assert.Empty(t, g.took(), "a pause doesn't send what was skipped")
-		g.status(player.StatePlaying, "yt", "a", 40)
-		g.listen(33)
-		g.now += 1000
-		g.position(0, true)
-		assert.Empty(t, g.took())
-		g.listen(20)
-		assert.Equal(t, []string{"open a", "heard 0-20"}, g.took(), "a pause starts the count anew")
-	})
-}
-
-func TestAFasterSpeedIsListeningToo(t *testing.T) {
-	bubble(t, func(t *testing.T, g *rig) {
-		g.start("a", 200)
-		for i := range 15 {
-			g.now += 1000
-			g.Position(player.Position{Position: float64(2 * (i + 1)), Playing: true, Speed: 2, At: g.now})
-		}
-		synctest.Wait()
-		assert.Equal(t, []string{"open a", "heard 0-30"}, g.took())
-	})
-}
-
-// A refusal of the follow-up alone grows the pauses too, and a long wait the
-// service asks for is kept up to a day.
-func TestRefusedFollowUpsPauseLongerEachTime(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		dir := t.TempDir()
-		for i, pause := range []time.Duration{time.Hour, 6 * time.Hour, 24 * time.Hour, 24 * time.Hour} {
-			g := newRig(t, dir) // restarted each time
-			g.acc.refuse = failure(source.ReportRefused)
-			g.song("a")
-			assert.Equal(t, []string{"open a", "heard 0-30"}, g.took(), "pause %d", i)
-			time.Sleep(pause - time.Minute)
+	for name, f := range map[string]func(t *testing.T, g *rig){
+		// Stretches heard while off are never sent, and nothing is asked in between.
+		"in the middle of a play": func(t *testing.T, g *rig) {
+			g.start("a", 200)
+			g.listen(45)
+			g.took()
+			g.set(false)
+			g.listen(60)
+			g.set(true)
+			g.listen(60)
+			g.status(player.StatePaused, "yt", "a", 200)
+			assert.Empty(t, g.took(), "the rest of the play")
 			g.song("b")
-			assert.Empty(t, g.took(), "%v", pause)
-			time.Sleep(time.Minute)
-		}
-		g := newRig(t, dir)
-		g.song("ok")
-		g.took()
-		g.acc.fail = &source.ReportError{Failure: source.ReportRefused, RetryAfter: 100 * time.Hour}
-		g.song("x")
-		g.took()
-		g.acc.fail = nil
-		time.Sleep(24 * time.Hour)
-		g.song("y")
-		assert.NotEmpty(t, g.took(), "a day at most")
-		g.acc.fail = failure(source.ReportRefused)
-		g.song("z")
-		time.Sleep(time.Hour)
-		g.acc.fail = nil
-		g.took()
-		g.song("w")
-		assert.NotEmpty(t, g.took(), "an accepted play starts the row anew")
-	})
-}
+			assert.Equal(t, []string{"open b", "heard 0-30"}, g.took(), "the next play")
 
-func TestAPlayWithTrackingEndsTheRowWithout(t *testing.T) {
-	bubble(t, func(t *testing.T, g *rig) {
-		for _, f := range []error{failure(source.ReportNoTracking), failure(source.ReportNoTracking), nil, failure(source.ReportNoTracking), failure(source.ReportNoTracking), nil} {
-			g.acc.fail = f
+			// The switch is read before each request, also before its event came.
+			g.listen(20)
+			g.on = false
+			g.listen(20)
+			assert.Empty(t, g.took())
+		},
+		"cancels the request on its way": func(t *testing.T, g *rig) {
+			g.acc.hang = true
 			g.song("a")
-			assert.NotEmpty(t, g.took())
-		}
-	})
+			g.set(false)
+			assert.Equal(t, []string{"open a", "cancelled"}, g.took())
+			assert.Zero(t, g.state.Until)
+		},
+		"and on again while a job waits": func(t *testing.T, g *rig) {
+			release := make(chan struct{})
+			g.acc.onOpen = func() { <-release }
+			g.song("a")
+			g.set(false)
+			g.set(true)
+			close(release)
+			synctest.Wait()
+			assert.Equal(t, []string{"open a"}, g.took(), "what was queued for the play is dropped")
+		},
+	} {
+		t.Run(name, func(t *testing.T) { bubble(t, f) })
+	}
 }
 
-func TestAnUnreadablePauseIsTheLongestOne(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		dir := t.TempDir()
-		assert.NoError(t, os.WriteFile(filepath.Join(dir, stateFile), []byte("{"), 0o600))
-		g := newRig(t, dir)
-		time.Sleep(24*time.Hour - time.Minute)
-		g.song("a")
-		assert.Empty(t, g.took())
-		time.Sleep(time.Minute)
-		g.song("b")
-		assert.NotEmpty(t, g.took())
-	})
+// Failures count only in a row, and only of different songs.
+func TestFailuresCountOnlyInARow(t *testing.T) {
+	const ok = source.ReportFailure(-1)
+	tracking, refused, song := source.ReportNoTracking, source.ReportUnavailable, source.ReportSong
+	type play struct {
+		id string
+		f  source.ReportFailure
+	}
+	for name, plays := range map[string][]play{
+		"tracked plays between those without tracking":               {{"a", tracking}, {"b", tracking}, {"c", ok}, {"d", tracking}, {"e", tracking}},
+		"an accepted song between refused ones":                      {{"a", refused}, {"b", ok}, {"c", refused}},
+		"the same song twice, a network error and an accepted start": {{"a", song}, {"a", song}, {"b", song}, {"c", source.ReportDropped}, {"d", ok}, {"e", song}, {"f", song}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			bubble(t, func(t *testing.T, g *rig) {
+				for _, p := range plays {
+					g.acc.fail = nil
+					if p.f != ok {
+						g.acc.fail = failure(p.f)
+					}
+					g.song(p.id)
+					assert.NotEmpty(t, g.took(), p.id)
+				}
+				g.acc.fail = nil
+				g.song("last")
+				assert.NotEmpty(t, g.took(), "nothing paused")
+				assert.Zero(t, g.switchedOff)
+			})
+		})
+	}
 }
 
 func TestASignedOutLibraryIsAskedAgainOnlyAfterASignIn(t *testing.T) {
@@ -523,6 +512,13 @@ func TestReportsThatDontArriveRestTheFeature(t *testing.T) {
 		again.song("f")
 		again.song("g")
 		assert.Equal(t, 2, again.acc.looked, "seen there once, not read again")
+
+		// The newest entry looks the same after playing again, so another play tells.
+		newest := newRig(t, t.TempDir())
+		newest.acc.lost, newest.acc.history = true, []string{"a"}
+		newest.song("a")
+		newest.song("a2")
+		assert.Equal(t, 2, newest.acc.looked, "only the reads before")
 	})
 }
 
@@ -541,16 +537,6 @@ func TestOnlyANewEntryCountsAsArrived(t *testing.T) {
 	} {
 		assert.Equal(t, tc.want, arrived(tc.before, tc.after, "a"), tc.name)
 	}
-}
-
-// The newest entry looks the same after playing again, so another play tells.
-func TestTheNewestSongIsNoProof(t *testing.T) {
-	bubble(t, func(t *testing.T, g *rig) {
-		g.acc.lost, g.acc.history = true, []string{"a"}
-		g.song("a")
-		g.song("a2")
-		assert.Equal(t, 2, g.acc.looked, "only the reads before")
-	})
 }
 
 func TestTracksRefusedToTheAccountTurnTheSwitchOff(t *testing.T) {
@@ -585,35 +571,22 @@ func TestASwitchThatCantBeSavedStillStops(t *testing.T) {
 		g.song("b")
 		g.took()
 		g.acc.fail = nil
+
 		again := newRig(t, dir)
 		again.song("r")
-		assert.Empty(t, again.took(), "a restart waits a day")
+		assert.Empty(t, again.took(), "a restart waits")
 		time.Sleep(48 * time.Hour)
 		g.Switch(true) // any other settings change
 		g.song("c")
 		assert.Empty(t, g.took())
 		assert.Equal(t, 1, g.switchedOff)
-	})
-}
-
-// A track too short to fall 15 s back still counts each loop, and stops.
-func TestAShortTrackOnRepeatStopsToo(t *testing.T) {
-	bubble(t, func(t *testing.T, g *rig) {
-		g.start("a", 12)
-		for range 15 {
-			g.listen(11)
-			g.now += 1000
-			g.position(0, true)
-		}
-		opened := 0
-		for _, line := range g.took() {
-			if line == "open a" {
-				opened++
-			}
-		}
-		assert.Equal(t, maxRepeats, opened)
-		g.listen(11)
-		assert.Empty(t, g.took())
+		again.song("d")
+		assert.Empty(t, again.took(), "and stays stopped")
+		assert.Equal(t, Notice{Reason: ReasonRefused}, again.Notice())
+		again.set(false)
+		again.set(true)
+		again.song("e")
+		assert.NotEmpty(t, again.took(), "until switched by hand")
 	})
 }
 
@@ -661,37 +634,33 @@ func TestAnOldSessionsAnswerCountsForNothing(t *testing.T) {
 	})
 }
 
-func TestSwitchedOffAndOnWhileAJobWaits(t *testing.T) {
-	bubble(t, func(t *testing.T, g *rig) {
-		release := make(chan struct{})
-		g.acc.onOpen = func() { <-release }
-		g.song("a")
-		g.set(false)
-		g.set(true)
-		close(release)
-		synctest.Wait()
-		assert.Equal(t, []string{"open a"}, g.took(), "what was queued for the play is dropped")
-	})
-}
-
-func TestARefusedSongBeforeAnAcceptedOneIsForgotten(t *testing.T) {
-	bubble(t, func(t *testing.T, g *rig) {
-		for _, f := range []error{failure(source.ReportUnavailable), nil, failure(source.ReportUnavailable)} {
-			g.acc.fail = f
-			g.song("a" + fmt.Sprint(g.now))
-		}
-		assert.Zero(t, g.switchedOff)
-	})
-}
-
-func TestAnOddStateFileCrashesNothing(t *testing.T) {
-	for _, file := range []string{`{"refusals":-5}`, `{"refusals":9223372036854775807}`, `{"until":-1,"reason":"x","signedOut":null}`, `null`, `{"until":9223372036854775807}`} {
-		t.Run(file, func(t *testing.T) {
+// A pause that can't be read is taken for the longest one, and odd values in a
+// readable file crash nothing.
+func TestAnOddStateFile(t *testing.T) {
+	for _, tt := range []struct {
+		file   string
+		paused bool // for a day
+	}{
+		{"{", true},
+		{`{"refusals":-5}`, false},
+		{`{"refusals":9223372036854775807}`, false},
+		{`{"until":-1,"reason":"x","signedOut":null}`, false},
+		{`null`, false},
+		{`{"until":9223372036854775807}`, false},
+	} {
+		t.Run(tt.file, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				dir := t.TempDir()
-				assert.NoError(t, os.WriteFile(filepath.Join(dir, stateFile), []byte(file), 0o600))
+				assert.NoError(t, os.WriteFile(filepath.Join(dir, stateFile), []byte(tt.file), 0o600))
 				g := newRig(t, dir)
-				time.Sleep(24 * time.Hour)
+				if tt.paused {
+					time.Sleep(24*time.Hour - time.Minute)
+					g.song("early")
+					assert.Empty(t, g.took())
+					time.Sleep(time.Minute)
+				} else {
+					time.Sleep(24 * time.Hour)
+				}
 				g.acc.fail = failure(source.ReportRefused)
 				g.song("a")
 				assert.Equal(t, []string{"open a"}, g.took())
@@ -714,48 +683,5 @@ func TestSongsRefusedOneAfterAnotherPauseReporting(t *testing.T) {
 		assert.Equal(t, 3, refuse(40))
 		time.Sleep(24 * time.Hour)
 		assert.Equal(t, 3, refuse(40), "a day later")
-	})
-}
-
-func TestOnlyDifferentSongsInARowCount(t *testing.T) {
-	bubble(t, func(t *testing.T, g *rig) {
-		play := func(id string, f source.ReportFailure, ok bool) {
-			g.acc.fail = nil
-			if !ok {
-				g.acc.fail = failure(f)
-			}
-			g.song(id)
-		}
-		play("a", source.ReportSong, false)
-		play("a", source.ReportSong, false)
-		play("b", source.ReportSong, false)
-		play("c", source.ReportDropped, false) // a network error
-		play("d", 0, true)                     // an accepted start
-		play("e", source.ReportSong, false)
-		play("f", source.ReportSong, false)
-		g.took()
-		play("g", 0, true)
-		assert.NotEmpty(t, g.took())
-	})
-}
-
-func TestASwitchLeftOnAfterARefusalStaysStopped(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		dir := t.TempDir()
-		g := newRig(t, dir)
-		g.stuck = true
-		g.acc.fail = failure(source.ReportUnavailable)
-		g.song("a")
-		g.song("b")
-
-		again := newRig(t, dir)
-		time.Sleep(48 * time.Hour)
-		again.song("c")
-		assert.Empty(t, again.took())
-		assert.Equal(t, Notice{Reason: ReasonRefused}, again.Notice())
-		again.set(false)
-		again.set(true)
-		again.song("d")
-		assert.NotEmpty(t, again.took())
 	})
 }

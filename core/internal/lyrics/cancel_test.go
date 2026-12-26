@@ -51,9 +51,8 @@ func TestATrackChangeCancelsTheFit(t *testing.T) {
 	<-picked
 	p.work.Wait()
 	assert.Empty(t, p.picking)
-}
 
-func TestACancelledFitGivesNothing(t *testing.T) {
+	// a cancelled fit gives nothing
 	starts := wordRhythm(rand.New(rand.NewPCG(9, 9)), 1, 40)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

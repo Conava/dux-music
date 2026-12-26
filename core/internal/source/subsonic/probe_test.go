@@ -48,14 +48,14 @@ func TestProbe(t *testing.T) {
 			assert.NotContains(t, query, "t=")
 		})
 	}
-}
 
-func TestProbeNotReached(t *testing.T) {
-	// Port 1 is outside the ephemeral range: unlike a closed test server's
-	// port, no other server on the machine can be given it.
-	cl, err := NewClient("http://127.0.0.1:1", "", "", "", "", nil)
-	require.NoError(t, err)
-	_, err = (&Source{client: cl}).Probe(context.Background())
-	require.Error(t, err)
-	assert.NotErrorIs(t, err, source.ErrNotRecognized)
+	t.Run("nothing there is not another kind of server", func(t *testing.T) {
+		// Port 1 is outside the ephemeral range: unlike a closed test server's
+		// port, no other server on the machine can be given it.
+		cl, err := NewClient("http://127.0.0.1:1", "", "", "", "", nil)
+		require.NoError(t, err)
+		_, err = (&Source{client: cl}).Probe(context.Background())
+		require.Error(t, err)
+		assert.NotErrorIs(t, err, source.ErrNotRecognized)
+	})
 }

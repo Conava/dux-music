@@ -20,6 +20,8 @@ import (
 	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
+// What was played is counted per song and album, paged, annotated on what is
+// shown, and listed once per album.
 func TestPlaysCountAndAge(t *testing.T) {
 	ctx := context.Background()
 	s := openStore(t)
@@ -70,12 +72,8 @@ func TestPlaysCountAndAge(t *testing.T) {
 	require.NoError(t, s.Clear(ctx))
 	s.Annotate(&album)
 	assert.Zero(t, album.PlayCount)
-}
 
-func TestPlayedAlbumsListsEachAlbumOnce(t *testing.T) {
-	ctx := context.Background()
-	s := openStore(t)
-	now := time.Unix(1_800_000_000, 0)
+	// each album once, loose tracks in none
 	for i, tr := range []source.Track{
 		{Library: "l", ID: "a1", AlbumID: "A", Album: "Alpha", AlbumArtist: "Ann", Artist: "Ann"},
 		{Library: "l", ID: "a2", AlbumID: "A", Album: "Alpha", AlbumArtist: "Ann", Artist: "Ann"},
@@ -84,26 +82,19 @@ func TestPlayedAlbumsListsEachAlbumOnce(t *testing.T) {
 	} {
 		require.NoError(t, s.Add(ctx, tr, now.Add(time.Duration(i)*time.Minute)))
 	}
-
 	got, err := s.PlayedAlbums(ctx)
 	require.NoError(t, err)
-
 	assert.ElementsMatch(t, []PlayedAlbum{{"l", "A", "Alpha", "Ann"}, {"l", "B", "Beta", "Bob"}}, got)
-}
 
-func TestAnnotateKeepsServerCounts(t *testing.T) {
-	ctx := context.Background()
-	s := openStore(t)
+	// a server library keeps the counts its server gave
 	s.Server = func(lib string) bool { return lib == "srv" }
-	local := source.Track{Library: "loc", ID: "a"}
 	remote := source.Track{Library: "srv", ID: "b", PlayCount: 7, LastPlayed: 100}
-	require.NoError(t, s.Add(ctx, local, time.Unix(50, 0)))
-	require.NoError(t, s.Add(ctx, remote, time.Unix(60, 0)))
-	got := []source.Track{local, remote}
-	s.Annotate(got)
-	assert.Equal(t, 1, got[0].PlayCount)
-	assert.Equal(t, 7, got[1].PlayCount)
-	assert.Equal(t, int64(100), got[1].LastPlayed)
+	require.NoError(t, s.Add(ctx, remote, now))
+	shown := []source.Track{{Library: "l", ID: "a2"}, remote}
+	s.Annotate(shown)
+	assert.Equal(t, 1, shown[0].PlayCount)
+	assert.Equal(t, 7, shown[1].PlayCount)
+	assert.Equal(t, int64(100), shown[1].LastPlayed)
 }
 
 // jellyfinLike lists all its played tracks; subsonicLike pages its tracks
@@ -550,88 +541,82 @@ func BenchmarkTenYearsOfPlays(b *testing.B) {
 	}
 }
 
-// Deleting the listening data empties every reading made from the plays and
-// leaves the servers' own counts.
-func TestClearDeletesLocalPlaysOnly(t *testing.T) {
+func TestForgettingListeningData(t *testing.T) {
 	ctx := context.Background()
-	s := openStore(t)
 	now := time.Unix(1_800_000_000, 0)
-	s.now = func() time.Time { return now }
-	tr := source.Track{Library: "l", ID: "a", AlbumID: "A", Artist: "X"}
-	require.NoError(t, s.Add(ctx, tr, now))
-	_, err := s.db.ExecContext(ctx, `INSERT INTO server_counts VALUES ('srv', 'b', 4, 10, 10, 1, '{"library":"srv","id":"b"}')`)
-	require.NoError(t, err)
-
-	require.NoError(t, s.Clear(ctx))
-
-	list, err := s.List(ctx, 10, 0)
-	require.NoError(t, err)
-	assert.Empty(t, list)
-	st, err := s.Stats(ctx, 7)
-	require.NoError(t, err)
-	assert.Zero(t, st.Plays)
-	album := source.Album{Library: "l", ID: "A"}
-	s.Annotate(&album)
-	assert.Zero(t, album.PlayCount)
-	var kept int
-	require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM server_counts").Scan(&kept))
-	assert.Equal(t, 1, kept)
-}
-
-// Another account's play counts replace the old one's; the plays this device
-// counted stay.
-func TestForgetServerKeepsLocalPlays(t *testing.T) {
-	ctx := context.Background()
-	s := openStore(t)
-	now := time.Unix(1_800_000_000, 0)
-	s.now = func() time.Time { return now }
-	require.NoError(t, s.Add(ctx, source.Track{Library: "srv", ID: "a", AlbumID: "A", Artist: "X"}, now))
-	for _, lib := range []string{"srv", "other"} {
-		_, err := s.db.ExecContext(ctx, `INSERT INTO server_counts VALUES (?, 'b', 4, 10, 10, 1, '{}')`, lib)
-		require.NoError(t, err)
-		_, err = s.db.ExecContext(ctx, `INSERT INTO server_refresh (library, full_at, recent_at) VALUES (?, 5, 5)`, lib)
-		require.NoError(t, err)
+	store := func(t *testing.T) *Store {
+		s := openStore(t)
+		s.now = func() time.Time { return now }
+		return s
 	}
+	t.Run("clearing deletes the plays, not the servers' own counts", func(t *testing.T) {
+		s := store(t)
+		tr := source.Track{Library: "l", ID: "a", AlbumID: "A", Artist: "X"}
+		require.NoError(t, s.Add(ctx, tr, now))
+		_, err := s.db.ExecContext(ctx, `INSERT INTO server_counts VALUES ('srv', 'b', 4, 10, 10, 1, '{"library":"srv","id":"b"}')`)
+		require.NoError(t, err)
 
-	require.NoError(t, s.ForgetServer(ctx, "srv"))
+		require.NoError(t, s.Clear(ctx))
 
-	var counts, refreshes, plays int
-	require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM server_counts WHERE library = 'srv'").Scan(&counts))
-	require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM server_refresh WHERE library = 'srv'").Scan(&refreshes))
-	require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM listens").Scan(&plays))
-	assert.Zero(t, counts)
-	assert.Zero(t, refreshes)
-	assert.Equal(t, 1, plays)
-	require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM server_counts WHERE library = 'other'").Scan(&counts))
-	assert.Equal(t, 1, counts)
-}
+		list, err := s.List(ctx, 10, 0)
+		require.NoError(t, err)
+		assert.Empty(t, list)
+		st, err := s.Stats(ctx, 7)
+		require.NoError(t, err)
+		assert.Zero(t, st.Plays)
+		album := source.Album{Library: "l", ID: "A"}
+		s.Annotate(&album)
+		assert.Zero(t, album.PlayCount)
+		var kept int
+		require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM server_counts").Scan(&kept))
+		assert.Equal(t, 1, kept)
+	})
+	t.Run("another account replaces the server's counts, not the plays", func(t *testing.T) {
+		s := store(t)
+		require.NoError(t, s.Add(ctx, source.Track{Library: "srv", ID: "a", AlbumID: "A", Artist: "X"}, now))
+		for _, lib := range []string{"srv", "other"} {
+			_, err := s.db.ExecContext(ctx, `INSERT INTO server_counts VALUES (?, 'b', 4, 10, 10, 1, '{}')`, lib)
+			require.NoError(t, err)
+			_, err = s.db.ExecContext(ctx, `INSERT INTO server_refresh (library, full_at, recent_at) VALUES (?, 5, 5)`, lib)
+			require.NoError(t, err)
+		}
 
-// A read that began before the account changed must not bring the old
-// account's counts or its refresh stamp back.
-func TestForgetServerDropsAReadInFlight(t *testing.T) {
-	ctx := context.Background()
-	s := openStore(t)
-	reading := make(chan struct{})
-	forgotten := make(chan struct{})
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		s.refresh(ctx, "srv", refreshFull, time.Hour, time.Minute, time.Minute, func(ctx context.Context) error {
-			// the read has its account by now; a forget before this point starts the read for the new account
-			close(reading)
-			<-forgotten
-			return s.store(ctx, "srv", []source.Track{{ID: "old", PlayCount: 3}}, true)
-		})
-	}()
-	<-reading
+		require.NoError(t, s.ForgetServer(ctx, "srv"))
 
-	require.NoError(t, s.ForgetServer(ctx, "srv"))
-	close(forgotten)
-	<-done
+		var counts, refreshes, plays int
+		require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM server_counts WHERE library = 'srv'").Scan(&counts))
+		require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM server_refresh WHERE library = 'srv'").Scan(&refreshes))
+		require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM listens").Scan(&plays))
+		assert.Zero(t, counts)
+		assert.Zero(t, refreshes)
+		assert.Equal(t, 1, plays)
+		require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM server_counts WHERE library = 'other'").Scan(&counts))
+		assert.Equal(t, 1, counts)
+	})
+	t.Run("a read in flight brings nothing back", func(t *testing.T) {
+		s := store(t)
+		reading := make(chan struct{})
+		forgotten := make(chan struct{})
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			s.refresh(ctx, "srv", refreshFull, time.Hour, time.Minute, time.Minute, func(ctx context.Context) error {
+				// the read has its account by now; a forget before this point starts the read for the new account
+				close(reading)
+				<-forgotten
+				return s.store(ctx, "srv", []source.Track{{ID: "old", PlayCount: 3}}, true)
+			})
+		}()
+		<-reading
 
-	var counts, stamps int
-	require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM server_counts").Scan(&counts))
-	require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM server_refresh").Scan(&stamps))
-	assert.Zero(t, counts)
-	assert.Zero(t, stamps)
+		require.NoError(t, s.ForgetServer(ctx, "srv"))
+		close(forgotten)
+		<-done
+
+		var counts, stamps int
+		require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM server_counts").Scan(&counts))
+		require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM server_refresh").Scan(&stamps))
+		assert.Zero(t, counts)
+		assert.Zero(t, stamps)
+	})
 }

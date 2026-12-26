@@ -41,38 +41,30 @@ func TestWhatAFollowedArtistsFirstCheckListsIsNeverNew(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
 		first, second []source.Album
-		want          []string
+		// later is how long after the first check the second one is.
+		later time.Duration
+		want  []string
 	}{
-		{"the listed releases are the baseline", albums(2027, "a", "b"), albums(2027, "c", "a", "b"), []string{"c"}},
-		{"an empty baseline doesn't swallow the debut", nil, albums(2027, "debut"), []string{"debut"}},
-		{"a release moving from albums to singles stays known", albums(2027, "album", "other"), albums(2027, "other", "album"), nil},
-		{"a release that drops out and comes back stays known", albums(2027, "a"), nil, nil},
-		{"one without a year is kept", nil, albums(0, "undated"), []string{"undated"}},
-		{"an old one the page only now lists isn't new", albums(2027, "a"), albums(2019, "old"), nil},
-		{"last year's is new, the page may be late", nil, albums(2026, "december"), []string{"december"}},
+		{"the listed releases are the baseline", albums(2027, "a", "b"), albums(2027, "c", "a", "b"), 0, []string{"c"}},
+		{"an empty baseline doesn't swallow the debut", nil, albums(2027, "debut"), 0, []string{"debut"}},
+		{"a release moving from albums to singles stays known", albums(2027, "album", "other"), albums(2027, "other", "album"), 0, nil},
+		{"a release that drops out and comes back stays known", albums(2027, "a"), nil, 0, nil},
+		{"one without a year is kept", nil, albums(0, "undated"), 0, []string{"undated"}},
+		{"an old one the page only now lists isn't new", albums(2027, "a"), albums(2019, "old"), 0, nil},
+		{"last year's is new, the page may be late", nil, albums(2026, "december"), 0, []string{"december"}},
+		{"a week without checks misses nothing", albums(2027, "one"), albums(2027, "one", "two"), 7 * day, []string{"two"}},
+		{"what two months without checks missed isn't new", albums(2027, "one"), albums(2027, "one", "two"), 60 * day, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := storeAt(t, june)
 			require.NoError(t, s.SeenReleases(ctx, "yt", "ann", tc.first))
+			s.now = func() time.Time { return june.Add(tc.later) }
 			require.NoError(t, s.SeenReleases(ctx, "yt", "ann", tc.second))
-			assert.Equal(t, tc.want, newIDs(t, s, "ann"))
+			assert.ElementsMatch(t, tc.want, newIDs(t, s, "ann"))
 			require.NoError(t, s.SeenReleases(ctx, "yt", "ann", tc.first))
-			assert.Equal(t, tc.want, newIDs(t, s, "ann"), "the ids are merged, never replaced")
+			assert.ElementsMatch(t, tc.want, newIDs(t, s, "ann"), "the ids are merged, never replaced")
 		})
 	}
-}
-
-// Rows of a version that noted only the recent releases.
-func TestAnArtistReadBeforeChecksTakesAWholeBaseline(t *testing.T) {
-	ctx := context.Background()
-	s := storeAt(t, june)
-	_, err := s.db.ExecContext(ctx, `INSERT INTO releases (library, artist_id, album_id, first_seen, baseline)
-		VALUES ('yt', 'ann', '', 100, 1), ('yt', 'ann', 'known', 100, 1)`)
-	require.NoError(t, err)
-	page := append(albums(2027, "known", "since"), albums(2026, "lastyear")...)
-	require.NoError(t, s.SeenReleases(ctx, "yt", "ann", append(page, albums(0, "undated")...)))
-	assert.Equal(t, []string{"since"}, newIDs(t, s, "ann"))
-	assert.Equal(t, []string{"100"}, lines(t, s, "SELECT first_seen FROM releases WHERE album_id = 'known'"), "an existing row keeps its date")
 }
 
 func TestAChecksListingAndDatesAreRead(t *testing.T) {
@@ -117,12 +109,17 @@ func TestEarlierFilesTakeTheReleaseChecks(t *testing.T) {
 			s, err := Open(ctx, path)
 			require.NoError(t, err)
 			defer s.Close()
+			s.now, s.loc = func() time.Time { return june }, time.UTC
 			require.NoError(t, s.SeenReleases(ctx, "yt", "bob", albums(2027, "b")))
 			times, err := s.CheckTimes(ctx, "yt")
 			require.NoError(t, err)
 			assert.Len(t, times, 1)
 			if from == 6 {
-				assert.Equal(t, []string{"200"}, lines(t, s, "SELECT first_seen FROM releases WHERE album_id = 'a'"))
+				// that version noted only the recent releases: the whole page is the baseline now
+				page := append(albums(2027, "a", "since"), albums(2026, "lastyear")...)
+				require.NoError(t, s.SeenReleases(ctx, "yt", "ann", append(page, albums(0, "undated")...)))
+				assert.Empty(t, lines(t, s, "SELECT album_id FROM releases WHERE artist_id = 'ann' AND album_id IN ('lastyear','undated') AND baseline = 0"))
+				assert.Equal(t, []string{"200"}, lines(t, s, "SELECT first_seen FROM releases WHERE album_id = 'a'"), "an existing row keeps its date")
 			}
 		})
 	}

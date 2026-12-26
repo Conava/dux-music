@@ -125,6 +125,17 @@ func TestLyricsAreMatchedWheneverTheAudioArrives(t *testing.T) {
 		run  func(p *player)
 		want []string
 	}{
+		// The menu can be opened after the copy arrived and before the matching
+		// started: what it says Automatic did has to be what shows.
+		{"menu opened on the playing track", func(p *player) { p.play(); menu(t, p); p.arrives() }, []string{"early", "matched"}},
+		{"menu opened on the next track", func(p *player) {
+			p.NextChanged(&p.track)
+			p.work.Wait()
+			menu(t, p)
+			p.arrives()
+			p.work.Wait()
+			p.play()
+		}, []string{"matched"}},
 		{"before the lookup", func(p *player) { p.arrives(); p.play() }, []string{"early", "matched"}},
 		{"during the lookup", func(p *player) {
 			asked := false
@@ -274,35 +285,13 @@ func TestWhatIsRememberedAboutATracksAudio(t *testing.T) {
 	assert.NotContains(s, bad.timings(t), "matched")
 }
 
-// The song menu can be opened after the copy arrived and before the matching
-// started. What it says Automatic did has to be what shows.
-func TestTheMenuShowsWhatItMatched(t *testing.T) {
-	tests := []struct {
-		name          string
-		before, after func(p *player)
-		want          []string
-	}{
-		{"the playing track", (*player).play, func(*player) {}, []string{"early", "matched"}},
-		{"the next track", func(p *player) {
-			p.NextChanged(&p.track)
-			p.work.Wait()
-		}, (*player).play, []string{"matched"}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			p := newPlayer(t, t.TempDir(), t.TempDir())
-			tt.before(p)
-			p.mu.Lock()
-			p.here = true
-			p.mu.Unlock()
-			list, err := p.Choices(context.Background(), p.track.Ref())
-			require.NoError(t, err)
-			require.NotNil(t, list.Auto)
-			require.Equal(t, MatchSure, list.Auto.Match)
-			p.arrives()
-			p.work.Wait()
-			tt.after(p)
-			assert.Equal(t, tt.want, p.timings(t))
-		})
-	}
+// menu opens the song menu once the copy is here.
+func menu(t *testing.T, p *player) {
+	p.mu.Lock()
+	p.here = true
+	p.mu.Unlock()
+	list, err := p.Choices(context.Background(), p.track.Ref())
+	require.NoError(t, err)
+	require.NotNil(t, list.Auto)
+	require.Equal(t, MatchSure, list.Auto.Match)
 }

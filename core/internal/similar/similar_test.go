@@ -512,6 +512,15 @@ func TestPickSaysWhy(t *testing.T) {
 				}
 				return []source.Track{track("p", "x")}, nil
 			}}, "p", why(old, SignalServer)},
+		// three answers of the server weigh more together than the one artist
+		// match, and the seed behind most of the sum is named
+		{"what added most in sum", Input{Seeds: []source.Track{track("s0", "a1"), track("s1", "other")}, Catalog: fakeCatalog{[]source.Track{track("p", "a1")}},
+			Server: func(_ context.Context, seed source.Track) ([]source.Track, error) {
+				if seed.ID != "s1" {
+					return nil, nil
+				}
+				return []source.Track{track("p", "a1"), track("p", "a1"), track("p", "a1")}, nil
+			}}, "p", why(track("s1", "other"), SignalServer)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.in.Rand = rand.New(rand.NewPCG(1, 2))
@@ -522,21 +531,6 @@ func TestPickSaysWhy(t *testing.T) {
 			assert.Len(t, tc.in.Why, len(got), "one for each pick")
 		})
 	}
-}
-
-// Three answers of the server weigh more together than the one artist match,
-// and the seed behind most of the sum is named.
-func TestPickSaysTheSignalAndSeedThatAddedMostInSum(t *testing.T) {
-	first, second := track("s0", "a1"), track("s1", "other")
-	in := Input{Seeds: []source.Track{first, second}, Catalog: fakeCatalog{[]source.Track{track("p", "a1")}},
-		Server: func(_ context.Context, seed source.Track) ([]source.Track, error) {
-			if seed.ID != second.ID {
-				return nil, nil
-			}
-			return []source.Track{track("p", "a1"), track("p", "a1"), track("p", "a1")}, nil
-		}, Rand: rand.New(rand.NewPCG(1, 2)), Why: map[source.Ref]Why{}}
-	require.Contains(t, ids(Pick(context.Background(), in, 10)), "p")
-	assert.Equal(t, Why{Seed: second.Ref(), Signal: SignalServer}, in.Why[source.Ref{Library: "L", ID: "p"}])
 }
 
 func TestPickFollowsWhatTheCallerWeighs(t *testing.T) {

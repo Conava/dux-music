@@ -102,95 +102,81 @@ func (g *cutRig) first(t *testing.T) Listen {
 	return g.listens[0]
 }
 
-func TestPartsWithoutMusicAreJumpedOver(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		g := newCutRig(t, true, Span{Start: 0, End: 5}, Span{Start: 10, End: 20})
-		assert.InDelta(t, 8, g.after(t, 3*time.Second).Position, 1, "the intro")
-		st := g.after(t, 5*time.Second)
-		assert.InDelta(t, 23, st.Position, 1, "the middle")
-		assert.Equal(t, 0, st.Index)
-		g.after(t, 20*time.Second)
-		l := g.first(t)
-		assert.Equal(t, EndPlayed, l.End)
-		assert.InDelta(t, 25, l.Heard, 1.5, "what was jumped over was not heard")
-		assert.True(t, l.Counted)
-	})
-}
+func TestWhatOfATrackIsSkipped(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		off   bool
+		spans []Span
+		check func(t *testing.T, g *cutRig)
+	}{
+		{name: "parts without music are jumped over", spans: []Span{{Start: 0, End: 5}, {Start: 10, End: 20}}, check: func(t *testing.T, g *cutRig) {
+			assert.InDelta(t, 8, g.after(t, 3*time.Second).Position, 1, "the intro")
+			st := g.after(t, 5*time.Second)
+			assert.InDelta(t, 23, st.Position, 1, "the middle")
+			assert.Equal(t, 0, st.Index)
+			g.after(t, 20*time.Second)
+			l := g.first(t)
+			assert.Equal(t, EndPlayed, l.End)
+			assert.InDelta(t, 25, l.Heard, 1.5, "what was jumped over was not heard")
+			assert.True(t, l.Counted)
+		}},
+		{name: "an outro ends the track", spans: []Span{{Start: 25, End: 40}}, check: func(t *testing.T, g *cutRig) {
+			st := g.after(t, 28*time.Second)
+			assert.Equal(t, 1, st.Index)
+			l := g.first(t)
+			assert.Equal(t, EndPlayed, l.End)
+			assert.Equal(t, l.Duration, l.To, "played to the end, not left")
+			assert.InDelta(t, 25, l.Heard, 1.5)
+		}},
+		{name: "a place sought inside a part is left alone", spans: []Span{{Start: 25, End: 40}}, check: func(t *testing.T, g *cutRig) {
+			g.after(t, time.Second)
+			require.NoError(t, g.p.Seek(g.ctx, 30, false))
+			st := g.after(t, 3*time.Second)
+			assert.Equal(t, 0, st.Index)
+			assert.InDelta(t, 33, st.Position, 1)
 
-func TestAnOutroEndsTheTrack(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		g := newCutRig(t, true, Span{Start: 25, End: 40})
-		st := g.after(t, 28*time.Second)
-		assert.Equal(t, 1, st.Index)
-		l := g.first(t)
-		assert.Equal(t, EndPlayed, l.End)
-		assert.Equal(t, l.Duration, l.To, "played to the end, not left")
-		assert.InDelta(t, 25, l.Heard, 1.5)
-	})
-}
+			require.NoError(t, g.p.Seek(g.ctx, 22, false))
+			assert.Equal(t, 1, g.after(t, 5*time.Second).Index, "before it, the outro is skipped again")
+		}},
+		{name: "seeking to the start is a restart and skips the intro again", spans: []Span{{Start: 0, End: 10}}, check: func(t *testing.T, g *cutRig) {
+			g.after(t, 3*time.Second)
+			require.NoError(t, g.p.Seek(g.ctx, 0, false))
+			assert.InDelta(t, 11, g.after(t, time.Second).Position, 1.5)
+		}},
+		{name: "most of a track is never cut", spans: []Span{{Start: 0, End: 30}}, check: func(t *testing.T, g *cutRig) {
+			assert.InDelta(t, 3, g.after(t, 3*time.Second).Position, 1)
+		}},
+		{name: "nothing is cut or asked while off", off: true, spans: []Span{{Start: 0, End: 10}}, check: func(t *testing.T, g *cutRig) {
+			assert.InDelta(t, 3, g.after(t, 3*time.Second).Position, 1)
+			g.mu.Lock()
+			assert.Empty(t, g.asked)
+			g.mu.Unlock()
 
-func TestAPlaceSoughtInsideAPartIsLeftAlone(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		g := newCutRig(t, true, Span{Start: 25, End: 40})
-		g.after(t, time.Second)
-		require.NoError(t, g.p.Seek(g.ctx, 30, false))
-		st := g.after(t, 3*time.Second)
-		assert.Equal(t, 0, st.Index)
-		assert.InDelta(t, 33, st.Position, 1)
+			o := DefaultOptions()
+			o.SkipOfftopic = true
+			require.NoError(t, g.p.Configure(g.ctx, o))
+			assert.InDelta(t, 11, g.after(t, time.Second).Position, 1.5, "turned on, it applies to the playing track")
 
-		require.NoError(t, g.p.Seek(g.ctx, 22, false))
-		assert.Equal(t, 1, g.after(t, 5*time.Second).Index, "before it, the outro is skipped again")
-	})
-}
-
-func TestSeekingToTheStartIsARestartAndSkipsTheIntroAgain(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		g := newCutRig(t, true, Span{Start: 0, End: 10})
-		g.after(t, 3*time.Second)
-		require.NoError(t, g.p.Seek(g.ctx, 0, false))
-		assert.InDelta(t, 11, g.after(t, time.Second).Position, 1.5)
-	})
-}
-
-func TestNothingIsAskedWhileCasting(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		g := newCutRig(t, true)
-		g.after(t, time.Second)
-		g.mu.Lock()
-		g.asked = nil
-		g.mu.Unlock()
-		require.NoError(t, g.p.SetRemote(g.ctx, &fakeRemote{}, true))
-		require.NoError(t, g.p.Play(g.ctx, []source.Track{{Library: "l", ID: "b", Title: "b", Duration: 40}}, 0, Origin{Kind: "adhoc"}))
-		g.after(t, time.Second)
-		g.mu.Lock()
-		defer g.mu.Unlock()
-		assert.Empty(t, g.asked)
-	})
-}
-
-func TestMostOfATrackIsNeverCut(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		g := newCutRig(t, true, Span{Start: 0, End: 30})
-		assert.InDelta(t, 3, g.after(t, 3*time.Second).Position, 1)
-	})
-}
-
-func TestNothingIsAskedOrCutWhileOff(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		g := newCutRig(t, false, Span{Start: 0, End: 10})
-		assert.InDelta(t, 3, g.after(t, 3*time.Second).Position, 1)
-		g.mu.Lock()
-		assert.Empty(t, g.asked)
-		g.mu.Unlock()
-
-		o := DefaultOptions()
-		o.SkipOfftopic = true
-		require.NoError(t, g.p.Configure(g.ctx, o))
-		assert.InDelta(t, 11, g.after(t, time.Second).Position, 1.5, "turned on, it applies to the playing track")
-
-		o.SkipOfftopic = false
-		require.NoError(t, g.p.Configure(g.ctx, o))
-	})
+			o.SkipOfftopic = false
+			require.NoError(t, g.p.Configure(g.ctx, o))
+		}},
+		{name: "nothing is asked while casting", check: func(t *testing.T, g *cutRig) {
+			g.after(t, time.Second)
+			g.mu.Lock()
+			g.asked = nil
+			g.mu.Unlock()
+			require.NoError(t, g.p.SetRemote(g.ctx, &fakeRemote{}, true))
+			require.NoError(t, g.p.Play(g.ctx, []source.Track{{Library: "l", ID: "b", Title: "b", Duration: 40}}, 0, Origin{Kind: "adhoc"}))
+			g.after(t, time.Second)
+			g.mu.Lock()
+			defer g.mu.Unlock()
+			assert.Empty(t, g.asked)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) { tc.check(t, newCutRig(t, !tc.off, tc.spans...)) })
+		})
+	}
 }
 
 // Runs real mpv (null output). Skipping the next track's intro must not cut
@@ -266,32 +252,35 @@ func (g *cutRig) startedAt(t *testing.T, pos float64) {
 	require.NoError(t, g.p.do(g.ctx, func(context.Context) error { g.p.startAt = pos; return nil }))
 }
 
-func TestPreviousLeavesATrackWhoseIntroWasSkipped(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		g := newCutRig(t, true, Span{Start: 0, End: 10})
-		require.NoError(t, g.p.Play(g.ctx, []source.Track{{Library: "l", ID: "b", Title: "b", Duration: 40}, {Library: "l", ID: "a", Title: "a", Duration: 40}}, 1, Origin{Kind: "adhoc"}))
-		assert.Equal(t, 1, g.after(t, 5*time.Second).Index)
+func TestPreviousAroundASkippedIntro(t *testing.T) {
+	for name, check := range map[string]func(t *testing.T, g *cutRig){
+		"leaves a track whose intro was skipped": func(t *testing.T, g *cutRig) {
+			assert.Equal(t, 1, g.after(t, 5*time.Second).Index)
 
-		require.NoError(t, g.p.Previous(g.ctx))
-		st := g.after(t, 400*time.Millisecond)
-		require.Equal(t, 1, st.Index, "well into the music, the first press restarts")
-		require.NoError(t, g.p.Previous(g.ctx))
-		assert.Equal(t, 0, g.after(t, time.Second).Index, "the second goes back")
-	})
-}
+			require.NoError(t, g.p.Previous(g.ctx))
+			st := g.after(t, 400*time.Millisecond)
+			require.Equal(t, 1, st.Index, "well into the music, the first press restarts")
+			require.NoError(t, g.p.Previous(g.ctx))
+			assert.Equal(t, 0, g.after(t, time.Second).Index, "the second goes back")
+		},
+		"restarts a track sought back into it": func(t *testing.T, g *cutRig) {
+			g.after(t, time.Second)
+			g.startedAt(t, 10)
+			require.NoError(t, g.p.Seek(g.ctx, 5, false))
+			g.after(t, time.Second)
 
-func TestPreviousRestartsATrackSoughtBackIntoItsSkippedIntro(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		g := newCutRig(t, true, Span{Start: 0, End: 10})
-		require.NoError(t, g.p.Play(g.ctx, []source.Track{{Library: "l", ID: "b", Title: "b", Duration: 40}, {Library: "l", ID: "a", Title: "a", Duration: 40}}, 1, Origin{Kind: "adhoc"}))
-		g.after(t, time.Second)
-		g.startedAt(t, 10)
-		require.NoError(t, g.p.Seek(g.ctx, 5, false))
-		g.after(t, time.Second)
-
-		require.NoError(t, g.p.Previous(g.ctx))
-		assert.Equal(t, 1, g.after(t, time.Second).Index)
-	})
+			require.NoError(t, g.p.Previous(g.ctx))
+			assert.Equal(t, 1, g.after(t, time.Second).Index)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				g := newCutRig(t, true, Span{Start: 0, End: 10})
+				require.NoError(t, g.p.Play(g.ctx, []source.Track{{Library: "l", ID: "b", Title: "b", Duration: 40}, {Library: "l", ID: "a", Title: "a", Duration: 40}}, 1, Origin{Kind: "adhoc"}))
+				check(t, g)
+			})
+		})
+	}
 }
 
 // A restart lands after the intro, not at 0, and is a new listen all the same.

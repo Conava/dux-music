@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
@@ -29,15 +30,46 @@ func TestAnOlderHistoryTakesArtistChoicesAndKeepsThemWhenCleared(t *testing.T) {
 	require.NoError(s, h.KeepRecommended(ctx, h.Generation(), []Recommended{{Day: 20260301, Shelf: "discover", Items: []byte("{}")}}, 0))
 	require.NoError(s, h.KeepSimilarList(ctx, h.Generation(), SimilarList{Source: "tracks", Library: "l", Seed: "t", At: 9, Items: []byte("[]")}))
 
+	s.Step("what was kept is read back")
+	require.NoError(s, h.KeepRecommended(ctx, h.Generation(), []Recommended{{Day: 20260302, Shelf: "mixes", Items: []byte("[1]")}}, 20260302))
+	shelves, err := h.Recommended(ctx, 20260301)
+	require.NoError(s, err)
+	assert.Equal(s, []Recommended{{Day: 20260302, Shelf: "mixes", Items: []byte("[1]")}}, shelves, "older days are dropped")
+	lists, err := h.SimilarLists(ctx, time.Unix(9, 0))
+	require.NoError(s, err)
+	assert.Equal(s, []SimilarList{{Source: "tracks", Library: "l", Seed: "t", At: 9, Items: []byte("[]")}}, lists)
+	require.NoError(s, h.NoteRequests(ctx, 20260301, 4, []string{"radio"}))
+	require.NoError(s, h.NoteRequests(ctx, 20260302, 2, []string{"radio", "similar"}))
+	n, failed, err := h.Requests(ctx, 20260302)
+	require.NoError(s, err)
+	assert.Equal(s, 2, n)
+	assert.Equal(s, []string{"radio", "similar"}, failed)
+	n, _, err = h.Requests(ctx, 20260301)
+	require.NoError(s, err)
+	assert.Zero(s, n, "the days before are dropped")
+	yes := true
+	require.NoError(s, h.React(ctx, ipc.Reaction{Library: "l", Kind: "track", ID: "t", Favorite: &yes}))
+	reactions, err := h.Reactions(ctx)
+	require.NoError(s, err)
+	require.Len(s, reactions, 1)
+	assert.Equal(s, []any{"l", "track", "t", "favorite", 1}, []any{reactions[0].Library, reactions[0].Kind, reactions[0].ID, reactions[0].What, reactions[0].Value})
+	require.NoError(s, h.Suggested(ctx, []Suggestion{suggestion("a", at(2), inRow(1))}))
+	require.NoError(s, h.Suggested(ctx, []Suggestion{suggestion("a", wasPlayed)}))
+	days, err := h.SuggestionDays(ctx)
+	require.NoError(s, err)
+	require.Len(s, days, 1)
+	assert.Equal(s, SuggestionDay{Day: suggestionDay(h.Now(), 0), Shelf: "discover", Library: "yt", Kind: "track", ID: "a", ArtistID: "UCa", Artist: "Artist a",
+		Shown: true, Played: true, Row: 1}, days[0])
+
 	s.Step("deleting the history deletes what was made of it, not the choice")
 	before := h.Generation()
 	require.NoError(s, h.Clear(ctx))
 	require.ErrorIs(s, h.KeepRecommended(ctx, before, []Recommended{{Day: 20260301, Shelf: "discover", Items: []byte("{}")}}, 0), ErrCleared)
 	require.ErrorIs(s, h.KeepSimilarList(ctx, before, SimilarList{Source: "tracks", Seed: "t", At: 9, Items: []byte("[]")}), ErrCleared)
-	shelves, err := h.Recommended(ctx, 0)
+	shelves, err = h.Recommended(ctx, 0)
 	require.NoError(s, err)
 	assert.Empty(s, shelves)
-	lists, err := h.SimilarLists(ctx, time.Unix(0, 0))
+	lists, err = h.SimilarLists(ctx, time.Unix(0, 0))
 	require.NoError(s, err)
 	assert.Empty(s, lists)
 	require.NoError(s, h.Close())

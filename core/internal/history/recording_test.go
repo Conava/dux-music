@@ -59,69 +59,65 @@ func TestWhatIsSwitchedOffIsNotStored(t *testing.T) {
 	}
 }
 
-// A track that played while the history was off doesn't appear when it is
-// turned on before the track ends.
-func TestAListenBegunWhileOffStaysOut(t *testing.T) {
+// What was switched off when it happened stays out, and taking something back
+// works whatever the switches say now.
+func TestASwitchTurnedOffAndOn(t *testing.T) {
 	ctx := context.Background()
-	s := recordStore(t)
-	on := false
-	s.Recording = func() (bool, bool) { return on, on }
-	running := player.Listen{Seq: 7, Track: trackA, Start: testNow - 200, Heard: 100, Duration: 200, Counted: true}
-	_, err := s.Record(ctx, running)
-	require.NoError(t, err)
+	t.Run("a listen begun while off stays out", func(t *testing.T) {
+		s := recordStore(t)
+		on := false
+		s.Recording = func() (bool, bool) { return on, on }
+		running := player.Listen{Seq: 7, Track: trackA, Start: testNow - 200, Heard: 100, Duration: 200, Counted: true}
+		_, err := s.Record(ctx, running)
+		require.NoError(t, err)
 
-	on = true
-	running.Heard, running.End = 180, player.EndPlayed
-	stored, err := s.Record(ctx, running)
-	require.NoError(t, err)
-	assert.False(t, stored)
-	assert.Zero(t, tables(t, s)["listens"])
-}
+		on = true
+		running.Heard, running.End = 180, player.EndPlayed
+		stored, err := s.Record(ctx, running)
+		require.NoError(t, err)
+		assert.False(t, stored)
+		assert.Zero(t, tables(t, s)["listens"])
+	})
+	t.Run("undo still removes what was stored", func(t *testing.T) {
+		s := recordStore(t)
+		turned := player.TurnedDown{Track: trackA, Told: time.Now()}
+		require.NoError(t, s.TurnedDown(ctx, turned))
+		removed := ipc.PlaylistChange{Tracks: []source.Ref{{Library: "l", ID: "a"}}}
+		require.NoError(t, s.PlaylistEdited(ctx, removed))
 
-// Undo after the switch went off still removes what was stored.
-func TestUndoWorksWhileOff(t *testing.T) {
-	ctx := context.Background()
-	s := recordStore(t)
-	turned := player.TurnedDown{Track: trackA, Told: time.Now()}
-	require.NoError(t, s.TurnedDown(ctx, turned))
-	removed := ipc.PlaylistChange{Tracks: []source.Ref{{Library: "l", ID: "a"}}}
-	require.NoError(t, s.PlaylistEdited(ctx, removed))
+		s.Recording = func() (bool, bool) { return false, false }
+		turned.Undone = true
+		require.NoError(t, s.TurnedDown(ctx, turned))
+		removed.Undo = true
+		require.NoError(t, s.PlaylistEdited(ctx, removed))
 
-	s.Recording = func() (bool, bool) { return false, false }
-	turned.Undone = true
-	require.NoError(t, s.TurnedDown(ctx, turned))
-	removed.Undo = true
-	require.NoError(t, s.PlaylistEdited(ctx, removed))
+		assert.Zero(t, tables(t, s)["reactions"])
+		var n int
+		require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM suggestions").Scan(&n))
+		assert.Zero(t, n)
+	})
+	t.Run("undo of what was not stored takes nothing", func(t *testing.T) {
+		s := recordStore(t)
+		turned := player.TurnedDown{Track: trackA, Told: time.Now()}
+		removed := ipc.PlaylistChange{Tracks: []source.Ref{{Library: "l", ID: "a"}}}
+		require.NoError(t, s.TurnedDown(ctx, turned))
+		require.NoError(t, s.PlaylistEdited(ctx, removed))
 
-	assert.Zero(t, tables(t, s)["reactions"])
-	var n int
-	require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM suggestions").Scan(&n))
-	assert.Zero(t, n)
-}
+		on := false
+		s.Recording = func() (bool, bool) { return on, on }
+		require.NoError(t, s.TurnedDown(ctx, turned))
+		require.NoError(t, s.PlaylistEdited(ctx, removed))
+		on = true
+		undone, undo := turned, removed
+		undone.Undone, undo.Undo = true, true
+		require.NoError(t, s.TurnedDown(ctx, undone))
+		require.NoError(t, s.PlaylistEdited(ctx, undo))
 
-// Undo of something that wasn't stored leaves what was stored before.
-func TestUndoOfWhatWasNotStoredTakesNothing(t *testing.T) {
-	ctx := context.Background()
-	s := recordStore(t)
-	turned := player.TurnedDown{Track: trackA, Told: time.Now()}
-	removed := ipc.PlaylistChange{Tracks: []source.Ref{{Library: "l", ID: "a"}}}
-	require.NoError(t, s.TurnedDown(ctx, turned))
-	require.NoError(t, s.PlaylistEdited(ctx, removed))
+		assert.Equal(t, 1, tables(t, s)["reactions"])
+		assert.Equal(t, []string{"1"}, lines(t, s, "SELECT sum(rejected) FROM suggestions"))
 
-	on := false
-	s.Recording = func() (bool, bool) { return on, on }
-	require.NoError(t, s.TurnedDown(ctx, turned))
-	require.NoError(t, s.PlaylistEdited(ctx, removed))
-	on = true
-	undone, undo := turned, removed
-	undone.Undone, undo.Undo = true, true
-	require.NoError(t, s.TurnedDown(ctx, undone))
-	require.NoError(t, s.PlaylistEdited(ctx, undo))
-
-	assert.Equal(t, 1, tables(t, s)["reactions"])
-	assert.Equal(t, []string{"1"}, lines(t, s, "SELECT sum(rejected) FROM suggestions"))
-
-	require.NoError(t, s.TurnedDown(ctx, undone))
-	require.NoError(t, s.PlaylistEdited(ctx, undo))
-	assert.Zero(t, tables(t, s)["reactions"], "the stored one can still be undone")
+		require.NoError(t, s.TurnedDown(ctx, undone))
+		require.NoError(t, s.PlaylistEdited(ctx, undo))
+		assert.Zero(t, tables(t, s)["reactions"], "the stored one can still be undone")
+	})
 }

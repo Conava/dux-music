@@ -136,27 +136,17 @@ func TestASkipIsNoPlay(t *testing.T) {
 	var after int
 	require.NoError(t, s.db.QueryRowContext(ctx, strings.Replace(serverQuery(source.ItemTrack), "c.track_id, c.count, c.last, ", "", 1), "l").Scan(&after))
 	assert.Zero(t, after)
-}
 
-// The newest snapshot of a track is the one shown, and its plays go with it to
-// another album.
-func TestATrackKeepsItsNewestSnapshot(t *testing.T) {
-	ctx := context.Background()
-	s := recordStore(t)
-	require.NoError(t, record(ctx, s, ended(1, trackA, testNow-100, 200, player.EndPlayed)))
-	retagged := trackA
-	retagged.Title, retagged.AlbumID, retagged.PlayCount = "A", "B", 7
-	require.NoError(t, record(ctx, s, ended(2, retagged, testNow-50, 5, player.EndNext)))
-
-	list, err := s.List(ctx, 10, 0)
+	// only a play from before listening time was kept counts as its length
+	s = recordStore(t)
+	// still running: nothing heard is known yet
+	require.NoError(t, record(ctx, s, ended(1, trackA, testNow-10, 150, "")))
+	_, err = s.db.ExecContext(ctx, "INSERT INTO listens (id, track, counted, flags) VALUES (?, 1, 1, 0)", firstID(testNow-20))
 	require.NoError(t, err)
-	require.Len(t, list, 1)
-	assert.Equal(t, "A", list[0].Track.Title)
-	assert.Zero(t, list[0].Track.PlayCount)
-	albums := []source.Album{{Library: "l", ID: "A"}, {Library: "l", ID: "B"}}
-	s.Annotate(albums)
-	assert.Equal(t, 0, albums[0].PlayCount)
-	assert.Equal(t, 1, albums[1].PlayCount)
+	stats, err = s.Stats(ctx, 1)
+	require.NoError(t, err)
+	assert.Equal(t, int64(200), stats.Listened)
+	assert.Equal(t, 2, stats.Plays)
 }
 
 func TestClearAndPruneLeaveNothingBehind(t *testing.T) {
@@ -334,8 +324,8 @@ func TestImport(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// The same track arrives with and without its album: what is known stays, and
-// a real change wins.
+// The newest snapshot of a track is the one shown. The same track arrives with
+// and without its album: what is known stays, and a real change wins.
 func TestAPoorerSnapshotTakesNothingAway(t *testing.T) {
 	ctx := context.Background()
 	full := source.Track{Library: "l", ID: "a", Title: "a", AlbumID: "A", Album: "Alpha", AlbumArtist: "Ann", Artist: "Ann", ArtistID: "ann",
@@ -356,6 +346,21 @@ func TestAPoorerSnapshotTakesNothingAway(t *testing.T) {
 	// albums only their names tell apart
 	one := source.Track{Library: "l", ID: "a", Title: "a", Album: "One", AlbumArtist: "Ann", CoverID: "c1", Year: 2001, Duration: 200}
 	two := source.Track{Library: "l", ID: "a", Title: "a", Album: "Two", Duration: 200}
+	t.Run("the newest is shown, a server's count isn't kept", func(t *testing.T) {
+		s := recordStore(t)
+		require.NoError(t, record(ctx, s, ended(1, trackA, testNow-100, 200, player.EndPlayed)))
+		retagged := trackA
+		retagged.Title, retagged.AlbumID, retagged.PlayCount = "A", "B", 7
+		require.NoError(t, record(ctx, s, ended(2, retagged, testNow-50, 5, player.EndNext)))
+		list, err := s.List(ctx, 10, 0)
+		require.NoError(t, err)
+		require.Len(t, list, 1)
+		assert.Equal(t, "A", list[0].Track.Title)
+		assert.Zero(t, list[0].Track.PlayCount)
+		albums := []source.Album{{Library: "l", ID: "A"}, {Library: "l", ID: "B"}}
+		s.Annotate(albums)
+		assert.Equal(t, []int{0, 1}, []int{albums[0].PlayCount, albums[1].PlayCount}, "its plays go with it")
+	})
 	t.Run("another album without ids takes nothing of the first", func(t *testing.T) {
 		s := recordStore(t)
 		require.NoError(t, record(ctx, s, ended(1, one, testNow-20, 200, player.EndPlayed)))
@@ -418,152 +423,6 @@ func TestAFailedWriteIsRepeatable(t *testing.T) {
 	assert.Equal(t, []string{"a 1800000000 0 counted=1 heard=150 0-150/200 began=1 ended=1 flags=0 off=0 src=?"}, rows(t, s))
 }
 
-func TestOnlyPlaysFromBeforeListeningTimeCountAsTheirLength(t *testing.T) {
-	ctx := context.Background()
-	s := recordStore(t)
-	// still running: nothing heard is known yet
-	require.NoError(t, record(ctx, s, ended(1, trackA, testNow-10, 150, "")))
-	_, err := s.db.ExecContext(ctx, "INSERT INTO listens (id, track, counted, flags) VALUES (?, 1, 1, 0)", firstID(testNow-20))
-	require.NoError(t, err)
-	stats, err := s.Stats(ctx, 1)
-	require.NoError(t, err)
-	assert.Equal(t, int64(200), stats.Listened)
-	assert.Equal(t, 2, stats.Plays)
-}
-
-func imported(id string, at int64, heard float64) Imported {
-	return Imported{Track: source.Track{Library: "yt", ID: id, Duration: 100}, StartedAt: at, Heard: heard}
-}
-
-func TestAnImportOfManyChunks(t *testing.T) {
-	ctx := context.Background()
-	s := recordStore(t)
-	var listens []Imported
-	var marks []ImportedMark
-	for i := range 2*importChunk + 1 {
-		listens = append(listens, imported(fmt.Sprint(i%10), testNow-int64(i), 60))
-		marks = append(marks, ImportedMark{At: testNow, Library: "yt", Kind: "track", ID: fmt.Sprint(i)})
-	}
-	added, err := s.Import(ctx, listens, marks)
-	require.NoError(t, err)
-	assert.Equal(t, len(listens), added)
-	assert.Equal(t, len(listens), tables(t, s)["listens"])
-	assert.Equal(t, len(marks), tables(t, s)["reactions"])
-	shown := []source.Track{{Library: "yt", ID: "0"}}
-	s.Annotate(shown)
-	assert.Equal(t, importChunk/5+1, shown[0].PlayCount)
-}
-
-// Deleting the history ends an import under way: it doesn't bring rows back.
-func TestClearStopsAnImport(t *testing.T) {
-	ctx := context.Background()
-	s := recordStore(t)
-	s.writing.Lock()
-	cleared := s.cleared
-	s.writing.Unlock()
-	require.NoError(t, s.Clear(ctx))
-	ran := false
-	err := s.importTx(ctx, cleared, func(*sql.Tx) (func(), error) { ran = true; return func() {}, nil })
-	assert.Error(t, err)
-	assert.False(t, ran)
-}
-
-// Sources with day-only dates put many listens into one second.
-func TestOneSecondHoldsAThousandListens(t *testing.T) {
-	ctx := context.Background()
-	s := recordStore(t)
-	listens := []Imported{imported("after", testNow+1, 60)}
-	for i := range perSecond + 2 {
-		listens = append(listens, imported(fmt.Sprint(i), testNow, 60))
-	}
-	added, err := s.Import(ctx, listens, nil)
-	require.NoError(t, err)
-	assert.Equal(t, perSecond+1, added, "the rest of the full second is left out")
-	require.NoError(t, record(ctx, s, ended(1, trackA, testNow, 150, player.EndPlayed)))
-	assert.Equal(t, perSecond+1, tables(t, s)["listens"], "as is a listen of our own there")
-
-	// a free id within the second is used, not the next second's
-	s = recordStore(t)
-	_, err = s.db.ExecContext(ctx, "INSERT INTO listens (id, track, counted, flags) VALUES (?, 1, 1, 0)", firstID(testNow)+perSecond-1)
-	require.NoError(t, err)
-	require.NoError(t, record(ctx, s, ended(1, trackA, testNow, 150, player.EndPlayed)))
-	assert.Contains(t, rows(t, s)[0], fmt.Sprintf("a %d 0 ", testNow))
-}
-
-func TestOddNumbersDontStopAnImport(t *testing.T) {
-	ctx := context.Background()
-	s := recordStore(t)
-	with := func(id string, change func(*Imported)) Imported {
-		l := imported(id, testNow, 300)
-		change(&l)
-		return l
-	}
-	added, err := s.Import(ctx, []Imported{
-		with("inf", func(l *Imported) { l.Track.Duration = math.Inf(1) }),
-		with("nan", func(l *Imported) { l.Track.Duration = math.NaN() }),
-		with("huge", func(l *Imported) { l.Track.Duration = 1e300 }),
-		with("gain", func(l *Imported) { gain := math.NaN(); l.Track.ReplayGain = &source.ReplayGain{Track: &gain} }),
-		with("heard", func(l *Imported) { l.Heard = math.NaN() }),
-		imported("ok", testNow, 60),
-	}, []ImportedMark{{At: math.MaxInt64, Library: "yt", Kind: "track", ID: "ok"}})
-	require.NoError(t, err)
-	assert.Equal(t, 4, added)
-	var durations int
-	require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(duration) FROM listens").Scan(&durations))
-	assert.Equal(t, 1, durations)
-	assert.Zero(t, tables(t, s)["reactions"])
-}
-
-// An app may have stored the time of a mark as local time once and as UTC
-// later.
-func TestImportedMarksWithinADayAreOne(t *testing.T) {
-	ctx := context.Background()
-	s := recordStore(t)
-	told := 0
-	s.Announce(func(string, any) { told++ })
-	yes := true
-	require.NoError(t, s.React(ctx, ipc.Reaction{Library: "yt", Kind: "track", ID: "a", Favorite: &yes}))
-	mark := func(at int64) int {
-		_, err := s.Import(ctx, nil, []ImportedMark{{At: at, Library: "yt", Kind: "track", ID: "a"}})
-		require.NoError(t, err)
-		return tables(t, s)["reactions"]
-	}
-	assert.Equal(t, 2, mark(testNow), "our own mark is another one")
-	assert.Equal(t, 2, mark(testNow+2*3600))
-	assert.Equal(t, 2, mark(testNow-24*3600))
-	assert.Equal(t, 1, told, "nothing added, nothing told")
-	assert.Equal(t, 3, mark(testNow+24*3600+1))
-}
-
-// An import is stored in chunks: an error keeps those before it, and the rest
-// comes with the next try.
-func TestAFailedImportKeepsItsEarlierChunks(t *testing.T) {
-	ctx := context.Background()
-	s := recordStore(t)
-	told := 0
-	s.Announce(func(string, any) { told++ })
-	var listens []Imported
-	for i := range importChunk + 1 {
-		listens = append(listens, imported("a", testNow-int64(i), 60))
-	}
-	// the oldest, stored last
-	listens[importChunk].Heard = 99
-	_, err := s.db.ExecContext(ctx, "CREATE TRIGGER broken BEFORE INSERT ON listens WHEN NEW.heard = 99 BEGIN SELECT RAISE(ABORT, 'broken'); END")
-	require.NoError(t, err)
-
-	added, err := s.Import(ctx, listens, nil)
-	assert.Error(t, err)
-	assert.Equal(t, importChunk, added)
-	assert.Equal(t, importChunk, tables(t, s)["listens"])
-	assert.Equal(t, 1, told)
-
-	_, err = s.db.ExecContext(ctx, "DROP TRIGGER broken")
-	require.NoError(t, err)
-	added, err = s.Import(ctx, listens, nil)
-	require.NoError(t, err)
-	assert.Equal(t, 1, added)
-}
-
 // What was told before the history was deleted, and only now gets written,
 // stays deleted.
 func TestAListenToldBeforeAClearIsNotStored(t *testing.T) {
@@ -592,4 +451,123 @@ func TestAListenToldBeforeAClearIsNotStored(t *testing.T) {
 	later.Told = time.Now()
 	require.NoError(t, record(ctx, s, later))
 	assert.Len(t, rows(t, s), 1)
+}
+
+func imported(id string, at int64, heard float64) Imported {
+	return Imported{Track: source.Track{Library: "yt", ID: id, Duration: 100}, StartedAt: at, Heard: heard}
+}
+
+func TestWhatAnImportIsHeldTo(t *testing.T) {
+	ctx := context.Background()
+	t.Run("many chunks", func(t *testing.T) {
+		s := recordStore(t)
+		var listens []Imported
+		var marks []ImportedMark
+		for i := range 2*importChunk + 1 {
+			listens = append(listens, imported(fmt.Sprint(i%10), testNow-int64(i), 60))
+			marks = append(marks, ImportedMark{At: testNow, Library: "yt", Kind: "track", ID: fmt.Sprint(i)})
+		}
+		added, err := s.Import(ctx, listens, marks)
+		require.NoError(t, err)
+		assert.Equal(t, len(listens), added)
+		assert.Equal(t, len(listens), tables(t, s)["listens"])
+		assert.Equal(t, len(marks), tables(t, s)["reactions"])
+		shown := []source.Track{{Library: "yt", ID: "0"}}
+		s.Annotate(shown)
+		assert.Equal(t, importChunk/5+1, shown[0].PlayCount)
+	})
+	t.Run("deleting the history ends it", func(t *testing.T) {
+		s := recordStore(t)
+		s.writing.Lock()
+		cleared := s.cleared
+		s.writing.Unlock()
+		require.NoError(t, s.Clear(ctx))
+		ran := false
+		err := s.importTx(ctx, cleared, func(*sql.Tx) (func(), error) { ran = true; return func() {}, nil })
+		assert.Error(t, err)
+		assert.False(t, ran)
+	})
+	t.Run("odd numbers", func(t *testing.T) {
+		s := recordStore(t)
+		with := func(id string, change func(*Imported)) Imported {
+			l := imported(id, testNow, 300)
+			change(&l)
+			return l
+		}
+		added, err := s.Import(ctx, []Imported{
+			with("inf", func(l *Imported) { l.Track.Duration = math.Inf(1) }),
+			with("nan", func(l *Imported) { l.Track.Duration = math.NaN() }),
+			with("huge", func(l *Imported) { l.Track.Duration = 1e300 }),
+			with("gain", func(l *Imported) { gain := math.NaN(); l.Track.ReplayGain = &source.ReplayGain{Track: &gain} }),
+			with("heard", func(l *Imported) { l.Heard = math.NaN() }),
+			imported("ok", testNow, 60),
+		}, []ImportedMark{{At: math.MaxInt64, Library: "yt", Kind: "track", ID: "ok"}})
+		require.NoError(t, err)
+		assert.Equal(t, 4, added)
+		var durations int
+		require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(duration) FROM listens").Scan(&durations))
+		assert.Equal(t, 1, durations)
+		assert.Zero(t, tables(t, s)["reactions"])
+	})
+	t.Run("a full second", func(t *testing.T) {
+		s := recordStore(t)
+		listens := []Imported{imported("after", testNow+1, 60)}
+		for i := range perSecond + 2 {
+			listens = append(listens, imported(fmt.Sprint(i), testNow, 60))
+		}
+		added, err := s.Import(ctx, listens, nil)
+		require.NoError(t, err)
+		assert.Equal(t, perSecond+1, added, "the rest of the full second is left out")
+		require.NoError(t, record(ctx, s, ended(1, trackA, testNow, 150, player.EndPlayed)))
+		assert.Equal(t, perSecond+1, tables(t, s)["listens"], "as is a listen of our own there")
+
+		// a free id within the second is used, not the next second's
+		s = recordStore(t)
+		_, err = s.db.ExecContext(ctx, "INSERT INTO listens (id, track, counted, flags) VALUES (?, 1, 1, 0)", firstID(testNow)+perSecond-1)
+		require.NoError(t, err)
+		require.NoError(t, record(ctx, s, ended(1, trackA, testNow, 150, player.EndPlayed)))
+		assert.Contains(t, rows(t, s)[0], fmt.Sprintf("a %d 0 ", testNow))
+	})
+	t.Run("marks within a day are one", func(t *testing.T) {
+		s := recordStore(t)
+		told := 0
+		s.Announce(func(string, any) { told++ })
+		yes := true
+		require.NoError(t, s.React(ctx, ipc.Reaction{Library: "yt", Kind: "track", ID: "a", Favorite: &yes}))
+		mark := func(at int64) int {
+			_, err := s.Import(ctx, nil, []ImportedMark{{At: at, Library: "yt", Kind: "track", ID: "a"}})
+			require.NoError(t, err)
+			return tables(t, s)["reactions"]
+		}
+		assert.Equal(t, 2, mark(testNow), "our own mark is another one")
+		assert.Equal(t, 2, mark(testNow+2*3600))
+		assert.Equal(t, 2, mark(testNow-24*3600))
+		assert.Equal(t, 1, told, "nothing added, nothing told")
+		assert.Equal(t, 3, mark(testNow+24*3600+1))
+	})
+	t.Run("a failure keeps the earlier chunks", func(t *testing.T) {
+		s := recordStore(t)
+		told := 0
+		s.Announce(func(string, any) { told++ })
+		var listens []Imported
+		for i := range importChunk + 1 {
+			listens = append(listens, imported("a", testNow-int64(i), 60))
+		}
+		// the oldest, stored last
+		listens[importChunk].Heard = 99
+		_, err := s.db.ExecContext(ctx, "CREATE TRIGGER broken BEFORE INSERT ON listens WHEN NEW.heard = 99 BEGIN SELECT RAISE(ABORT, 'broken'); END")
+		require.NoError(t, err)
+
+		added, err := s.Import(ctx, listens, nil)
+		assert.Error(t, err)
+		assert.Equal(t, importChunk, added)
+		assert.Equal(t, importChunk, tables(t, s)["listens"])
+		assert.Equal(t, 1, told)
+
+		_, err = s.db.ExecContext(ctx, "DROP TRIGGER broken")
+		require.NoError(t, err)
+		added, err = s.Import(ctx, listens, nil)
+		require.NoError(t, err)
+		assert.Equal(t, 1, added)
+	})
 }

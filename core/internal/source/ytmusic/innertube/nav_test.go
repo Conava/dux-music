@@ -25,11 +25,14 @@ func TestNode(t *testing.T) {
 	assert.Equal(t, 1, n.First("key").Int(), "sorted key order visits deep before k")
 	assert.Equal(t, 3, n.Get("a").First("n").Int())
 	assert.NotPanics(t, func() { n.Get(1.5, nil, true) })
-}
+	assert.Equal(t, []string{"a", "deep", "k", "runs", "s", "t"}, n.Keys())
+	assert.Nil(t, n.Get("s").Keys())
+	_, err = ParseNode([]byte("{"))
+	assert.Error(t, err)
 
-func TestFindDepthCap(t *testing.T) {
+	// what is nested too deeply is not searched
 	deep := strings.Repeat(`{"x":`, 5000) + `{"key":1}` + strings.Repeat(`}`, 5000)
-	n, err := ParseNode([]byte(deep))
+	n, err = ParseNode([]byte(deep))
 	assert.NoError(t, err)
 	assert.Empty(t, n.Find("key"))
 }

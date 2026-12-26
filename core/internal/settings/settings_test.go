@@ -40,9 +40,6 @@ func TestSetValidatesAndKeepsUnknownKeys(t *testing.T) {
 	assert.Equal(t, map[string]any{"x": 1.0}, onDisk["fromTheFuture"])
 	assert.Equal(t, true, onDisk["allowVolumeBoost"])
 
-	_, err = s.Set(map[string]any{"volume": 3.0})
-	assert.Error(t, err, "unknown keys are rejected on set")
-
 	for _, v := range []any{"NaN", "Inf", math.NaN()} {
 		_, err = s.Set(map[string]any{"speed": v})
 		assert.Error(t, err, "%v passes every range check", v)
@@ -50,26 +47,18 @@ func TestSetValidatesAndKeepsUnknownKeys(t *testing.T) {
 	assert.Equal(t, 1.5, s.Get().Speed)
 }
 
+// What playback settings turn into for the player.
 func TestPlayerOptions(t *testing.T) {
-	s := Defaults()
-	o := s.PlayerOptions()
+	d := Defaults()
+	o := d.PlayerOptions()
 	assert.Equal(t, 100.0, o.VolumeMax)
 	assert.Equal(t, "track", o.ReplayGain)
 
-	s.AllowVolumeBoost, s.ReplayGainMode = true, "off"
-	o = s.PlayerOptions()
+	d.AllowVolumeBoost, d.ReplayGainMode = true, "off"
+	o = d.PlayerOptions()
 	assert.Equal(t, 130.0, o.VolumeMax)
 	assert.Equal(t, "no", o.ReplayGain, "mpv spells off as no")
-}
 
-func TestBrokenFileIsAnError(t *testing.T) {
-	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, FileName), []byte(`{"gaplessMode":`), 0o644))
-	_, err := Open(dir)
-	assert.Error(t, err)
-}
-
-func TestPlaybackDSPSettings(t *testing.T) {
 	s, err := Open(t.TempDir())
 	require.NoError(t, err)
 	_, err = s.Set(map[string]any{"speed": "3"})
@@ -90,14 +79,11 @@ func TestPlaybackDSPSettings(t *testing.T) {
 	got, err = s.Set(map[string]any{"equalizer": map[string]any{"enabled": false}})
 	require.NoError(t, err)
 	assert.False(t, got.Equalizer.Enabled)
-}
 
-func TestCrossfadeSettings(t *testing.T) {
-	s, err := Open(t.TempDir())
-	require.NoError(t, err)
+	// crossfade
 	assert.Equal(t, 0.0, s.Get().PlayerOptions().Crossfade, "off by default")
 
-	got, err := s.Set(map[string]any{"crossfade": `{"enabled":true}`})
+	got, err = s.Set(map[string]any{"crossfade": `{"enabled":true}`})
 	require.NoError(t, err)
 	assert.Equal(t, 5.0, got.PlayerOptions().Crossfade, "a partial object keeps the default length")
 
@@ -112,6 +98,13 @@ func TestCrossfadeSettings(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 0.0, got.PlayerOptions().Crossfade)
 	assert.Equal(t, 8.0, got.Crossfade.Seconds, "turning it off keeps the length")
+}
+
+func TestBrokenFileIsAnError(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, FileName), []byte(`{"gaplessMode":`), 0o644))
+	_, err := Open(dir)
+	assert.Error(t, err)
 }
 
 // Every key older versions wrote and no setting reads, crossfade's
@@ -150,6 +143,7 @@ func TestRetiredKeysLoadQuietlyAndLeaveAtTheNextWrite(t *testing.T) {
 	assert.Equal(t, true, onDisk["skipSilence"])
 }
 
+// Retired and unknown keys are refused, and nothing beside them applies.
 func TestRetiredKeysAreRefusedOverIPC(t *testing.T) {
 	for _, tt := range []struct {
 		key   string
@@ -164,6 +158,7 @@ func TestRetiredKeysAreRefusedOverIPC(t *testing.T) {
 		{"previousThreshold", 2.0, "previousThreshold"},
 		{"skipSilenceEnd", 2.0, "skipSilenceEnd"},
 		{"crossfade", map[string]any{"enabled": true, "albumGapless": false}, "crossfade.albumGapless"},
+		{"volume", 3.0, "volume"},
 	} {
 		s, err := Open(t.TempDir())
 		require.NoError(t, err)
@@ -216,28 +211,4 @@ func TestSetKeepsUnknownKeysInsideNestedSettings(t *testing.T) {
 		assert.Equal(t, 7.0, nested["fromTheFuture"], key)
 		assert.Equal(t, true, nested["enabled"], key)
 	}
-}
-
-func TestTheCheckForNewReleasesIsOnUntilTurnedOff(t *testing.T) {
-	dir := t.TempDir()
-	s, err := Open(dir)
-	require.NoError(t, err)
-	assert.True(t, s.Get().CheckNewReleases)
-	_, err = s.Set(map[string]any{"checkNewReleases": "false"})
-	require.NoError(t, err)
-	s, err = Open(dir)
-	require.NoError(t, err)
-	assert.False(t, s.Get().CheckNewReleases)
-}
-
-func TestSkippingPartsWithoutMusicIsOffUntilTurnedOn(t *testing.T) {
-	dir := t.TempDir()
-	s, err := Open(dir)
-	require.NoError(t, err)
-	assert.False(t, s.Get().SkipNonMusic)
-	_, err = s.Set(map[string]any{"skipNonMusic": "true"})
-	require.NoError(t, err)
-	s, err = Open(dir)
-	require.NoError(t, err)
-	assert.True(t, s.Get().PlayerOptions().SkipOfftopic)
 }

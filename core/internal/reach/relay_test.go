@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 var song = bytes.Repeat([]byte("0123456789abcdef"), 1<<16)
@@ -109,32 +110,47 @@ func TestRelayGoesOnAtTheOtherAddressWhenTheNetworkChanges(t *testing.T) {
 	}
 }
 
-func TestPlainLibrariesStreamDirectly(t *testing.T) {
-	c := connect(t, Options{Primary: "http://127.0.0.1:1"})
-	u, err := c.Stream(t.Context(), "http://127.0.0.1:1/rest/stream", nil)
-	require.NoError(t, err)
-	assert.Equal(t, "http://127.0.0.1:1/rest/stream", u)
+func TestAStreamAddressHandedOutKeepsWorking(t *testing.T) {
+	s := testenv.NewSteps(t)
+	a, b := newFiles(t), newFiles(t)
+	o := Options{Primary: a.URL, Headers: http.Header{"X-Key": {"a"}}}
+	first := connect(t, o)
+	u, err := first.Stream(t.Context(), a.URL+"/rest/stream", nil)
+	require.NoError(s, err)
+	works := func() {
+		s.Helper()
+		resp, got := fetch(t, u, "")
+		assert.Equal(s, http.StatusOK, resp.StatusCode)
+		assert.Len(s, got, len(song))
+	}
+
+	s.Step("a settings change rebuilds the connection")
+	connect(t, o)
+	first.Close()
+	works()
+
+	s.Step("a config that is only being checked doesn't take over the relay")
+	// Built to check a config: never started.
+	trial, err := New(Options{Primary: b.URL, Headers: http.Header{"X-Key": {"w"}}, Key: "lib"})
+	require.NoError(s, err)
+	_, err = trial.Stream(t.Context(), b.URL+"/rest/stream", nil)
+	require.NoError(s, err)
+	b.Close()
+	works()
 }
 
-func TestAStreamHandedOutSurvivesASettingsChange(t *testing.T) {
-	s := newFiles(t)
-	o := Options{Primary: s.URL, Headers: http.Header{"X-Key": {"a"}}}
-	old := connect(t, o)
-	u, err := old.Stream(t.Context(), s.URL+"/rest/stream", nil)
-	require.NoError(t, err)
-	rebuilt := connect(t, o)
-	rebuilt.Start()
-	old.Close()
-	resp, _ := fetch(t, u, "")
-	assert.Equal(t, http.StatusOK, resp.StatusCode)
-}
-
-// A cast device fetches the stream itself: it can't use the loopback relay.
+// Only a connection that needs it goes through the relay, and a cast device
+// fetches the stream itself: it can't use the loopback one.
 func TestAStreamForAnotherDeviceNeverPointsAtThisOne(t *testing.T) {
+	direct := "http://127.0.0.1:1/rest/stream"
+	got, err := connect(t, Options{Primary: "http://127.0.0.1:1"}).Stream(t.Context(), direct, nil)
+	require.NoError(t, err)
+	assert.Equal(t, direct, got, "a plain library streams directly")
+
 	home, away := newFiles(t), newFiles(t)
 	second := connect(t, Options{Primary: home.URL, Second: away.URL, Identify: identify, StatePath: filepath.Join(t.TempDir(), "s"), Key: "two"})
 	stream := home.URL + "/rest/stream?id=1"
-	got, err := second.Stream(source.ForReceiver(t.Context()), stream, nil)
+	got, err = second.Stream(source.ForReceiver(t.Context()), stream, nil)
 	require.NoError(t, err)
 	assert.Equal(t, stream, got)
 	got, err = second.Stream(t.Context(), stream, nil)
@@ -150,4 +166,29 @@ func TestAStreamForAnotherDeviceNeverPointsAtThisOne(t *testing.T) {
 	headers := connect(t, Options{Primary: home.URL, Headers: http.Header{"X-Key": {"v"}}, Key: "h"})
 	_, err = headers.Stream(source.ForReceiver(t.Context()), stream, nil)
 	assert.ErrorIs(t, err, source.ErrNotForReceiver)
+}
+
+func TestARelayThatCannotGoOnSaysSo(t *testing.T) {
+	s := testenv.NewSteps(t)
+	short := stallAfter
+	stallAfter = 300 * time.Millisecond
+	t.Cleanup(func() { stallAfter = short })
+	srv := newFiles(t)
+	c := connect(t, Options{Primary: srv.URL, Headers: http.Header{"X-Key": {"v"}}})
+	u, err := c.Stream(t.Context(), srv.URL+"/rest/stream?t=token", nil)
+	require.NoError(s, err)
+
+	s.Step("a stream that can't be resumed ends short, not padded")
+	srv.cut.Store(100_000)
+	resp, err := http.Get(u)
+	require.NoError(s, err)
+	got, err := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	assert.Error(s, err)
+	assert.Less(s, len(got), len(song))
+
+	s.Step("a server that doesn't answer is a bad gateway, without the address")
+	resp, body := fetch(t, u, "")
+	assert.Equal(s, http.StatusBadGateway, resp.StatusCode)
+	assert.NotContains(s, string(body), "token")
 }

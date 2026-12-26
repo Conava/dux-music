@@ -219,4 +219,44 @@ func TestBlockedOverIPC(t *testing.T) {
 	assert.NotEmpty(s, ask("blocked.addSong", map[string]any{"library": "l"}, nil))
 	assert.NotEmpty(s, ask("blocked.addSong", map[string]any{"id": "x"}, nil))
 	assert.NotEmpty(s, ask("blocked.addArtist", nil, nil))
+
+	s.Step("what an account is owed follows what it was told")
+	ref := source.Ref{Library: "acc", ID: "t1"}
+	l.svc.mu.Lock()
+	l.svc.songs[ref] = history.BlockedSong{Library: "acc", ID: "t1", Disliked: true}
+	l.svc.mu.Unlock()
+	assert.Contains(s, l.svc.OwedDislikes("acc"), ref)
+	epoch := l.svc.Epoch()
+	require.NoError(s, l.svc.SetDisliked(t.Context(), ref, true, epoch))
+	want, has := l.svc.DislikeState(ref)
+	assert.True(s, want && has)
+	assert.NotContains(s, l.svc.OwedDislikes("acc"), ref)
+
+	s.Step("a dislike the account keeps refusing is given up, and then taken back there")
+	require.NoError(s, l.svc.ForgetDislike(t.Context(), ref))
+	assert.Contains(s, l.svc.OwedDislikes("acc"), ref)
+	require.NoError(s, l.svc.SetDisliked(t.Context(), ref, false, epoch))
+	assert.NotContains(s, l.svc.OwedDislikes("acc"), ref)
+
+	s.Step("news about an account that was forgotten changes nothing")
+	require.NoError(s, l.svc.ForgetDislikes(t.Context(), "acc"))
+	require.NoError(s, l.svc.SetDisliked(t.Context(), ref, true, epoch))
+	_, has = l.svc.DislikeState(ref)
+	assert.False(s, has)
+
+	s.Step("the recs methods, and both sets registered")
+	r := ipc.NewRegistry()
+	finished, lifted := 0, 0
+	RegisterBlocks(r, func() *Service { return l.svc }, fx)
+	Register(r, func() *Service { return l.svc }, func(context.Context, *Home) { finished++ }, func(context.Context) { lifted++ })
+	handle = Handler(func() *Service { return l.svc }, func(context.Context, *Home) { finished++ }, func(context.Context) { lifted++ })
+	require.Empty(s, ask("recs.home", nil, nil))
+	require.Empty(s, ask("recs.less", map[string]any{"artist": "Artist 3"}, nil))
+	require.Empty(s, ask("recs.undo", map[string]any{"artist": "Artist 3"}, nil))
+	assert.Equal(s, []int{1, 1}, []int{finished, lifted})
+	assert.NotEmpty(s, ask("recs.less", nil, nil))
+	handle = Handler(func() *Service { return nil }, nil, nil)
+	assert.Contains(s, ask("recs.home", nil, nil), "not available")
+	handle = BlocksHandler(func() *Service { return nil }, fx)
+	assert.Contains(s, ask("blocked.list", nil, nil), "not available")
 }

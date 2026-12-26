@@ -316,6 +316,17 @@ func TestUnreadableDatabase(t *testing.T) {
 	require.NoError(t, os.Remove(ps[0].Path+"/Cookies"))
 	_, err = Cookies(context.Background(), ps[0], []string{"youtube.com"}, env)
 	require.ErrorIs(t, err, ErrUnreadable)
+
+	// a database of another shape, and one that isn't a database
+	ff := filepath.Join(env.Home, ".mozilla/firefox")
+	profilesIni(t, ff, "f")
+	write(t, filepath.Join(ff, "f/cookies.sqlite"), "not a database")
+	ps, err = Profiles(env)
+	require.NoError(t, err)
+	require.Len(t, ps, 1)
+	_, err = Cookies(context.Background(), ps[0], []string{"youtube.com"}, env)
+	assert.ErrorIs(t, err, ErrUnreadable)
+	assert.False(t, HasSession(context.Background(), ps[0], []string{"youtube.com"}, []string{"SAPISID"}, env))
 }
 
 func TestValuesWithControlCharactersAreDropped(t *testing.T) {
@@ -392,6 +403,7 @@ func TestParseText(t *testing.T) {
 		"header":           {"SID=abc; HSID=def", []string{"SID", "HSID"}, false},
 		"header prefix":    {"Cookie: SID=abc; HSID=def\n", []string{"SID", "HSID"}, false},
 		"value with equal": {"SID=a=b==", []string{"SID"}, false},
+		"too large":        {"SID=" + strings.Repeat("a", 2<<20), nil, true},
 		"netscape":         {netscape, []string{"SID", "HSID"}, false},
 		"control chars":    {"SID=ok; BAD=a\x01b", []string{"SID"}, false},
 		"empty":            {"  ", nil, true},
@@ -442,6 +454,7 @@ func TestSystemEnvFindsHostDirsInFlatpak(t *testing.T) {
 			assert.Equal(t, tt.flatpak, env.Flatpak)
 		})
 	}
+	assert.Nil(t, SystemEnv(nil).Secret, "without a store no keyring is asked")
 }
 
 // Every place a supported browser keeps its profiles, installed from the

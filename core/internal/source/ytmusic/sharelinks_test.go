@@ -62,9 +62,6 @@ func TestShareLinkRoundTrips(t *testing.T) {
 		_, ok := s.ShareLink(private[0], private[1])
 		assert.False(t, ok, private)
 	}
-}
-
-// An account-less library shares links too; a kind without them doesn't claim to.
-func TestLinkSharingIsACapability(t *testing.T) {
+	// An account-less library shares links too.
 	assert.Contains(t, source.Capabilities(newAnonymous(&Source{discovery: &discovery{}})), source.CapShareLinks)
 }

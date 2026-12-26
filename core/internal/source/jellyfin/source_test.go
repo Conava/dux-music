@@ -211,43 +211,43 @@ func newSource(t *testing.T, f *fake, secrets memSecrets) *Source {
 	return s
 }
 
+// The token is kept and renewed once: Jellyfin revokes the device's previous
+// token on every sign-in, and a stored session belongs to the user it was made
+// for.
 func TestSignInIsKeptAndRenewedOnce(t *testing.T) {
+	ts := testenv.NewSteps(t)
 	f := newFake(t)
 	secrets := memSecrets{"jf/password": ""}
 	ctx := context.Background()
 
-	_, err := newSource(t, f, secrets).Album(ctx, albumID)
-	require.NoError(t, err)
-	assert.Equal(t, "tok1", secrets["jf/token"], "the token goes to the keyring")
+	_, err := newSource(ts.T, f, secrets).Album(ctx, albumID)
+	require.NoError(ts, err)
+	assert.Equal(ts, "tok1", secrets["jf/token"], "the token goes to the keyring")
 	auth := f.last("/Users/" + userID + "/Items/" + albumID).auth
 	for _, part := range []string{`MediaBrowser Client="Dux Music"`, `DeviceId="dplayer-jf"`, `Version="1.2.3"`, `Token="tok1"`} {
-		assert.Contains(t, auth, part)
+		assert.Contains(ts, auth, part)
 	}
 
 	// A restart reuses the stored token: no new login.
-	_, err = newSource(t, f, secrets).Album(ctx, albumID)
-	require.NoError(t, err)
-	assert.Equal(t, 1, f.logins)
+	_, err = newSource(ts.T, f, secrets).Album(ctx, albumID)
+	require.NoError(ts, err)
+	assert.Equal(ts, 1, f.logins)
 
 	// A revoked token means one new login, then the call goes through.
 	f.mu.Lock()
 	f.token = "revoked"
 	f.mu.Unlock()
-	_, err = newSource(t, f, secrets).Album(ctx, albumID)
-	require.NoError(t, err)
-	assert.Equal(t, 2, f.logins)
-	assert.Equal(t, "tok2", secrets["jf/token"])
-}
+	_, err = newSource(ts.T, f, secrets).Album(ctx, albumID)
+	require.NoError(ts, err)
+	assert.Equal(ts, 2, f.logins)
+	assert.Equal(ts, "tok2", secrets["jf/token"])
 
-// After a restart the stored token may be revoked. The first requests
-// arrive together; Jellyfin revokes the previous token of the device on
-// every sign-in, so each must not sign in on its own.
-func TestStaleTokenIsRenewedOnceForParallelRequests(t *testing.T) {
-	f := newFake(t)
-	secrets := memSecrets{"jf/password": "", "jf/token": "stale", "jf/userId": userID, "jf/sessionFor": f.URL + "\x00demo"}
-	src := newSource(t, f, secrets)
-	ctx := context.Background()
-
+	ts.Step("parallel requests with a stale token share one sign-in")
+	secrets = memSecrets{"jf/password": "", "jf/token": "stale", "jf/userId": userID, "jf/sessionFor": f.URL + "\x00demo"}
+	src := newSource(ts.T, f, secrets)
+	f.mu.Lock()
+	f.logins = 0
+	f.mu.Unlock()
 	var wg sync.WaitGroup
 	errs := make(chan error, 9)
 	for range 8 {
@@ -261,17 +261,32 @@ func TestStaleTokenIsRenewedOnceForParallelRequests(t *testing.T) {
 	wg.Wait()
 	close(errs)
 	for err := range errs {
-		require.NoError(t, err)
+		require.NoError(ts, err)
 	}
-	assert.Equal(t, 1, f.logins)
+	assert.Equal(ts, 1, f.logins)
 
+	ts.Step("a stale token is renewed before the player gets a stream address")
 	f.mu.Lock()
 	f.token = "revoked"
 	f.mu.Unlock()
-	fresh := newSource(t, f, memSecrets{"jf/password": "", "jf/token": "stale", "jf/userId": userID, "jf/sessionFor": f.URL + "\x00demo"})
-	_, err := fresh.StreamURL(ctx, "x")
-	require.NoError(t, err)
-	assert.Equal(t, 2, f.logins, "a stale token is renewed before mpv gets a stream URL")
+	fresh := newSource(ts.T, f, memSecrets{"jf/password": "", "jf/token": "stale", "jf/userId": userID, "jf/sessionFor": f.URL + "\x00demo"})
+	_, err = fresh.StreamURL(ctx, "x")
+	require.NoError(ts, err)
+	assert.Equal(ts, 2, f.logins)
+
+	ts.Step("another user name signs in anew")
+	secrets = memSecrets{"jf/password": ""}
+	_, err = newSource(ts.T, f, secrets).Album(ctx, albumID)
+	require.NoError(ts, err)
+	before := f.logins
+	lib := source.Library{ID: "jf", Kind: Kind, Name: "JF", Config: map[string]any{"url": f.URL, "username": "someone"}}
+	other, err := Factory(lib, source.Env{Secrets: secrets, CacheDir: ts.TempDir()})
+	require.NoError(ts, err)
+	s := other.(*Source)
+	s.client.http = f.Client()
+	_, err = s.Album(ctx, albumID)
+	require.NoError(ts, err)
+	assert.Equal(ts, before+1, f.logins)
 }
 
 func TestBrowseRecordedResponses(t *testing.T) {
@@ -301,6 +316,8 @@ func TestBrowseRecordedResponses(t *testing.T) {
 	assert.Equal(t, userID, f.last("/Artists/AlbumArtists").query.Get("UserId"), "the user id is filled in after sign-in")
 }
 
+// Edits name entry ids, not item ids, and an empty new playlist sends Ids as
+// [], not null.
 func TestPlaylistEditsUseEntryIDs(t *testing.T) {
 	f := newFake(t)
 	s := newSource(t, f, memSecrets{"jf/password": ""})
@@ -321,6 +338,15 @@ func TestPlaylistEditsUseEntryIDs(t *testing.T) {
 	assert.Equal(t, http.MethodPost, f.last("/Playlists/"+playlistID+"/Items/entry0/Move/2").method)
 	assert.Error(t, s.MovePlaylistTrack(ctx, playlistID, 0, 3, nil))
 	assert.Error(t, s.UpdatePlaylist(ctx, playlistID, source.PlaylistEdit{RemoveIndexes: []int{5}}))
+
+	pl, err := s.CreatePlaylist(context.Background(), "Mix", nil)
+	require.NoError(t, err)
+	assert.Equal(t, "new1", pl.ID)
+	var body map[string]any
+	require.NoError(t, json.Unmarshal([]byte(f.last("/Playlists").body), &body))
+	assert.Equal(t, []any{}, body["Ids"])
+	assert.Equal(t, "Mix", body["Name"])
+	assert.Equal(t, userID, body["UserId"])
 }
 
 // writes are the requests that change a playlist.
@@ -500,20 +526,8 @@ func TestScrobbleOfADeletedTrackIsNotFound(t *testing.T) {
 	}
 }
 
-// An empty new playlist sends Ids as [], not null.
-func TestCreateEmptyPlaylist(t *testing.T) {
-	f := newFake(t)
-	s := newSource(t, f, memSecrets{"jf/password": ""})
-	pl, err := s.CreatePlaylist(context.Background(), "Mix", nil)
-	require.NoError(t, err)
-	assert.Equal(t, "new1", pl.ID)
-	var body map[string]any
-	require.NoError(t, json.Unmarshal([]byte(f.last("/Playlists").body), &body))
-	assert.Equal(t, []any{}, body["Ids"])
-	assert.Equal(t, "Mix", body["Name"])
-	assert.Equal(t, userID, body["UserId"])
-}
-
+// Stream addresses carry the token and name the formats; errors carry neither
+// token nor address.
 func TestStreamURLAndErrorsKeepTheTokenPrivate(t *testing.T) {
 	f := newFake(t)
 	s := newSource(t, f, memSecrets{"jf/password": ""})
@@ -523,50 +537,15 @@ func TestStreamURLAndErrorsKeepTheTokenPrivate(t *testing.T) {
 	assert.Equal(t, "tok1", q.Query().Get("ApiKey"))
 	assert.Equal(t, "tok1", q.Query().Get("api_key"))
 
-	c, err := NewClient("http://127.0.0.1:1", "demo", "pw", "dev", "1", nil)
+	// only the named formats play as they are, the rest is transcoded to Opus
+	u, err = s.StreamURLFor(context.Background(), "a1", []string{"flac", "mp3"})
 	require.NoError(t, err)
-	c.setSession("secret-token", userID)
-	err = c.get(context.Background(), "/Users/{user}/Items/abc", nil, nil)
-	require.Error(t, err)
-	assert.NotContains(t, err.Error(), "secret-token")
-	assert.NotContains(t, err.Error(), userID)
-	assert.NotContains(t, err.Error(), "127.0.0.1:1/")
-}
-
-// A stored session belongs to the user it was made for: changing the
-// username signs in again instead of reusing the old user's token.
-func TestEditedLibrarySignsInAgain(t *testing.T) {
-	f := newFake(t)
-	secrets := memSecrets{"jf/password": ""}
-	ctx := context.Background()
-	_, err := newSource(t, f, secrets).Album(ctx, albumID)
-	require.NoError(t, err)
-
-	lib := source.Library{ID: "jf", Kind: Kind, Name: "JF", Config: map[string]any{"url": f.URL, "username": "someone"}}
-	src, err := Factory(lib, source.Env{Secrets: secrets, CacheDir: t.TempDir()})
-	require.NoError(t, err)
-	s := src.(*Source)
-	s.client.http = f.Client()
-	_, err = s.Album(ctx, albumID)
-	require.NoError(t, err)
-	assert.Equal(t, 2, f.logins)
-}
-
-// For the built-in player only its formats play as they are; the server
-// transcodes the rest to Opus.
-func TestStreamURLForNamesTheFormats(t *testing.T) {
-	f := newFake(t)
-	s := newSource(t, f, memSecrets{"jf/password": ""})
-	u, err := s.StreamURLFor(context.Background(), "a1", []string{"flac", "mp3"})
-	require.NoError(t, err)
-	q, _ := url.Parse(u)
+	q, _ = url.Parse(u)
 	assert.Equal(t, "flac,mp3", q.Query().Get("Container"))
 	assert.Equal(t, "opus", q.Query().Get("AudioCodec"))
 	assert.Equal(t, "tok1", q.Query().Get("ApiKey"))
-}
 
-func TestTheOriginalFileIsNotTranscoded(t *testing.T) {
-	s := newSource(t, newFake(t), memSecrets{"jf/password": ""})
+	// the original file is not transcoded
 	for id, want := range map[string]string{"windows": ".m4a", "nopath": "mov,mp4,m4a,3gp"} {
 		u, suffix, err := s.OriginalFileURL(context.Background(), id)
 		require.NoError(t, err)
@@ -577,6 +556,15 @@ func TestTheOriginalFileIsNotTranscoded(t *testing.T) {
 		assert.Equal(t, "tok1", got.Query().Get("ApiKey"))
 		assert.Empty(t, got.Query().Get("AudioCodec"))
 	}
+
+	c, err := NewClient("http://127.0.0.1:1", "demo", "pw", "dev", "1", nil)
+	require.NoError(t, err)
+	c.setSession("secret-token", userID)
+	err = c.get(context.Background(), "/Users/{user}/Items/abc", nil, nil)
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "secret-token")
+	assert.NotContains(t, err.Error(), userID)
+	assert.NotContains(t, err.Error(), "127.0.0.1:1/")
 }
 
 func TestSimilarTracksIsTheInstantMix(t *testing.T) {

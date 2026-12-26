@@ -76,6 +76,7 @@ func TestAuthModeIsProbedAndRemembered(t *testing.T) {
 	}
 }
 
+// What a ping says shapes the calls: the version to speak and the extensions.
 func TestVersionIsNegotiatedDown(t *testing.T) {
 	old := `{"subsonic-response":{"status":"ok","version":"1.13.0"%s}}`
 	for _, strict := range []bool{false, true} {
@@ -91,6 +92,16 @@ func TestVersionIsNegotiatedDown(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "1.13.0", f.query("getSong").Get("v"))
 	}
+
+	f := newFake(t, "demo", map[string]string{
+		"ping":                      strings.Replace(okEnvelope, "%s", "", 1),
+		"getOpenSubsonicExtensions": strings.Replace(okEnvelope, "%s", `,"openSubsonicExtensions":[{"name":"formPost","versions":[1]},{"name":"songLyrics","versions":[1,2]}]`, 1),
+	})
+	info, err := newSource(t, f, "demo").Ping(context.Background())
+	require.NoError(t, err)
+	assert.True(t, info.OpenSubsonic)
+	assert.Equal(t, "navidrome", info.Type)
+	assert.Equal(t, []string{"formPost", "songLyrics"}, info.Extensions)
 }
 
 // A method the server doesn't have hides its feature; a proxy answering 404
@@ -160,20 +171,6 @@ func TestLenientJSON(t *testing.T) {
 	require.Len(t, pls, 1)
 	assert.True(t, pls[0].ReadOnly)
 	assert.Equal(t, 3, pls[0].TrackCount)
-}
-
-func TestMovePlaylistTrackRewritesTheOrder(t *testing.T) {
-	f := newFake(t, "demo", map[string]string{
-		"getPlaylist":    strings.Replace(okEnvelope, "%s", `,"playlist":{"id":"p1","entry":[{"id":"a"},{"id":"b"},{"id":"c"}]}`, 1),
-		"createPlaylist": strings.Replace(okEnvelope, "%s", "", 1),
-	})
-	s := newSource(t, f, "demo")
-	require.NoError(t, s.MovePlaylistTrack(context.Background(), "p1", 0, 2, nil))
-	q := f.query("createPlaylist")
-	assert.Equal(t, "p1", q.Get("playlistId"))
-	assert.Empty(t, q.Get("name"))
-	assert.Equal(t, []string{"b", "c", "a"}, q["songId"])
-	assert.Error(t, s.MovePlaylistTrack(context.Background(), "p1", 0, 3, nil))
 }
 
 // The client saw a b c d a. Whatever another device did to a row the edit
@@ -248,14 +245,4 @@ func TestServerInputIsChecked(t *testing.T) {
 	tr, err := newSource(t, f, "demo").Track(context.Background(), "s1")
 	require.NoError(t, err)
 	assert.Zero(t, tr.Duration)
-}
-
-// A play of a track the server has deleted is told apart from other failures.
-func TestScrobbleOfADeletedTrackIsNotFound(t *testing.T) {
-	f := newFake(t, "demo", map[string]string{
-		"ping":     strings.Replace(okEnvelope, "%s", "", 1),
-		"scrobble": `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":70,"message":"Song not found"}}}`,
-	})
-	err := newSource(t, f, "demo").Scrobble(context.Background(), "s1", time.Unix(0, 0))
-	assert.ErrorIs(t, err, source.ErrNotFound)
 }

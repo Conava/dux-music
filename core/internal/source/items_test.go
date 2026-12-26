@@ -143,16 +143,16 @@ type reply int
 func (r reply) Error() string   { return "HTTP" }
 func (r reply) HTTPStatus() int { return int(r) }
 
-func TestAServerThatIsAwayOrBusyCountsAsUnreachable(t *testing.T) {
+func TestWhatAnErrorMeans(t *testing.T) {
+	// a server that is away or busy counts as unreachable
 	for code, away := range map[int]bool{429: true, 502: true, 503: true, 504: true, 500: false, 404: false, 501: false} {
 		err := Unreachable(fmt.Errorf("getSong: %w", reply(code)))
 		assert.Equal(t, away, errors.Is(err, ErrNoConnection), code)
 		assert.ErrorIs(t, err, reply(code))
 	}
 	assert.NoError(t, Unreachable(nil))
-}
 
-func TestOnlyAnAgeCheckBlocksATrackForGood(t *testing.T) {
+	// only an age check blocks a track for good
 	assert.True(t, AgeBlocked(fmt.Errorf("gate: %w", ErrAgeRestricted)))
 	assert.False(t, AgeBlocked(fmt.Errorf("%w (%w)", ErrNeedsYtDlp, ErrAgeRestricted)), "a tool is missing")
 	assert.False(t, AgeBlocked(ErrTrackUnavailable))
