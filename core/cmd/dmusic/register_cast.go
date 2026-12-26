@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"strings"
+	"sync/atomic"
 
 	"github.com/Conava/dux-music/core/internal/cast"
 	"github.com/Conava/dux-music/core/internal/devices"
@@ -12,14 +13,14 @@ import (
 // castBridge is also the devices feature's extra output. This file's init
 // runs before register_desktop.go's (files initialize in name order), so
 // the cast feature starts first.
-var castBridge *cast.Bridge
+var castBridge atomic.Pointer[cast.Bridge]
 
 func init() {
 	addFeature(feature{
-		register: func(r *ipc.Registry, d *daemon) { cast.Register(r, func() *cast.Bridge { return castBridge }) },
+		register: func(r *ipc.Registry, d *daemon) { cast.Register(r, castBridge.Load) },
 		start: func(d *daemon) error {
-			castBridge = cast.New(cast.Config{Ctx: d.Ctx, Player: d.Player, Libraries: d.Libraries,
-				Publish: d.Bus.Publish, HasSubscriber: d.Bus.HasSubscriber})
+			castBridge.Store(cast.New(cast.Config{Ctx: d.Ctx, Player: d.Player, Libraries: d.Libraries,
+				Publish: d.Bus.Publish, HasSubscriber: d.Bus.HasSubscriber}))
 			return nil
 		},
 	})

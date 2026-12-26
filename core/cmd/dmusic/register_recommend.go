@@ -24,52 +24,54 @@ import (
 var recommender atomic.Pointer[recommend.Service]
 
 func init() {
-	var stop func()
-	addFeature(feature{
-		register: func(r *ipc.Registry, d *daemon) {
-			recommend.Register(r, recommender.Load, func(_ context.Context, h *recommend.Home) { finishHome(d.Deps, h) },
-				func(ctx context.Context) { blocking{func() ipc.Deps { return d.Deps }}.Changed(ctx, source.Ref{}) })
-		},
-		start: func(d *daemon) error {
-			may := asking{d.Settings.Get, d.Metered.Metered}
-			svc := recommend.New(recommend.Config{
-				History: historyStore.Load,
-				Catalog: suggestible{catalog{d.Libraries}},
-				Online: recommend.Online{
-					Similar: servedSimilar(d.Libraries, may),
-					Artists: listenedWith(may, similarArtists.Load),
-					Find:    findOnline(d.Libraries, may),
-				},
-				Watched: d.Window.Running,
-				Publish: d.Bus.Publish,
-			})
-			recommender.Store(svc)
-			// The queue and library shuffles ask from memory.
-			if err := svc.Load(d.Ctx); err != nil {
-				log.Warnf("recommendations: blocks: %v", err)
-			}
-			d.Libraries.SetBlocked(func(t source.Track) bool { return svc.SongBlocked(t.Ref()) || svc.ArtistBlocked(t) })
-			ctx, cancel := context.WithCancel(d.Ctx)
-			done := make(chan struct{})
-			go func() {
-				defer close(done)
-				svc.Run(ctx)
-			}()
-			stop = func() {
-				cancel()
-				<-done
-			}
-			d.Bus.On(ctx, func(topic string, data any) {
-				ev, _ := data.(map[string]any)
-				followSuggestions(ctx, svc, topic, ev)
-			}, history.Topic, ipc.TopicReaction, library.TopicLibraries, playlists.Topic)
-			return nil
-		},
-		stop: func() {
-			if stop != nil {
-				stop()
-			}
-		},
+	addFeatureFunc(func() feature {
+		var stop func()
+		return feature{
+			register: func(r *ipc.Registry, d *daemon) {
+				recommend.Register(r, recommender.Load, func(_ context.Context, h *recommend.Home) { finishHome(d.Deps, h) },
+					func(ctx context.Context) { blocking{func() ipc.Deps { return d.Deps }}.Changed(ctx, source.Ref{}) })
+			},
+			start: func(d *daemon) error {
+				may := asking{d.Settings.Get, d.Metered.Metered}
+				svc := recommend.New(recommend.Config{
+					History: historyStore.Load,
+					Catalog: suggestible{catalog{d.Libraries}},
+					Online: recommend.Online{
+						Similar: servedSimilar(d.Libraries, may),
+						Artists: listenedWith(may, similarArtists.Load),
+						Find:    findOnline(d.Libraries, may),
+					},
+					Watched: d.Window.Running,
+					Publish: d.Bus.Publish,
+				})
+				recommender.Store(svc)
+				// The queue and library shuffles ask from memory.
+				if err := svc.Load(d.Ctx); err != nil {
+					log.Warnf("recommendations: blocks: %v", err)
+				}
+				d.Libraries.SetBlocked(func(t source.Track) bool { return svc.SongBlocked(t.Ref()) || svc.ArtistBlocked(t) })
+				ctx, cancel := context.WithCancel(d.Ctx)
+				done := make(chan struct{})
+				go func() {
+					defer close(done)
+					svc.Run(ctx)
+				}()
+				stop = func() {
+					cancel()
+					<-done
+				}
+				d.Bus.On(ctx, func(topic string, data any) {
+					ev, _ := data.(map[string]any)
+					followSuggestions(ctx, svc, topic, ev)
+				}, history.Topic, ipc.TopicReaction, library.TopicLibraries, playlists.Topic)
+				return nil
+			},
+			stop: func() {
+				if stop != nil {
+					stop()
+				}
+			},
+		}
 	})
 	rootCmd.AddCommand(suggestionsCmd())
 }

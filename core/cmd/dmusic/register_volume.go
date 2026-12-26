@@ -14,23 +14,25 @@ import (
 // The system volume target follows changes made elsewhere (shell, keys)
 // only while it is the target and a client listens to the player status.
 func init() {
-	var w *volumeWatch
-	addFeature(feature{
-		register: func(r *ipc.Registry, d *daemon) {
-			r.OnSubscribe(func() {
-				if w != nil {
-					w.update()
+	addFeatureFunc(func() feature {
+		var w *volumeWatch
+		return feature{
+			register: func(r *ipc.Registry, d *daemon) {
+				r.OnSubscribe(func() {
+					if w != nil {
+						w.update()
+					}
+				})
+			},
+			start: func(d *daemon) error {
+				if d.Mixer == nil {
+					return nil
 				}
-			})
-		},
-		start: func(d *daemon) error {
-			if d.Mixer == nil {
+				w = &volumeWatch{d: d}
+				d.Bus.On(d.Ctx, func(string, any) { w.update() }, ipc.TopicSettings)
 				return nil
-			}
-			w = &volumeWatch{d: d}
-			d.Bus.On(d.Ctx, func(string, any) { w.update() }, ipc.TopicSettings)
-			return nil
-		},
+			},
+		}
 	})
 }
 

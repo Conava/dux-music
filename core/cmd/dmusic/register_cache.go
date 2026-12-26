@@ -26,8 +26,10 @@ import (
 // Caching of server tracks: copies in $XDG_CACHE_HOME/dmusic/tracks play
 // before the stream and while the server is unreachable.
 func init() {
-	f, _ := cacheFeature()
-	addFeature(f)
+	addFeatureFunc(func() feature {
+		f, _ := cacheFeature()
+		return f
+	})
 }
 
 // cacheFeature is the feature, and the cache once it has started.

@@ -131,26 +131,28 @@ func init() {
 		return
 	}
 	devCmd.AddCommand(accountShapeCmd)
-	var d *daemon
-	addFeature(feature{
-		register: func(r *ipc.Registry, dm *daemon) {
-			d = dm
-			r.Group("dev", func(ctx context.Context, w *ipc.ConnWriter, req ipc.Request) {
-				id, err := libraryID(ctx, d, ipc.Str(req.Params, "library"))
-				if err != nil {
-					w.RespondError(req.ID, err.Error())
-					return
-				}
-				shaper, err := ipc.Capability[source.AccountShaper](d.Libraries, id, "an account shape")
-				if err != nil {
-					w.RespondError(req.ID, err.Error())
-					return
-				}
-				w.Respond(req.ID, map[string]string{"shape": shaper.AccountShape(ctx)})
+	addFeatureFunc(func() feature {
+		var d *daemon
+		return feature{
+			register: func(r *ipc.Registry, dm *daemon) {
+				d = dm
+				r.Group("dev", func(ctx context.Context, w *ipc.ConnWriter, req ipc.Request) {
+					id, err := libraryID(ctx, d, ipc.Str(req.Params, "library"))
+					if err != nil {
+						w.RespondError(req.ID, err.Error())
+						return
+					}
+					shaper, err := ipc.Capability[source.AccountShaper](d.Libraries, id, "an account shape")
+					if err != nil {
+						w.RespondError(req.ID, err.Error())
+						return
+					}
+					w.Respond(req.ID, map[string]string{"shape": shaper.AccountShape(ctx)})
+				},
+					ipc.MethodSpec{Name: "dev.accountShape", Desc: "Dev build: the structure of a library's account list with every string reduced to its kind and length", Params: []ipc.ParamSpec{ipc.Req("library", "id or name")}, Read: true},
+				)
 			},
-				ipc.MethodSpec{Name: "dev.accountShape", Desc: "Dev build: the structure of a library's account list with every string reduced to its kind and length", Params: []ipc.ParamSpec{ipc.Req("library", "id or name")}, Read: true},
-			)
-		},
+		}
 	})
 }
 

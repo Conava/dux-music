@@ -53,48 +53,50 @@ func statusOfBackup(d backup.Dirs) backupStatus {
 }
 
 func init() {
-	var stop, stopDropping func()
-	var staging stager
-	addFeature(feature{
-		register: func(r *ipc.Registry, d *daemon) {
-			r.Topics(backupTopic)
-			handle := func(ctx context.Context, w *ipc.ConnWriter, req ipc.Request) {
-				res, after, err := handleBackup(ctx, d, &staging, req)
-				if err != nil {
-					w.RespondError(req.ID, err.Error())
-					return
+	addFeatureFunc(func() feature {
+		var stop, stopDropping func()
+		var staging stager
+		return feature{
+			register: func(r *ipc.Registry, d *daemon) {
+				r.Topics(backupTopic)
+				handle := func(ctx context.Context, w *ipc.ConnWriter, req ipc.Request) {
+					res, after, err := handleBackup(ctx, d, &staging, req)
+					if err != nil {
+						w.RespondError(req.ID, err.Error())
+						return
+					}
+					w.Respond(req.ID, res)
+					if after != nil {
+						after()
+					}
 				}
-				w.Respond(req.ID, res)
-				if after != nil {
-					after()
+				r.Group("backup", handle,
+					ipc.MethodSpec{Name: "backup.create", Desc: "Write one backup of everything, without logins", Params: []ipc.ParamSpec{ipc.Req("path", "absolute")}},
+					ipc.MethodSpec{Name: "backup.inspect", Desc: "Check a backup and count what it and this device hold", Params: []ipc.ParamSpec{ipc.Req("path", "absolute")}, Read: true},
+					ipc.MethodSpec{Name: "backup.restore", Desc: "Restore parts of a backup; the player restarts to do it", Params: []ipc.ParamSpec{ipc.Req("path", "absolute"), ipc.Req("modes", `{"part": "replace"|"add"} (JSON from the CLI)`)}},
+					ipc.MethodSpec{Name: "backup.undo", Desc: "Put back what the last restore replaced; the player restarts"},
+					ipc.MethodSpec{Name: "backup.status", Desc: "The last restore, whether it can be undone and the automatic backups", Read: true},
+					ipc.MethodSpec{Name: "backup.seen", Desc: "Mark the last restore as reported"},
+				)
+			},
+			start: func(d *daemon) error {
+				staging.Lock()
+				staging.restarting = false
+				staging.Unlock()
+				// Kept, not On: the copies go even when the app quits right after.
+				stopDropping = d.Bus.Keep(func(_ string, data any) { dropUndoWithHistory(d, &staging, data) }, history.Topic)
+				stop = runAutoBackups(d)
+				return nil
+			},
+			stop: func() {
+				if stopDropping != nil {
+					stopDropping()
 				}
-			}
-			r.Group("backup", handle,
-				ipc.MethodSpec{Name: "backup.create", Desc: "Write one backup of everything, without logins", Params: []ipc.ParamSpec{ipc.Req("path", "absolute")}},
-				ipc.MethodSpec{Name: "backup.inspect", Desc: "Check a backup and count what it and this device hold", Params: []ipc.ParamSpec{ipc.Req("path", "absolute")}, Read: true},
-				ipc.MethodSpec{Name: "backup.restore", Desc: "Restore parts of a backup; the player restarts to do it", Params: []ipc.ParamSpec{ipc.Req("path", "absolute"), ipc.Req("modes", `{"part": "replace"|"add"} (JSON from the CLI)`)}},
-				ipc.MethodSpec{Name: "backup.undo", Desc: "Put back what the last restore replaced; the player restarts"},
-				ipc.MethodSpec{Name: "backup.status", Desc: "The last restore, whether it can be undone and the automatic backups", Read: true},
-				ipc.MethodSpec{Name: "backup.seen", Desc: "Mark the last restore as reported"},
-			)
-		},
-		start: func(d *daemon) error {
-			staging.Lock()
-			staging.restarting = false
-			staging.Unlock()
-			// Kept, not On: the copies go even when the app quits right after.
-			stopDropping = d.Bus.Keep(func(_ string, data any) { dropUndoWithHistory(d, &staging, data) }, history.Topic)
-			stop = runAutoBackups(d)
-			return nil
-		},
-		stop: func() {
-			if stopDropping != nil {
-				stopDropping()
-			}
-			if stop != nil {
-				stop()
-			}
-		},
+				if stop != nil {
+					stop()
+				}
+			},
+		}
 	})
 	restoreCmd.Flags().StringSliceVar(&restoreOnly, "only", nil, "parts to restore: "+strings.Join(backup.Parts, ", "))
 	restoreCmd.Flags().BoolVar(&restoreAdd, "add", false, "add to what is there instead of replacing it")

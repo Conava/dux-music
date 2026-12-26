@@ -13,32 +13,34 @@ import (
 var artistService atomic.Pointer[artists.Service]
 
 func init() {
-	var svc *artists.Service
-	addFeature(feature{
-		register: func(r *ipc.Registry, d *daemon) { artists.Register(r, func() *artists.Service { return svc }) },
-		start: func(d *daemon) error {
-			svc = artists.New(artists.Config{
-				Get: d.Libraries.Get,
-				Local: func() *playlists.Store {
-					if p := localPlaylists.Load(); p != nil {
-						return p.Store
+	addFeatureFunc(func() feature {
+		var svc *artists.Service
+		return feature{
+			register: func(r *ipc.Registry, d *daemon) { artists.Register(r, func() *artists.Service { return svc }) },
+			start: func(d *daemon) error {
+				svc = artists.New(artists.Config{
+					Get: d.Libraries.Get,
+					Local: func() *playlists.Store {
+						if p := localPlaylists.Load(); p != nil {
+							return p.Store
+						}
+						return nil
+					},
+					Online:   func() bool { return d.Settings.Get().ArtistInfoOnline },
+					Secrets:  d.Secrets,
+					CacheDir: d.CacheDir,
+					Version:  d.Version,
+					Lang:     source.SystemLanguage(),
+					Publish:  d.Bus.Publish,
+				})
+				artistService.Store(svc)
+				d.Bus.On(d.Ctx, func(_ string, data any) {
+					if m, ok := data.(map[string]string); ok {
+						svc.Invalidate(m["library"], m["id"])
 					}
-					return nil
-				},
-				Online:   func() bool { return d.Settings.Get().ArtistInfoOnline },
-				Secrets:  d.Secrets,
-				CacheDir: d.CacheDir,
-				Version:  d.Version,
-				Lang:     source.SystemLanguage(),
-				Publish:  d.Bus.Publish,
-			})
-			artistService.Store(svc)
-			d.Bus.On(d.Ctx, func(_ string, data any) {
-				if m, ok := data.(map[string]string); ok {
-					svc.Invalidate(m["library"], m["id"])
-				}
-			}, ipc.TopicPlaylists)
-			return nil
-		},
+				}, ipc.TopicPlaylists)
+				return nil
+			},
+		}
 	})
 }

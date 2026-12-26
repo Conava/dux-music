@@ -278,55 +278,57 @@ func (p *presence) close() {
 }
 
 func init() {
-	p := &presence{}
-	addFeature(feature{
-		register: func(r *ipc.Registry, d *daemon) {
-			r.Group("discord", func(ctx context.Context, w *ipc.ConnWriter, req ipc.Request) {
-				ctx, cancel := context.WithTimeout(ctx, coverLookupWait)
-				defer cancel()
-				p := req.Params
-				fromServer, _ := ipc.Bool(p, "fromServer")
-				t := source.Track{Library: ipc.Str(p, "library"), AlbumID: ipc.Str(p, "albumId"), CoverID: ipc.Str(p, "coverId"),
-					AlbumArtist: ipc.Str(p, "albumArtist"), Artist: ipc.Str(p, "artist"), Album: ipc.Str(p, "album")}
-				url, err := discordCover(ctx, d, t, fromServer)
-				if err != nil {
-					w.RespondError(req.ID, err.Error())
-					return
-				}
-				w.Respond(req.ID, map[string]string{"image": url})
-			}, ipc.MethodSpec{Name: "discord.cover", Desc: "The public cover URL the Discord card would show for an album, empty for the logo",
-				Params: []ipc.ParamSpec{ipc.Opt("albumArtist", ""), ipc.Opt("artist", ""), ipc.Req("album", ""),
-					ipc.Opt("fromServer", "true|false: ask the track's library instead of MusicBrainz"),
-					ipc.Opt("library", "the track's library, with fromServer"), ipc.Opt("albumId", ""), ipc.Opt("coverId", "")}, Read: true})
-		},
-		start: func(d *daemon) error {
-			p.lookup = func(ctx context.Context, t source.Track, fromServer bool) (string, error) {
-				return discordCover(ctx, d, t, fromServer)
-			}
-			p.libraryName = func(id string) string {
-				ctx, cancel := context.WithTimeout(d.Ctx, time.Second)
-				defer cancel()
-				lib, err := d.Libraries.Library(ctx, id)
-				if err != nil {
-					return ""
-				}
-				return lib.Name
-			}
-			p.apply(d.Settings.Get())
-			d.Bus.On(d.Ctx, func(topic string, data any) {
-				switch v := data.(type) {
-				case player.Status:
-					p.status(v)
-				case player.Position:
-					p.position(v)
-				default:
-					if topic == ipc.TopicSettings {
-						p.apply(d.Settings.Get())
+	addFeatureFunc(func() feature {
+		p := &presence{}
+		return feature{
+			register: func(r *ipc.Registry, d *daemon) {
+				r.Group("discord", func(ctx context.Context, w *ipc.ConnWriter, req ipc.Request) {
+					ctx, cancel := context.WithTimeout(ctx, coverLookupWait)
+					defer cancel()
+					p := req.Params
+					fromServer, _ := ipc.Bool(p, "fromServer")
+					t := source.Track{Library: ipc.Str(p, "library"), AlbumID: ipc.Str(p, "albumId"), CoverID: ipc.Str(p, "coverId"),
+						AlbumArtist: ipc.Str(p, "albumArtist"), Artist: ipc.Str(p, "artist"), Album: ipc.Str(p, "album")}
+					url, err := discordCover(ctx, d, t, fromServer)
+					if err != nil {
+						w.RespondError(req.ID, err.Error())
+						return
 					}
+					w.Respond(req.ID, map[string]string{"image": url})
+				}, ipc.MethodSpec{Name: "discord.cover", Desc: "The public cover URL the Discord card would show for an album, empty for the logo",
+					Params: []ipc.ParamSpec{ipc.Opt("albumArtist", ""), ipc.Opt("artist", ""), ipc.Req("album", ""),
+						ipc.Opt("fromServer", "true|false: ask the track's library instead of MusicBrainz"),
+						ipc.Opt("library", "the track's library, with fromServer"), ipc.Opt("albumId", ""), ipc.Opt("coverId", "")}, Read: true})
+			},
+			start: func(d *daemon) error {
+				p.lookup = func(ctx context.Context, t source.Track, fromServer bool) (string, error) {
+					return discordCover(ctx, d, t, fromServer)
 				}
-			}, ipc.TopicSettings, player.TopicStatus, player.TopicPosition)
-			return nil
-		},
-		stop: p.close,
+				p.libraryName = func(id string) string {
+					ctx, cancel := context.WithTimeout(d.Ctx, time.Second)
+					defer cancel()
+					lib, err := d.Libraries.Library(ctx, id)
+					if err != nil {
+						return ""
+					}
+					return lib.Name
+				}
+				p.apply(d.Settings.Get())
+				d.Bus.On(d.Ctx, func(topic string, data any) {
+					switch v := data.(type) {
+					case player.Status:
+						p.status(v)
+					case player.Position:
+						p.position(v)
+					default:
+						if topic == ipc.TopicSettings {
+							p.apply(d.Settings.Get())
+						}
+					}
+				}, ipc.TopicSettings, player.TopicStatus, player.TopicPosition)
+				return nil
+			},
+			stop: p.close,
+		}
 	})
 }

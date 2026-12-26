@@ -17,62 +17,64 @@ import (
 // Ratings and favorites of local libraries that turned it on are copied
 // into their files' tags.
 func init() {
-	var w *tagwrite.Writer
-	var libs *library.Manager
-	addFeature(feature{
-		register: func(r *ipc.Registry, d *daemon) {
-			registerMarkFiles(r, func() *tagwrite.Writer { return w }, func() *library.Manager { return libs })
-		},
-		start: func(d *daemon) error {
-			libs = d.Libraries
-			w = tagwrite.New(d.Bus.Publish)
-			go w.Run(d.Ctx)
-			file := func(ref source.Ref) (tagwrite.Item, bool) {
-				src, err := d.Libraries.Get(ref.Library)
-				if err != nil {
-					return tagwrite.Item{}, false
-				}
-				f, ok := src.(tagwrite.Files)
-				if !ok {
-					return tagwrite.Item{}, false
-				}
-				it, err := f.TrackFile(d.Ctx, ref.ID)
-				return it, err == nil
-			}
-			var last source.Ref
-			d.Bus.On(d.Ctx, func(topic string, data any) {
-				switch topic {
-				case player.TopicStatus:
-					var ref source.Ref
-					if st := data.(player.Status); st.Track != nil {
-						ref = st.Track.Ref()
+	addFeatureFunc(func() feature {
+		var w *tagwrite.Writer
+		var libs *library.Manager
+		return feature{
+			register: func(r *ipc.Registry, d *daemon) {
+				registerMarkFiles(r, func() *tagwrite.Writer { return w }, func() *library.Manager { return libs })
+			},
+			start: func(d *daemon) error {
+				libs = d.Libraries
+				w = tagwrite.New(d.Bus.Publish)
+				go w.Run(d.Ctx)
+				file := func(ref source.Ref) (tagwrite.Item, bool) {
+					src, err := d.Libraries.Get(ref.Library)
+					if err != nil {
+						return tagwrite.Item{}, false
 					}
-					if ref == last {
-						return
-					}
-					last = ref
-					// In order, so the deferred write never misses a track change.
-					w.SetCurrent(playingPath(d, ref))
-				case ipc.TopicMarks:
-					ref, fav, rating, ok := trackMark(data)
+					f, ok := src.(tagwrite.Files)
 					if !ok {
-						return
+						return tagwrite.Item{}, false
 					}
-					go func() {
-						if !tagwrite.Enabled(d.Ctx, d.Libraries, ref.Library) {
+					it, err := f.TrackFile(d.Ctx, ref.ID)
+					return it, err == nil
+				}
+				var last source.Ref
+				d.Bus.On(d.Ctx, func(topic string, data any) {
+					switch topic {
+					case player.TopicStatus:
+						var ref source.Ref
+						if st := data.(player.Status); st.Track != nil {
+							ref = st.Track.Ref()
+						}
+						if ref == last {
 							return
 						}
-						if it, ok := file(ref); ok {
-							it.Fields.Favorite, it.Fields.Rating = fav, rating
-							w.Enqueue(it)
-						} else {
-							log.Warnf("write marks: no file for track %s", ref.ID)
+						last = ref
+						// In order, so the deferred write never misses a track change.
+						w.SetCurrent(playingPath(d, ref))
+					case ipc.TopicMarks:
+						ref, fav, rating, ok := trackMark(data)
+						if !ok {
+							return
 						}
-					}()
-				}
-			}, player.TopicStatus, ipc.TopicMarks)
-			return nil
-		},
+						go func() {
+							if !tagwrite.Enabled(d.Ctx, d.Libraries, ref.Library) {
+								return
+							}
+							if it, ok := file(ref); ok {
+								it.Fields.Favorite, it.Fields.Rating = fav, rating
+								w.Enqueue(it)
+							} else {
+								log.Warnf("write marks: no file for track %s", ref.ID)
+							}
+						}()
+					}
+				}, player.TopicStatus, ipc.TopicMarks)
+				return nil
+			},
+		}
 	})
 }
 

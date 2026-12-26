@@ -271,7 +271,7 @@ func runDaemon() (*relaunch, error) {
 	if err := libs.Load(ctx); err != nil {
 		return nil, err
 	}
-	for _, f := range features {
+	for _, f := range d.features {
 		if f.start == nil {
 			continue
 		}
@@ -317,7 +317,7 @@ func runDaemon() (*relaunch, error) {
 	cancel()
 	srv.Close()
 	<-playerDone
-	for _, f := range features {
+	for _, f := range d.features {
 		if f.stop != nil {
 			f.stop()
 		}

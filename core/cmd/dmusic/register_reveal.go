@@ -13,26 +13,28 @@ import (
 
 // Show in folder: a local library's track file selected in the file manager.
 func init() {
-	var d *daemon
-	addFeature(feature{
-		register: func(r *ipc.Registry, dm *daemon) {
-			d = dm
-			r.Group("track", func(ctx context.Context, w *ipc.ConnWriter, req ipc.Request) {
-				files, err := ipc.Capability[tagwrite.Files](d.Libraries, ipc.Str(req.Params, "library"), "showing files")
-				if err != nil {
-					w.RespondError(req.ID, err.Error())
-					return
-				}
-				path, err := localTrackFile(ctx, files, ipc.Str(req.Params, "id"))
-				if err != nil {
-					w.RespondError(req.ID, err.Error())
-					return
-				}
-				ipc.ReplyOK(w, req.ID, revealFile(ctx, path))
+	addFeatureFunc(func() feature {
+		var d *daemon
+		return feature{
+			register: func(r *ipc.Registry, dm *daemon) {
+				d = dm
+				r.Group("track", func(ctx context.Context, w *ipc.ConnWriter, req ipc.Request) {
+					files, err := ipc.Capability[tagwrite.Files](d.Libraries, ipc.Str(req.Params, "library"), "showing files")
+					if err != nil {
+						w.RespondError(req.ID, err.Error())
+						return
+					}
+					path, err := localTrackFile(ctx, files, ipc.Str(req.Params, "id"))
+					if err != nil {
+						w.RespondError(req.ID, err.Error())
+						return
+					}
+					ipc.ReplyOK(w, req.ID, revealFile(ctx, path))
+				},
+					ipc.MethodSpec{Name: "track.reveal", Desc: "Show a local library's track file in the file manager, selected where it can be", Params: []ipc.ParamSpec{ipc.Req("library", "a local library"), ipc.Req("id", "the track's id")}},
+				)
 			},
-				ipc.MethodSpec{Name: "track.reveal", Desc: "Show a local library's track file in the file manager, selected where it can be", Params: []ipc.ParamSpec{ipc.Req("library", "a local library"), ipc.Req("id", "the track's id")}},
-			)
-		},
+		}
 	})
 }
 

@@ -20,37 +20,39 @@ const queueFlush = 3 * time.Second
 // The play queue is kept on the servers that hold one, to go on with it on
 // another device.
 func init() {
-	var sync *queuesync.Sync
-	addFeature(feature{
-		register: func(r *ipc.Registry, _ *daemon) {
-			registerQueueSync(r, func() *queuesync.Sync { return sync })
-		},
-		start: func(d *daemon) error {
-			sync = queuesync.New(queuesync.Config{Player: d.Player, Libraries: d.Libraries.QueueStores,
-				Path: filepath.Join(d.StateDir, "queuesync.json"), Metered: d.Metered.Metered})
-			go sync.Run(d.Ctx)
-			d.Bus.On(d.Ctx, func(_ string, data any) {
-				switch v := data.(type) {
-				case player.Status:
-					sync.Status(v)
-				case player.QueueSnapshot:
-					sync.Queue(v)
-				case player.Position:
-					sync.Position(v)
-				case map[string]any:
-					forgetRemoved(sync, v)
+	addFeatureFunc(func() feature {
+		var sync *queuesync.Sync
+		return feature{
+			register: func(r *ipc.Registry, _ *daemon) {
+				registerQueueSync(r, func() *queuesync.Sync { return sync })
+			},
+			start: func(d *daemon) error {
+				sync = queuesync.New(queuesync.Config{Player: d.Player, Libraries: d.Libraries.QueueStores,
+					Path: filepath.Join(d.StateDir, "queuesync.json"), Metered: d.Metered.Metered})
+				go sync.Run(d.Ctx)
+				d.Bus.On(d.Ctx, func(_ string, data any) {
+					switch v := data.(type) {
+					case player.Status:
+						sync.Status(v)
+					case player.QueueSnapshot:
+						sync.Queue(v)
+					case player.Position:
+						sync.Position(v)
+					case map[string]any:
+						forgetRemoved(sync, v)
+					}
+				}, player.TopicStatus, player.TopicQueue, player.TopicPosition, library.TopicLibraries)
+				return nil
+			},
+			stop: func() {
+				if sync == nil {
+					return
 				}
-			}, player.TopicStatus, player.TopicQueue, player.TopicPosition, library.TopicLibraries)
-			return nil
-		},
-		stop: func() {
-			if sync == nil {
-				return
-			}
-			ctx, cancel := context.WithTimeout(context.Background(), queueFlush)
-			defer cancel()
-			sync.Close(ctx)
-		},
+				ctx, cancel := context.WithTimeout(context.Background(), queueFlush)
+				defer cancel()
+				sync.Close(ctx)
+			},
+		}
 	})
 	queueCmd.AddCommand(queueTakeCmd)
 }

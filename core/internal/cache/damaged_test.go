@@ -16,9 +16,12 @@ import (
 
 // restartAsStarted reopens the cache over the same files, with the limit the
 // start reads.
-func (e *env) restartAsStarted(t *testing.T) {
+func (e *env) restartAsStarted(t *testing.T, change ...func(cfg *Config)) {
 	t.Helper()
 	cfg := e.c.cfg
+	for _, f := range change {
+		f(&cfg)
+	}
 	require.NoError(t, e.c.Close())
 	c, err := Open(context.Background(), cfg)
 	require.NoError(t, err)
@@ -32,10 +35,10 @@ func (e *env) restartAsStarted(t *testing.T) {
 // test's small limit.
 func (e *env) restart(t *testing.T, lists func(cfg *Config)) {
 	t.Helper()
-	if lists != nil {
-		lists(&e.c.cfg)
+	if lists == nil {
+		lists = func(*Config) {}
 	}
-	e.restartAsStarted(t)
+	e.restartAsStarted(t, lists)
 	e.c.limit = 1000
 }
 

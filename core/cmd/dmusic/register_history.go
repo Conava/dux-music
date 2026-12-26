@@ -19,59 +19,61 @@ import (
 var historyStore atomic.Pointer[history.Store]
 
 func init() {
-	var closeHistory func()
-	addFeature(feature{
-		register: func(r *ipc.Registry, d *daemon) {
-			history.Register(r, historyStore.Load, publishHistory(d))
-		},
-		start: func(d *daemon) error {
-			s, err := history.Open(d.Ctx, filepath.Join(d.DataDir, "history.db"))
-			if err != nil {
-				log.Warnf("play history unavailable: %v", err)
-				return nil
-			}
-			s.Server = d.Libraries.Server
-			s.Sources = d.Libraries.Working
-			s.Moves = d.Libraries.Store().AlbumMoves
-			s.Recording = func() (bool, bool) { return d.Settings.Get().Recording() }
-			s.Announce(d.Bus.Publish)
-			historyStore.Store(s)
-			d.Stats = s
-			stop := recordListening(d.Bus, s)
-			checker := newReleaseChecker(s, d.Libraries.Working, d.Settings, d.Metered.Metered)
-			d.onNetwork = append(d.onNetwork, checker.NetworkChanged)
-			stopChecks := runReleaseChecks(d.Ctx, d.Bus, checker, d.Metered.Watch)
-			// The player has ended by the time of stop, so its last listen is in.
-			closeHistory = func() {
-				stopChecks()
-				stop()
-				if err := s.Close(); err != nil {
-					log.Warnf("history: %v", err)
+	addFeatureFunc(func() feature {
+		var closeHistory func()
+		return feature{
+			register: func(r *ipc.Registry, d *daemon) {
+				history.Register(r, historyStore.Load, publishHistory(d))
+			},
+			start: func(d *daemon) error {
+				s, err := history.Open(d.Ctx, filepath.Join(d.DataDir, "history.db"))
+				if err != nil {
+					log.Warnf("play history unavailable: %v", err)
+					return nil
 				}
-			}
-			scanned := make(chan struct{}, 1)
-			scanned <- struct{}{}
-			go followMoves(d, s, scanned)
-			d.Bus.On(d.Ctx, func(_ string, data any) {
-				// A scan or a change on disk may have merged albums.
-				ev, _ := data.(map[string]any)
-				switch ev["type"] {
-				case "scanDone", "indexChanged":
-					poke(scanned)
-				case "accountChanged":
-					lib, _ := ev["library"].(string)
-					if err := s.ForgetServer(d.Ctx, lib); err != nil {
-						log.Warnf("history: forget the old account's counts: %v", err)
+				s.Server = d.Libraries.Server
+				s.Sources = d.Libraries.Working
+				s.Moves = d.Libraries.Store().AlbumMoves
+				s.Recording = func() (bool, bool) { return d.Settings.Get().Recording() }
+				s.Announce(d.Bus.Publish)
+				historyStore.Store(s)
+				d.Stats = s
+				stop := recordListening(d.Bus, s)
+				checker := newReleaseChecker(s, d.Libraries.Working, d.Settings, d.Metered.Metered)
+				d.onNetwork = append(d.onNetwork, checker.NetworkChanged)
+				stopChecks := runReleaseChecks(d.Ctx, d.Bus, checker, d.Metered.Watch)
+				// The player has ended by the time of stop, so its last listen is in.
+				closeHistory = func() {
+					stopChecks()
+					stop()
+					if err := s.Close(); err != nil {
+						log.Warnf("history: %v", err)
 					}
 				}
-			}, library.TopicLibraries)
-			return nil
-		},
-		stop: func() {
-			if closeHistory != nil {
-				closeHistory()
-			}
-		},
+				scanned := make(chan struct{}, 1)
+				scanned <- struct{}{}
+				go followMoves(d, s, scanned)
+				d.Bus.On(d.Ctx, func(_ string, data any) {
+					// A scan or a change on disk may have merged albums.
+					ev, _ := data.(map[string]any)
+					switch ev["type"] {
+					case "scanDone", "indexChanged":
+						poke(scanned)
+					case "accountChanged":
+						lib, _ := ev["library"].(string)
+						if err := s.ForgetServer(d.Ctx, lib); err != nil {
+							log.Warnf("history: forget the old account's counts: %v", err)
+						}
+					}
+				}, library.TopicLibraries)
+				return nil
+			},
+			stop: func() {
+				if closeHistory != nil {
+					closeHistory()
+				}
+			},
+		}
 	})
 }
 

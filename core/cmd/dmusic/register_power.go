@@ -15,19 +15,21 @@ import (
 
 // No suspend while music plays, when the setting is on.
 func init() {
-	var keeper atomic.Pointer[inhibit.Keeper]
-	addFeature(feature{
-		register: func(*ipc.Registry, *daemon) {},
-		start: func(d *daemon) error {
-			d.CanStayAwake = func() bool { return keeper.Load() != nil }
-			go keepAwake(d, &keeper)
-			return nil
-		},
-		stop: func() {
-			if k := keeper.Load(); k != nil {
-				k.Close()
-			}
-		},
+	addFeatureFunc(func() feature {
+		var keeper atomic.Pointer[inhibit.Keeper]
+		return feature{
+			register: func(*ipc.Registry, *daemon) {},
+			start: func(d *daemon) error {
+				d.CanStayAwake = func() bool { return keeper.Load() != nil }
+				go keepAwake(d, &keeper)
+				return nil
+			},
+			stop: func() {
+				if k := keeper.Load(); k != nil {
+					k.Close()
+				}
+			},
+		}
 	})
 }
 
@@ -52,7 +54,8 @@ func keepAwake(d *daemon, keeper *atomic.Pointer[inhibit.Keeper]) {
 	keeper.Store(k)
 	var st player.Status
 	update := func() {
-		k.Set(inhibit.Wanted(d.Settings.Get().KeepAwake, st, castBridge != nil && castBridge.FedFromHere()))
+		b := castBridge.Load()
+		k.Set(inhibit.Wanted(d.Settings.Get().KeepAwake, st, b != nil && b.FedFromHere()))
 	}
 	// One goroutine delivers all three, so st needs no lock.
 	d.Bus.On(d.Ctx, func(topic string, data any) {

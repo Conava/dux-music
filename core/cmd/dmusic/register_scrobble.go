@@ -10,32 +10,34 @@ import (
 )
 
 func init() {
-	var svc *scrobble.Service
-	var drain func()
-	addFeature(feature{
-		register: func(r *ipc.Registry, d *daemon) { scrobble.Register(r, func() *scrobble.Service { return svc }) },
-		start: func(d *daemon) error {
-			svc = scrobble.New(d.Ctx, scrobble.Config{ConfigDir: d.ConfigDir, StateDir: d.StateDir, Version: d.Version,
-				Libraries: d.Libraries, Secrets: d.Secrets, Publish: d.Bus.Publish, Counted: d.Libraries.PlayCounted})
-			d.onNetwork = append(d.onNetwork, svc.Flush)
-			d.Bus.On(d.Ctx, func(_ string, data any) {
-				switch v := data.(type) {
-				case player.Status:
-					svc.PlayerStatus(v)
-				case player.Position:
-					svc.Position(v.Position)
-				case player.Played:
-					svc.Played(v.Track, time.Unix(v.PlayedAt, 0))
+	addFeatureFunc(func() feature {
+		var svc *scrobble.Service
+		var drain func()
+		return feature{
+			register: func(r *ipc.Registry, d *daemon) { scrobble.Register(r, func() *scrobble.Service { return svc }) },
+			start: func(d *daemon) error {
+				svc = scrobble.New(d.Ctx, scrobble.Config{ConfigDir: d.ConfigDir, StateDir: d.StateDir, Version: d.Version,
+					Libraries: d.Libraries, Secrets: d.Secrets, Publish: d.Bus.Publish, Counted: d.Libraries.PlayCounted})
+				d.onNetwork = append(d.onNetwork, svc.Flush)
+				d.Bus.On(d.Ctx, func(_ string, data any) {
+					switch v := data.(type) {
+					case player.Status:
+						svc.PlayerStatus(v)
+					case player.Position:
+						svc.Position(v.Position)
+					case player.Played:
+						svc.Played(v.Track, time.Unix(v.PlayedAt, 0))
+					}
+				}, player.TopicStatus, player.TopicPosition, player.TopicPlayed)
+				drain = heartReactions(d.Bus, svc.Heart)
+				return nil
+			},
+			stop: func() {
+				if drain != nil {
+					drain()
 				}
-			}, player.TopicStatus, player.TopicPosition, player.TopicPlayed)
-			drain = heartReactions(d.Bus, svc.Heart)
-			return nil
-		},
-		stop: func() {
-			if drain != nil {
-				drain()
-			}
-		},
+			},
+		}
 	})
 }
 

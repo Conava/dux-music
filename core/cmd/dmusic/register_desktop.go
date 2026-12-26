@@ -54,45 +54,48 @@ func init() {
 	rootCmd.AddCommand(equalizerCmd)
 	addFeature(feature{register: func(*ipc.Registry, *daemon) {}, start: startMpris})
 
-	// One per daemon start; a connection that outlives its daemon still reads it.
-	var current atomic.Pointer[devices.Service]
-	addFeature(feature{
-		register: func(r *ipc.Registry, d *daemon) { devices.Register(r, current.Load) },
-		start: func(d *daemon) error {
-			var extra devices.Extra
-			if castBridge != nil {
-				extra = castOutputs{castBridge}
-			}
-			dev := devices.New(d.Player, d.ConfigDir, filepath.Join(appPaths.SocketDir(), ipc.AppName), d.Settings.Get().Equalizer, extra,
-				func(st devices.State) { d.Bus.Publish(devices.Topic, st) })
-			current.Store(dev)
-			d.Settings.SetOutput(func() string {
-				ctx, cancel := context.WithTimeout(d.Ctx, 10*time.Second)
-				defer cancel()
-				return dev.EQOutput(ctx)
-			})
-			followDevices(d, dev)
-			go dev.Run(d.Ctx)
-			return nil
-		},
+	addFeatureFunc(func() feature {
+		var current atomic.Pointer[devices.Service]
+		return feature{
+			register: func(r *ipc.Registry, d *daemon) { devices.Register(r, current.Load) },
+			start: func(d *daemon) error {
+				var extra devices.Extra
+				if b := castBridge.Load(); b != nil {
+					extra = castOutputs{b}
+				}
+				dev := devices.New(d.Player, d.ConfigDir, filepath.Join(appPaths.SocketDir(), ipc.AppName), d.Settings.Get().Equalizer, extra,
+					func(st devices.State) { d.Bus.Publish(devices.Topic, st) })
+				current.Store(dev)
+				d.Settings.SetOutput(func() string {
+					ctx, cancel := context.WithTimeout(d.Ctx, 10*time.Second)
+					defer cancel()
+					return dev.EQOutput(ctx)
+				})
+				followDevices(d, dev)
+				go dev.Run(d.Ctx)
+				return nil
+			},
+		}
 	})
 
-	var wr *winrules.Service
-	addFeature(feature{
-		register: func(r *ipc.Registry, d *daemon) {
-			winrules.Register(r, func() *winrules.Service { return wr }, func(st winrules.Status) { d.Bus.Publish(winrules.Topic, st) })
-		},
-		start: func(d *daemon) error {
-			wr = winrules.New(d.ConfigDir)
-			go func() {
-				st, err := wr.Seed(d.Ctx)
-				if err != nil {
-					log.Warnf("open floating: %v", err)
-				}
-				d.Bus.Publish(winrules.Topic, st)
-			}()
-			return nil
-		},
+	addFeatureFunc(func() feature {
+		var wr *winrules.Service
+		return feature{
+			register: func(r *ipc.Registry, d *daemon) {
+				winrules.Register(r, func() *winrules.Service { return wr }, func(st winrules.Status) { d.Bus.Publish(winrules.Topic, st) })
+			},
+			start: func(d *daemon) error {
+				wr = winrules.New(d.ConfigDir)
+				go func() {
+					st, err := wr.Seed(d.Ctx)
+					if err != nil {
+						log.Warnf("open floating: %v", err)
+					}
+					d.Bus.Publish(winrules.Topic, st)
+				}()
+				return nil
+			},
+		}
 	})
 }
 

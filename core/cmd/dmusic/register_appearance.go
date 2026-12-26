@@ -28,44 +28,45 @@ const (
 )
 
 func init() {
-	// -1 until the portal answered.
-	var scheme atomic.Int32
-	scheme.Store(-1)
-	// One per daemon start: a radius is read once.
-	var radius atomic.Pointer[windowRadius]
-	addFeature(feature{
-		register: func(r *ipc.Registry, d *daemon) {
-			r.Topics(topicColorScheme)
-			r.Group("appearance", func(_ context.Context, w *ipc.ConnWriter, req ipc.Request) {
-				if s := scheme.Load(); s >= 0 {
-					w.Respond(req.ID, map[string]int32{"scheme": s})
-					return
-				}
-				w.RespondError(req.ID, "the desktop portal didn't report a color scheme")
-			}, ipc.MethodSpec{Name: "appearance.colorScheme", Desc: "Desktop light/dark preference: 0 none, 1 dark, 2 light", Read: true})
-			r.Group("appearance", func(ctx context.Context, w *ipc.ConnWriter, req ipc.Request) {
-				v, err := radius.Load().get(ctx)
-				if err != nil {
-					w.RespondError(req.ID, "the compositor reports no window radius: "+err.Error())
-					return
-				}
-				w.Respond(req.ID, map[string]int{"radius": v})
-			}, ipc.MethodSpec{Name: "appearance.windowRadius", Desc: "Window corner radius in px from Hyprland, read at daemon start", Read: true})
-		},
-		start: func(d *daemon) error {
-			scheme.Store(-1)
-			read := newWindowRadius()
-			radius.Store(read)
-			go watchColorScheme(d, &scheme)
-			go read.load(d.Ctx, func(ctx context.Context) (int, error) {
-				v, err := readRounding(ctx, os.Getenv("HYPRLAND_INSTANCE_SIGNATURE"), runHyprctl)
-				if err != nil {
-					log.Infof("window radius: %v", err)
-				}
-				return v, err
-			})
-			return nil
-		},
+	addFeatureFunc(func() feature {
+		// -1 until the portal answered.
+		var scheme atomic.Int32
+		scheme.Store(-1)
+		var radius atomic.Pointer[windowRadius]
+		return feature{
+			register: func(r *ipc.Registry, d *daemon) {
+				r.Topics(topicColorScheme)
+				r.Group("appearance", func(_ context.Context, w *ipc.ConnWriter, req ipc.Request) {
+					if s := scheme.Load(); s >= 0 {
+						w.Respond(req.ID, map[string]int32{"scheme": s})
+						return
+					}
+					w.RespondError(req.ID, "the desktop portal didn't report a color scheme")
+				}, ipc.MethodSpec{Name: "appearance.colorScheme", Desc: "Desktop light/dark preference: 0 none, 1 dark, 2 light", Read: true})
+				r.Group("appearance", func(ctx context.Context, w *ipc.ConnWriter, req ipc.Request) {
+					v, err := radius.Load().get(ctx)
+					if err != nil {
+						w.RespondError(req.ID, "the compositor reports no window radius: "+err.Error())
+						return
+					}
+					w.Respond(req.ID, map[string]int{"radius": v})
+				}, ipc.MethodSpec{Name: "appearance.windowRadius", Desc: "Window corner radius in px from Hyprland, read at daemon start", Read: true})
+			},
+			start: func(d *daemon) error {
+				scheme.Store(-1)
+				read := newWindowRadius()
+				radius.Store(read)
+				go watchColorScheme(d, &scheme)
+				go read.load(d.Ctx, func(ctx context.Context) (int, error) {
+					v, err := readRounding(ctx, os.Getenv("HYPRLAND_INSTANCE_SIGNATURE"), runHyprctl)
+					if err != nil {
+						log.Infof("window radius: %v", err)
+					}
+					return v, err
+				})
+				return nil
+			},
+		}
 	})
 }
 

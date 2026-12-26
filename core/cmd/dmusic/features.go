@@ -13,6 +13,7 @@ import (
 // (cancelled at shutdown) and its directories.
 type daemon struct {
 	ipc.Deps
+	features                     []feature
 	ConfigDir, DataDir, StateDir string
 	Secrets                      *keyring.Store
 	// Mixer drives the system volume; nil without wpctl.
@@ -44,14 +45,21 @@ type feature struct {
 	stop     func()
 }
 
-var features []feature
+var features []func() feature
 
-func addFeature(f feature) { features = append(features, f) }
+func addFeature(f feature) { addFeatureFunc(func() feature { return f }) }
+
+// addFeatureFunc adds a feature with state of its own, which build makes anew
+// for each start: tests start several daemons in one process.
+func addFeatureFunc(build func() feature) { features = append(features, build) }
 
 func newRegistry(d *daemon) *ipc.Registry {
 	r := ipc.NewRegistry()
-	for _, f := range features {
+	d.features = nil
+	for _, build := range features {
+		f := build()
 		f.register(r, d)
+		d.features = append(d.features, f)
 	}
 	return r
 }
