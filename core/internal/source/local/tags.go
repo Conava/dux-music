@@ -95,7 +95,6 @@ func readTrack(path string) (library.IndexedTrack, error) {
 	if !it.AlbumTagged {
 		t.Album = folderAlbum(filepath.Dir(path))
 	}
-	it.Release = first(tags, "MUSICBRAINZ_ALBUMID")
 	it.Compilation = leadingInt(first(tags, "COMPILATION")) == 1
 	t.Artists = artistRefs(tags, "ARTISTS", taglib.Artist, t.Artist)
 	it.AlbumArtists = artistRefs(tags, "ALBUMARTISTS", taglib.AlbumArtist, t.AlbumArtist)
@@ -118,8 +117,7 @@ func readTrack(path string) (library.IndexedTrack, error) {
 // albumID is hash(artist, album), lower case: the display string, so albums
 // keep their ids (history, playlists) whatever the separators are. Albums
 // named after their folder, and Various Artists albums, have the folder in
-// the id too, so two of them with the same name stay apart. Editions that
-// share this id are told apart once the whole scan is read.
+// the id too, so two of them with the same name stay apart.
 func albumID(artist, album, dir string, byFolder bool) string {
 	if byFolder {
 		return hashID(strings.ToLower(artist), strings.ToLower(album), dir)
