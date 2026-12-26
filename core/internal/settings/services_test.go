@@ -9,16 +9,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The switches for what is recorded and sent: on unless turned off, and an older file keeps its values.
+// The switches for what is recorded and sent: on unless turned off, apart from
+// the one that reports plays, and an older file keeps its values.
 func TestServiceSwitches(t *testing.T) {
 	get := map[string]func(Settings) bool{
 		"recordHistory":        func(s Settings) bool { return s.RecordHistory },
 		"recordSuggestions":    func(s Settings) bool { return s.RecordSuggestions },
 		"similarArtistsOnline": func(s Settings) bool { return s.SimilarArtistsOnline },
 		"onlineSearch":         func(s Settings) bool { return s.OnlineSearch },
+		"reportPlays":          func(s Settings) bool { return s.ReportPlays },
 	}
 	for key, byDefault := range map[string]bool{
-		"recordHistory": true, "recordSuggestions": true, "similarArtistsOnline": true, "onlineSearch": true,
+		"recordHistory": true, "recordSuggestions": true, "similarArtistsOnline": true, "onlineSearch": true, "reportPlays": false,
 	} {
 		t.Run(key, func(t *testing.T) {
 			dir := t.TempDir()
@@ -81,7 +83,7 @@ func TestRecordingNeedsTheHistory(t *testing.T) {
 func TestADamagedSwitchIsOff(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, FileName),
-		[]byte(`{"recordHistory":"nope","recordSuggestions":0,"similarArtistsOnline":null,"onlineSearch":[],"servicesSeen":"x"}`), 0o600))
+		[]byte(`{"recordHistory":"nope","recordSuggestions":0,"similarArtistsOnline":null,"onlineSearch":[],"reportPlays":"x","servicesSeen":"x"}`), 0o600))
 	s, err := Open(dir)
 	require.NoError(t, err)
 	got := s.Get()
@@ -89,5 +91,6 @@ func TestADamagedSwitchIsOff(t *testing.T) {
 	assert.False(t, got.RecordSuggestions)
 	assert.False(t, got.SimilarArtistsOnline)
 	assert.False(t, got.OnlineSearch)
+	assert.False(t, got.ReportPlays)
 	assert.False(t, got.ServicesSeen)
 }

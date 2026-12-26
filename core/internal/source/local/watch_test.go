@@ -24,20 +24,16 @@ func init() {
 }
 
 // state is title → unavailable reason for every indexed track. It asserts
-// rather than requires, so it can run inside Eventually.
+// rather than requires, so it can run inside Eventually. One query reads them
+// all: a slow scan commits in between, so an album listed a moment ago can be
+// regrouped away.
 func state(t *testing.T, s *Source) map[string]string {
 	t.Helper()
 	out := map[string]string{}
-	albums, err := s.Albums(context.Background(), "")
+	page, err := s.TrackPage(context.Background(), source.TrackQuery{Sort: source.SortTitle})
 	assert.NoError(t, err)
-	for _, a := range albums {
-		full, err := s.Album(context.Background(), a.ID)
-		if !assert.NoError(t, err) {
-			continue
-		}
-		for _, tr := range full.Tracks {
-			out[tr.Title] = tr.Unavailable
-		}
+	for _, tr := range page.Tracks {
+		out[tr.Title] = tr.Unavailable
 	}
 	return out
 }

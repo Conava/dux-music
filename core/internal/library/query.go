@@ -130,8 +130,8 @@ func (s *Store) Saved(ctx context.Context, libID, id string) bool {
 }
 
 // Songs are a library's tracks that are there, each with only its title and
-// artists. A join rather than artistsCol: it is read whole, and encoding the
-// artists of every track doubles the time.
+// artists. A join rather than artistsCol: it is read whole, and building JSON
+// per track costs time.
 func (s *Store) Songs(ctx context.Context, libID string) ([]source.Track, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT t.id, t.title, t.artist, t.artist_id, ar.id, ar.name FROM tracks t
 		LEFT JOIN item_artists ia ON ia.library_id = t.library_id AND ia.kind = 'track' AND ia.item_id = t.id

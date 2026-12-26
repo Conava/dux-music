@@ -576,6 +576,9 @@ type played struct {
 type ranked struct {
 	from played
 	ref  source.ArtistRef
+	// lib and seen are the library and last play of the track ref came from.
+	lib  string
+	seen int64
 	n    int
 	last int64
 }
@@ -596,14 +599,15 @@ func (s *Store) Top(ctx context.Context, kind string, limit int, recent bool) ([
 	var items []ranked
 	switch kind {
 	case source.ItemAlbum:
-		items = group(all, func(p played) []source.ArtistRef {
+		items = group(all, func(p played) ([]source.ArtistRef, []string) {
 			if p.album == "" {
-				return nil
+				return nil, nil
 			}
-			return []source.ArtistRef{{ID: p.album}}
+			ref := source.ArtistRef{ID: p.album}
+			return []source.ArtistRef{ref}, []string{refKey(p.library, ref)}
 		})
 	case source.ItemArtist:
-		items = group(all, func(p played) []source.ArtistRef { return p.artists })
+		items = group(all, func(p played) ([]source.ArtistRef, []string) { return perArtist(p.library, p.artists) })
 	default:
 		items = make([]ranked, len(all))
 		for i, p := range all {
@@ -634,7 +638,7 @@ func (s *Store) Top(ctx context.Context, kind string, limit int, recent bool) ([
 			c.Album = &source.Album{Library: t.Library, ID: it.ref.ID, Name: t.Album, Artist: t.AlbumArtist,
 				Year: t.Year, Genre: t.Genre, CoverID: t.CoverID, PlayCount: it.n, LastPlayed: it.last}
 		case source.ItemArtist:
-			c.Artist = &Artist{Library: t.Library, ID: it.ref.ID, Name: it.ref.Name}
+			c.Artist = &Artist{Library: it.lib, ID: it.ref.ID, Name: it.ref.Name}
 		default:
 			t.PlayCount, t.LastPlayed = it.n, it.last
 			c.Track = &t
@@ -681,23 +685,27 @@ func refKey(lib string, a source.ArtistRef) string {
 }
 
 // group adds up tracks per key (an album, an artist); keys gives a track's
-// keys, an ID or else a Name. The newest track of a key makes its item.
-func group(all []played, keys func(played) []source.ArtistRef) []ranked {
+// items and their keys. The newest track of a key makes its item, and the
+// newest credit with an ID names what it opens.
+func group(all []played, keys func(played) ([]source.ArtistRef, []string)) []ranked {
 	at := map[string]int{}
 	var out []ranked
 	for _, p := range all {
-		for _, k := range keys(p) {
-			kk := refKey(p.library, k)
-			i, ok := at[kk]
+		refs, kk := keys(p)
+		for n, ref := range refs {
+			i, ok := at[kk[n]]
 			if !ok {
 				i = len(out)
-				at[kk] = i
-				out = append(out, ranked{ref: k})
+				at[kk[n]] = i
+				out = append(out, ranked{})
 			}
 			a := &out[i]
 			a.n += p.n
 			if p.last >= a.last {
 				a.last, a.from = p.last, p
+			}
+			if had := a.ref.ID != ""; !ok || (ref.ID != "") && !had || (ref.ID != "") == had && p.last > a.seen {
+				a.ref, a.lib, a.seen = ref, p.library, p.last
 			}
 		}
 	}
@@ -1013,6 +1021,23 @@ func statKey(lib string, a source.ArtistRef) string {
 	return refKey(lib, a)
 }
 
+// perArtist are a track's credits with their keys, one per artist: a second
+// spelling of the same one would count its plays twice. The credit with an ID
+// stays, so there is something to open.
+func perArtist(lib string, refs []source.ArtistRef) ([]source.ArtistRef, []string) {
+	var out []source.ArtistRef
+	var keys []string
+	for _, a := range refs {
+		k := statKey(lib, a)
+		if i := slices.Index(keys, k); i < 0 {
+			out, keys = append(out, a), append(keys, k)
+		} else if out[i].ID == "" {
+			out[i] = a
+		}
+	}
+	return out, keys
+}
+
 // statTrack is what Stats reads of a track, decoded once however often played.
 type statTrack struct {
 	library      string
@@ -1040,10 +1065,8 @@ func (s *Store) statTracks(ctx context.Context, from int64) (map[int64]*statTrac
 		if json.Unmarshal(data, &t) != nil {
 			continue
 		}
-		st := &statTrack{library: lib, artists: artistRefs(t), genres: source.Genres(t.Genre), duration: t.Duration}
-		for _, a := range st.artists {
-			st.keys = append(st.keys, statKey(lib, a))
-		}
+		st := &statTrack{library: lib, genres: source.Genres(t.Genre), duration: t.Duration}
+		st.artists, st.keys = perArtist(lib, artistRefs(t))
 		out[row] = st
 	}
 	return out, rows.Err()

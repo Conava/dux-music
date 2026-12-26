@@ -330,6 +330,30 @@ func TestStats(t *testing.T) {
 		require.Len(t, st.TopArtists, 3)
 		assert.Equal(t, []int{2, 2, 1}, []int{st.TopArtists[0].Count, st.TopArtists[1].Count, st.TopArtists[2].Count})
 		assert.Equal(t, &Artist{Library: "l", ID: "Mia", Name: "Mia"}, st.TopArtists[0].Artist, "a later credit without an id keeps the one with it")
+
+		for _, recent := range []bool{false, true} {
+			top, err := s.Top(ctx, source.ItemArtist, 10, recent)
+			require.NoError(t, err)
+			require.Len(t, top, 3, "recent %v", recent)
+			assert.Equal(t, &Artist{Library: "l", ID: "Mia", Name: "Mia"}, top[0].Artist, "recent %v", recent)
+			assert.Equal(t, 2, top[0].Count, "recent %v", recent)
+		}
+	})
+
+	t.Run("a track crediting two spellings of one artist counts a play once", func(t *testing.T) {
+		s, now := newStore(t)
+		require.NoError(t, s.Add(ctx, source.Track{Library: "l", ID: "1", Artists: []source.ArtistRef{
+			{Name: "D\u2010Block"}, {ID: "d", Name: "D-Block"}, {ID: "e", Name: "Ex"},
+		}}, now))
+		st, err := s.Stats(ctx, 1)
+		require.NoError(t, err)
+		top, err := s.Top(ctx, source.ItemArtist, 10, false)
+		require.NoError(t, err)
+		for _, got := range [][]Count{st.TopArtists, top} {
+			require.Len(t, got, 2)
+			byID := map[string]int{got[0].Artist.ID: got[0].Count, got[1].Artist.ID: got[1].Count}
+			assert.Equal(t, map[string]int{"d": 1, "e": 1}, byID)
+		}
 	})
 
 	t.Run("a play counts for each of its genres", func(t *testing.T) {

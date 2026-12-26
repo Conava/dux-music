@@ -243,4 +243,13 @@ func TestAHiddenArtistStaysHiddenWhenTheNewKeyCantBeSaved(t *testing.T) {
 	hidden, err := l.svc.Hidden(ctx)
 	require.NoError(t, err)
 	assert.Len(t, hidden, 1)
+
+	// The row under the old key must not bring the artist back.
+	_, err = db.ExecContext(ctx, "DROP TRIGGER full")
+	require.NoError(t, err)
+	require.NoError(t, l.svc.Unhide(ctx, Artist{Artist: "D-Block"}))
+	l.restart(Online{})
+	hidden, err = l.svc.Hidden(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, hidden)
 }

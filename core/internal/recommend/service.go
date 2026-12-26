@@ -60,6 +60,9 @@ type Service struct {
 
 	mu      sync.Mutex
 	choices map[string]history.ArtistChoice
+	// unsaved are the old keys of choices whose new one couldn't be stored,
+	// guarded by choosing.
+	unsaved map[string][]string
 	// loaded says choices were read.
 	loaded bool
 	home   *Home

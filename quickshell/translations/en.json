@@ -4010,7 +4010,7 @@
   {
     "term": "Hidden artists",
     "context": "Hidden artists",
-    "reference": "Modules/Settings/OnlineSettings.qml:302",
+    "reference": "Modules/Settings/BlockedCard.qml:11",
     "comment": "online services settings section: artists never suggested"
   },
   {
@@ -5150,7 +5150,7 @@
   {
     "term": "No hidden artists",
     "context": "No hidden artists",
-    "reference": "Modules/Settings/OnlineSettings.qml:329",
+    "reference": "Modules/Settings/BlockedCard.qml:38",
     "comment": "empty list of the artists never suggested"
   },
   {
@@ -8714,7 +8714,7 @@
   {
     "term": "Unhide",
     "context": "Unhide",
-    "reference": "Modules/Settings/LibraryPage.qml:504, Modules/Settings/OnlineSettings.qml:319",
+    "reference": "Modules/Settings/BlockedCard.qml:28, Modules/Settings/LibraryPage.qml:504",
     "comment": "button that shows a hidden song again"
   },
   {

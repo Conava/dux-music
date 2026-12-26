@@ -35,7 +35,8 @@ func NameKey(name string) string {
 			continue
 		}
 		switch {
-		case unicode.Is(unicode.Cf, r), strings.ContainsRune("\u2018\u2019\u201b\u02bc\u2032", r):
+		// The variation selectors only say whether a sign shows as an emoji.
+		case r >= 0xfe00 && r <= 0xfe0f, unicode.Is(unicode.Cf, r), strings.ContainsRune("\u2018\u2019\u201b\u02bc\u2032", r):
 			continue
 		case r >= 0x300 && r <= 0x36f:
 			// An accent of a Latin letter; on others it makes another letter.

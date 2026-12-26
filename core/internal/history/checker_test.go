@@ -231,6 +231,9 @@ func TestARestartGoesOnWhereTheChecksStopped(t *testing.T) {
 			time.Sleep(time.Minute)
 			before, _ = f.asked(0)
 		}
+		// A request is noted as it starts and takes a second; stopped in it, the
+		// check is rightly lost.
+		time.Sleep(2 * time.Second)
 		c.stop()
 		last := before[len(before)-1].at
 

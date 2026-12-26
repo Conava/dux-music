@@ -46,7 +46,7 @@ func (s *Service) load(ctx context.Context, h *history.Store) error {
 	if err != nil {
 		return err
 	}
-	all = rekey(ctx, h, all)
+	all, s.unsaved = rekey(ctx, h, all)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loaded = true
@@ -58,14 +58,17 @@ func (s *Service) load(ctx context.Context, h *history.Store) error {
 
 // rekey stores the choices whose name now folds to another key under that
 // one, and makes one of those that meet there. A failed write leaves the rows
-// for the next start; the choices hold in this run either way.
-func rekey(ctx context.Context, h *history.Store, all []history.ArtistChoice) []history.ArtistChoice {
+// for the next start; the choices hold in this run either way, and the old keys
+// left over are returned under their new ones.
+func rekey(ctx context.Context, h *history.Store, all []history.ArtistChoice) ([]history.ArtistChoice, map[string][]string) {
 	byKey := map[string]history.ArtistChoice{}
 	var old []string
+	renamed := map[string][]string{}
 	changed := map[string]bool{}
 	for _, c := range all {
 		if key := ArtistKey("", "", c.Artist); key != "" && key != c.Key {
 			old = append(old, c.Key)
+			renamed[key] = append(renamed[key], c.Key)
 			c.Key, changed[key] = key, true
 		}
 		if was, ok := byKey[c.Key]; ok {
@@ -94,8 +97,10 @@ func rekey(ctx context.Context, h *history.Store, all []history.ArtistChoice) []
 	}
 	if err := write(); err != nil {
 		log.Warnf("recommendations: storing the choices under their new names: %v", err)
+	} else {
+		renamed = nil
 	}
-	return slices.Collect(maps.Values(byKey))
+	return slices.Collect(maps.Values(byKey)), renamed
 }
 
 // barred are the hidden artists, and for the rest of the day those the user
@@ -204,6 +209,14 @@ func (s *Service) choose(ctx context.Context, a Artist, change func(c *history.A
 	if err := h.ChooseArtist(ctx, c); err != nil {
 		return err
 	}
+	// A row left under an old key would be merged into this choice at the next
+	// start, and undo it.
+	for _, old := range s.unsaved[key] {
+		if err := h.ChooseArtist(ctx, history.ArtistChoice{Key: old}); err != nil {
+			return err
+		}
+	}
+	delete(s.unsaved, key)
 	s.mu.Lock()
 	s.choices[key] = c
 	if against {

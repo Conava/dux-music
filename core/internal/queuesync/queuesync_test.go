@@ -86,6 +86,18 @@ func newSync(t *testing.T, s *store, path string) (*Sync, *fakePlayer) {
 	}}), p
 }
 
+// run runs q until the test ends, and waits for it: it writes into the test's
+// folder, which is removed next.
+func run(t *testing.T, q *Sync) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		q.Run(t.Context())
+	}()
+	t.Cleanup(func() { <-done })
+}
+
 // play tells the sync that the queue is at index, state and position seconds.
 func play(q *Sync, state player.State, list []source.Track, index int, position float64) {
 	items := make([]player.Item, len(list))
@@ -142,9 +154,7 @@ func TestRunSavesAfterAChangeAndWhilePlaying(t *testing.T) {
 	s := &store{}
 	q, _ := newSync(t, s, filepath.Join(t.TempDir(), "q.json"))
 	q.settle, q.every = 10*time.Millisecond, 30*time.Millisecond
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	go q.Run(ctx)
+	run(t, q)
 	play(q, player.StatePlaying, tracks("srv", "a"), 0, 1)
 	require.Eventually(t, func() bool { _, n := s.read(); return n >= 3 }, 5*time.Second, 5*time.Millisecond)
 }
@@ -232,9 +242,7 @@ func TestNoPeriodicSaveOnAMeteredConnection(t *testing.T) {
 	q, _ := newSync(t, s, filepath.Join(t.TempDir(), "q.json"))
 	q.cfg.Metered = func() bool { return true }
 	q.settle, q.every = 10*time.Millisecond, 20*time.Millisecond
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	go q.Run(ctx)
+	run(t, q)
 	saves := func() int { _, n := s.read(); return n }
 	play(q, player.StatePlaying, tracks("srv", "a"), 0, 1)
 	require.Eventually(t, func() bool { return saves() == 1 }, 5*time.Second, 5*time.Millisecond)
