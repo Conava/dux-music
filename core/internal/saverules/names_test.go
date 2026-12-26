@@ -1,13 +1,11 @@
 package saverules
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
 )
@@ -59,25 +57,4 @@ func TestTargetNamesFollowTheTrack(t *testing.T) {
 			assert.Equal(t, filepath.FromSlash(tc.want), filepath.Join(targetParts(tc.tr, ".opus")...))
 		})
 	}
-}
-
-func TestTargetNeverLeavesTheFolderOrOverwrites(t *testing.T) {
-	root := t.TempDir()
-	tr := source.Track{Title: "Song", Artist: "../..", Album: "../../..", TrackNo: 1}
-	parts := targetParts(tr, ".m4a")
-	got, err := freeName(root, parts)
-	require.NoError(t, err)
-	rel, err := filepath.Rel(root, got)
-	require.NoError(t, err)
-	assert.False(t, strings.HasPrefix(rel, ".."), rel)
-
-	require.NoError(t, os.MkdirAll(filepath.Dir(got), 0o755))
-	require.NoError(t, os.WriteFile(got, []byte("mine"), 0o644))
-	second, err := freeName(root, parts)
-	require.NoError(t, err)
-	assert.Equal(t, strings.TrimSuffix(got, ".m4a")+" (2).m4a", second)
-	require.NoError(t, os.WriteFile(second, []byte("mine"), 0o644))
-	third, err := freeName(root, parts)
-	require.NoError(t, err)
-	assert.Equal(t, strings.TrimSuffix(got, ".m4a")+" (3).m4a", third)
 }

@@ -1,0 +1,184 @@
+package main
+
+import (
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/Conava/dux-music/core/internal/player"
+	"github.com/Conava/dux-music/core/internal/source"
+)
+
+func (j *journey) addServer(s *server, songs int) string {
+	j.Helper()
+	lib := request[libraryInfo](j, "libraries.add", params{"kind": "subsonic", "name": "Server", "url": s.URL, "username": "me", "password": "hunter2"})
+	j.until("the first sync", func() bool { return j.library(lib.ID).Synced })
+	require.Len(j, j.tracks(lib.ID), songs)
+	return lib.ID
+}
+
+// listenBrainz takes listens for the token "lb-token".
+type listenBrainz struct{ got chan string }
+
+func (l listenBrainz) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	switch r.URL.Path {
+	case "/1/validate-token":
+		_, _ = io.WriteString(w, `{"valid":true,"user_name":"ada"}`)
+	case "/1/submit-listens":
+		body, _ := io.ReadAll(r.Body)
+		l.got <- string(body)
+		_, _ = io.WriteString(w, `{"status":"ok"}`)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func TestJourneyAListenIsKeptForLaterAndSentToEveryAccount(t *testing.T) {
+	lb := listenBrainz{got: make(chan string, 16)}
+	web.serve(t, "api.listenbrainz.org", lb)
+	fast(t)
+	j := newJourney(t)
+	music := subsonicServer(j, album("Cy", "Tides", 2)...)
+	lib := j.addServer(music, 2)
+	j.do("scrobble.connect", params{"service": "listenbrainz", "token": "lb-token"})
+	assert.Contains(t, j.secrets.Values(), "lb-token")
+
+	web.setDown("api.listenbrainz.org", true)
+	j.do("player.play", params{"library": lib})
+	// Half of the first song is heard: a play for the history, the server and the account.
+	j.until("the play in the history", func() bool {
+		return strings.Contains(j.cmd("ipc", "history.list"), "Tides 1")
+	})
+	j.until("the play on the server", func() bool { return music.asked("submission=true") > 0 })
+	j.until("the listen waits", func() bool { return strings.Contains(j.cmd("ipc", "scrobble.status"), `"queued": 1`) })
+	j.cmd("stop")
+
+	web.setDown("api.listenbrainz.org", false)
+	j.do("scrobble.test", params{"service": "listenbrainz"})
+	j.until("the queued listen is sent", func() bool {
+		for {
+			select {
+			case body := <-lb.got:
+				if strings.Contains(body, `"single"`) || strings.Contains(body, `"import"`) {
+					return strings.Contains(body, "Tides 1")
+				}
+			default:
+				return false
+			}
+		}
+	})
+}
+
+func TestJourneyFavoritesSetOfflineReachTheServerLater(t *testing.T) {
+	j := newJourney(t)
+	music := subsonicServer(j, album("Cy", "Tides", 2)...)
+	lib := j.addServer(music, 2)
+	track := j.tracks(lib)[0]
+
+	music.setDown(true)
+	j.do("marks.setFavorite", params{"library": lib, "kind": "track", "id": track.ID, "favorite": true})
+	favorites := func() string { return j.cmd("ipc", "marks.favorites") }
+	assert.Contains(t, favorites(), track.ID)
+
+	music.setDown(false)
+	j.restart()
+	j.until("the server has the heart", func() bool { return music.asked("/rest/star") > 0 })
+	assert.Contains(t, favorites(), track.ID)
+}
+
+func TestJourneyBlockedSongsAndArtistsStayOut(t *testing.T) {
+	j := newJourney(t)
+	lib := j.addFolder("Home", append(album("Ada", "Dawn", 2), album("Bea", "Night", 2)...)...)
+	j.cmd("shuffle", "library", "Home")
+	j.until("playing", func() bool { return j.status().State == player.StatePlaying })
+	blocked := *j.status().Track
+	assert.Contains(t, j.cmd("block"), "Blocked "+blocked.Title)
+	other := "Bea"
+	if blocked.Artist == "Bea" {
+		other = "Ada"
+	}
+	assert.Contains(t, j.cmd("block", "artist", other), "Blocked "+other)
+	list := j.cmd("block", "list")
+	assert.Contains(t, list, "song\t"+lib+"\t"+blocked.ID)
+	assert.Contains(t, list, "artist\t"+other)
+
+	j.cmd("shuffle", "library", "Home")
+	queue := request[player.QueueSnapshot](j, "queue.list", nil)
+	var left []source.Track
+	for _, it := range queue.Items {
+		left = append(left, it.Track)
+	}
+	assert.Len(t, left, 1, "one song of the artist that isn't blocked")
+
+	assert.Contains(t, j.cmd("unblock", "song", lib, blocked.ID), "Unblocked")
+	assert.Contains(t, j.cmd("unblock", "artist", other), "Unblocked "+other)
+	assert.Empty(t, j.cmd("block", "list"))
+	assert.Contains(t, j.cmd("suggestions", "less", "Ada"), "Suggesting Ada less")
+	assert.Contains(t, j.cmd("suggestions", "undo", "Ada"), "Took back")
+}
+
+func TestJourneyLocalPlaylistsWithFoldersImportAndExport(t *testing.T) {
+	j := newJourney(t)
+	dir := filepath.Join(j.home, "music", "Home")
+	files := writeMusic(t, dir, album("Ada", "Dawn", 3)...)
+	lib := j.addFolder("Home", album("Ada", "Dawn", 3)...)
+	m3u := filepath.Join(j.home, "Road.m3u")
+	require.NoError(t, os.WriteFile(m3u, []byte("#EXTM3U\n"+files[1]+"\n"+files[0]+"\n"), 0o600))
+
+	assert.Contains(t, j.cmd("import", m3u), `Imported "Road". Not found: 0.`)
+	j.do("player.play", params{"library": lib})
+	assert.Contains(t, j.cmd("queue", "save", "All"), "saved \"All\" as playlist")
+
+	list := request[[]struct {
+		ID, Name   string
+		TrackCount int
+	}](j, "localPlaylists.list", nil)
+	ids := map[string]string{}
+	for _, p := range list {
+		ids[p.Name] = p.ID
+	}
+	require.Len(t, ids, 2)
+	folder := request[struct{ ID string }](j, "playlistFolders.create", params{"name": "Trips", "playlist": ids["Road"]})
+	assert.Contains(t, j.cmd("ipc", "playlistFolders.list"), ids["Road"])
+	j.do("playlistFolders.rename", params{"folder": folder.ID, "name": "Holidays"})
+	j.do("localPlaylists.rename", params{"id": ids["Road"], "name": "Coast"})
+
+	out := filepath.Join(j.home, "coast.m3u8")
+	j.do("localPlaylists.export", params{"id": ids["Road"], "path": out})
+	data, err := os.ReadFile(out)
+	require.NoError(t, err)
+	assert.Less(t, strings.Index(string(data), "02 Dawn 2"), strings.Index(string(data), "01 Dawn 1"))
+
+	j.restart()
+	j.do("localPlaylists.play", params{"id": ids["Road"], "shuffle": true})
+	j.until("the playlist plays", func() bool { return j.status().State == player.StatePlaying })
+	assert.Contains(t, j.cmd("ipc", "playlistFolders.list"), "Holidays")
+	j.do("playlistFolders.delete", params{"folder": folder.ID})
+	j.do("localPlaylists.delete", params{"id": ids["All"]})
+	assert.NotContains(t, j.cmd("ipc", "localPlaylists.list"), `"All"`)
+}
+
+func TestJourneyServerPlaylistsAreEditedOnTheServer(t *testing.T) {
+	j := newJourney(t)
+	music := subsonicServer(j, album("Cy", "Tides", 3)...)
+	lib := j.addServer(music, 3)
+	tracks := j.tracks(lib)
+	made := request[struct{ ID string }](j, "playlists.create", params{"library": lib, "name": "Mine", "tracks": []string{tracks[0].ID}})
+	require.NotEmpty(t, made.ID)
+	j.do("playlists.update", params{"library": lib, "id": made.ID, "name": "Ours", "add": []string{tracks[1].ID}})
+	listed := j.cmd("ipc", "playlists.list", "library="+lib)
+	assert.Contains(t, listed, "Ours")
+	assert.Contains(t, listed, "Server Mix")
+	j.cmd("shuffle", "playlist", "Ours")
+	j.until("the playlist plays", func() bool { return j.status().State == player.StatePlaying })
+	// The fake lacks deletePlaylist, as some servers do: the reason shows.
+	_, err := j.run("ipc", "playlists.delete", "library="+lib, "id="+made.ID)
+	assert.ErrorContains(t, err, "the server doesn't support this")
+	assert.Contains(t, j.cmd("ipc", "playlists.list", "library="+lib), "Ours")
+}

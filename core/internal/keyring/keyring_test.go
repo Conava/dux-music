@@ -167,63 +167,55 @@ func (f *attrStore) delete(q map[string]string) error {
 
 func storeWith(f *attrStore) *Store { return &Store{b: f} }
 
-func TestGetMovesAnOldEntryToTheNewName(t *testing.T) {
-	f := &attrStore{}
-	require.NoError(t, f.set("", legacyAttrs("lib", "password"), "pw"))
-	s := storeWith(f)
-
-	got, err := s.Get("lib", "password")
-
-	require.NoError(t, err)
-	assert.Equal(t, "pw", got)
-	require.Len(t, f.items, 1)
-	assert.Equal(t, appID, f.items[0]["application"])
-	assert.Equal(t, schema, f.items[0]["xdg:schema"])
-}
-
-func TestGetKeepsTheOldEntryWhenTheNewOneIsNotStored(t *testing.T) {
-	f := &attrStore{}
-	require.NoError(t, f.set("", legacyAttrs("lib", "password"), "pw"))
-	f.failSet = true
-
-	got, err := storeWith(f).Get("lib", "password")
-
-	require.NoError(t, err)
-	assert.Equal(t, "pw", got)
-	require.Len(t, f.items, 1)
-	assert.Equal(t, legacyAppID, f.items[0]["application"])
-}
-
-func TestGetPrefersTheNewEntry(t *testing.T) {
-	f := &attrStore{}
-	require.NoError(t, f.set("", legacyAttrs("lib", "password"), "old"))
-	require.NoError(t, f.set("", attrs("lib", "password"), "new"))
-
-	got, err := storeWith(f).Get("lib", "password")
-
-	require.NoError(t, err)
-	assert.Equal(t, "new", got)
-	assert.Len(t, f.items, 2)
-}
-
-func TestGetWithNoEntryIsErrNoSecret(t *testing.T) {
-	_, err := storeWith(&attrStore{}).Get("lib", "password")
-	require.ErrorIs(t, err, source.ErrNoSecret)
-}
-
-func TestDeleteRemovesOldEntriesToo(t *testing.T) {
-	f := &attrStore{}
-	for _, a := range []map[string]string{legacyAttrs("lib", "password"), legacyAttrs("lib", "token"), attrs("lib", "token"), legacyAttrs("other", "password")} {
-		require.NoError(t, f.set("", a, "v"))
+func TestEntriesUnderTheOldName(t *testing.T) {
+	s := testenv.NewSteps(t)
+	entry := func(f *attrStore, attrs map[string]string, value string) {
+		require.NoError(s, f.set("", attrs, value))
 	}
-	s := storeWith(f)
 
-	require.NoError(t, s.DeleteKey("lib", "token"))
-	require.Len(t, f.items, 2)
+	s.Step("an old entry moves to the new name")
+	f := &attrStore{}
+	entry(f, legacyAttrs("lib", "password"), "pw")
+	got, err := storeWith(f).Get("lib", "password")
+	require.NoError(s, err)
+	assert.Equal(s, "pw", got)
+	require.Len(s, f.items, 1)
+	assert.Equal(s, appID, f.items[0]["application"])
+	assert.Equal(s, schema, f.items[0]["xdg:schema"])
 
-	require.NoError(t, s.Delete("lib"))
-	require.Len(t, f.items, 1)
-	assert.Equal(t, "other", f.items[0]["library"])
+	s.Step("it stays when the new one can't be stored")
+	f = &attrStore{}
+	entry(f, legacyAttrs("lib", "password"), "pw")
+	f.failSet = true
+	got, err = storeWith(f).Get("lib", "password")
+	require.NoError(s, err)
+	assert.Equal(s, "pw", got)
+	require.Len(s, f.items, 1)
+	assert.Equal(s, legacyAppID, f.items[0]["application"])
+
+	s.Step("the new entry wins")
+	f = &attrStore{}
+	entry(f, legacyAttrs("lib", "password"), "old")
+	entry(f, attrs("lib", "password"), "new")
+	got, err = storeWith(f).Get("lib", "password")
+	require.NoError(s, err)
+	assert.Equal(s, "new", got)
+	assert.Len(s, f.items, 2)
+
+	s.Step("no entry at all is named as such")
+	_, err = storeWith(&attrStore{}).Get("lib", "password")
+	require.ErrorIs(s, err, source.ErrNoSecret)
+
+	s.Step("removing takes the old entries too")
+	f = &attrStore{}
+	for _, a := range []map[string]string{legacyAttrs("lib", "password"), legacyAttrs("lib", "token"), attrs("lib", "token"), legacyAttrs("other", "password")} {
+		entry(f, a, "v")
+	}
+	require.NoError(s, storeWith(f).DeleteKey("lib", "token"))
+	require.Len(s, f.items, 2)
+	require.NoError(s, storeWith(f).Delete("lib"))
+	require.Len(s, f.items, 1)
+	assert.Equal(s, "other", f.items[0]["library"])
 }
 
 func TestCheckSaysWhetherLoginsCanBeRemoved(t *testing.T) {

@@ -42,12 +42,13 @@ func TestQueueGoesOnWhenTheNextTrackDidNotLineUp(t *testing.T) {
 		res := pathResolver{"a": filepath.Join(dir, "a.wav"), "b": filepath.Join(dir, "b.wav")}
 		writeWAV(t, res["a"], 0.5)
 		writeWAV(t, res["b"], 5)
+		ev := &events{}
 		p := New(Config{
 			Binary:   filepath.Join(dir, "no-mpv"),
 			Socket:   filepath.Join(dir, "mpv.sock"),
 			Resolver: &flakyResolver{pathResolver: res},
 			Options:  DefaultOptions(),
-			Publish:  func(string, any) {},
+			Publish:  ev.publish,
 		})
 		ctx, cancel := context.WithCancel(context.Background())
 		t.Cleanup(cancel)
@@ -59,6 +60,15 @@ func TestQueueGoesOnWhenTheNextTrackDidNotLineUp(t *testing.T) {
 			st, _ := p.Status(ctx)
 			return st.Index == 1 && st.State == StatePlaying
 		}, testenv.Wait, 20*time.Millisecond, "the queue stopped after the first track")
+		ev.mu.Lock()
+		defer ev.mu.Unlock()
+		atB := 0
+		for _, d := range ev.list {
+			if q, ok := d.(QueueSnapshot); ok && q.Index == 1 {
+				atB++
+			}
+		}
+		assert.Equal(t, 1, atB, "the track change is announced once")
 	})
 }
 
@@ -66,6 +76,7 @@ func TestQueueGoesOnWhenTheNextTrackDidNotLineUp(t *testing.T) {
 // crossfade never lines up, the speed stays 1, and a file only mpv plays is
 // passed over with its own error code.
 func TestBuiltinWithoutMPV(t *testing.T) {
+	t.Run("stops after an entry only mpv plays", stopsAfterAnEntryOnlyMPVPlays)
 	synctest.Test(t, func(t *testing.T) {
 		useNull(t)
 		dir := t.TempDir()
@@ -134,35 +145,6 @@ func TestBuiltinWithoutMPV(t *testing.T) {
 	})
 }
 
-// Stopping after an entry the built-in player can't play still stops there.
-func TestBuiltinStopsAfterAnEntryOnlyMPVPlays(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		useNull(t)
-		dir := t.TempDir()
-		res := pathResolver{"a": filepath.Join(dir, "a.wav"), "m4a": filepath.Join(dir, "b.m4a"), "c": filepath.Join(dir, "c.wav")}
-		copyFixture(t, "engine/testdata/tone-alac.m4a", res["m4a"])
-		writeWAV(t, res["a"], 0.3)
-		writeWAV(t, res["c"], 10)
-		p := New(Config{
-			Binary:   filepath.Join(dir, "no-mpv"),
-			Socket:   filepath.Join(dir, "mpv.sock"),
-			Resolver: res,
-			Options:  DefaultOptions(),
-			Publish:  func(string, any) {},
-		})
-		ctx, cancel := context.WithCancel(context.Background())
-		t.Cleanup(cancel)
-		run(t, ctx, p)
-
-		require.NoError(t, p.Play(ctx, tracks("a", "m4a", "c"), 0, Origin{Kind: "adhoc"}))
-		require.NoError(t, p.SetSleepAfter(ctx, 1))
-		require.Eventually(t, func() bool {
-			st, _ := p.Status(ctx)
-			return st.State == StateStopped
-		}, testenv.Wait, 20*time.Millisecond, "playback went on past the entry")
-	})
-}
-
 // A feed of albums keeps each album together and in track order; a feed of
 // tracks mixes them.
 func TestPlayFeedShufflesByAlbum(t *testing.T) {
@@ -209,6 +191,35 @@ func feedShuffles(t *testing.T, albums bool) {
 			assert.Equal(t, j+1, tr.TrackNo, "in track order")
 		}
 	}
+}
+
+// Stopping after an entry the built-in player can't play still stops there.
+func stopsAfterAnEntryOnlyMPVPlays(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		useNull(t)
+		dir := t.TempDir()
+		res := pathResolver{"a": filepath.Join(dir, "a.wav"), "m4a": filepath.Join(dir, "b.m4a"), "c": filepath.Join(dir, "c.wav")}
+		copyFixture(t, "engine/testdata/tone-alac.m4a", res["m4a"])
+		writeWAV(t, res["a"], 0.3)
+		writeWAV(t, res["c"], 10)
+		p := New(Config{
+			Binary:   filepath.Join(dir, "no-mpv"),
+			Socket:   filepath.Join(dir, "mpv.sock"),
+			Resolver: res,
+			Options:  DefaultOptions(),
+			Publish:  func(string, any) {},
+		})
+		ctx, cancel := context.WithCancel(context.Background())
+		t.Cleanup(cancel)
+		run(t, ctx, p)
+
+		require.NoError(t, p.Play(ctx, tracks("a", "m4a", "c"), 0, Origin{Kind: "adhoc"}))
+		require.NoError(t, p.SetSleepAfter(ctx, 1))
+		require.Eventually(t, func() bool {
+			st, _ := p.Status(ctx)
+			return st.State == StateStopped
+		}, testenv.Wait, 20*time.Millisecond, "playback went on past the entry")
+	})
 }
 
 // copyFixture copies a file from the repo into the test's temp dir.

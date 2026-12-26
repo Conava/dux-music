@@ -126,16 +126,9 @@ func TestConnMatchesRepliesByRequestID(t *testing.T) {
 	evs := c.takeEvents()
 	require.Len(t, evs, 1)
 	assert.Equal(t, int64(9), evs[0].EntryID)
-}
-
-func TestConnFailsPendingCommandsWhenMPVGoesAway(t *testing.T) {
-	client, server := net.Pipe()
-	c := newConn(client, "mpv")
-	go func() {
-		_, _ = bufio.NewReader(server).ReadBytes('\n')
-		server.Close()
-	}()
-	_, err := c.command(context.Background(), "get_property", "pause")
+	// What waits for a reply fails once mpv goes away.
+	server.Close()
+	_, err = c.command(context.Background(), "get_property", "pause")
 	require.Error(t, err)
 }
 
@@ -181,26 +174,25 @@ func TestScriptArgsFollowWhatMPVAccepts(t *testing.T) {
 			assert.Equal(t, tt.want, scriptArgs(context.Background(), tt.binary))
 		})
 	}
-}
+	// A backend restart reuses what the binary accepted, and probes again
+	// once the binary at that path changes.
+	t.Run("probed once per binary", func(t *testing.T) {
+		self, err := os.ReadFile(os.Args[0])
+		require.NoError(t, err)
+		bin := filepath.Join(t.TempDir(), "mpv")
+		require.NoError(t, os.WriteFile(bin, self, 0o755))
+		var probe scriptProbe
 
-// A backend restart reuses what the binary accepted, and probes again once
-// the binary at that path changes.
-func TestScriptProbeRunsOncePerBinary(t *testing.T) {
-	self, err := os.ReadFile(os.Args[0])
-	require.NoError(t, err)
-	bin := filepath.Join(t.TempDir(), "mpv")
-	require.NoError(t, os.WriteFile(bin, self, 0o755))
-	var probe scriptProbe
+		t.Setenv("FAKE_MPV_REJECT", "--ytdl=no")
+		assert.Equal(t, []string{"--load-scripts=no"}, probe.args(context.Background(), bin))
 
-	t.Setenv("FAKE_MPV_REJECT", "--ytdl=no")
-	assert.Equal(t, []string{"--load-scripts=no"}, probe.args(context.Background(), bin))
+		t.Setenv("FAKE_MPV_REJECT", "")
+		assert.Equal(t, []string{"--load-scripts=no"}, probe.args(context.Background(), bin), "same binary, no new probe")
 
-	t.Setenv("FAKE_MPV_REJECT", "")
-	assert.Equal(t, []string{"--load-scripts=no"}, probe.args(context.Background(), bin), "same binary, no new probe")
-
-	later := time.Now().Add(time.Hour)
-	require.NoError(t, os.Chtimes(bin, later, later))
-	assert.Equal(t, []string{"--load-scripts=no", "--ytdl=no"}, probe.args(context.Background(), bin), "changed binary")
+		later := time.Now().Add(time.Hour)
+		require.NoError(t, os.Chtimes(bin, later, later))
+		assert.Equal(t, []string{"--load-scripts=no", "--ytdl=no"}, probe.args(context.Background(), bin), "changed binary")
+	})
 }
 
 // A pause event from before the reply to a pause set tells the state before
@@ -247,5 +239,25 @@ func TestAnOlderPauseEventDoesNotUndoASet(t *testing.T) {
 			assert.True(t, rec.saw(func(s Status) bool { return s.State == want }), "the status was not published")
 			assert.False(t, rec.saw(func(s Status) bool { return s.State != want }))
 		})
+	}
+}
+
+func TestOnlyANewEnoughMPVIsUsed(t *testing.T) {
+	for name, tc := range map[string]struct{ script, version, err string }{
+		"new enough":     {"echo 'mpv 0.38.0 Copyright'", "0.38", ""},
+		"with a v":       {"echo 'mpv v1.0.0'", "1.0", ""},
+		"too old":        {"echo 'mpv 0.37.0'", "0.37", "too old"},
+		"something else": {"echo 'vlc 3.0'", "", "not an mpv version"},
+		"doesn't run":    {"exit 1", "", "--version"},
+	} {
+		bin := filepath.Join(t.TempDir(), "mpv")
+		require.NoError(t, os.WriteFile(bin, []byte("#!/bin/sh\n"+tc.script+"\n"), 0o755))
+		version, err := CheckMPV(t.Context(), bin)
+		assert.Equal(t, tc.version, version, name)
+		if tc.err == "" {
+			assert.NoError(t, err, name)
+		} else {
+			assert.ErrorContains(t, err, tc.err, name)
+		}
 	}
 }

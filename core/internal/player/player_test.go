@@ -295,46 +295,6 @@ func TestPositionWaitsForTheSeekToLand(t *testing.T) {
 	}
 }
 
-// A play counts once half the track has been heard; a seek past the middle
-// is not listening.
-func TestPlayCountsAtHalfTheTrack(t *testing.T) {
-	tests := []struct {
-		name  string
-		steps []float64
-		want  int
-	}{
-		{name: "listened to the middle", steps: []float64{1, 2, 3, 50, 51}, want: 0},
-		{name: "listened past the middle", steps: stepsTo(52), want: 1},
-		{name: "seek to the end", steps: []float64{1, 2, 90, 91, 92}, want: 0},
-		{name: "repeat one counts again", steps: append(stepsTo(60), append([]float64{0.5}, stepsTo(60)...)...), want: 2},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			played := 0
-			p := New(Config{Publish: func(topic string, _ any) {
-				if topic == TopicPlayed {
-					played++
-				}
-			}})
-			p.queue.Replace([]source.Track{{Library: "l", ID: "x", Duration: 100}}, 0, Origin{})
-			p.dur = 100
-			p.resetPlay(0)
-			for _, pos := range tt.steps {
-				p.countPlay(pos)
-			}
-			assert.Equal(t, tt.want, played)
-		})
-	}
-}
-
-func stepsTo(end float64) []float64 {
-	var out []float64
-	for pos := 1.0; pos <= end; pos++ {
-		out = append(out, pos)
-	}
-	return out
-}
-
 // Stopping after a queue entry follows the entry through edits, on mpv and
 // on the built-in player.
 func TestSleepAfterEntry(t *testing.T) {
@@ -366,6 +326,7 @@ func TestSleepAfterEntry(t *testing.T) {
 					res[id] = filepath.Join(dir, id+".wav")
 					writeWAV(t, res[id], 0.4)
 				}
+				writeWAV(t, res["a"], 3) // the edits land while it plays, also on a loaded machine
 				p := New(Config{Binary: bin, Socket: filepath.Join(testenv.SocketDir(t), "mpv.sock"), ExtraArgs: []string{"--ao=null"}, Resolver: res, Options: DefaultOptions()})
 				ctx, cancel := context.WithCancel(context.Background())
 				t.Cleanup(cancel)
@@ -482,55 +443,38 @@ func (r *probeResolver) Probe(_ context.Context, _ source.Ref, done func(gain fl
 	go done(-9)
 }
 
-// Which gain a track plays with: the server's ReplayGain value, else the
-// measured one, else one probed from its stream; nothing while ReplayGain
-// is off.
-func TestGainForATrack(t *testing.T) {
-	server, measured := -3.0, -5.0
-	tests := []struct {
-		name       string
-		rg         *source.ReplayGain
-		measured   *float64
-		replayGain string
-		want       *float64
-		wantProbe  bool
-	}{
-		{name: "server value", rg: &source.ReplayGain{Track: &server}, replayGain: "track", want: &server},
-		{name: "measured", measured: &measured, replayGain: "track", want: &measured},
-		{name: "nothing known is probed", replayGain: "track", want: new(-9.0), wantProbe: true},
-		{name: "off probes nothing", replayGain: "no"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			res := &probeResolver{}
-			opts := DefaultOptions()
-			opts.ReplayGain = tt.replayGain
-			p := New(Config{Resolver: res, Options: opts})
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			run(t, ctx, p)
-			var it Item
-			require.NoError(t, p.do(ctx, func(context.Context) error {
-				p.queue.Replace([]source.Track{{Library: "l", ID: "a", ReplayGain: tt.rg}}, 0, Origin{Kind: "adhoc"})
-				it, _ = p.queue.Current()
-				p.keepStream(it, Stream{GainDB: tt.measured})
-				return nil
-			}))
-			gain := func() (g *float64) {
-				_ = p.do(ctx, func(context.Context) error { g = p.fallbackGain(it.Track, p.streams[it.UID].GainDB); return nil })
-				return g
-			}
-			if tt.want != nil {
-				require.Eventually(t, func() bool { return gain() != nil }, testenv.Wait, 5*time.Millisecond)
-				assert.Equal(t, *tt.want, *gain())
-			} else {
-				time.Sleep(20 * time.Millisecond)
-				assert.Nil(t, gain())
-			}
-			res.mu.Lock()
-			defer res.mu.Unlock()
-			assert.Equal(t, tt.wantProbe, res.asked > 0)
-		})
+// A track nothing is known about has its gain probed from its stream, and
+// none is while ReplayGain is off.
+func probesUnknownGain(t *testing.T) {
+	for _, replayGain := range []string{"track", "no"} {
+		res := &probeResolver{}
+		opts := DefaultOptions()
+		opts.ReplayGain = replayGain
+		p := New(Config{Resolver: res, Options: opts})
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		run(t, ctx, p)
+		var it Item
+		require.NoError(t, p.do(ctx, func(context.Context) error {
+			p.queue.Replace(tracks("a"), 0, Origin{Kind: "adhoc"})
+			it, _ = p.queue.Current()
+			p.keepStream(it, Stream{})
+			return nil
+		}))
+		gain := func() (g *float64) {
+			_ = p.do(ctx, func(context.Context) error { g = p.fallbackGain(it.Track, p.streams[it.UID].GainDB); return nil })
+			return g
+		}
+		if replayGain == "no" {
+			time.Sleep(20 * time.Millisecond)
+			assert.Nil(t, gain())
+		} else {
+			require.Eventually(t, func() bool { return gain() != nil }, testenv.Wait, 5*time.Millisecond)
+			assert.Equal(t, -9.0, *gain())
+		}
+		res.mu.Lock()
+		assert.Equal(t, replayGain != "no", res.asked > 0, replayGain)
+		res.mu.Unlock()
 	}
 }
 

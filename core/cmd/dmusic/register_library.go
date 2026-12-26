@@ -39,7 +39,14 @@ func init() {
 				WatchMetered: d.Metered.Watch,
 			})
 			d.Libraries.SetRescan(func(id string) { ipc.Rescan(d.Deps, id) })
-			go d.Libraries.Recheck(d.Ctx)
+			// Later starts still write to d.Deps, which the check's hooks copy.
+			go func() {
+				select {
+				case <-d.ready:
+					d.Libraries.Recheck(d.Ctx)
+				case <-d.Ctx.Done():
+				}
+			}()
 			go ipc.RescanStale(d.Deps)
 			d.onNetwork = append(d.onNetwork, func() { d.Libraries.RecheckNetwork(d.Ctx) })
 			return nil

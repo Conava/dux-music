@@ -1,7 +1,7 @@
 package saverules
 
 import (
-	"encoding/json"
+	"context"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/holdoff"
-	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/testenv"
 	"github.com/Conava/dux-music/core/internal/transfer"
@@ -37,51 +36,74 @@ func (e *env) originals() {
 func (e *env) quick() { e.r.board.Plain, e.r.tally.First = 40*time.Millisecond, 40*time.Millisecond }
 
 // A server behind a proxy that is away or busy for a moment ends no save,
-// wherever it says so.
-func TestASaveWaitsOutABusyServer(t *testing.T) {
-	for where, set := range map[string]func(c *catalog, err error){
-		"file":    func(c *catalog, err error) { c.status, _ = strconv.Atoi(statusOf(err)) },
-		"address": func(c *catalog, err error) { c.refuseAll = err },
-		"list":    func(c *catalog, err error) { c.albumErr = err },
+// wherever it says so, and neither does one that went away or refuses the
+// sign-in, however long that takes. A fault with one track is that track's
+// alone.
+func TestASaveWaitsForItsServer(t *testing.T) {
+	type wait struct {
+		// fail breaks the server, mend puts it right.
+		fail, mend func(c *catalog)
+		code       string
+		// asked is how often a stream was asked for while it waits, if it counts.
+		asked int
+	}
+	var up string
+	rows := map[string]wait{
+		"away": {fail: func(c *catalog) { up, c.url = c.url, "http://127.0.0.1:1" },
+			mend: func(c *catalog) { c.url = up }, code: "noConnection"},
+		"signed out": {fail: func(c *catalog) { c.refuseAll = source.ErrSignInNeeded },
+			mend: func(c *catalog) { c.refuseAll = nil }, code: "signInExpired", asked: 1},
+	}
+	for where, set := range map[string]func(c *catalog, status int){
+		"file": func(c *catalog, status int) { c.status = status },
+		"address": func(c *catalog, status int) {
+			c.refuseAll = nil
+			if status != 0 {
+				c.refuseAll = reply(status)
+			}
+		},
+		"list": func(c *catalog, status int) {
+			c.albumErr = nil
+			if status != 0 {
+				c.albumErr = reply(status)
+			}
+		},
 	} {
-		for _, code := range []int{429, 502, 503, 504} {
-			t.Run(where+" "+strconv.Itoa(code), func(t *testing.T) {
-				e := setup(t)
-				lib := e.add(t, "server")
-				e.originals()
-				e.quick()
-				e.cat.set(func() { set(e.cat, reply(code)) })
-				ref := transfer.Ref{Library: lib, Kind: source.ItemAlbum, ID: "A1"}
-				_, err := e.r.SaveItem(t.Context(), ref, e.folder)
-				require.NoError(t, err)
-				require.Eventually(t, func() bool {
-					it := e.state(t, ref)
-					return it.State == transfer.Waiting && it.Code == "noConnection"
-				}, testenv.Wait, time.Millisecond)
-				e.cat.set(func() { set(e.cat, nil) })
-				e.idle(t)
-				assert.Len(t, e.files(t), 3)
-			})
+		for _, status := range []int{429, 502, 503, 504} {
+			rows[where+" "+strconv.Itoa(status)] = wait{
+				fail: func(c *catalog) { set(c, status) },
+				mend: func(c *catalog) { set(c, 0) }, code: "noConnection"}
 		}
 	}
-}
-
-func statusOf(err error) string {
-	if r, ok := err.(reply); ok {
-		return strconv.Itoa(int(r))
+	rows["file 500"] = wait{fail: func(c *catalog) { c.status = 500 }, mend: func(*catalog) {}}
+	for name, tt := range rows {
+		t.Run(name, func(t *testing.T) {
+			e := setup(t)
+			lib := e.add(t, "server")
+			e.originals()
+			e.quick()
+			e.cat.set(func() { tt.fail(e.cat) })
+			ref := transfer.Ref{Library: lib, Kind: source.ItemAlbum, ID: "A1"}
+			_, err := e.r.SaveItem(t.Context(), ref, e.folder)
+			require.NoError(t, err)
+			if tt.code == "" {
+				e.idle(t)
+				assert.Equal(t, []transfer.Skip{{Code: "saveFailed", Count: 3}}, e.state(t, ref).Skipped)
+				return
+			}
+			require.Eventually(t, func() bool {
+				it := e.state(t, ref)
+				return it.State == transfer.Waiting && it.Code == tt.code
+			}, testenv.Wait, time.Millisecond)
+			if tt.asked > 0 {
+				assert.Equal(t, tt.asked, e.asked(), "the others don't ask")
+			}
+			e.cat.set(func() { tt.mend(e.cat) })
+			e.r.board.Drop(lib)
+			e.idle(t)
+			assert.Len(t, e.files(t), 3)
+		})
 	}
-	return "0"
-}
-
-func TestAServersFaultWithOneTrackIsThatTracksAlone(t *testing.T) {
-	e := setup(t)
-	lib := e.add(t, "server")
-	e.cat.set(func() { e.cat.status = 500 })
-	ref := transfer.Ref{Library: lib, Kind: source.ItemAlbum, ID: "A1"}
-	_, err := e.r.SaveItem(t.Context(), ref, e.folder)
-	require.NoError(t, err)
-	e.idle(t)
-	assert.Equal(t, []transfer.Skip{{Code: "saveFailed", Count: 3}}, e.state(t, ref).Skipped)
 }
 
 // One item that is gone runs alone again, less and less often, and is
@@ -143,13 +165,42 @@ func TestOnlyLibrariesThatNeverSyncAreLookedAt(t *testing.T) {
 	s := testenv.NewSteps(t)
 	e := setup(t)
 
-	s.Step("an item left over is taken up without a sync")
+	s.Step("no sync runs a rule of a library without an account, so time does")
 	lib := e.add(t, "online")
-	_, err := e.r.db.Exec("INSERT INTO items (library, kind, item, folder, mount) VALUES (?, 'album', 'A1', ?, '')", lib, e.folder)
+	_, err := e.r.AddRule(s.Context(), Rule{Library: lib, Kind: KindPlaylist, ItemID: "A1", Folder: e.folder})
+	require.NoError(s, err)
+	e.idle(s.T)
+	now := time.Now()
+	e.r.recheck(now)
+	e.idle(s.T)
+	require.Len(s, e.files(s.T), 3)
+	require.NoError(s, os.Remove(filepath.Join(e.folder, "Band", "Record", "01 One.opus")))
+	e.cat.set(func() {
+		e.cat.tracks["d"] = track("d", "Four", 4)
+		e.cat.albums["A1"] = append(e.cat.albums["A1"], "d")
+	})
+	e.r.recheck(now.Add(holdoff.RecheckEvery - time.Minute))
+	e.idle(s.T)
+	assert.Len(s, e.files(s.T), 2)
+
+	e.cat.set(func() { e.cat.albumErr = context.DeadlineExceeded })
+	e.r.recheck(now.Add(holdoff.RecheckEvery))
+	e.idle(s.T)
+	assert.Len(s, e.files(s.T), 2)
+	e.cat.set(func() { e.cat.albumErr = nil })
+	e.r.recheck(now.Add(holdoff.RecheckEvery + holdoff.RecheckTick))
+	e.idle(s.T)
+	assert.Len(s, e.files(s.T), 3, "the new track, and not the deleted one")
+	assert.FileExists(s, filepath.Join(e.folder, "Band", "Record", "04 Four.opus"))
+
+	s.Step("an item left over is taken up without a sync")
+	require.NoError(s, e.r.RemoveRule(e.r.Status().Rules[0].ID))
+	e.folder = t.TempDir()
+	_, err = e.r.db.Exec("INSERT INTO items (library, kind, item, folder, mount) VALUES (?, 'album', 'A1', ?, '')", lib, e.folder)
 	require.NoError(s, err)
 	e.r.recheck(time.Now())
 	e.idle(t)
-	assert.Len(s, e.files(t), 3)
+	assert.Len(s, e.files(s.T), 4)
 
 	s.Step("a rule of a library that syncs is left to its sync")
 	synced := e.add(t, "syncing")
@@ -178,6 +229,29 @@ func TestListingForASaveIsPaced(t *testing.T) {
 			assert.GreaterOrEqual(t, at.Sub(start), time.Duration(i+1)*e.r.pause-5*time.Millisecond)
 		}
 	}
+	t.Run("tracks, and downloads of others", func(t *testing.T) {
+		s := testenv.NewSteps(t)
+		e := setup(t)
+		e.r.pause = 150 * time.Millisecond
+
+		s.Step("each track waits its turn after the one before")
+		start := time.Now()
+		_, err := e.r.SaveTracks(context.Background(), []source.Ref{{Library: e.lib, ID: "a"}, {Library: e.lib, ID: "b"}, {Library: e.lib, ID: "c"}}, e.folder)
+		require.NoError(s, err)
+		e.idle(t)
+		assert.Len(s, e.files(t), 3)
+		assert.GreaterOrEqual(s, time.Since(start), 2*e.r.pause)
+
+		s.Step("the pace is shared with the library's other downloads")
+		e.r.pause = 300 * time.Millisecond
+		start = time.Now()
+		// what the offline cache does
+		e.r.cfg.Libraries.Pacer(e.lib).Done(e.r.pause)
+		_, err = e.r.SaveTracks(context.Background(), []source.Ref{{Library: e.lib, ID: "a"}}, t.TempDir())
+		require.NoError(s, err)
+		e.idle(s.T)
+		assert.GreaterOrEqual(s, time.Since(start), e.r.pause)
+	})
 	t.Run("an artist's page and songs", func(t *testing.T) {
 		e := setup(t)
 		lib := e.add(t, "online")
@@ -227,39 +301,6 @@ func TestOthersAreSavedWhileAListWaits(t *testing.T) {
 	require.Eventually(t, func() bool { return len(e.files(t)) == 3 }, testenv.Wait, 5*time.Millisecond)
 }
 
-func TestTheSaveLocationRemembersItsShare(t *testing.T) {
-	e := setup(t)
-	t.Setenv("HOME", e.folder)
-	share := filepath.Join(e.folder, "share")
-	music := filepath.Join(share, "music")
-	require.NoError(t, os.MkdirAll(music, 0o755))
-	mode := LocationFolder
-	e.r.mountAt = func(string) string { return share }
-	_, err := e.r.SetLocation(&mode, &music)
-	require.NoError(t, err)
-	e.r.mountAt = func(string) string { return "" } // the share is gone, and its folder is the disk's
-	_, err = e.r.SetLocation(&mode, nil)
-	require.NoError(t, err)
-	e.reopen(t)
-	_, err = e.r.SaveTracks(t.Context(), []source.Ref{{Library: e.lib, ID: "a"}}, "")
-	assert.Equal(t, codeFolderGone, errCode(err))
-	e.idle(t)
-	assert.Empty(t, e.files(t))
-
-	// Another folder is another matter.
-	_, err = e.r.SetLocation(nil, &e.folder)
-	require.NoError(t, err)
-	data, err := os.ReadFile(filepath.Join(e.cfgDir, rulesFile))
-	require.NoError(t, err)
-	var saved map[string]any
-	require.NoError(t, json.Unmarshal(data, &saved))
-	assert.NotContains(t, saved, mountKey)
-	_, err = e.r.SaveTracks(t.Context(), []source.Ref{{Library: e.lib, ID: "a"}}, "")
-	require.NoError(t, err)
-	e.idle(t)
-	assert.Len(t, e.files(t), 1)
-}
-
 // A share that hangs costs one question its time once, whatever it asks for.
 func TestAHangingShareIsWaitedForOnce(t *testing.T) {
 	e := setup(t)
@@ -284,15 +325,6 @@ func TestAHangingShareIsWaitedForOnce(t *testing.T) {
 		assert.Equal(t, transfer.Done, it.State)
 		assert.Zero(t, it.Missing)
 	}
-}
-
-// Opening a folder can take seconds: the requests after it don't wait.
-func TestOpeningAFolderHoldsUpNoRequest(t *testing.T) {
-	reg := ipc.NewRegistry()
-	Register(reg, func() *Runner { return nil })
-	open, ok := reg.Find("save.open")
-	require.True(t, ok)
-	assert.True(t, open.Read)
 }
 
 // One list that never loads holds up neither the other lists nor the tracks,
@@ -404,23 +436,6 @@ func TestARuleThatCantBeListedRunsAgainLater(t *testing.T) {
 	assert.Len(t, e.files(t), 3)
 }
 
-func TestABadLookupLetsTheOthersGo(t *testing.T) {
-	e := setup(t)
-	lib := e.add(t, "server")
-	e.originals()
-	e.quick()
-	e.cat.set(func() { e.cat.trackErr = map[string]error{"a": reply(502)} })
-	var refs []source.Ref
-	for _, id := range []string{"a", "b", "c"} {
-		refs = append(refs, source.Ref{Library: lib, ID: id})
-	}
-	_, err := e.r.SaveTracks(t.Context(), refs, e.folder)
-	require.NoError(t, err)
-	e.idle(t)
-	assert.Len(t, e.files(t), 2)
-	assert.Equal(t, transfer.Skipped, e.track(t, lib, "a").State)
-}
-
 // A look while a list is being read doesn't have it read twice.
 func TestARunningListIsNotQueuedAgain(t *testing.T) {
 	e := setup(t)
@@ -438,21 +453,6 @@ func TestARunningListIsNotQueuedAgain(t *testing.T) {
 	close(read)
 	e.idle(t)
 	assert.Len(t, e.files(t), 3)
-}
-
-// A connection that became metered during a list stops the rules' tracks.
-func TestOtherWorkMindsTheConnectionOfNow(t *testing.T) {
-	e := setup(t)
-	lib := e.add(t, "server")
-	e.originals()
-	e.r.cfg.Metered = func() bool { return true }
-	e.r.mu.Lock()
-	e.r.jobs = []job{{track: source.Track{Library: lib, ID: "a"}, folder: e.folder, rules: []string{"r"}}}
-	e.r.mu.Unlock()
-	assert.False(t, e.r.workBut("other"))
-	e.r.mu.Lock()
-	e.r.jobs = nil
-	e.r.mu.Unlock()
 }
 
 // Files on a share that isn't there now aren't deleted.

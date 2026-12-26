@@ -228,19 +228,18 @@ func TestPauseFadeOnTheBackends(t *testing.T) {
 	}
 }
 
-func TestAnMPVStartedMidFadeJoinsIt(t *testing.T) {
-	r := newRampRig(t, false, time.Millisecond)
-	var got []prop
-	require.NoError(t, r.p.do(r.ctx, func(context.Context) error {
-		r.p.sleepDB = -12
-		got = r.p.optionProps()
-		r.p.sleepDB = 0
-		return nil
-	}))
-	assert.Contains(t, got, prop{propGain, -12.0})
-}
-
 func TestOnlyAMissingPropertyEndsFading(t *testing.T) {
+	t.Run("an mpv started mid-fade joins it", func(t *testing.T) {
+		r := newRampRig(t, false, time.Millisecond)
+		var got []prop
+		require.NoError(t, r.p.do(r.ctx, func(context.Context) error {
+			r.p.sleepDB = -12
+			got = r.p.optionProps()
+			r.p.sleepDB = 0
+			return nil
+		}))
+		assert.Contains(t, got, prop{propGain, -12.0})
+	})
 	for _, tc := range []struct {
 		name, reply string
 		canFade     bool

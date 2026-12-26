@@ -132,50 +132,17 @@ func TestQueueEdits(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			q := NewQueue()
-			q.Replace(tracks("a", "b", "c"), tt.start, Origin{Kind: "album"})
+			q.Replace(tracks("a", "b", "c"), tt.start, Origin{Kind: "album", ID: "al"})
+			q.SetShuffle(true)
+			q.SetShuffle(false)
+			assert.False(t, q.Origin().Modified, "shuffling is not an edit")
 			require.NoError(t, tt.edit(q))
+			assert.True(t, q.Origin().Modified)
+			assert.Equal(t, "al", q.Origin().ID)
 			assert.Equal(t, tt.want, ids(q))
 			assert.Equal(t, tt.current, current(q))
 		})
 	}
-}
-
-func TestQueueRejectsOutOfRange(t *testing.T) {
-	q := NewQueue()
-	q.Replace(tracks("a", "b"), 0, Origin{})
-	_, err := q.Remove(2)
-	assert.Error(t, err)
-	assert.Error(t, q.Move(0, 2))
-	assert.Error(t, q.Jump(-1))
-	assert.Equal(t, []string{"a", "b"}, ids(q))
-}
-
-func TestQueueAdvanceAndPeek(t *testing.T) {
-	q := NewQueue()
-	q.Add(tracks("a", "b"), false)
-	assert.Equal(t, "a", current(q), "an empty queue selects the first added item")
-	next, ok := q.Peek()
-	require.True(t, ok)
-	assert.Equal(t, "b", next.Track.ID)
-	require.True(t, q.Advance())
-	_, ok = q.Peek()
-	assert.False(t, ok)
-	assert.False(t, q.Advance(), "advancing past the end stays on the last item")
-	assert.Equal(t, "b", current(q))
-}
-
-func TestShuffleKeepsCurrentAndRestoresOrder(t *testing.T) {
-	q := NewQueue()
-	q.Replace(tracks("a", "b", "c", "d", "e", "f"), 2, Origin{Kind: "album"})
-	q.SetShuffle(true)
-	assert.Equal(t, "c", current(q))
-	assert.Equal(t, 0, q.Index(), "the current track leads the shuffled queue")
-	assert.ElementsMatch(t, []string{"a", "b", "c", "d", "e", "f"}, ids(q))
-
-	q.Add(tracks("n"), true)
-	q.SetShuffle(false)
-	assert.Equal(t, []string{"a", "b", "c", "n", "d", "e", "f"}, ids(q), "play next while shuffled lands after the current track")
-	assert.Equal(t, "c", current(q))
 }
 
 // State version 1 saved a shuffle mode; both ways of on restore as on.
@@ -191,26 +158,33 @@ func TestOldShuffleModesRestoreAsOn(t *testing.T) {
 	}
 }
 
-func TestRepeatAllWraps(t *testing.T) {
+func TestQueueEnds(t *testing.T) {
 	q := NewQueue()
-	q.Replace(tracks("a", "b"), 1, Origin{})
-	require.NoError(t, q.SetRepeat(RepeatAll))
+	q.Add(tracks("a", "b"), false)
+	assert.Equal(t, "a", current(q), "an empty queue selects the first added item")
+
+	_, err := q.Remove(2)
+	assert.Error(t, err)
+	assert.Error(t, q.Move(0, 2))
+	assert.Error(t, q.Jump(-1))
+	assert.Error(t, q.SetRepeat("sometimes"))
+	assert.Equal(t, []string{"a", "b"}, ids(q), "nothing out of range changes it")
+
 	next, ok := q.Peek()
+	require.True(t, ok)
+	assert.Equal(t, "b", next.Track.ID)
+	require.True(t, q.Advance())
+	_, ok = q.Peek()
+	assert.False(t, ok)
+	assert.False(t, q.Advance(), "advancing past the end stays on the last item")
+	assert.Equal(t, "b", current(q))
+
+	require.NoError(t, q.SetRepeat(RepeatAll))
+	next, ok = q.Peek()
 	require.True(t, ok)
 	assert.Equal(t, "a", next.Track.ID)
 	require.True(t, q.Advance())
-	assert.Equal(t, "a", current(q))
-	assert.Error(t, q.SetRepeat("sometimes"))
-}
-
-func TestOriginTurnsModifiedOnEdits(t *testing.T) {
-	q := NewQueue()
-	q.Replace(tracks("a", "b"), 0, Origin{Kind: "playlist", ID: "p1"})
-	q.SetShuffle(true)
-	assert.False(t, q.Origin().Modified, "shuffling is not an edit")
-	q.Add(tracks("c"), true)
-	assert.True(t, q.Origin().Modified)
-	assert.Equal(t, "p1", q.Origin().ID)
+	assert.Equal(t, "a", current(q), "repeat all wraps")
 }
 
 func TestQueueStateRoundTrip(t *testing.T) {
@@ -400,6 +374,7 @@ func TestShuffleFollowsWhatTheQueueIsMadeOf(t *testing.T) {
 			return q
 		},
 	}
+	t.Run("untagged tracks", untaggedSplit)
 	for way, start := range ways {
 		for _, o := range origins {
 			t.Run(way+"/"+o.name, func(t *testing.T) {
@@ -413,16 +388,8 @@ func TestShuffleFollowsWhatTheQueueIsMadeOf(t *testing.T) {
 	}
 }
 
-func trackIDs(ts []source.Track) []string {
-	out := make([]string, len(ts))
-	for i, t := range ts {
-		out[i] = t.ID
-	}
-	return out
-}
-
 // Untagged tracks share a made-up album, which is no reason to keep them together.
-func TestShuffleByAlbumSplitsUntaggedTracks(t *testing.T) {
+func untaggedSplit(t *testing.T) {
 	var ts []source.Track
 	for n := range 60 {
 		ts = append(ts, source.Track{Library: "l", ID: fmt.Sprint(n), Album: source.UnknownAlbum, AlbumID: "x", TrackNo: n})
@@ -433,14 +400,26 @@ func TestShuffleByAlbumSplitsUntaggedTracks(t *testing.T) {
 	assert.False(t, slices.IsSortedFunc(q.Items(), func(a, b Item) int { return a.Track.TrackNo - b.Track.TrackNo }))
 }
 
+func trackIDs(ts []source.Track) []string {
+	out := make([]string, len(ts))
+	for i, t := range ts {
+		out[i] = t.ID
+	}
+	return out
+}
+
 // Tracks the user adds to a shuffled queue land where they always do, by
 // albums or by tracks, and survive turning shuffle off.
 func TestAddingByHandWhileShuffledByAlbum(t *testing.T) {
 	for _, albums := range []bool{false, true} {
 		q := NewQueue()
 		q.Replace(albumList(3, 4), 5, Origin{Kind: "view", Albums: albums})
-		q.SetShuffle(true)
 		cur := current(q)
+		q.SetShuffle(true)
+		assert.Equal(t, cur, current(q))
+		if !albums {
+			assert.Equal(t, 0, q.Index(), "the current track leads the shuffled queue")
+		}
 		q.Add(tracks("next"), true)
 		q.Add(tracks("last"), false)
 		items := ids(q)
@@ -610,20 +589,6 @@ func TestQueuePlayNext(t *testing.T) {
 	}
 }
 
-// Undo of Clear while shuffled puts the entries back around the current one,
-// and shuffle off still finds them in their unshuffled places.
-func TestShuffledQueueInsertKeepsListOrder(t *testing.T) {
-	q := NewQueue()
-	q.Replace(tracks("b"), 0, Origin{})
-	q.SetShuffle(true)
-	q.Insert(tracks("a"), 0)
-	q.Insert(tracks("c", "d"), 2)
-	assert.Equal(t, []string{"a", "b", "c", "d"}, ids(q))
-	q.SetShuffle(false)
-	assert.Equal(t, []string{"a", "b", "c", "d"}, ids(q))
-	assert.Equal(t, "b", current(q))
-}
-
 // Tracks the user adds while the played list still fills up stay behind it.
 func TestGrowStaysAheadOfWhatTheUserAdded(t *testing.T) {
 	for _, shuffled := range []bool{false, true} {
@@ -684,4 +649,14 @@ func TestPuttingATrackBackWhileTheListFills(t *testing.T) {
 	q.Insert(tracks("c"), 2)
 	q.Grow(nil, tracks("d"))
 	assert.Equal(t, []string{"a", "b", "c", "d"}, ids(q))
+	// shuffled, what is put back around the current track keeps its place
+	q = NewQueue()
+	q.Replace(tracks("b"), 0, Origin{})
+	q.SetShuffle(true)
+	q.Insert(tracks("a"), 0)
+	q.Insert(tracks("c", "d"), 2)
+	assert.Equal(t, []string{"a", "b", "c", "d"}, ids(q))
+	q.SetShuffle(false)
+	assert.Equal(t, []string{"a", "b", "c", "d"}, ids(q))
+	assert.Equal(t, "b", current(q))
 }

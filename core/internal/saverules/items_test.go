@@ -13,7 +13,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-music/core/internal/holdoff"
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/testenv"
 	"github.com/Conava/dux-music/core/internal/transfer"
@@ -183,46 +182,6 @@ func TestWhatIsNoAudioIsNotSaved(t *testing.T) {
 	}
 }
 
-// A server that went away holds its tracks up, however long that takes, and so
-// does a refused sign-in, without the others asking.
-func TestASaveWaitsForAServerThatIsAway(t *testing.T) {
-	for name, tt := range map[string]struct {
-		// fail breaks the server and returns what mends it.
-		fail  func(c *catalog) func()
-		code  string
-		asked int
-	}{
-		"away": {func(c *catalog) func() {
-			up := c.url
-			c.url = "http://127.0.0.1:1"
-			return func() { c.url = up }
-		}, "noConnection", 0},
-		"signed out": {func(c *catalog) func() {
-			c.refuseAll = source.ErrSignInNeeded
-			return func() { c.refuseAll = nil }
-		}, "signInExpired", 1},
-	} {
-		t.Run(name, func(t *testing.T) {
-			e := setup(t)
-			lib := e.add(t, "server")
-			e.originals()
-			var mend func()
-			e.cat.set(func() { mend = tt.fail(e.cat) })
-			ref := transfer.Ref{Library: lib, Kind: source.ItemAlbum, ID: "A1"}
-			_, err := e.r.SaveItem(t.Context(), ref, e.folder)
-			require.NoError(t, err)
-			e.reaches(t, transfer.Item{Ref: ref, Name: "Album A1", State: transfer.Waiting, Code: tt.code, Total: 3, Folder: e.folder})
-			if tt.asked > 0 {
-				assert.Equal(t, tt.asked, e.asked(), "the others don't ask")
-			}
-			e.cat.set(mend)
-			e.r.board.Drop(lib)
-			e.idle(t)
-			assert.Len(t, e.files(t), 3)
-		})
-	}
-}
-
 func TestWithoutAnAccountEveryKindOfItemIsSaved(t *testing.T) {
 	e := setup(t)
 	lib := e.add(t, "online")
@@ -257,63 +216,6 @@ func TestWithoutAnAccountEveryKindOfItemIsSaved(t *testing.T) {
 	}
 	_, err := e.r.SaveItem(t.Context(), transfer.Ref{Library: e.plain, Kind: source.ItemAlbum, ID: "A1"}, e.folder)
 	assert.Error(t, err)
-}
-
-// No sync runs the rules of a library without an account, so time does.
-func TestRulesOfALibraryThatNeverSyncsRunAgain(t *testing.T) {
-	e := setup(t)
-	lib := e.add(t, "online")
-	_, err := e.r.AddRule(t.Context(), Rule{Library: lib, Kind: KindPlaylist, ItemID: "A1", Folder: e.folder})
-	require.NoError(t, err)
-	e.idle(t)
-	now := time.Now()
-	e.r.recheck(now)
-	e.idle(t)
-	require.Len(t, e.files(t), 3)
-	require.NoError(t, os.Remove(filepath.Join(e.folder, "Band", "Record", "01 One.opus")))
-	e.cat.set(func() {
-		e.cat.tracks["d"] = track("d", "Four", 4)
-		e.cat.albums["A1"] = append(e.cat.albums["A1"], "d")
-	})
-	e.r.recheck(now.Add(holdoff.RecheckEvery - time.Minute))
-	e.idle(t)
-	assert.Len(t, e.files(t), 2)
-
-	e.cat.set(func() { e.cat.albumErr = context.DeadlineExceeded })
-	e.r.recheck(now.Add(holdoff.RecheckEvery))
-	e.idle(t)
-	assert.Len(t, e.files(t), 2)
-	e.cat.set(func() { e.cat.albumErr = nil })
-	e.r.recheck(now.Add(holdoff.RecheckEvery + holdoff.RecheckTick))
-	e.idle(t)
-	assert.Len(t, e.files(t), 3, "the new track, and not the deleted one")
-	assert.FileExists(t, filepath.Join(e.folder, "Band", "Record", "04 Four.opus"))
-}
-
-// Nobody gets an age-restricted track without an account: it is left out with
-// its reason, the rest is saved and the run has no failure.
-func TestATrackThatNeedsAnAccountIsSkipped(t *testing.T) {
-	e := setup(t)
-	lib := e.add(t, "online")
-	e.cat.set(func() { e.cat.refused, e.cat.refusal = map[string]bool{"a": true}, source.ErrAgeRestricted })
-	ref := transfer.Ref{Library: lib, Kind: source.ItemAlbum, ID: "A1"}
-	_, err := e.r.SaveItem(t.Context(), ref, e.folder)
-	require.NoError(t, err)
-	e.idle(t)
-	assert.Equal(t, transfer.Item{Ref: ref, Name: "Album A1", State: transfer.Done, Done: 2, Total: 3, Folder: e.folder,
-		Skipped: []transfer.Skip{{Code: "ageRestricted", Count: 1}}}, e.state(t, ref))
-	assert.Equal(t, transfer.Track{Ref: source.Ref{Library: lib, ID: "a"}, State: transfer.Skipped, Code: "ageRestricted"}, e.track(t, lib, "a"))
-	assert.Equal(t, map[string]any{"type": "done", "saved": 2, "failed": 0, "skipped": 1}, e.last())
-	assert.NotContains(t, e.eventTypes(), "failed")
-
-	// A rule leaves it alone.
-	_, err = e.r.AddRule(t.Context(), Rule{Library: lib, Kind: KindAlbum, ItemID: "A1", Folder: e.folder})
-	require.NoError(t, err)
-	e.idle(t)
-	asked := e.asked()
-	e.r.LibraryScanned(lib)
-	e.idle(t)
-	assert.Equal(t, asked, e.asked())
 }
 
 func TestSavingByHandBringsADeletedFileBackAndARuleDoesNot(t *testing.T) {
@@ -359,7 +261,11 @@ func TestAnItemIsShownFromStartToEnd(t *testing.T) {
 	e.refuse(source.ErrBotCheck, time.Hour)
 	ref := transfer.Ref{Library: e.lib, Kind: source.ItemAlbum, ID: "A1"}
 	assert.Equal(t, transfer.Item{Ref: ref, State: transfer.Idle}, e.state(t, ref))
-	_, err := e.r.SaveItem(t.Context(), ref, e.folder)
+	first := t.TempDir()
+	_, err := e.r.SaveItem(t.Context(), ref, first)
+	require.NoError(t, err)
+	e.reaches(t, transfer.Item{Ref: ref, Name: "Album A1", State: transfer.Waiting, Code: "botCheck", Total: 3, Folder: first})
+	_, err = e.r.SaveItem(t.Context(), ref, e.folder) // the folder picked last takes over
 	require.NoError(t, err)
 	waits := transfer.Item{Ref: ref, Name: "Album A1", State: transfer.Waiting, Code: "botCheck", Total: 3, Folder: e.folder}
 	e.reaches(t, waits)
@@ -370,6 +276,10 @@ func TestAnItemIsShownFromStartToEnd(t *testing.T) {
 	e.idle(t)
 	done := transfer.Item{Ref: ref, Name: "Album A1", State: transfer.Done, Done: 3, Total: 3, Folder: e.folder}
 	assert.Equal(t, done, e.state(t, ref))
+	assert.Len(t, e.files(t), 3)
+	left, err := os.ReadDir(first)
+	require.NoError(t, err)
+	assert.Empty(t, left)
 	assert.Empty(t, e.r.Status().Items)
 	assert.Equal(t, transfer.Track{Ref: source.Ref{Library: e.lib, ID: "b"}, State: transfer.Done, Folder: e.folder}, e.track(t, e.lib, "b"))
 	assert.Equal(t, transfer.Idle, e.track(t, e.lib, "nobody").State)
@@ -441,25 +351,6 @@ func TestStoppingAnItemLeavesTheOthers(t *testing.T) {
 	assert.Empty(s, e.files(s.T))
 }
 
-// The second folder takes over from the first.
-func TestAnItemGoesToTheFolderPickedLast(t *testing.T) {
-	e := setup(t)
-	first := t.TempDir()
-	e.refuse(source.ErrBotCheck, time.Hour)
-	ref := transfer.Ref{Library: e.lib, Kind: source.ItemAlbum, ID: "A1"}
-	for _, folder := range []string{first, e.folder} {
-		_, err := e.r.SaveItem(t.Context(), ref, folder)
-		require.NoError(t, err)
-		e.reaches(t, transfer.Item{Ref: ref, Name: "Album A1", State: transfer.Waiting, Code: "botCheck", Total: 3, Folder: folder})
-	}
-	e.refuse(nil, 0)
-	e.idle(t)
-	assert.Len(t, e.files(t), 3)
-	left, err := os.ReadDir(first)
-	require.NoError(t, err)
-	assert.Empty(t, left)
-}
-
 func TestAnItemSurvivesARestartBeforeItsTracksAreKnown(t *testing.T) {
 	e := setup(t)
 	e.cat.set(func() { e.cat.albumErr = heldError{source.ErrRateLimited} })
@@ -519,17 +410,46 @@ func TestSaveLocation(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(e.cfgDir, rulesFile))
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"later": 1, "format": "opus", "location": "folder", "rules": []}`, string(data))
-}
 
-// A mode this version doesn't know asks, and stays in the file.
-func TestAnUnknownSaveModeIsKept(t *testing.T) {
+	// The chosen folder remembers the share it is on.
+	share := filepath.Join(home, "share")
+	music := filepath.Join(share, "music")
+	require.NoError(t, os.MkdirAll(music, 0o755))
+	e.folder = music
+	e.r.mountAt = func(string) string { return share }
+	_, err = e.r.SetLocation(&mode, &music)
+	require.NoError(t, err)
+	e.r.mountAt = func(string) string { return "" } // the share is gone, and its folder is the disk's
+	_, err = e.r.SetLocation(&mode, nil)
+	require.NoError(t, err)
+	e.reopen(t)
+	_, err = e.r.SaveTracks(t.Context(), one, "")
+	assert.Equal(t, codeFolderGone, errCode(err))
+	e.idle(t)
+	assert.Empty(t, e.files(t))
+
+	// Another folder is another matter.
+	e.folder = t.TempDir()
+	_, err = e.r.SetLocation(nil, &e.folder)
+	require.NoError(t, err)
+	data, err = os.ReadFile(filepath.Join(e.cfgDir, rulesFile))
+	require.NoError(t, err)
+	var saved map[string]any
+	require.NoError(t, json.Unmarshal(data, &saved))
+	assert.NotContains(t, saved, mountKey)
+	_, err = e.r.SaveTracks(t.Context(), one, "")
+	require.NoError(t, err)
+	e.idle(t)
+	assert.Len(t, e.files(t), 1)
+
+	// A mode this version doesn't know asks, and stays in the file.
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, rulesFile), []byte(`{"location": "perLibrary", "folder": 7}`), 0o600))
 	f, err := readRules(dir)
 	require.NoError(t, err)
 	assert.Equal(t, LocationAsk, f.location().Mode)
 	require.NoError(t, f.write(dir))
-	data, err := os.ReadFile(filepath.Join(dir, rulesFile))
+	data, err = os.ReadFile(filepath.Join(dir, rulesFile))
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"location": "perLibrary", "folder": 7, "format": "opus", "rules": []}`, string(data))
 }

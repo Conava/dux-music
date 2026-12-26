@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
@@ -53,16 +54,18 @@ func init() {
 	rootCmd.AddCommand(equalizerCmd)
 	addFeature(feature{register: func(*ipc.Registry, *daemon) {}, start: startMpris})
 
-	var dev *devices.Service
+	// One per daemon start; a connection that outlives its daemon still reads it.
+	var current atomic.Pointer[devices.Service]
 	addFeature(feature{
-		register: func(r *ipc.Registry, d *daemon) { devices.Register(r, func() *devices.Service { return dev }) },
+		register: func(r *ipc.Registry, d *daemon) { devices.Register(r, current.Load) },
 		start: func(d *daemon) error {
 			var extra devices.Extra
 			if castBridge != nil {
 				extra = castOutputs{castBridge}
 			}
-			dev = devices.New(d.Player, d.ConfigDir, filepath.Join(appPaths.SocketDir(), ipc.AppName), d.Settings.Get().Equalizer, extra,
+			dev := devices.New(d.Player, d.ConfigDir, filepath.Join(appPaths.SocketDir(), ipc.AppName), d.Settings.Get().Equalizer, extra,
 				func(st devices.State) { d.Bus.Publish(devices.Topic, st) })
+			current.Store(dev)
 			d.Settings.SetOutput(func() string {
 				ctx, cancel := context.WithTimeout(d.Ctx, 10*time.Second)
 				defer cancel()

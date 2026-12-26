@@ -14,66 +14,40 @@ import (
 )
 
 // A track auto-continue added and the user didn't want is told: removed before
-// it played, or left within its first second.
-func TestAutoTracksTurnedDownAreTold(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		do   func(r *listenRig)
-		want []string
-	}{
-		{name: "removed before it played", do: func(r *listenRig) { r.ok(r.p.Remove(r.ctx, 3)) }, want: []string{"d"}},
-		{name: "a picked track removed", do: func(r *listenRig) { r.ok(r.p.Remove(r.ctx, 1)) }},
-		{name: "skipped at once", do: func(r *listenRig) { r.ok(r.p.Jump(r.ctx, 1)); r.ok(r.p.Next(r.ctx)) }},
-		{name: "left at once", do: func(r *listenRig) { r.ok(r.p.Jump(r.ctx, 2)); r.ok(r.p.Next(r.ctx)) }, want: []string{"c"}},
-		{name: "jumped away at once", do: func(r *listenRig) { r.ok(r.p.Jump(r.ctx, 2)); r.ok(r.p.Jump(r.ctx, 0)) }, want: []string{"c"}},
-		{name: "gone back at once", do: func(r *listenRig) { r.ok(r.p.Jump(r.ctx, 2)); r.ok(r.p.Previous(r.ctx)) }, want: []string{"c"}},
-		{name: "removed as it began", do: func(r *listenRig) { r.ok(r.p.Jump(r.ctx, 2)); r.ok(r.p.Remove(r.ctx, 2)) }, want: []string{"c"}},
-		{name: "left after a while", do: func(r *listenRig) { r.ok(r.p.Jump(r.ctx, 2)); r.listen(3); r.ok(r.p.Next(r.ctx)) }},
-		{name: "removed after it played", do: func(r *listenRig) {
-			r.ok(r.p.Jump(r.ctx, 2))
-			r.listen(3)
-			r.ok(r.p.Next(r.ctx))
-			r.ok(r.p.Remove(r.ctx, 2))
-		}},
-		{name: "the queue cleared", do: func(r *listenRig) { r.ok(r.p.Clear(r.ctx, false)) }},
-		{name: "the queue replaced", do: func(r *listenRig) {
-			r.ok(r.p.Jump(r.ctx, 2))
-			r.play("a")
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				opts := DefaultOptions()
-				opts.AutoContinue = ContinueOff
-				var got []string
-				r := newListenRig(t, Config{Options: opts,
-					Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, map[source.Ref]Why, error) {
-						c := tracks("c", "d")
-						for i := range c {
-							c[i].Duration = fakeDuration
-						}
-						return c, nil, nil
-					}})
-				r.turnedDown = func(v TurnedDown) { got = append(got, v.Track.ID) }
-				r.play("a", "b")
-				r.ok(r.p.Continue(r.ctx, ContinueSimilar))
-				synctest.Wait()
-				tc.do(r)
-				synctest.Wait()
-				assert.Equal(t, tc.want, got)
-				r.quit()
-			})
-		})
-	}
-}
-
-// A track that was heard wasn't turned down, and one that was is told once.
+// it played, or left within its first second. One that was heard wasn't turned
+// down, and one that was is told once.
 func TestATrackIsTurnedDownOnceAndOnlyUnheard(t *testing.T) {
+	// once is a row that needs no restart.
+	once := func(f func(r *listenRig)) func(*listenRig, func() *listenRig) *listenRig {
+		return func(r *listenRig, _ func() *listenRig) *listenRig {
+			f(r)
+			return r
+		}
+	}
 	for _, tc := range []struct {
 		name string
 		do   func(r *listenRig, restart func() *listenRig) *listenRig
 		want []string
 	}{
+		{name: "removed before it played", do: once(func(r *listenRig) { r.ok(r.p.Remove(r.ctx, 3)) }), want: []string{"d"}},
+		{name: "a picked track removed", do: once(func(r *listenRig) { r.ok(r.p.Remove(r.ctx, 1)) })},
+		{name: "skipped at once", do: once(func(r *listenRig) { r.ok(r.p.Jump(r.ctx, 1)); r.ok(r.p.Next(r.ctx)) })},
+		{name: "left at once", do: once(func(r *listenRig) { r.ok(r.p.Jump(r.ctx, 2)); r.ok(r.p.Next(r.ctx)) }), want: []string{"c"}},
+		{name: "jumped away at once", do: once(func(r *listenRig) { r.ok(r.p.Jump(r.ctx, 2)); r.ok(r.p.Jump(r.ctx, 0)) }), want: []string{"c"}},
+		{name: "gone back at once", do: once(func(r *listenRig) { r.ok(r.p.Jump(r.ctx, 2)); r.ok(r.p.Previous(r.ctx)) }), want: []string{"c"}},
+		{name: "removed as it began", do: once(func(r *listenRig) { r.ok(r.p.Jump(r.ctx, 2)); r.ok(r.p.Remove(r.ctx, 2)) }), want: []string{"c"}},
+		{name: "left after a while", do: once(func(r *listenRig) { r.ok(r.p.Jump(r.ctx, 2)); r.listen(3); r.ok(r.p.Next(r.ctx)) })},
+		{name: "removed after it played", do: once(func(r *listenRig) {
+			r.ok(r.p.Jump(r.ctx, 2))
+			r.listen(3)
+			r.ok(r.p.Next(r.ctx))
+			r.ok(r.p.Remove(r.ctx, 2))
+		})},
+		{name: "the queue cleared", do: once(func(r *listenRig) { r.ok(r.p.Clear(r.ctx, false)) })},
+		{name: "the queue replaced", do: once(func(r *listenRig) {
+			r.ok(r.p.Jump(r.ctx, 2))
+			r.play("a")
+		})},
 		{name: "heard, gone back and removed", do: func(r *listenRig, _ func() *listenRig) *listenRig {
 			r.ok(r.p.Jump(r.ctx, 2))
 			r.listen(35)

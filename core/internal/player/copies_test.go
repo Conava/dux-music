@@ -54,9 +54,13 @@ func TestEntryPlaysFromACopy(t *testing.T) {
 		// broken makes the copy a file that can't be opened.
 		broken bool
 		from   string
+		// pulled takes the drive away while the copy plays: the file ends
+		// early and is gone.
+		pulled bool
 	}{
-		{"a copy that opens", false, "disk"},
-		{"a copy that doesn't, so the entry's own stream plays", true, "yt"},
+		{"a copy that opens", false, "disk", false},
+		{"a copy that doesn't, so the entry's own stream plays", true, "yt", false},
+		{"a copy pulled away goes on from the stream", false, "disk", true},
 	}
 	for _, tt := range steps {
 		t.Run(tt.name, func(t *testing.T) {
@@ -89,6 +93,23 @@ func TestEntryPlaysFromACopy(t *testing.T) {
 					st, err := p.Status(ctx)
 					return err == nil && st.State == StatePlaying && !st.Loading && st.PlaysFrom == tt.from && st.Position > 0
 				}, testenv.Wait, 20*time.Millisecond)
+				if tt.pulled {
+					time.Sleep(5 * time.Second)
+					info, err := os.Stat(copied)
+					require.NoError(t, err)
+					require.NoError(t, os.Truncate(copied, info.Size()/4))
+					require.NoError(t, os.Remove(copied))
+					// The fake clock runs on through the rest of the shortened file.
+					time.Sleep(20 * time.Second)
+					st, err := p.Status(ctx)
+					require.NoError(t, err)
+					assert.Equal(t, "yt", st.PlaysFrom)
+					assert.GreaterOrEqual(t, st.Position, 5.0)
+					res.mu.Lock()
+					defer res.mu.Unlock()
+					assert.Len(t, *res.failed, 1)
+					return
+				}
 				// Heard for long enough to count, the song tells both.
 				time.Sleep(20 * time.Second)
 				require.Len(t, named, 2)
@@ -137,40 +158,5 @@ func TestRepickKeepsThePosition(t *testing.T) {
 			st, err := p.Status(ctx)
 			return err == nil && st.State == StatePaused && !st.Loading && st.PlaysFrom == "yt" && st.Position >= 20
 		}, testenv.Wait, 20*time.Millisecond, "a paused song stays paused")
-	})
-}
-
-// The drive is pulled while the copy plays: the file ends early and is gone.
-func TestPulledCopyGoesOnFromTheStream(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		useNull(t)
-		dir := t.TempDir()
-		own, copied := filepath.Join(dir, "own.wav"), filepath.Join(dir, "copy.wav")
-		writeWAV(t, own, 60)
-		writeWAV(t, copied, 60)
-		res := otherCopies{own, &sync.Mutex{}, new(string), new([]source.Ref)}
-		res.use(copied)
-		p := New(Config{Backend: BackendBuiltin, Socket: filepath.Join(dir, "s"), Resolver: res, Publish: func(string, any) {}})
-		ctx, cancel := context.WithCancel(context.Background())
-		t.Cleanup(cancel)
-		run(t, ctx, p)
-		require.NoError(t, p.Play(ctx, []source.Track{{Library: "yt", ID: "v", Title: "a", Duration: 60}}, 0, Origin{Kind: "track"}))
-		at := func(from string) func() bool {
-			return func() bool {
-				st, err := p.Status(ctx)
-				return err == nil && st.State == StatePlaying && !st.Loading && st.PlaysFrom == from && st.Position >= 5
-			}
-		}
-		require.Eventually(t, at("disk"), testenv.Wait, 20*time.Millisecond)
-		info, err := os.Stat(copied)
-		require.NoError(t, err)
-		require.NoError(t, os.Truncate(copied, info.Size()/4))
-		require.NoError(t, os.Remove(copied))
-		// The fake clock runs on through the rest of the shortened file.
-		time.Sleep(20 * time.Second)
-		assert.True(t, at("yt")())
-		res.mu.Lock()
-		defer res.mu.Unlock()
-		assert.Len(t, *res.failed, 1)
 	})
 }

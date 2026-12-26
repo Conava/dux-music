@@ -79,6 +79,9 @@ func init() {
 			)
 		},
 		start: func(d *daemon) error {
+			staging.Lock()
+			staging.restarting = false
+			staging.Unlock()
 			// Kept, not On: the copies go even when the app quits right after.
 			stopDropping = d.Bus.Keep(func(_ string, data any) { dropUndoWithHistory(d, &staging, data) }, history.Topic)
 			stop = runAutoBackups(d)

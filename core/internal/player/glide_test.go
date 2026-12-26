@@ -259,6 +259,7 @@ func TestLoadGain(t *testing.T) {
 			assert.Equal(t, tt.want, p.loadGain(source.Track{ReplayGain: tt.rg}, tt.st))
 		})
 	}
+	t.Run("nothing known is probed", probesUnknownGain)
 }
 
 // A measured gain arrives for a track that is lined up or open anew.

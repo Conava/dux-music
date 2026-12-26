@@ -79,6 +79,10 @@ func (r *Runner) send(data map[string]any) {
 // progress reports how far the run is, at most once per every.
 func (r *Runner) progress() {
 	r.mu.Lock()
+	if !r.busy {
+		r.mu.Unlock()
+		return // the run ended on the way here, its done event stands
+	}
 	r.reported = true
 	wait := time.Until(r.told.Add(r.every))
 	if r.tell != nil || wait > 0 {

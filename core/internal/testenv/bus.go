@@ -17,7 +17,8 @@ func PrivateBus(t testing.TB) string {
 	if err != nil {
 		t.Skip("dbus-daemon not installed")
 	}
-	dir := t.TempDir()
+	// t.TempDir carries the test's name, too long for a socket.
+	dir := SocketDir(t)
 	conf := filepath.Join(dir, "bus.conf")
 	if err := os.WriteFile(conf, []byte(`<busconfig><type>session</type><listen>unix:dir=`+dir+`</listen>
 <policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy></busconfig>`), 0o600); err != nil {

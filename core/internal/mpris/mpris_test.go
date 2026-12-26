@@ -82,7 +82,9 @@ func connect(t *testing.T, addr string) *dbus.Conn {
 func TestMpris(t *testing.T) {
 	addr := testenv.PrivateBus(t)
 	fp := &fakePlayer{}
+	raised, quit := make(chan struct{}, 1), make(chan struct{}, 1)
 	srv, err := Start(context.Background(), connect(t, addr), Config{Player: fp,
+		Raise: func() { raised <- struct{}{} }, Quit: func() { quit <- struct{}{} },
 		Cover: func(context.Context, source.Track) (string, error) { return "/tmp/cover art.jpg", nil }})
 	require.NoError(t, err)
 
@@ -142,6 +144,22 @@ func TestMpris(t *testing.T) {
 	}
 	assert.False(t, fp.has("seek=40"), "stale track id")
 	assert.False(t, fp.has("seek=300"), "past the end")
+
+	for _, m := range []string{"Play", "Pause", "Stop", "Next", "Previous"} {
+		call(m)
+	}
+	for _, c := range []string{"resume", "pause", "stop", "next", "previous"} {
+		assert.Eventually(t, func() bool { return fp.has(c) }, testenv.Wait, 5*time.Millisecond, c)
+	}
+	assert.Error(t, obj.Call(ifacePlayer+".OpenUri", 0, "file:///x").Err)
+	for method, done := range map[string]chan struct{}{"Raise": raised, "Quit": quit} {
+		require.NoError(t, obj.Call("org.mpris.MediaPlayer2."+method, 0).Err)
+		select {
+		case <-done:
+		case <-time.After(testenv.Wait):
+			t.Fatal(method + " did nothing")
+		}
+	}
 }
 
 func TestSeekedFollowsRate(t *testing.T) {

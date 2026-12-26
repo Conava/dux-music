@@ -53,34 +53,33 @@ func TestSeekWhileStopped(t *testing.T) {
 		p.stop(context.Background())
 		assert.Equal(t, 9.0, p.status().Position)
 	})
+	t.Run("play starts where it landed", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			useNull(t)
+			dir := t.TempDir()
+			wav := filepath.Join(dir, "a.wav")
+			writeWAV(t, wav, 30)
+			rec := &recorder{}
+			p := New(Config{Backend: BackendBuiltin, Socket: filepath.Join(dir, "mpv.sock"), Resolver: pathResolver{"a": wav}, Publish: rec.publish})
+			p.queue.Replace([]source.Track{{Library: "l", ID: "a", Title: "a", Duration: 30}}, 0, Origin{Kind: "adhoc"})
+			ctx := run(t, context.Background(), p)
+
+			require.NoError(t, p.Seek(ctx, 20, false))
+			st, err := p.Status(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, StateStopped, st.State)
+			assert.Equal(t, 20.0, st.Position)
+			assert.True(t, rec.saw(func(s Status) bool { return s.State == StateStopped && s.Position == 20 }), "the seek is published")
+
+			require.NoError(t, p.Resume(ctx))
+			require.Eventually(t, func() bool {
+				return rec.saw(func(s Status) bool { return s.State == StatePlaying && !s.Loading && s.Position >= 20 })
+			}, testenv.Wait, 20*time.Millisecond, "play did not start at the seek")
+			assert.False(t, rec.saw(func(s Status) bool { return s.State == StatePlaying && s.Position < 19 }))
+		})
+	})
 	t.Run("nothing queued", func(t *testing.T) {
 		p := New(Config{})
 		assert.EqualError(t, p.seek(context.Background(), 5, false, false), "nothing is playing")
-	})
-}
-
-func TestPlayStartsWhereAStoppedSeekLanded(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		useNull(t)
-		dir := t.TempDir()
-		wav := filepath.Join(dir, "a.wav")
-		writeWAV(t, wav, 30)
-		rec := &recorder{}
-		p := New(Config{Backend: BackendBuiltin, Socket: filepath.Join(dir, "mpv.sock"), Resolver: pathResolver{"a": wav}, Publish: rec.publish})
-		p.queue.Replace([]source.Track{{Library: "l", ID: "a", Title: "a", Duration: 30}}, 0, Origin{Kind: "adhoc"})
-		ctx := run(t, context.Background(), p)
-
-		require.NoError(t, p.Seek(ctx, 20, false))
-		st, err := p.Status(ctx)
-		require.NoError(t, err)
-		assert.Equal(t, StateStopped, st.State)
-		assert.Equal(t, 20.0, st.Position)
-		assert.True(t, rec.saw(func(s Status) bool { return s.State == StateStopped && s.Position == 20 }), "the seek is published")
-
-		require.NoError(t, p.Resume(ctx))
-		require.Eventually(t, func() bool {
-			return rec.saw(func(s Status) bool { return s.State == StatePlaying && !s.Loading && s.Position >= 20 })
-		}, testenv.Wait, 20*time.Millisecond, "play did not start at the seek")
-		assert.False(t, rec.saw(func(s Status) bool { return s.State == StatePlaying && s.Position < 19 }))
 	})
 }

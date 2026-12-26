@@ -22,6 +22,8 @@ func TestMain(m *testing.M) { testenv.Main(m) }
 type fakeDiscord struct {
 	handshakes atomic.Int32
 	frames     chan map[string]any
+	ping       atomic.Bool
+	hangUp     atomic.Bool
 }
 
 // startFake serves discord-ipc-0 in a private XDG_RUNTIME_DIR. reject answers every handshake with a close.
@@ -71,7 +73,17 @@ func (f *fakeDiscord) serve(conn net.Conn, reject bool) {
 			return
 		}
 		f.frames <- m
+		// A ping ahead of the answer has to be answered first.
+		if f.ping.Load() {
+			_ = writeFrame(conn, opPing, map[string]any{})
+			if op, _, err := readFrame(conn); err != nil || op != opPong {
+				return
+			}
+		}
 		_ = writeFrame(conn, opFrame, map[string]any{"cmd": m["cmd"], "nonce": m["nonce"]})
+		if f.hangUp.Load() {
+			return
+		}
 	}
 }
 
@@ -189,4 +201,19 @@ func TestCloseClearsAndReturns(t *testing.T) {
 	case <-time.After(testenv.Wait):
 		t.Fatal("Close didn't return")
 	}
+}
+
+func TestAConnectionThatDiedIdleIsReplacedAtOnce(t *testing.T) {
+	fastTimers(t, time.Minute, time.Minute)
+	f := startFake(t, false)
+	f.ping.Store(true)
+	f.hangUp.Store(true)
+	c := New()
+	defer c.Close()
+	for _, song := range []string{"One", "Two"} {
+		c.Set(Activity{Details: song})
+		got := f.next(t)["args"].(map[string]any)["activity"].(map[string]any)
+		assert.Equal(t, song, got["details"])
+	}
+	assert.Equal(t, int32(2), f.handshakes.Load())
 }

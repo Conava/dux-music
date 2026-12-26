@@ -16,17 +16,6 @@ import (
 	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
-func TestUnreadableStateIsMovedAside(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "player-state.json")
-	require.NoError(t, os.WriteFile(path, []byte(`{"version":99,"queue":{}}`), 0o600))
-	p := New(Config{StatePath: path})
-	p.restore()
-	assert.Equal(t, 0, p.queue.Len())
-	_, err := os.Stat(path + ".unreadable")
-	assert.NoError(t, err, "a newer state file is kept, not overwritten")
-}
-
 type countingResolver struct {
 	pathResolver
 	n atomic.Int32
@@ -87,6 +76,15 @@ func TestFreshSurvivesAnEmptiedQueue(t *testing.T) {
 	old := New(Config{StatePath: legacy})
 	old.restore()
 	assert.False(t, old.status().Fresh)
+
+	// A newer version's file is kept, not overwritten.
+	newer := filepath.Join(dir, "newer.json")
+	require.NoError(t, os.WriteFile(newer, []byte(`{"version":99,"queue":{}}`), 0o600))
+	p = New(Config{StatePath: newer})
+	p.restore()
+	assert.Equal(t, 0, p.queue.Len())
+	_, err := os.Stat(newer + ".unreadable")
+	assert.NoError(t, err)
 }
 
 // saveNow writes the state of a player whose loop doesn't run.

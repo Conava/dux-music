@@ -7,6 +7,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"github.com/spf13/cobra"
 
@@ -67,11 +68,13 @@ var lyricsOffsetCmd = &cobra.Command{
 func init() {
 	lyricsCmd.AddCommand(lyricsOffsetCmd)
 	rootCmd.AddCommand(lyricsCmd)
-	var svc *lyrics.Service
+	// Atomic: a connection to a later start of the same process registers
+	// before that start makes its service.
+	var current atomic.Pointer[lyrics.Service]
 	addFeature(feature{
-		register: func(r *ipc.Registry, d *daemon) { lyrics.Register(r, func() *lyrics.Service { return svc }) },
+		register: func(r *ipc.Registry, d *daemon) { lyrics.Register(r, current.Load) },
 		start: func(d *daemon) error {
-			svc = lyrics.New(d.Ctx, lyrics.Config{CacheDir: d.CacheDir, ConfigDir: d.ConfigDir, DataDir: d.DataDir, Version: d.Version,
+			svc := lyrics.New(d.Ctx, lyrics.Config{CacheDir: d.CacheDir, ConfigDir: d.ConfigDir, DataDir: d.DataDir, Version: d.Version,
 				Libraries: d.Libraries, Publish: d.Bus.Publish, HasSubscriber: d.Bus.HasSubscriber,
 				Enabled:     func() bool { return d.Settings.Get().Lyrics },
 				AudioTiming: func() bool { return d.Settings.Get().LyricsAudioTiming },
@@ -80,6 +83,7 @@ func init() {
 				Decode: func(ctx context.Context, path string, read func(io.Reader) error) error {
 					return d.Meter.Decode(ctx, path, lyrics.FitRate, read)
 				}})
+			current.Store(svc)
 			var queue *player.QueueSnapshot
 			d.Bus.On(d.Ctx, func(topic string, data any) {
 				index := 0
@@ -117,6 +121,6 @@ func init() {
 			d.Bus.On(d.Ctx, func(string, any) { svc.SettingsChanged() }, ipc.TopicSettings)
 			return nil
 		},
-		stop: func() { svc.Close() },
+		stop: func() { current.Load().Close() },
 	})
 }

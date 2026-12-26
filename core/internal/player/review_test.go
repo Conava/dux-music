@@ -84,7 +84,13 @@ func TestIdleMPVStopsAndComesBack(t *testing.T) {
 	writeWAV(t, res["b"], 30)
 	opts := DefaultOptions()
 	opts.IdleExit = 300 * time.Millisecond
-	p := New(Config{Binary: bin, Socket: filepath.Join(testenv.SocketDir(t), "mpv.sock"), ExtraArgs: []string{"--ao=null"}, Resolver: res, Options: opts})
+	codes := make(chan string, 8)
+	p := New(Config{Binary: bin, Socket: filepath.Join(testenv.SocketDir(t), "mpv.sock"), ExtraArgs: []string{"--ao=null"}, Resolver: res, Options: opts,
+		Publish: func(topic string, data any) {
+			if topic == TopicError {
+				codes <- data.(map[string]string)["code"]
+			}
+		}})
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	run(t, ctx, p)
@@ -97,16 +103,31 @@ func TestIdleMPVStopsAndComesBack(t *testing.T) {
 	assert.False(t, running(), "mpv starts with the first play")
 	require.NoError(t, p.Play(ctx, tracks("a"), 0, Origin{}))
 	require.Eventually(t, func() bool { return !running() }, testenv.Wait, 20*time.Millisecond, "idle mpv was kept")
+	devices, err := p.AudioDevices(ctx)
+	require.NoError(t, err)
+	assert.JSONEq(t, `[]`, string(devices), "no sound server, no list")
 	require.NoError(t, p.Play(ctx, tracks("b"), 0, Origin{}))
 	st, err := p.Status(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, StatePlaying, st.State)
-}
 
-func TestMPVVerifiesTLS(t *testing.T) {
-	args := baseArgs("s")
-	assert.Contains(t, args, "--tls-verify=yes")
-	assert.Contains(t, args, "--access-references=no")
+	// Another output's environment only reaches a new mpv, which goes on there.
+	proc := func() (pr *process) {
+		_ = p.do(ctx, func(context.Context) error { pr = p.proc; return nil })
+		return pr
+	}
+	first := proc()
+	require.NoError(t, p.SetAudioOutput(ctx, "auto", nil))
+	assert.Same(t, first, proc())
+	require.NoError(t, p.SetAudioOutput(ctx, "auto", []string{"DMUSIC_TEST=1"}))
+	assert.NotSame(t, first, proc())
+
+	require.NoError(t, p.PauseDisconnected(ctx))
+	st, err = p.Status(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, StatePaused, st.State)
+	assert.Equal(t, "b", st.Track.ID)
+	assert.Equal(t, CodeOutputGone, <-codes)
 }
 
 // A shuffle over whole libraries goes on after a restart: the feed is

@@ -2,16 +2,27 @@ package main
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/library"
+	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
-func TestMain(m *testing.M) { testenv.Main(m) }
+func TestMain(m *testing.M) {
+	// The window a journey opens is this binary, run as the UI is: it waits
+	// for the daemon to stop it.
+	if len(os.Args) > 1 && os.Args[1] == "qs" {
+		time.Sleep(time.Minute)
+		os.Exit(0)
+	}
+	testenv.Main(m, installWeb, func() { player.PlayToNothing(1) }, func() { uiCommand = fakeUI })
+}
 
 // openLibrary is a fresh library database, copied from one migrated once.
 func openLibrary(t *testing.T) *library.Store {

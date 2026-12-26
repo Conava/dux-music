@@ -633,23 +633,6 @@ func TestEveryListenBeginsAndEnds(t *testing.T) {
 	}
 }
 
-// A jump to the restored item is a pick like any other.
-func TestAJumpAfterARestartIsPicked(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		state := filepath.Join(t.TempDir(), "state.json")
-		r := newListenRig(t, Config{StatePath: state})
-		r.play("a")
-		r.listen(2)
-		r.quit()
-
-		r = newListenRig(t, Config{StatePath: state})
-		defer r.cancel()
-		r.ok(r.p.Jump(r.ctx, 0))
-		r.listen(3)
-		assert.Equal(t, []string{"a picked>quit 3s"}, r.quit())
-	})
-}
-
 // A listen starts when it is first heard, also hours after its track was
 // loaded, and the scrobble says the same time.
 func TestAListenStartsWhenItIsFirstHeard(t *testing.T) {
@@ -829,5 +812,11 @@ func TestAListenAfterARestartIsRestored(t *testing.T) {
 		r.ok(r.p.Next(r.ctx))
 		r.listen(3)
 		assert.Equal(t, []string{"a restored>next 5s", "b next>quit 3s"}, r.quit())
+
+		// A jump to the restored item is a pick like any other.
+		r = newListenRig(t, Config{StatePath: state})
+		r.ok(r.p.Jump(r.ctx, 1))
+		r.listen(3)
+		assert.Equal(t, []string{"b picked>quit 3s"}, r.quit())
 	})
 }

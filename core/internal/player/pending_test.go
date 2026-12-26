@@ -419,3 +419,32 @@ func TestTheNextTrackIsLookedUpWhenDue(t *testing.T) {
 		})
 	}
 }
+
+// events records what a player publishes, in order.
+type events struct {
+	mu   sync.Mutex
+	list []any
+}
+
+func (e *events) publish(topic string, data any) {
+	if topic != TopicQueue && topic != TopicStatus {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.list = append(e.list, data)
+}
+
+func (e *events) last() (q QueueSnapshot, s Status) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, d := range e.list {
+		switch v := d.(type) {
+		case QueueSnapshot:
+			q = v
+		case Status:
+			s = v
+		}
+	}
+	return q, s
+}

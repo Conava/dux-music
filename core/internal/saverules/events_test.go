@@ -9,8 +9,10 @@ import (
 	"github.com/Conava/dux-music/core/internal/transfer"
 )
 
-func TestProgressIsWorkedOutOnlyForAListener(t *testing.T) {
+func TestTheRunnerSaysOnlyWhatIsHeardAndStillTrue(t *testing.T) {
 	e := setup(t)
+	e.r.progress() // a cancel may report its progress after its run has ended
+	assert.Empty(t, e.events)
 	var listening bool
 	e.r.cfg.HasSubscriber = func(topic string) bool { return listening && topic == TopicState }
 	items := []transfer.Ref{{Library: e.lib, Kind: KindAlbum, ID: "A1"}}

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"sync"
 	"time"
@@ -49,6 +50,8 @@ type Null struct {
 	frames  []float32
 	keep    bool
 	streams int
+	// Speed, when set, plays that many times as fast as real time.
+	Speed float64
 	// OpenErr, when set, fails every Open.
 	OpenErr error
 	// writeErr, once set, fails every Write.
@@ -121,7 +124,7 @@ type nullStream struct {
 func (s *nullStream) advance() {
 	now := time.Now()
 	if !s.paused && !s.playedAt.IsZero() {
-		s.played = min(s.written, s.played+int64(now.Sub(s.playedAt).Seconds()*float64(s.f.rate)))
+		s.played = min(s.written, s.played+int64(now.Sub(s.playedAt).Seconds()*cmp.Or(s.out.Speed, 1)*float64(s.f.rate)))
 	}
 	s.playedAt = now
 }

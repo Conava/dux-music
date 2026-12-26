@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"math/rand/v2"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"slices"
@@ -69,6 +70,10 @@ rule of a first start.`,
 }
 
 var errDaemonRunning = errors.New("a dmusic daemon is already running")
+
+// uiCommand starts the UI process; nil is this program as `dmusic qs`. A test
+// binary can't be that, so tests set their own.
+var uiCommand func(context.Context, ...string) *exec.Cmd
 
 // quitWindowLimit is how long a quit or restart waits for the open window.
 const quitWindowLimit = 300 * time.Millisecond
@@ -226,6 +231,7 @@ func runDaemon() (*relaunch, error) {
 		Socket:     appPaths.SocketPath(),
 		RuntimeDir: appPaths.SocketDir(),
 		LogPath:    filepath.Join(stateDir, "ui.log"),
+		Command:    uiCommand,
 		OnExit: func() {
 			if !prefs.Get().KeepPlayingOnClose {
 				log.Infof("window closed and keep playing is off; stopping")
@@ -292,6 +298,7 @@ func runDaemon() (*relaunch, error) {
 
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
+	defer signal.Stop(sigs)
 	select {
 	case sig := <-sigs:
 		log.Infof("received %s, shutting down", sig)
