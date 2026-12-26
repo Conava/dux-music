@@ -96,7 +96,7 @@ func TestJourneyWithASubsonicServerThatGoesAwayAndComesBack(t *testing.T) {
 
 	j.cmd("shuffle", "library", "Server")
 	j.until("a server track plays", func() bool { return j.status().State == player.StatePlaying })
-	assert.NotZero(t, music.asked("/rest/stream"))
+	j.until("the server is asked for the sound", func() bool { return music.asked("/rest/stream") > 0 })
 
 	music.setDown(true)
 	_, err := j.run("ipc", "libraries.ping", "library="+lib.ID)

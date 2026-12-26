@@ -297,11 +297,7 @@ func (c *Client) get(ctx context.Context, st serverState, method string, params 
 	resp, err := c.http.Do(req)
 	if err != nil {
 		cancel()
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
-		}
-		return nil, fmt.Errorf("%s: %w", method, err)
+		return nil, fmt.Errorf("%s: %w", method, source.SendError(err))
 	}
 	resp.Body = cancelOnClose{resp.Body, cancel}
 	if resp.StatusCode != http.StatusOK {

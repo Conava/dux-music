@@ -87,6 +87,10 @@ func (m *Manager) pools(ctx context.Context, srcs []source.Source) []shuffle.Poo
 // it before the first one; blocked must not block.
 func (m *Manager) SetBlocked(blocked func(source.Track) bool) { m.blocked = blocked }
 
+// SetOwnPlaylists lets a shuffle by name find the playlists that belong to no
+// library.
+func (m *Manager) SetOwnPlaylists(p source.Playlists) { m.own.Store(&p) }
+
 // unblockedFeed drops what is blocked from what its feed draws.
 type unblockedFeed struct {
 	feed    player.Feed
@@ -128,7 +132,7 @@ func newShuffler(p []shuffle.Pool) *shuffle.Shuffler {
 }
 
 // ShuffleSource resolves `dmusic shuffle`: every library's tracks, all
-// favorites, one library, or one server playlist by name.
+// favorites, one library, or one playlist by name.
 func (m *Manager) ShuffleSource(ctx context.Context, from, name string) (Shuffle, error) {
 	sh, err := m.shuffleSource(ctx, from, name)
 	return m.unblock(sh), err
@@ -163,11 +167,16 @@ func (m *Manager) shuffleSource(ctx context.Context, from, name string) (Shuffle
 		if err != nil {
 			return Shuffle{}, err
 		}
+		var holders []source.Playlists
 		for _, src := range srcs {
-			pls, ok := src.(source.Playlists)
-			if !ok {
-				continue
+			if pls, ok := src.(source.Playlists); ok {
+				holders = append(holders, pls)
 			}
+		}
+		if own := m.own.Load(); own != nil {
+			holders = append(holders, *own)
+		}
+		for _, pls := range holders {
 			list, err := pls.Playlists(ctx)
 			if err != nil {
 				continue

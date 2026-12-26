@@ -83,7 +83,7 @@ func (s *syncServer) err() error {
 }
 
 // dbPath is a fresh library database, copied from one migrated once.
-func dbPath(t *testing.T) string {
+func dbPath(t testing.TB) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "library.db")
 	testenv.Template(t, "library", path, func(path string) (*library.Store, error) {
@@ -446,7 +446,7 @@ type catalogRig struct {
 	deps    *Deps
 }
 
-func newCatalogRig(t *testing.T) *catalogRig {
+func newCatalogRig(t testing.TB) *catalogRig {
 	t.Helper()
 	ctx := context.Background()
 	store, err := library.Open(ctx, dbPath(t))
@@ -479,7 +479,8 @@ func newCatalogRig(t *testing.T) *catalogRig {
 	return rig
 }
 
-// One search over every library, then one kind of it paged to the end.
+// One search over every library, then one kind of it paged to the end; none of
+// it while online search is off.
 func TestSearchingTheCatalog(t *testing.T) {
 	s := testenv.NewSteps(t)
 	rig := newCatalogRig(t)
@@ -523,11 +524,37 @@ func TestSearchingTheCatalog(t *testing.T) {
 	s.Step("a source's code reaches the reply")
 	got = call(s, rig.r, "catalog.searchPage", map[string]any{"library": "b", "query": "q", "type": "albums"})
 	assert.Equal(s, "boom", got.Code)
+
+	s.Step("with online search off no catalog is asked")
+	{
+		prefs, err := settings.Open(s.TempDir())
+		require.NoError(s, err)
+		rig.deps.Settings = prefs
+		rig.a.askedN = 0
+		_, err = prefs.Set(map[string]any{"onlineSearch": false})
+		require.NoError(s, err)
+
+		for method, params := range map[string]map[string]any{
+			"catalog.search":     {"query": "x"},
+			"catalog.searchPage": {"library": "a", "query": "x", "type": "tracks"},
+		} {
+			got := call(s, rig.r, method, params)
+			assert.Equal(s, "online search is turned off", got.Error, method)
+			assert.Equal(s, "onlineSearchOff", got.Code, method)
+		}
+		assert.Zero(s, rig.a.askedN, "the catalog wasn't asked")
+
+		_, err = prefs.Set(map[string]any{"onlineSearch": true})
+		require.NoError(s, err)
+		require.Empty(s, call(s, rig.r, "catalog.search", map[string]any{"query": "x"}).Error)
+		assert.NotZero(s, rig.a.askedN)
+	}
 }
 
-// What a catalog call can't answer is refused with a readable error, and a
-// refused request doesn't reach the source.
+// What a catalog call can't answer is refused and doesn't reach the source; what it
+// can is asked with cleaned input and answers with arrays.
 func TestCatalogRefusals(t *testing.T) {
+	s := testenv.NewSteps(t)
 	rig := newCatalogRig(t)
 	type params = map[string]any
 	const unsupported = "does not support"
@@ -574,58 +601,56 @@ func TestCatalogRefusals(t *testing.T) {
 		"AI marks tracks not a list":    {method: "catalog.aiMarks", params: params{"library": "a", "tracks": "x"}},
 		"AI marks without library":      {method: "catalog.aiMarks", params: params{"tracks": []any{}}},
 	} {
-		t.Run(name, func(t *testing.T) {
+		s.Run(name, func(s *testing.T) {
 			rig.a.askedID = ""
-			got := call(t, rig.r, tc.method, tc.params)
-			require.NotEmpty(t, got.Error, got.raw)
-			assert.Contains(t, got.Error, tc.want)
+			got := call(s, rig.r, tc.method, tc.params)
+			require.NotEmpty(s, got.Error, got.raw)
+			assert.Contains(s, got.Error, tc.want)
 			if !tc.asks {
-				assert.Empty(t, rig.a.askedID, "a refused request doesn't reach the source")
+				assert.Empty(s, rig.a.askedID, "a refused request doesn's reach the source")
 			}
 		})
 	}
-}
 
-// A capable library is asked with the cleaned id, and what the UI iterates is
-// an array even when the source had nothing.
-func TestCatalogCallsCleanTheirInputsAndAnswerWithLists(t *testing.T) {
-	s := testenv.NewSteps(t)
-	rig := newCatalogRig(t)
+	s.Step("a capable library is asked and answers with lists")
+	{
 
-	s.Step("an album is asked for by its cleaned id and answers with tracks")
-	got := call(s, rig.r, "catalog.album", map[string]any{"library": "a", "id": "x\x00y"})
-	require.Empty(s, got.Error)
-	assert.Equal(s, "xy", rig.a.askedID)
-	assert.Contains(s, string(got.Result), `"tracks"`)
+		s.Step("an album is asked for by its cleaned id and answers with tracks")
+		got := call(s, rig.r, "catalog.album", map[string]any{"library": "a", "id": "x\x00y"})
+		require.Empty(s, got.Error)
+		assert.Equal(s, "xy", rig.a.askedID)
+		assert.Contains(s, string(got.Result), `"tracks"`)
 
-	s.Step("a radio has a default length")
-	got = call(s, rig.r, "catalog.radio", map[string]any{"library": "a", "id": "seed"})
-	require.Empty(s, got.Error)
-	assert.Equal(s, 50, rig.a.askedN)
+		s.Step("a radio has a default length")
+		got = call(s, rig.r, "catalog.radio", map[string]any{"library": "a", "id": "seed"})
+		require.Empty(s, got.Error)
+		assert.Equal(s, 50, rig.a.askedN)
 
-	s.Step("a source's code reaches the reply")
-	got = call(s, rig.r, "catalog.album", map[string]any{"library": "b", "id": "x"})
-	assert.Equal(s, "boom", got.Code)
+		s.Step("a source's code reaches the reply")
+		got = call(s, rig.r, "catalog.album", map[string]any{"library": "b", "id": "x"})
+		assert.Equal(s, "boom", got.Code)
 
-	s.Step("a section with nothing in it is an empty list")
-	got = call(s, rig.r, "catalog.artistAlbums", map[string]any{"library": "a", "id": "x", "section": "albums"})
-	require.Empty(s, got.Error)
-	assert.JSONEq(s, `[]`, string(got.Result))
-	assert.Equal(s, "x/albums", rig.a.askedID)
+		s.Step("a section with nothing in it is an empty list")
+		got = call(s, rig.r, "catalog.artistAlbums", map[string]any{"library": "a", "id": "x", "section": "albums"})
+		require.Empty(s, got.Error)
+		assert.JSONEq(s, `[]`, string(got.Result))
+		assert.Equal(s, "x/albums", rig.a.askedID)
 
-	s.Step("explore and artist pages carry no null")
-	got = call(s, rig.r, "catalog.explore", map[string]any{"library": "a"})
-	require.Empty(s, got.Error)
-	var page map[string]json.RawMessage
-	require.NoError(s, json.Unmarshal(got.Result, &page))
-	for _, k := range []string{"charts", "newReleases", "moods", "genres"} {
-		assert.NotEqual(s, "null", string(page[k]), k)
+		s.Step("explore and artist pages carry no null")
+		got = call(s, rig.r, "catalog.explore", map[string]any{"library": "a"})
+		require.Empty(s, got.Error)
+		var page map[string]json.RawMessage
+		require.NoError(s, json.Unmarshal(got.Result, &page))
+		for _, k := range []string{"charts", "newReleases", "moods", "genres"} {
+			assert.NotEqual(s, "null", string(page[k]), k)
+		}
+		got = call(s, rig.r, "catalog.artist", map[string]any{"library": "a", "id": "x"})
+		require.Empty(s, got.Error)
+		assert.NotContains(s, string(got.Result), "null")
 	}
-	got = call(s, rig.r, "catalog.artist", map[string]any{"library": "a", "id": "x"})
-	require.Empty(s, got.Error)
-	assert.NotContains(s, string(got.Result), "null")
 }
 
+// A home shelf is read, paged and annotated without writing into the source's copy.
 func TestReadingAHomeShelf(t *testing.T) {
 	s := testenv.NewSteps(t)
 	rig := newCatalogRig(t)
@@ -654,25 +679,23 @@ func TestReadingAHomeShelf(t *testing.T) {
 	got = call(s, rig.r, "catalog.homeShelf", map[string]any{"library": "a", "id": source.ShelfDiscover, "cursor": "p2"})
 	require.Empty(s, got.Error, got.raw)
 	assert.NotContains(s, string(got.Result), "cursor")
-}
 
-// The source hands out a cached shelf: annotating a reply must not write
-// into it, and artist items are annotated like the rest.
-func TestCatalogHomeShelfLeavesTheSourceShelfAlone(t *testing.T) {
-	rig := newCatalogRig(t)
-	shared := source.Shelf{ID: source.ShelfMixes, Items: []source.ShelfItem{
-		{Type: source.ItemAlbum, Album: &source.Album{ID: "al"}},
-		{Type: source.ItemArtist, Artist: &source.Artist{ID: "ar"}},
-	}}
-	rig.a.shelf = shared
-	stats := &countStats{}
-	rig.deps.Stats = stats
-	got := call(t, rig.r, "catalog.homeShelf", map[string]any{"library": "a", "id": source.ShelfMixes})
-	require.Empty(t, got.Error, got.raw)
-	assert.Equal(t, 1, stats.albums, "the album item is annotated")
-	assert.Equal(t, 1, stats.artists, "the artist item is annotated")
-	assert.NotSame(t, shared.Items[0].Album, stats.lastAlbum, "a copy was annotated")
-	assert.Zero(t, shared.Items[0].Album.PlayCount)
+	s.Step("annotating a reply leaves the source's shelf alone")
+	{
+		shared := source.Shelf{ID: source.ShelfMixes, Items: []source.ShelfItem{
+			{Type: source.ItemAlbum, Album: &source.Album{ID: "al"}},
+			{Type: source.ItemArtist, Artist: &source.Artist{ID: "ar"}},
+		}}
+		rig.a.shelf = shared
+		stats := &countStats{}
+		rig.deps.Stats = stats
+		got := call(s, rig.r, "catalog.homeShelf", map[string]any{"library": "a", "id": source.ShelfMixes})
+		require.Empty(s, got.Error, got.raw)
+		assert.Equal(s, 1, stats.albums, "the album item is annotated")
+		assert.Equal(s, 1, stats.artists, "the artist item is annotated")
+		assert.NotSame(s, shared.Items[0].Album, stats.lastAlbum, "a copy was annotated")
+		assert.Zero(s, shared.Items[0].Album.PlayCount)
+	}
 }
 
 // countStats records what annotate was asked to annotate and stamps albums.
@@ -882,30 +905,4 @@ func TestAIMarksAnswerAtOnceAndTheLateOnesComeAsAnEvent(t *testing.T) {
 		require.FailNow(t, "an answer with nothing unknown sends no event", "%v", ev)
 	case <-time.After(100 * time.Millisecond):
 	}
-}
-
-// With online search off no window or CLI gets the daemon to ask a catalog;
-// opening pages and everything else there stays.
-func TestOnlineSearchOffAsksNoCatalog(t *testing.T) {
-	rig := newCatalogRig(t)
-	prefs, err := settings.Open(t.TempDir())
-	require.NoError(t, err)
-	rig.deps.Settings = prefs
-	_, err = prefs.Set(map[string]any{"onlineSearch": false})
-	require.NoError(t, err)
-
-	for method, params := range map[string]map[string]any{
-		"catalog.search":     {"query": "x"},
-		"catalog.searchPage": {"library": "a", "query": "x", "type": "tracks"},
-	} {
-		got := call(t, rig.r, method, params)
-		assert.Equal(t, "online search is turned off", got.Error, method)
-		assert.Equal(t, "onlineSearchOff", got.Code, method)
-	}
-	assert.Zero(t, rig.a.askedN, "the catalog wasn't asked")
-
-	_, err = prefs.Set(map[string]any{"onlineSearch": true})
-	require.NoError(t, err)
-	require.Empty(t, call(t, rig.r, "catalog.search", map[string]any{"query": "x"}).Error)
-	assert.NotZero(t, rig.a.askedN)
 }

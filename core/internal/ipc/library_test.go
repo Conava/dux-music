@@ -118,7 +118,7 @@ func (s *likeServer) likes() []string {
 	return slices.Clone(s.liked)
 }
 
-func likeDeps(t *testing.T) (Deps, *likeServer) {
+func likeDeps(t testing.TB) (Deps, *likeServer) {
 	t.Helper()
 	ctx := context.Background()
 	store, err := library.Open(ctx, dbPath(t))
@@ -132,8 +132,8 @@ func likeDeps(t *testing.T) (Deps, *likeServer) {
 	return Deps{Bus: NewBus(), Libraries: libs, Ctx: ctx, Marks: pendingmarks.Open(filepath.Join(t.TempDir(), "marks.json"))}, server
 }
 
-// With Sync favorites off a heart stays in the app and shows in catalog
-// replies, and switching it on sends the app's hearts to the server.
+// With Sync favorites off a heart stays in the app, shows in replies without
+// reaching the source's cached values, and is sent once the switch is on.
 func TestSyncFavoritesSwitchSendsTheAppsHearts(t *testing.T) {
 	s := testenv.NewSteps(t)
 	deps, server := likeDeps(t)
@@ -184,85 +184,66 @@ func TestSyncFavoritesSwitchSendsTheAppsHearts(t *testing.T) {
 	assert.True(s, *info.SyncFavorites)
 	require.Eventually(s, func() bool { return len(server.likes()) == 3 }, testenv.Wait, 10*time.Millisecond)
 	assert.ElementsMatch(s, []string{"album:a1:true", "album:a2:true", "track:t1:true"}, server.likes())
-}
 
-// A source hands out values it caches; the app's hearts laid over a reply
-// with Sync favorites off must not reach the cache, or they would still show
-// once the switch is back on.
-func TestOverlayLeavesCachedValuesAlone(t *testing.T) {
-	deps, _ := likeDeps(t)
-	ctx := deps.Ctx
-	_, err := deps.Libraries.SetOptions(ctx, "srv", library.Options{SyncFavorites: new(false)})
-	require.NoError(t, err)
-	f, err := deps.Libraries.FavoritesFor("srv")
-	require.NoError(t, err)
-	for _, kind := range []string{source.ItemTrack, source.ItemAlbum, source.ItemArtist} {
-		require.NoError(t, f.SetFavorite(ctx, kind, "x", true))
+	s.Step("the app's hearts never reach the source's cached values")
+	{
+		deps, _ := likeDeps(t)
+		ctx := deps.Ctx
+		_, err := deps.Libraries.SetOptions(ctx, "srv", library.Options{SyncFavorites: new(false)})
+		require.NoError(s, err)
+		f, err := deps.Libraries.FavoritesFor("srv")
+		require.NoError(s, err)
+		for _, kind := range []string{source.ItemTrack, source.ItemAlbum, source.ItemArtist} {
+			require.NoError(s, f.SetFavorite(ctx, kind, "x", true))
+		}
+
+		track := source.Track{Library: "srv", ID: "x"}
+		album := source.Album{Library: "srv", ID: "x", Tracks: []source.Track{track}}
+		artist := source.Artist{Library: "srv", ID: "x"}
+		playlist := source.Playlist{Library: "srv", ID: "p", Tracks: []source.Track{track}}
+		page := source.ArtistPage{
+			Artist: source.Artist{Library: "srv", ID: "y"}, TopTracks: []source.Track{track},
+			Sections: []source.ArtistSection{{ID: "s", Albums: []source.Album{album}}}, Related: []source.Artist{artist},
+		}
+		shelves := []source.Shelf{{ID: "f", Items: []source.ShelfItem{{Type: source.ItemAlbum, Album: &album}}}}
+		albums := []source.Album{album}
+		tracks := []source.Track{track}
+		artists := []source.Artist{artist}
+		playlists := []source.Playlist{playlist}
+		result := source.CatalogResult{Albums: albums, Tracks: tracks, Artists: artists, Playlists: playlists}
+		explore := source.ExplorePage{Charts: shelves, NewReleases: albums}
+
+		snapshot := func() string {
+			b, err := json.Marshal([]any{album, playlist, page, shelves, albums, tracks, artists, playlists, result, explore})
+			require.NoError(s, err)
+			return string(b)
+		}
+		before := snapshot()
+		replies := map[string]func() any{
+			"album":     func() any { return albumReply(deps, album) },
+			"playlist":  func() any { return playlistReply(deps, playlist) },
+			"artist":    func() any { return artistReply(deps, page) },
+			"albums":    func() any { return albumsReply(deps, albums) },
+			"tracks":    func() any { return trackList(deps, tracks) },
+			"artists":   func() any { return artistsReply(deps, artists) },
+			"playlists": func() any { return playlistsReply(deps, playlists) },
+			"result":    func() any { return resultReply(deps, result) },
+			"shelves":   func() any { return shelvesReply(deps, shelves) },
+			"explore":   func() any { return exploreReply(deps, explore) },
+		}
+		for name, reply := range replies {
+			got, err := json.Marshal(reply())
+			require.NoError(s, err)
+			assert.Contains(s, string(got), `"favorite":true`, "%s shows the app's heart", name)
+			require.Equal(s, before, snapshot(), "%s left the cached value alone", name)
+		}
+
+		_, err = deps.Libraries.SetOptions(ctx, "srv", library.Options{SyncFavorites: new(true)})
+		require.NoError(s, err)
+		got := artistReply(deps, page)
+		assert.False(s, got.TopTracks[0].Favorite, "the service's state shows again")
+		assert.False(s, got.Sections[0].Albums[0].Tracks[0].Favorite)
 	}
-
-	track := source.Track{Library: "srv", ID: "x"}
-	album := source.Album{Library: "srv", ID: "x", Tracks: []source.Track{track}}
-	artist := source.Artist{Library: "srv", ID: "x"}
-	playlist := source.Playlist{Library: "srv", ID: "p", Tracks: []source.Track{track}}
-	page := source.ArtistPage{
-		Artist: source.Artist{Library: "srv", ID: "y"}, TopTracks: []source.Track{track},
-		Sections: []source.ArtistSection{{ID: "s", Albums: []source.Album{album}}}, Related: []source.Artist{artist},
-	}
-	shelves := []source.Shelf{{ID: "f", Items: []source.ShelfItem{{Type: source.ItemAlbum, Album: &album}}}}
-	albums := []source.Album{album}
-	tracks := []source.Track{track}
-	artists := []source.Artist{artist}
-	playlists := []source.Playlist{playlist}
-	result := source.CatalogResult{Albums: albums, Tracks: tracks, Artists: artists, Playlists: playlists}
-	explore := source.ExplorePage{Charts: shelves, NewReleases: albums}
-
-	snapshot := func() string {
-		b, err := json.Marshal([]any{album, playlist, page, shelves, albums, tracks, artists, playlists, result, explore})
-		require.NoError(t, err)
-		return string(b)
-	}
-	before := snapshot()
-	replies := map[string]func() any{
-		"album":     func() any { return albumReply(deps, album) },
-		"playlist":  func() any { return playlistReply(deps, playlist) },
-		"artist":    func() any { return artistReply(deps, page) },
-		"albums":    func() any { return albumsReply(deps, albums) },
-		"tracks":    func() any { return trackList(deps, tracks) },
-		"artists":   func() any { return artistsReply(deps, artists) },
-		"playlists": func() any { return playlistsReply(deps, playlists) },
-		"result":    func() any { return resultReply(deps, result) },
-		"shelves":   func() any { return shelvesReply(deps, shelves) },
-		"explore":   func() any { return exploreReply(deps, explore) },
-	}
-	for name, reply := range replies {
-		got, err := json.Marshal(reply())
-		require.NoError(t, err)
-		assert.Contains(t, string(got), `"favorite":true`, "%s shows the app's heart", name)
-		require.Equal(t, before, snapshot(), "%s left the cached value alone", name)
-	}
-
-	_, err = deps.Libraries.SetOptions(ctx, "srv", library.Options{SyncFavorites: new(true)})
-	require.NoError(t, err)
-	got := artistReply(deps, page)
-	assert.False(t, got.TopTracks[0].Favorite, "the service's state shows again")
-	assert.False(t, got.Sections[0].Albums[0].Tracks[0].Favorite)
-}
-
-// The subfolders switch is an option of the kinds that declare it: it reaches
-// their config, and another kind refuses it.
-func TestKindOnlyParams(t *testing.T) {
-	kinds := map[string][]string{"files": {source.ConfigSubfolders}}
-	p := map[string]any{"subfolders": false}
-	config := map[string]any{}
-	require.NoError(t, kindOnlyParams(kinds, p, config, "files"))
-	assert.Equal(t, false, config[source.ConfigSubfolders])
-
-	config = map[string]any{}
-	require.Error(t, kindOnlyParams(kinds, p, config, "subsonic"))
-	assert.Empty(t, config)
-
-	require.NoError(t, kindOnlyParams(kinds, map[string]any{}, config, "subsonic"))
-	assert.Empty(t, config)
 }
 
 // emptyServer lists nothing and returns nil slices, as a source with no rows does.
@@ -326,6 +307,20 @@ func TestOnlyTheUsersOwnMarksAreReactions(t *testing.T) {
 
 	assert.Equal(t, []string{"artist:x:true", "track:queued:true"}, server.likes())
 	assert.Equal(t, []string{"marks", "reaction artist x favorite=true", "marks"}, told)
+
+	// A heart set from inside the daemon is sent and announced, but isn't the user's.
+	told = nil
+	stop = deps.Bus.Keep(func(topic string, data any) {
+		if m, ok := data.(map[string]any); ok {
+			assert.Equal(t, map[string]any{"library": "srv", "kind": "artist", "id": "a1", "favorite": true}, m)
+		}
+		told = append(told, topic)
+	}, TopicReaction, TopicMarks)
+	require.NoError(t, SetFavorite(deps.Ctx, deps, "srv", source.ItemArtist, "a1"))
+	stop()
+	assert.Equal(t, []string{"marks"}, told)
+	assert.Equal(t, "artist:a1:true", server.likes()[2])
+	assert.Error(t, SetFavorite(deps.Ctx, deps, "gone", source.ItemArtist, "a1"))
 }
 
 // A page of the whole list is 500 rows unless asked for, and 1000 at most.

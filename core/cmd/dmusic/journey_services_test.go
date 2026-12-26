@@ -154,7 +154,7 @@ func TestJourneyAJellyfinServer(t *testing.T) {
 	assert.Contains(t, j.cmd("ipc", "browse.album", "library="+lib, "id="+tracks[0].AlbumID), tracks[0].Title)
 	j.cmd("shuffle", "library", "Jelly")
 	j.until("a track plays", func() bool { return j.status().State == player.StatePlaying })
-	assert.NotZero(t, srv.asked("/Audio/"))
+	j.until("the server is asked for the sound", func() bool { return srv.asked("/Audio/") > 0 })
 	assert.Contains(t, strings.Join(j.secrets.Values(), " "), "hunter2")
 
 	j.restart()

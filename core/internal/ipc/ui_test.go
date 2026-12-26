@@ -74,16 +74,3 @@ func TestShowingAWindow(t *testing.T) {
 		})
 	}
 }
-
-// The open window reports which one it is, so a restart can bring the same one back.
-func TestTheOpenWindowReportsItself(t *testing.T) {
-	ui := window.New(window.Config{})
-	r := NewRegistry()
-	RegisterUI(r, &Deps{Window: ui, Bus: NewBus()})
-
-	require.Empty(t, call(t, r, "ui.window", map[string]any{"window": "mini"}).Error)
-	assert.True(t, ui.Mini())
-	require.Empty(t, call(t, r, "ui.window", map[string]any{"window": "main"}).Error)
-	assert.False(t, ui.Mini())
-	assert.NotEmpty(t, call(t, r, "ui.window", map[string]any{"window": "settings"}).Error)
-}

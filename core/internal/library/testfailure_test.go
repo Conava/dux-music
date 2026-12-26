@@ -4,14 +4,20 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/keyring"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/source/jellyfin"
+	"github.com/Conava/dux-music/core/internal/source/subsonic"
 )
 
 // A failure is told to the UI as a code.
@@ -61,6 +67,31 @@ func TestFailuresHaveCodes(t *testing.T) {
 				r := buildReason(tt.err)
 				assert.Equal(t, tt.code, r.Code)
 				assert.NotContains(t, r.Message, "secret detail")
+			}
+		}},
+		{"a server that hangs up", func(t *testing.T) {
+			hangUp := func(w http.ResponseWriter, _ *http.Request) { panic(http.ErrAbortHandler) }
+			cutShort := func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = io.WriteString(w, `{"subsonic-response":{"status":`)
+			}
+			for name, tt := range map[string]struct {
+				serve http.HandlerFunc
+				code  string
+			}{
+				"without an answer is unreachable": {hangUp, CodeServerUnreachable},
+				"a cut answer is not":              {cutShort, CodeTestFailed},
+			} {
+				t.Run(name, func(t *testing.T) {
+					srv := httptest.NewServer(tt.serve)
+					defer srv.Close()
+					for kind, factory := range map[string]source.Factory{"subsonic": subsonic.Factory, "jellyfin": jellyfin.Factory} {
+						m := NewManager(nil, source.Registry{kind: factory}, source.Env{})
+						_, err := m.Test(t.Context(), kind, map[string]any{"url": srv.URL, "username": "u"}, map[string]string{"password": "pw"})
+						var r Reason
+						require.ErrorAs(t, err, &r, kind)
+						assert.Equal(t, tt.code, r.Code, kind)
+					}
+				})
 			}
 		}},
 	} {

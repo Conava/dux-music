@@ -25,7 +25,7 @@ func TestMain(m *testing.M) {
 }
 
 // openLibrary is a fresh library database, copied from one migrated once.
-func openLibrary(t *testing.T) *library.Store {
+func openLibrary(t testing.TB) *library.Store {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "library.db")
 	open := func(path string) (*library.Store, error) { return library.Open(context.Background(), path) }

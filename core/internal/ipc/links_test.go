@@ -80,7 +80,7 @@ func (p *fakeLinkPlayer) Enqueue(_ context.Context, t []source.Track, _ bool) er
 	return nil
 }
 
-func linkRegistry(t *testing.T, enabled bool) (*Registry, *fakeLinkPlayer, *Bus) {
+func linkRegistry(t testing.TB, enabled bool) (*Registry, *fakeLinkPlayer, *Bus) {
 	t.Helper()
 	ctx := context.Background()
 	store, err := library.Open(ctx, dbPath(t))
@@ -101,7 +101,7 @@ func linkRegistry(t *testing.T, enabled bool) (*Registry, *fakeLinkPlayer, *Bus)
 	return r, pl, deps.Bus
 }
 
-func linkAnswer(t *testing.T, r *Registry, method string, params map[string]any) (out struct {
+func linkAnswer(t testing.TB, r *Registry, method string, params map[string]any) (out struct {
 	Kind, Library, Title, Link string
 }) {
 	t.Helper()
@@ -111,7 +111,9 @@ func linkAnswer(t *testing.T, r *Registry, method string, params map[string]any)
 	return out
 }
 
+// A link resolves to what it names, or says why it can't be opened.
 func TestALinkResolvesToExactlyWhatItNames(t *testing.T) {
+	s := testenv.NewSteps(t)
 	r, _, _ := linkRegistry(t, true)
 	for link, want := range map[string][2]string{
 		"svc:track:t1":            {"track", "Song"},
@@ -120,61 +122,66 @@ func TestALinkResolvesToExactlyWhatItNames(t *testing.T) {
 		"svc:playlist:PL1":        {"playlist", "Mix"},
 		"svc:playlist:OLAK5uy_al": {"album", "Record"},
 	} {
-		got := linkAnswer(t, r, "links.resolve", map[string]any{"link": " " + link + " "})
-		assert.Equal(t, want, [2]string{got.Kind, got.Title}, link)
-		assert.Equal(t, "srv", got.Library, link)
+		got := linkAnswer(s, r, "links.resolve", map[string]any{"link": " " + link + " "})
+		assert.Equal(s, want, [2]string{got.Kind, got.Title}, link)
+		assert.Equal(s, "srv", got.Library, link)
+	}
+
+	s.Step("a link that can't be opened")
+	{
+		with, _, _ := linkRegistry(t, true)
+		without, _, _ := linkRegistry(t, false)
+		for _, tt := range []struct {
+			r    *Registry
+			link string
+			code string
+		}{
+			{with, "svc:track:gone", "linkNotFound"},
+			{with, "svc:playlist:gone", "linkNotFound"},
+			{with, "https://example.com/x", "linkUnsupported"},
+			{with, "", "linkUnsupported"},
+			{without, "svc:album:al", "linkNoLibrary"},
+			{without, "https://example.com/x", "linkUnsupported"},
+		} {
+			got := call(s, tt.r, "links.resolve", map[string]any{"link": tt.link})
+			assert.Equal(s, tt.code, got.Code, "%s: %s", tt.link, got.raw)
+		}
 	}
 }
 
-func TestALinkThatCannotBeOpenedSaysWhy(t *testing.T) {
-	with, _, _ := linkRegistry(t, true)
-	without, _, _ := linkRegistry(t, false)
-	for _, tt := range []struct {
-		r    *Registry
-		link string
-		code string
-	}{
-		{with, "svc:track:gone", "linkNotFound"},
-		{with, "svc:playlist:gone", "linkNotFound"},
-		{with, "https://example.com/x", "linkUnsupported"},
-		{with, "", "linkUnsupported"},
-		{without, "svc:album:al", "linkNoLibrary"},
-		{without, "https://example.com/x", "linkUnsupported"},
-	} {
-		got := call(t, tt.r, "links.resolve", map[string]any{"link": tt.link})
-		assert.Equal(t, tt.code, got.Code, "%s: %s", tt.link, got.raw)
-	}
-}
-
+// An opened link plays, queues or goes to the window, and a share link comes from
+// the library.
 func TestOpeningALinkPlaysQueuesOrHandsItToTheWindow(t *testing.T) {
+	s := testenv.NewSteps(t)
 	r, pl, bus := linkRegistry(t, true)
 	events := make(chan any, 4)
-	bus.On(t.Context(), func(_ string, data any) { events <- data }, TopicUI)
+	bus.On(s.Context(), func(_ string, data any) { events <- data }, TopicUI)
 
 	for _, p := range [][2]string{{"svc:album:al", "play"}, {"svc:playlist:PL1", "queue"}, {"svc:artist:ar", "play"}, {"svc:track:t1", "queue"}, {"svc:track:t2", "open"}} {
-		linkAnswer(t, r, "links.open", map[string]any{"link": p[0], "action": p[1]})
+		linkAnswer(s, r, "links.open", map[string]any{"link": p[0], "action": p[1]})
 	}
-	assert.Equal(t, []string{"play a1 a2", "queue p1 p2", "play top", "queue t1", "play t2"}, pl.got)
+	assert.Equal(s, []string{"play a1 a2", "queue p1 p2", "play top", "queue t1", "play t2"}, pl.got)
 
-	linkAnswer(t, r, "links.open", map[string]any{"link": "svc:album:al"})
+	linkAnswer(s, r, "links.open", map[string]any{"link": "svc:album:al"})
 	select {
 	case e := <-events:
-		assert.Equal(t, "map[action:openLink]", fmt.Sprint(e))
+		assert.Equal(s, "map[action:openLink]", fmt.Sprint(e))
 	case <-time.After(testenv.Wait):
-		require.FailNow(t, "the window isn't told")
+		require.FailNow(s, "the window isn's told")
 	}
 	// a window that starts for it asks, and gets it once
-	assert.Equal(t, "album", linkAnswer(t, r, "links.pending", nil).Kind)
-	assert.Equal(t, "", linkAnswer(t, r, "links.pending", nil).Kind)
+	assert.Equal(s, "album", linkAnswer(s, r, "links.pending", nil).Kind)
+	assert.Equal(s, "", linkAnswer(s, r, "links.pending", nil).Kind)
 
-	got := call(t, r, "links.open", map[string]any{"link": "svc:album:al", "action": "erase"})
-	assert.NotEmpty(t, got.Error)
-}
+	got := call(s, r, "links.open", map[string]any{"link": "svc:album:al", "action": "erase"})
+	assert.NotEmpty(s, got.Error)
 
-func TestShareLinkComesFromTheLibrary(t *testing.T) {
-	r, _, _ := linkRegistry(t, true)
-	got := linkAnswer(t, r, "links.share", map[string]any{"library": "srv", "kind": "album", "id": "al"})
-	assert.Equal(t, "svc:album:al", got.Link)
-	assert.NotEmpty(t, call(t, r, "links.share", map[string]any{"library": "srv", "kind": "album", "id": "private"}).Error)
-	assert.NotEmpty(t, call(t, r, "links.share", map[string]any{"library": "nope", "kind": "album", "id": "al"}).Error)
+	s.Step("share links")
+	{
+		r, _, _ := linkRegistry(t, true)
+		got := linkAnswer(s, r, "links.share", map[string]any{"library": "srv", "kind": "album", "id": "al"})
+		assert.Equal(s, "svc:album:al", got.Link)
+		assert.NotEmpty(s, call(s, r, "links.share", map[string]any{"library": "srv", "kind": "album", "id": "private"}).Error)
+		assert.NotEmpty(s, call(s, r, "links.share", map[string]any{"library": "nope", "kind": "album", "id": "al"}).Error)
+	}
 }

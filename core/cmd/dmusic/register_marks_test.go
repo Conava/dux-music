@@ -21,36 +21,6 @@ import (
 	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
-// Only a track's heart or rating reaches the tag writer; the reset sent when
-// Sync favorites switches has no item and must not crash the listener. A
-// sync's batch comes from a server library, whose tags are never written.
-func TestTrackMarkIgnoresEventsWithoutATrack(t *testing.T) {
-	for name, tt := range map[string]struct {
-		event                any
-		ok, favorite, rating bool
-	}{
-		"heart":          {map[string]any{"library": "l", "kind": "track", "id": "t", "favorite": true}, true, true, false},
-		"rating":         {map[string]any{"library": "l", "kind": "track", "id": "t", "rating": 4}, true, false, true},
-		"album":          {map[string]any{"library": "l", "kind": "album", "id": "a", "favorite": true}, false, false, false},
-		"a sync's batch": {map[string]any{"library": "l", "kind": "track", "ids": []string{"t"}, "favorite": true}, false, false, false},
-		"reset":          {map[string]any{"library": "l", "reset": true}, false, false, false},
-		"track, no id":   {map[string]any{"library": "l", "kind": "track", "favorite": true}, false, false, false},
-		"another shape":  {"marks", false, false, false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			var ref source.Ref
-			var fav, rating, ok bool
-			assert.NotPanics(t, func() { ref, fav, rating, ok = trackMark(tt.event) })
-			assert.Equal(t, tt.ok, ok)
-			assert.Equal(t, tt.favorite, fav)
-			assert.Equal(t, tt.rating, rating)
-			if tt.ok {
-				assert.Equal(t, source.Ref{Library: "l", ID: "t"}, ref)
-			}
-		})
-	}
-}
-
 // markedSource is a library whose marked tracks are two files that don't exist.
 type markedSource struct {
 	lib    source.Library
@@ -95,7 +65,7 @@ type marksRig struct {
 // newMarksRig runs the real handler over a real library store and writer. With
 // run false the writer never starts, so a queued pass stays running; with
 // hold the library's listing waits until rig.listing is closed.
-func newMarksRig(t *testing.T, run, hold bool) *marksRig {
+func newMarksRig(t testing.TB, run, hold bool) *marksRig {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -126,7 +96,7 @@ func newMarksRig(t *testing.T, run, hold bool) *marksRig {
 	return rig
 }
 
-func (r *marksRig) setWrite(t *testing.T, on bool) {
+func (r *marksRig) setWrite(t testing.TB, on bool) {
 	t.Helper()
 	server, client := net.Pipe()
 	defer server.Close()
@@ -142,16 +112,17 @@ func (r *marksRig) setWrite(t *testing.T, on bool) {
 }
 
 // wait polls cond; the pass runs in the background by design.
-func wait(t *testing.T, what string, cond func() bool) {
+func wait(t testing.TB, what string, cond func() bool) {
 	t.Helper()
 	require.Eventually(t, cond, testenv.Wait, 5*time.Millisecond, what)
 }
 
-// Switching the writing on writes the marks set earlier, by itself, and
-// reports the pass on the markFiles topic.
+// Switching the writing on writes the marks set earlier, by itself, and reports it
+// on the markFiles topic; no other switch starts a write.
 func TestSwitchingOnWritesExistingMarks(t *testing.T) {
+	s := testenv.NewSteps(t)
 	rig := newMarksRig(t, true, false)
-	rig.setWrite(t, true)
+	rig.setWrite(s, true)
 	var done map[string]any
 	timeout := time.After(testenv.Wait)
 	for done == nil {
@@ -161,26 +132,26 @@ func TestSwitchingOnWritesExistingMarks(t *testing.T) {
 				done = ev
 			}
 		case <-timeout:
-			require.FailNow(t, "no finished pass reported")
+			require.FailNow(s, "no finished pass reported")
 		}
 	}
 	job, _ := done["job"].(tagwrite.Job)
-	assert.Equal(t, tagwrite.Job{Library: rig.lib, Total: 2, Done: 2, Failed: 2}, job)
-	assert.EqualValues(t, 1, rig.listed.Load())
-}
+	assert.Equal(s, tagwrite.Job{Library: rig.lib, Total: 2, Done: 2, Failed: 2}, job)
+	assert.EqualValues(s, 1, rig.listed.Load())
 
-// Only an off-to-on switch starts a pass, and none is running at the time.
-func TestSwitchStartsNoPassWhenAlreadyOnOrTurningOff(t *testing.T) {
-	rig := newMarksRig(t, true, false)
-	rig.setWrite(t, false)
-	time.Sleep(100 * time.Millisecond)
-	require.EqualValues(t, 0, rig.listed.Load())
-	rig.setWrite(t, true)
-	wait(t, "first pass done", func() bool { return rig.w.Status().Last != nil })
-	rig.setWrite(t, true)
-	rig.setWrite(t, false)
-	time.Sleep(100 * time.Millisecond)
-	assert.EqualValues(t, 1, rig.listed.Load())
+	s.Step("already on or turning off starts nothing")
+	{
+		rig := newMarksRig(t, true, false)
+		rig.setWrite(s, false)
+		time.Sleep(100 * time.Millisecond)
+		require.EqualValues(s, 0, rig.listed.Load())
+		rig.setWrite(s, true)
+		wait(s, "first pass done", func() bool { return rig.w.Status().Last != nil })
+		rig.setWrite(s, true)
+		rig.setWrite(s, false)
+		time.Sleep(100 * time.Millisecond)
+		assert.EqualValues(s, 1, rig.listed.Load())
+	}
 }
 
 // A pass that is running keeps going, also while it still lists the library's

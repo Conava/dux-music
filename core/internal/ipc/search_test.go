@@ -43,7 +43,7 @@ type searchFixture struct {
 	online, record atomic.Bool
 }
 
-func searchSetup(t *testing.T) *searchFixture {
+func searchSetup(t testing.TB) *searchFixture {
 	t.Helper()
 	ctx := context.Background()
 	store, err := library.Open(ctx, dbPath(t))
@@ -72,7 +72,7 @@ func searchSetup(t *testing.T) *searchFixture {
 	return f
 }
 
-func (f *searchFixture) list(t *testing.T, method, query string) []string {
+func (f *searchFixture) list(t testing.TB, method, query string) []string {
 	t.Helper()
 	got := call(t, f.r, method, map[string]any{"query": query})
 	require.Empty(t, got.Error, got.raw)
@@ -81,7 +81,7 @@ func (f *searchFixture) list(t *testing.T, method, query string) []string {
 	return out
 }
 
-func recv[T any](t *testing.T, c chan T) (v T) {
+func recv[T any](t testing.TB, c chan T) (v T) {
 	t.Helper()
 	select {
 	case v = <-c:
@@ -91,70 +91,58 @@ func recv[T any](t *testing.T, c chan T) (v T) {
 	return v
 }
 
-func TestOnlineSuggestionsStopWhenTheTextChanges(t *testing.T) {
+func TestOnlineSuggestions(t *testing.T) {
 	f := searchSetup(t)
+	steps := testenv.NewSteps(t)
+
+	steps.Step("a newer text or a cancel ends the request before it")
 	first := make(chan []string, 1)
 	go func() { first <- f.list(t, "search.online", "daf") }()
 	recv(t, f.server.asked)
-
 	second := make(chan []string, 1)
 	go func() { second <- f.list(t, "search.online", "daft") }()
-	assert.ErrorIs(t, recv(t, f.server.ended), context.Canceled, "a newer text cancels the request")
-	assert.Empty(t, recv(t, first))
-
+	assert.ErrorIs(steps, recv(t, f.server.ended), context.Canceled, "a newer text cancels the request")
+	assert.Empty(steps, recv(t, first))
 	recv(t, f.server.asked)
 	call(t, f.r, "search.cancel", nil)
-	assert.ErrorIs(t, recv(t, f.server.ended), context.Canceled)
-	assert.Empty(t, recv(t, second))
-
+	assert.ErrorIs(steps, recv(t, f.server.ended), context.Canceled)
+	assert.Empty(steps, recv(t, second))
 	f.server.let <- struct{}{}
-	assert.Equal(t, []string{"daft live"}, f.list(t, "search.online", "daft"), "the typed text itself is no suggestion")
-}
+	assert.Equal(steps, []string{"daft live"}, f.list(t, "search.online", "daft"), "the typed text itself is no suggestion")
+	recv(t, f.server.asked)
+	recv(t, f.server.ended)
 
-func TestNothingOnlineIsAskedWhenSwitchedOffTooShortOrALink(t *testing.T) {
-	f := searchSetup(t)
-	assert.Empty(t, f.list(t, "search.online", "d"))
-	assert.Empty(t, f.list(t, "search.online", "https://youtu.be/dQw4w9WgXcQ"))
+	steps.Step("an answer is dropped when online search is turned off meanwhile")
+	got := make(chan []string, 1)
+	go func() { got <- f.list(t, "search.online", "punk") }()
+	recv(t, f.server.asked)
 	f.online.Store(false)
-	assert.Empty(t, f.list(t, "search.online", "daft"))
-	assert.Empty(t, f.server.asked)
+	f.server.let <- struct{}{}
+	assert.Empty(steps, recv(t, got))
+
+	steps.Step("nothing is asked when switched off, for one letter or a link")
+	assert.Empty(steps, f.list(t, "search.online", "daft"))
+	f.online.Store(true)
+	assert.Empty(steps, f.list(t, "search.online", "d"))
+	assert.Empty(steps, f.list(t, "search.online", "https://youtu.be/dQw4w9WgXcQ"))
+	assert.Empty(steps, f.server.asked)
 }
 
-func TestOwnLibrariesSuggestFromTheirIndex(t *testing.T) {
+func TestSearchHistoryAndTheIndexSuggest(t *testing.T) {
 	f := searchSetup(t)
 	assert.Equal(t, []string{"Stored album"}, f.list(t, "search.suggest", "stored al"))
 	assert.Empty(t, f.list(t, "search.suggest", "s"))
-}
 
-func TestSearchesAreRememberedOnlyWhileHistoryIsRecorded(t *testing.T) {
-	f := searchSetup(t)
+	// searches are kept, and shown, only while history is recorded
 	call(t, f.r, "search.remember", map[string]any{"query": "one"})
 	f.record.Store(false)
 	call(t, f.r, "search.remember", map[string]any{"query": "two"})
+	assert.JSONEq(t, `[]`, string(call(t, f.r, "search.recent", nil).Result), "old searches are hidden")
 	f.record.Store(true)
-	assert.Equal(t, []string{"one"}, f.list(t, "search.recent", ""))
+	assert.Equal(t, []string{"one"}, f.list(t, "search.recent", ""), "but kept")
 	call(t, f.r, "search.remember", map[string]any{"query": "three"})
 	call(t, f.r, "search.forget", map[string]any{"query": "one"})
 	assert.Equal(t, []string{"three"}, f.list(t, "search.recent", ""))
 	call(t, f.r, "search.clear", nil)
 	assert.Empty(t, f.list(t, "search.recent", ""))
-}
-
-func TestAnAnswerIsDroppedWhenOnlineSearchIsTurnedOffMeanwhile(t *testing.T) {
-	f := searchSetup(t)
-	got := make(chan []string, 1)
-	go func() { got <- f.list(t, "search.online", "daft") }()
-	recv(t, f.server.asked)
-	f.online.Store(false)
-	f.server.let <- struct{}{}
-	assert.Empty(t, recv(t, got))
-}
-
-func TestOldSearchesAreHiddenButKeptWhileHistoryIsOff(t *testing.T) {
-	f := searchSetup(t)
-	call(t, f.r, "search.remember", map[string]any{"query": "one"})
-	f.record.Store(false)
-	assert.JSONEq(t, `[]`, string(call(t, f.r, "search.recent", nil).Result))
-	f.record.Store(true)
-	assert.JSONEq(t, `["one"]`, string(call(t, f.r, "search.recent", nil).Result))
 }

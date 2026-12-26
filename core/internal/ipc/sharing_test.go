@@ -42,7 +42,7 @@ func (s *sharingSource) WithdrawPlaylistInvite(context.Context, string) error {
 	return nil
 }
 
-func newSharingRig(t *testing.T, src source.Source) *Registry {
+func newSharingRig(t testing.TB, src source.Source) *Registry {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -95,15 +95,13 @@ func TestSharingAServerPlaylist(t *testing.T) {
 	_, _, msg = ask("playlists.withdrawInvite", nil)
 	require.Empty(t, msg)
 	assert.Equal(t, 1, src.withdrawn)
-}
 
-func TestSharingWhereAServerCannot(t *testing.T) {
-	src := &heldSource{}
-	src.lib = source.Library{ID: "p", Name: "P"}
-	r := newSharingRig(t, src)
+	// a server that can't share says so to each request
+	plain := &heldSource{}
+	plain.lib = source.Library{ID: "p", Name: "P"}
+	r = newSharingRig(t, plain)
 	for _, method := range []string{"playlists.sharing", "playlists.setVisibility", "playlists.createInvite", "playlists.withdrawInvite"} {
 		got := call(t, r, method, map[string]any{"library": "p", "id": "PL1", "visibility": "public"})
 		assert.Contains(t, got.Error, "playlist", method)
-		assert.NotEmpty(t, got.Error, method)
 	}
 }

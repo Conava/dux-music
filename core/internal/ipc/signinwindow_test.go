@@ -103,7 +103,7 @@ type windowRig struct {
 	bin     string
 }
 
-func newWindowRig(t *testing.T) *windowRig {
+func newWindowRig(t testing.TB) *windowRig {
 	t.Helper()
 	rig := newSignInRig(t)
 	bin := t.TempDir()

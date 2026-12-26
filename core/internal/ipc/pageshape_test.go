@@ -25,7 +25,7 @@ func (s *shapeSource) PageShape(_ context.Context, page string) (string, error) 
 	return "shape of " + page, s.err
 }
 
-func newShapeRig(t *testing.T) (*Registry, *shapeSource) {
+func newShapeRig(t testing.TB) (*Registry, *shapeSource) {
 	t.Helper()
 	ctx := context.Background()
 	store, err := library.Open(ctx, dbPath(t))

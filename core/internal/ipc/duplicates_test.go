@@ -36,7 +36,7 @@ func (s *heldSource) UpdatePlaylist(ctx context.Context, id string, edit source.
 	return s.editedSource.UpdatePlaylist(ctx, id, edit)
 }
 
-func newHeldRig(t *testing.T) (*Registry, *heldSource) {
+func newHeldRig(t testing.TB) (*Registry, *heldSource) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -58,22 +58,25 @@ func TestAddingWhatAServerPlaylistHas(t *testing.T) {
 	const two = "2 of 3 tracks are already in the playlist"
 	for name, tc := range map[string]struct {
 		params    map[string]any
+		unread    error
 		sent      []string
 		reads     int
 		code, say string
 	}{
-		"refused, nothing sent": {params: map[string]any{"add": []any{"a", "c", "b"}}, reads: 1, code: "duplicates", say: two},
-		"one song":              {params: map[string]any{"add": []any{"a"}}, reads: 1, code: "duplicates", say: "the track is already in the playlist"},
-		"nothing doubled":       {params: map[string]any{"add": []any{"c", "d"}}, sent: []string{"c", "d"}, reads: 1},
-		"add anyway, unread":    {params: map[string]any{"add": []any{"a", "c"}, "duplicates": "add"}, sent: []string{"a", "c"}},
-		"skip them":             {params: map[string]any{"add": []any{"a", "c", "b"}, "duplicates": "skip"}, sent: []string{"c"}, reads: 1},
-		"skip all of them":      {params: map[string]any{"add": []any{"a", "b"}, "duplicates": "skip"}, reads: 1},
-		"a removal taken back":  {params: map[string]any{"add": []any{"a"}, "reason": "undo"}, sent: []string{"a"}},
-		"removed in this edit":  {params: map[string]any{"add": []any{"a"}, "remove": []any{0.0}, "expect": []any{"0:a"}}, sent: []string{"a"}, reads: 1},
-		"unknown choice":        {params: map[string]any{"add": []any{"c"}, "duplicates": "yes"}, say: `duplicates must be "add" or "skip"`},
+		"refused, nothing sent":        {params: map[string]any{"add": []any{"a", "c", "b"}}, reads: 1, code: "duplicates", say: two},
+		"one song":                     {params: map[string]any{"add": []any{"a"}}, reads: 1, code: "duplicates", say: "the track is already in the playlist"},
+		"nothing doubled":              {params: map[string]any{"add": []any{"c", "d"}}, sent: []string{"c", "d"}, reads: 1},
+		"add anyway, unread":           {params: map[string]any{"add": []any{"a", "c"}, "duplicates": "add"}, sent: []string{"a", "c"}},
+		"skip them":                    {params: map[string]any{"add": []any{"a", "c", "b"}, "duplicates": "skip"}, sent: []string{"c"}, reads: 1},
+		"skip all of them":             {params: map[string]any{"add": []any{"a", "b"}, "duplicates": "skip"}, reads: 1},
+		"a removal taken back":         {params: map[string]any{"add": []any{"a"}, "reason": "undo"}, sent: []string{"a"}},
+		"removed in this edit":         {params: map[string]any{"add": []any{"a"}, "remove": []any{0.0}, "expect": []any{"0:a"}}, sent: []string{"a"}, reads: 1},
+		"an add that can't be checked": {params: map[string]any{"add": []any{"c"}}, unread: errors.New("no answer"), reads: 1, say: "no answer"},
+		"unknown choice":               {params: map[string]any{"add": []any{"c"}, "duplicates": "yes"}, say: `duplicates must be "add" or "skip"`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r, src := newHeldRig(t)
+			src.unread = tc.unread
 			tc.params["library"], tc.params["id"] = "p", "PL1"
 			got := call(t, r, "playlists.update", tc.params)
 			assert.Equal(t, tc.code, got.Code)
@@ -86,12 +89,4 @@ func TestAddingWhatAServerPlaylistHas(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestAnAddThatCannotBeCheckedSendsNothing(t *testing.T) {
-	r, src := newHeldRig(t)
-	src.unread = errors.New("no answer")
-	got := call(t, r, "playlists.update", map[string]any{"library": "p", "id": "PL1", "add": []any{"c"}})
-	assert.Contains(t, got.Error, "no answer")
-	assert.Zero(t, src.updates)
 }

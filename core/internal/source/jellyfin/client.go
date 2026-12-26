@@ -141,11 +141,7 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, body
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
-		}
-		return fmt.Errorf("%s: %w", endpointName(path), err)
+		return fmt.Errorf("%s: %w", endpointName(path), source.SendError(err))
 	}
 	defer resp.Body.Close()
 	if d, err := http.ParseTime(resp.Header.Get("Date")); err == nil {
@@ -394,11 +390,7 @@ func (c *Client) image(ctx context.Context, id string, size int) ([]byte, error)
 	req.Header.Set("Authorization", c.authHeader(token))
 	resp, err := c.http.Do(req)
 	if err != nil {
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
-		}
-		return nil, fmt.Errorf("image: %w", err)
+		return nil, fmt.Errorf("image: %w", source.SendError(err))
 	}
 	defer resp.Body.Close()
 	switch {

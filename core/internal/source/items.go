@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -292,6 +294,20 @@ func Unreachable(err error) error {
 		return err
 	}
 	return fmt.Errorf("%w (%w)", ErrNoConnection, err)
+}
+
+// SendError is err from http.Client.Do without the request's URL, which can
+// carry a token. A connection closed before any answer is ErrNoConnection; an
+// answer that breaks off later never comes from Do.
+func SendError(err error) error {
+	var u *url.Error
+	if errors.As(err, &u) {
+		err = u.Err
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return fmt.Errorf("%w (%w)", ErrNoConnection, err)
+	}
+	return err
 }
 
 // AgeRetryAfter is how long download rules leave an age-blocked track alone.

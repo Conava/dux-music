@@ -160,6 +160,9 @@ func TestJourneyLocalPlaylistsWithFoldersImportAndExport(t *testing.T) {
 	j.until("the playlist plays", func() bool { return j.status().State == player.StatePlaying })
 	assert.Contains(t, j.cmd("ipc", "playlistFolders.list"), "Holidays")
 	j.do("playlistFolders.delete", params{"folder": folder.ID})
+	j.do("player.stop", nil)
+	assert.Contains(t, j.cmd("shuffle", "playlist", "coast"), "playing", "a local playlist is shuffled by its name")
+	assert.Contains(t, j.cmd("queue"), "from playlist \"Coast\"")
 	j.do("localPlaylists.delete", params{"id": ids["All"]})
 	assert.NotContains(t, j.cmd("ipc", "localPlaylists.list"), `"All"`)
 }

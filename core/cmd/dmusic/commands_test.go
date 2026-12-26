@@ -8,9 +8,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/player"
+
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
+// A wrong argument is refused with what to use instead.
 func TestChoiceArgumentsAreChecked(t *testing.T) {
+	s := testenv.NewSteps(t)
 	cases := []struct {
 		name    string
 		cmd     *cobra.Command
@@ -26,43 +30,44 @@ func TestChoiceArgumentsAreChecked(t *testing.T) {
 		{"continue similar", continueCmd, []string{"similar"}, ""},
 	}
 	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
+		s.Run(c.name, func(s *testing.T) {
 			err := c.cmd.Args(c.cmd, c.args)
 			if c.wantErr == "" {
-				assert.NoError(t, err)
+				assert.NoError(s, err)
 				return
 			}
-			require.Error(t, err)
-			assert.Contains(t, err.Error(), c.wantErr)
-			assert.Contains(t, err.Error(), "use ")
+			require.Error(s, err)
+			assert.Contains(s, err.Error(), c.wantErr)
+			assert.Contains(s, err.Error(), "use ")
 		})
 	}
-}
 
-func TestSleepArguments(t *testing.T) {
-	cases := []struct {
-		args    []string
-		want    map[string]any
-		wantErr string
-	}{
-		{[]string{"-5"}, nil, "minutes must be a positive number"},
-		{[]string{"abc"}, nil, "minutes must be a positive number"},
-		{[]string{"0"}, nil, "minutes must be a positive number"},
-		{[]string{"5"}, map[string]any{"minutes": "5"}, ""},
-		{[]string{"end"}, map[string]any{"endOfTrack": true}, ""},
-		{[]string{"off"}, map[string]any{"off": true}, ""},
-		{[]string{"after", "3"}, map[string]any{"mode": "afterEntry", "index": 2}, ""},
-		{[]string{"after"}, nil, "queue number"},
-	}
-	for _, c := range cases {
-		got, err := sleepParams(c.args)
-		if c.wantErr != "" {
-			require.Error(t, err, c.args)
-			assert.Contains(t, err.Error(), c.wantErr)
-			continue
+	s.Step("the forms of sleep")
+	{
+		cases := []struct {
+			args    []string
+			want    map[string]any
+			wantErr string
+		}{
+			{[]string{"-5"}, nil, "minutes must be a positive number"},
+			{[]string{"abc"}, nil, "minutes must be a positive number"},
+			{[]string{"0"}, nil, "minutes must be a positive number"},
+			{[]string{"5"}, map[string]any{"minutes": "5"}, ""},
+			{[]string{"end"}, map[string]any{"endOfTrack": true}, ""},
+			{[]string{"off"}, map[string]any{"off": true}, ""},
+			{[]string{"after", "3"}, map[string]any{"mode": "afterEntry", "index": 2}, ""},
+			{[]string{"after"}, nil, "queue number"},
 		}
-		require.NoError(t, err, c.args)
-		assert.Equal(t, c.want, got)
+		for _, c := range cases {
+			got, err := sleepParams(c.args)
+			if c.wantErr != "" {
+				require.Error(s, err, c.args)
+				assert.Contains(s, err.Error(), c.wantErr)
+				continue
+			}
+			require.NoError(s, err, c.args)
+			assert.Equal(s, c.want, got)
+		}
 	}
 }
 
@@ -88,7 +93,9 @@ func TestVolumeCapNote(t *testing.T) {
 	}
 }
 
+// The queue names where it came from, and libraries by name.
 func TestQueueOriginInWords(t *testing.T) {
+	s := testenv.NewSteps(t)
 	names := map[string]string{"lib1": "Home"}
 	cases := []struct {
 		origin player.Origin
@@ -105,12 +112,13 @@ func TestQueueOriginInWords(t *testing.T) {
 		{player.Origin{Kind: "adhoc"}, "files"},
 	}
 	for _, c := range cases {
-		assert.Equal(t, c.want, originWords(c.origin, names), c.origin.Kind)
+		assert.Equal(s, c.want, originWords(c.origin, names), c.origin.Kind)
 	}
-}
 
-func TestQueueLibraryShownByName(t *testing.T) {
-	names := map[string]string{"lib1": "Home"}
-	assert.Equal(t, "Home", libraryLabel("lib1", names))
-	assert.Equal(t, "other", libraryLabel("other", names))
+	s.Step("a library by name, else by id")
+	{
+		names := map[string]string{"lib1": "Home"}
+		assert.Equal(s, "Home", libraryLabel("lib1", names))
+		assert.Equal(s, "other", libraryLabel("other", names))
+	}
 }

@@ -164,7 +164,7 @@ func identify(ctx context.Context, hc *http.Client, base *url.URL) (string, erro
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return "", err
+		return "", source.SendError(err)
 	}
 	defer resp.Body.Close()
 	if err := reach.Answered(resp); err != nil {

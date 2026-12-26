@@ -124,6 +124,8 @@ type Manager struct {
 	standIns standIns
 	// blocked, when set, says what library shuffles leave out.
 	blocked func(source.Track) bool
+	// own are the playlists that belong to no library.
+	own atomic.Pointer[source.Playlists]
 	// preferred is the library to play a song from that several have.
 	preferred atomic.Pointer[string]
 	// badCopy are the copies that couldn't be opened.

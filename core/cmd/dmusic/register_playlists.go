@@ -36,6 +36,23 @@ const importPause = time.Second
 // lost connection.
 const importRetry = 30 * time.Second
 
+// ownPlaylists are the local playlists in the shape of a library's.
+type ownPlaylists struct{ store *playlists.Store }
+
+func (o ownPlaylists) Playlists(ctx context.Context) ([]source.Playlist, error) {
+	list, err := o.store.List(ctx)
+	out := make([]source.Playlist, len(list))
+	for i, p := range list {
+		out[i] = source.Playlist{ID: p.ID, Name: p.Name}
+	}
+	return out, err
+}
+
+func (o ownPlaylists) Playlist(ctx context.Context, id string) (source.Playlist, error) {
+	p, err := o.store.Get(ctx, id)
+	return source.Playlist{ID: p.ID, Name: p.Name, Tracks: p.Tracks}, err
+}
+
 var errNeedsYouTube = source.CodeError{Code: "needsYouTubeMusic", Message: "add a YouTube Music library first"}
 
 func init() {
@@ -64,6 +81,7 @@ func init() {
 				<-d.Ctx.Done()
 				store.Close()
 			}()
+			d.Libraries.SetOwnPlaylists(ownPlaylists{store})
 			svc := &playlists.Service{Store: store, Libraries: d.Libraries, Player: d.Player, Publish: d.Bus.Publish,
 				Unclaimed: unclaimedLink, Ctx: d.Ctx, Pause: importPause, Retry: importRetry,
 				Online: func() bool { return d.Settings.Get().OnlineSearch }}

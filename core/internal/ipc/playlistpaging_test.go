@@ -64,7 +64,7 @@ type playlistEnd struct {
 	data  map[string]string
 }
 
-func newPagedRig(t *testing.T) (*Registry, *pagedSource, <-chan playlistEnd) {
+func newPagedRig(t testing.TB) (*Registry, *pagedSource, <-chan playlistEnd) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)

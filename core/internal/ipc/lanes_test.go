@@ -24,7 +24,7 @@ type laneRig struct {
 	sent    int
 }
 
-func newLaneRig(t *testing.T, held []string, methods ...MethodSpec) *laneRig {
+func newLaneRig(t testing.TB, held []string, methods ...MethodSpec) *laneRig {
 	t.Helper()
 	t.Setenv("XDG_RUNTIME_DIR", testenv.SocketDir(t))
 	rig := &laneRig{replies: make(chan int, 8192), hold: map[string]chan struct{}{}}

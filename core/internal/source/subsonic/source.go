@@ -126,11 +126,7 @@ func anonymousPing(ctx context.Context, hc *http.Client, base *url.URL) (envelop
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
-		}
-		return envelope{}, fmt.Errorf("ping: %w", err)
+		return envelope{}, fmt.Errorf("ping: %w", source.SendError(err))
 	}
 	defer resp.Body.Close()
 	if err := reach.Answered(resp); err != nil {

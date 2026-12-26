@@ -11,6 +11,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 func TestParseVersions(t *testing.T) {
@@ -42,46 +44,49 @@ func TestParseVersions(t *testing.T) {
 	}
 }
 
-func fakeBin(t *testing.T, dir, name, body string) {
+func fakeBin(t testing.TB, dir, name, body string) {
 	t.Helper()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body), 0o755))
 }
 
+// A component's version is read within bounds; one that can't be read keeps its status.
 func TestYtDlpComponent(t *testing.T) {
-	t.Run("found with its version", func(t *testing.T) {
-		dir := t.TempDir()
-		fakeBin(t, dir, "yt-dlp", `echo 2026.12.06`)
-		t.Setenv("PATH", dir)
-		assert.Equal(t, component{ID: "yt-dlp", Status: componentOK, Version: "2026.12.06"}, checkYtDlp(context.Background()))
+	s := testenv.NewSteps(t)
+	s.Run("found with its version", func(s *testing.T) {
+		dir := s.TempDir()
+		fakeBin(s, dir, "yt-dlp", `echo 2026.12.06`)
+		s.Setenv("PATH", dir)
+		assert.Equal(s, component{ID: "yt-dlp", Status: componentOK, Version: "2026.12.06"}, checkYtDlp(context.Background()))
 	})
-	t.Run("missing has no version", func(t *testing.T) {
-		t.Setenv("PATH", t.TempDir())
-		assert.Equal(t, component{ID: "yt-dlp", Status: componentMissing}, checkYtDlp(context.Background()))
+	s.Run("missing has no version", func(s *testing.T) {
+		s.Setenv("PATH", s.TempDir())
+		assert.Equal(s, component{ID: "yt-dlp", Status: componentMissing}, checkYtDlp(context.Background()))
 	})
-	t.Run("a failing read keeps the status", func(t *testing.T) {
-		dir := t.TempDir()
-		fakeBin(t, dir, "yt-dlp", `echo boom >&2; exit 3`)
-		t.Setenv("PATH", dir)
-		assert.Equal(t, component{ID: "yt-dlp", Status: componentOK}, checkYtDlp(context.Background()))
+	s.Run("a failing read keeps the status", func(s *testing.T) {
+		dir := s.TempDir()
+		fakeBin(s, dir, "yt-dlp", `echo boom >&2; exit 3`)
+		s.Setenv("PATH", dir)
+		assert.Equal(s, component{ID: "yt-dlp", Status: componentOK}, checkYtDlp(context.Background()))
 	})
-}
 
-func TestReadVersionBounds(t *testing.T) {
-	t.Run("a slow program is cut off", func(t *testing.T) {
-		dir := t.TempDir()
-		fakeBin(t, dir, "slow", `sleep 30; echo 1.0`)
-		t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
-		defer func(a, b time.Duration) { versionTimeout, versionWaitDelay = a, b }(versionTimeout, versionWaitDelay)
-		versionTimeout, versionWaitDelay = 100*time.Millisecond, 100*time.Millisecond
-		start := time.Now()
-		assert.Equal(t, "", readVersion(context.Background(), "slow", nil, parseFirstLine))
-		assert.Less(t, time.Since(start), 5*time.Second)
-	})
-	t.Run("output past the cap is dropped", func(t *testing.T) {
-		dir := t.TempDir()
-		fakeBin(t, dir, "chatty", `head -c 100000 /dev/zero | tr '\0' 'a'`)
-		t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
-		got := readVersion(context.Background(), "chatty", nil, func(s string) string { return strconv.Itoa(len(s)) })
-		assert.Equal(t, strconv.Itoa(versionMaxOut), got)
-	})
+	s.Step("a slow or chatty program is cut off")
+	{
+		s.Run("a slow program is cut off", func(s *testing.T) {
+			dir := s.TempDir()
+			fakeBin(s, dir, "slow", `sleep 30; echo 1.0`)
+			s.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+			defer func(a, b time.Duration) { versionTimeout, versionWaitDelay = a, b }(versionTimeout, versionWaitDelay)
+			versionTimeout, versionWaitDelay = 100*time.Millisecond, 100*time.Millisecond
+			start := time.Now()
+			assert.Equal(s, "", readVersion(context.Background(), "slow", nil, parseFirstLine))
+			assert.Less(s, time.Since(start), 5*time.Second)
+		})
+		s.Run("output past the cap is dropped", func(s *testing.T) {
+			dir := s.TempDir()
+			fakeBin(s, dir, "chatty", `head -c 100000 /dev/zero | tr '\0' 'a'`)
+			s.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+			got := readVersion(context.Background(), "chatty", nil, func(s string) string { return strconv.Itoa(len(s)) })
+			assert.Equal(s, strconv.Itoa(versionMaxOut), got)
+		})
+	}
 }
