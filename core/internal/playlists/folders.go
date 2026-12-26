@@ -39,7 +39,7 @@ func folderName(name string) (string, error) {
 // Folders are all folders by name, each with its playlists.
 func (s *Store) Folders(ctx context.Context) ([]Folder, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT f.id, f.name, i.library_id, i.playlist_id FROM folders f
-		LEFT JOIN folder_items i ON i.folder_id = f.id
+		LEFT JOIN folder_items i ON i.folder_id = f.id AND NOT i.gone
 		ORDER BY f.name COLLATE NOCASE, f.id, i.library_id, i.playlist_id`)
 	if err != nil {
 		return nil, err
@@ -138,9 +138,11 @@ func (s *Store) MovePlaylist(ctx context.Context, lib, playlist, folder string) 
 		SELECT ?, ?, id FROM folders WHERE id = ?`, lib, playlist, folder))
 }
 
-// PruneFolders takes the playlists of a library that are not among ids out of
-// their folders, and says whether there were any. An empty list takes nothing:
-// a service also answers with one when it no longer knows the account.
+// PruneFolders hides the playlists of a library that are not among ids from
+// their folders, shows those that are again, and says whether either happened.
+// They keep their folder for when they come back, as after an account switch.
+// An empty list changes nothing: a service also answers with one when it no
+// longer knows the account.
 func (s *Store) PruneFolders(ctx context.Context, lib string, ids []string) (bool, error) {
 	if lib == "" || len(ids) == 0 {
 		return false, nil
@@ -149,8 +151,8 @@ func (s *Store) PruneFolders(ctx context.Context, lib string, ids []string) (boo
 	if err != nil {
 		return false, err
 	}
-	res, err := s.db.ExecContext(ctx, `DELETE FROM folder_items WHERE library_id = ?
-		AND playlist_id NOT IN (SELECT value FROM json_each(?))`, lib, string(data))
+	res, err := s.db.ExecContext(ctx, `UPDATE folder_items SET gone = NOT gone WHERE library_id = ?
+		AND gone = (playlist_id IN (SELECT value FROM json_each(?)))`, lib, string(data))
 	if err != nil {
 		return false, err
 	}

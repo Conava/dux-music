@@ -167,6 +167,7 @@ var lanes = map[string]access{
 	"playlistFolders.move": writes(laneLocal),
 	"imports.open":         writes(laneImports, laneLibs), "imports.start": writes(laneImports, laneLibs),
 	"imports.status": reads(laneImports), "imports.pick": writes(laneImports), "imports.cancel": writes(laneImports),
+	"imports.skipOnline":       writes(laneImports),
 	"imports.search":           writes(laneImportSearch, laneImports, laneLibs),
 	"imports.finish":           {writes: []string{laneImports, laneLocal}, reads: []string{laneLibs}},
 	"localPlaylists.duplicate": writes(laneLocal, lanePlaylists, laneLibs),

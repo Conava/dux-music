@@ -24,10 +24,26 @@ Singleton {
 
     // Opens a file: a song list becomes the job (asked() once it is there), any other file is imported the present
     // way with imported(playlistId).
+    function refusal(code) {
+        switch (code) {
+        case "importRunning":
+            return I18n.tr("An import is still running", "toast when a second backup import is started");
+        case "importDamaged":
+            return I18n.tr("The file is damaged", "toast when a song list can't be imported");
+        case "importTooLarge":
+            return I18n.tr("The file is too large to import", "toast when a song list can't be imported");
+        case "importNoColumns":
+            return I18n.tr("No title and artist columns in the file", "toast when a song list can't be imported");
+        case "importEmpty":
+            return I18n.tr("No songs in the file", "toast when a song list can't be imported");
+        }
+        return I18n.tr("Couldn't import the file", "toast when reading a playlist file or backup fails");
+    }
+
     function open(path, asked, imported) {
         DaemonBridge.request("imports.open", {
             "path": path
-        }, result => result.code === "importRunning" ? I18n.tr("An import is still running", "toast when a second backup import is started") : I18n.tr("Couldn't import the file", "toast when reading a playlist file or backup fails"), result => {
+        }, result => root.refusal(result.code), result => {
             if (!result.handled) {
                 PlaylistService.importPlaylist(path, imported);
                 return;
@@ -52,6 +68,10 @@ Singleton {
         _request("imports.start", {
             "lists": lists
         });
+    }
+
+    function skipOnline() {
+        _request("imports.skipOnline", {});
     }
 
     function pick(row, candidate) {

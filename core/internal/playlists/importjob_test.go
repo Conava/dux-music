@@ -2,6 +2,7 @@ package playlists
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -18,7 +19,7 @@ import (
 )
 
 // catalog is an online catalog that answers a query with what it was given,
-// after the errors it was given.
+// after the errors it was given; down, when set, fails every search.
 type catalog struct {
 	linkSource
 	source.OnlineCatalog
@@ -26,6 +27,7 @@ type catalog struct {
 	mu      sync.Mutex
 	answers map[string][]source.Track
 	errs    []error
+	down    error
 	queries []string
 	// hold, when set, keeps every search waiting until it is closed.
 	hold chan struct{}
@@ -45,6 +47,9 @@ func (c *catalog) CatalogSearch(ctx context.Context, query string, _ int) (sourc
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.queries = append(c.queries, query)
+	if c.down != nil {
+		return source.CatalogResult{}, c.down
+	}
 	if len(c.errs) > 0 {
 		err := c.errs[0]
 		c.errs = c.errs[1:]
@@ -195,9 +200,9 @@ func TestAnImportIsMatchedCheckedAndMadeIntoPlaylists(t *testing.T) {
 	assert.Equal(s, 6, got.Total)
 	assert.Equal(s, []int{4, 1, 1}, []int{got.Matched, got.ToCheck, got.NotFound})
 	assert.Equal(s, []string{"Halogen: *halogen", "Marram: *marram", "Ferry Lights: *lights", "Halogen: *halogen"}, rows(got.Sure))
-	assert.Equal(s, []string{"Tideline (Radio Edit): *tideline live"}, rows(got.Check))
+	assert.Equal(s, []string{"Tideline (Radio Edit): tideline live"}, rows(got.Check))
 	assert.Equal(s, []string{"Kitchen Radio:"}, rows(got.Missing))
-	assert.Equal(s, 5, got.Import)
+	assert.Equal(s, 4, got.Import, "found in another version only")
 	assert.Equal(s, "on", got.Online)
 
 	s.Step("a search offers more for a song, a pick takes or leaves it")
@@ -206,6 +211,8 @@ func TestAnImportIsMatchedCheckedAndMadeIntoPlaylists(t *testing.T) {
 	require.NoError(s, r.ImportSearch(ctx, state.Job, missing, "kitchen orchard"))
 	require.NoError(s, r.ImportPick(state.Job, missing, 0))
 	check := got.Check[0].Row
+	require.NoError(s, r.ImportPick(state.Job, check, 0))
+	assert.Equal(s, 6, r.ImportStatus(0).Import)
 	require.NoError(s, r.ImportPick(state.Job, check, -1))
 	require.Error(s, r.ImportPick(state.Job, check, 2))
 	require.Error(s, r.ImportPick("gone", check, 0))
@@ -237,7 +244,7 @@ func TestCancellingAnImportLeavesNothing(t *testing.T) {
 	require.NoError(t, r.ImportStart(state.Job, nil))
 
 	_, err = r.ImportOpen(ctx, write(t, "more.csv", "title,artist\nArgon,Neon Tundra\n"))
-	assert.ErrorIs(t, err, errImportRunning, "one job at a time")
+	assert.ErrorIs(t, err, ErrImportRunning, "one job at a time")
 	_, err = r.ImportFinish(ctx, state.Job, false)
 	assert.Error(t, err, "not before matching ends")
 
@@ -256,7 +263,6 @@ func TestTroubleWithTheCatalogPausesAnImport(t *testing.T) {
 	}{
 		"rate limit":      {source.ErrRateLimited, "rateLimited"},
 		"lost connection": {source.ErrNoConnection, "noConnection"},
-		"timeout":         {context.DeadlineExceeded, "noConnection"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := importing(t)
@@ -308,4 +314,149 @@ func TestOnlyWhatIsCertainIsTakenWithoutAsking(t *testing.T) {
 	done, err := r.ImportFinish(context.Background(), got.Job, true)
 	require.NoError(t, err)
 	assert.Equal(t, 2, done.Playlists[0].Songs, "matched only")
+}
+
+func TestTwoEquallyGoodTracksAreNeverCertain(t *testing.T) {
+	r := importing(t)
+	index(t, r.Libraries.Store(), "disk",
+		source.Track{ID: "a", Title: "Intro", Artist: "Neon Tundra", Album: "Fold", TrackNo: 1, Duration: 60},
+		source.Track{ID: "b", Title: "Intro", Artist: "Neon Tundra", Album: "Fold", TrackNo: 7, Duration: 61},
+		source.Track{ID: "long", Title: "Marram", Artist: "Neon Tundra", Album: "Fold", Duration: 200},
+		source.Track{ID: "short", Title: "Marram", Artist: "Neon Tundra", Album: "Fold", Duration: 150},
+		source.Track{ID: "flac", Title: "Argon", Artist: "Neon Tundra", Album: "Fold", TrackNo: 3, Duration: 100},
+		source.Track{ID: "mp3", Title: "Argon", Artist: "Neon Tundra", Album: "Fold", TrackNo: 3, Duration: 101})
+	index(t, r.Libraries.Store(), "srv",
+		source.Track{ID: "copy", Title: "Tideline", Artist: "Velvet Harbour", Album: "Undertow", Duration: 180})
+	index(t, r.Libraries.Store(), "disk",
+		source.Track{ID: "own", Title: "Tideline", Artist: "Velvet Harbour", Album: "Undertow", Duration: 180})
+
+	got := r.start(t, "title,artist,album,duration\n"+
+		"Intro,Neon Tundra,Fold,60\n"+ // two tracks of one album, both fit
+		"Marram,Neon Tundra,Fold,\n"+ // no length to tell them apart
+		"Argon,Neon Tundra,Fold,100\n"+ // one track twice
+		"Tideline,Velvet Harbour,Undertow,180\n") // the same track in two libraries
+
+	assert.Equal(t, []string{"Intro: *a b", "Marram: *long short"}, rows(got.Check))
+	assert.Equal(t, 2, got.Matched)
+}
+
+var errSignedOut = errors.New("signed out")
+
+type busy struct{}
+
+func (busy) Error() string   { return "HTTP 500" }
+func (busy) Temporary() bool { return true }
+
+// four songs no library has for certain, the last one with a doubtful match
+const unsure = "title,artist\nArgon,Neon Tundra\nMarram,Saltwater Choir\nKitchen Radio,The Low Orchard\nTideline (Live),Velvet Harbour\n"
+
+func TestACatalogThatFailsIsGivenUpOnWithoutWaiting(t *testing.T) {
+	for name, down := range map[string]error{"signed out": errSignedOut, "a reply it can't read": errors.New("unexpected reply")} {
+		t.Run(name, func(t *testing.T) {
+			r := importing(t)
+			r.Retry = time.Hour
+			r.online.down = down
+
+			got := r.start(t, unsure)
+
+			assert.Equal(t, "failed", got.Online)
+			assert.Len(t, r.online.asked(), 3, "three songs in a row")
+			assert.Equal(t, []string{"Tideline (Live): tideline"}, rows(got.Check), "what the libraries found stays")
+		})
+	}
+}
+
+func TestOneSongTheCatalogCannotAnswerIsMatchedWithoutIt(t *testing.T) {
+	r := importing(t)
+	r.online.errs = []error{busy{}, busy{}}
+	r.online.answers["saltwater choir marram"] = []source.Track{{ID: "marram", Title: "Marram", Artist: "Saltwater Choir", Duration: 187}}
+
+	got := r.start(t, "title,artist,duration\nArgon,Neon Tundra,100\nMarram,Saltwater Choir,187\n")
+
+	assert.Contains(t, r.seen(), "paused:noAnswer")
+	assert.Len(t, r.online.asked(), 3, "one more try, then the next song")
+	assert.Equal(t, []int{1, 1}, []int{got.Matched, got.NotFound})
+	assert.Equal(t, "on", got.Online)
+}
+
+func TestAWaitingImportCanGoOnWithoutTheCatalog(t *testing.T) {
+	ctx := context.Background()
+	r := importing(t)
+	r.Retry = time.Hour
+	r.online.down = source.ErrNoConnection
+	state, err := r.ImportOpen(ctx, write(t, "songs.csv", unsure))
+	require.NoError(t, err)
+	require.NoError(t, r.ImportStart(state.Job, nil))
+	r.until(t, ImportPaused)
+
+	require.NoError(t, r.ImportSkipOnline(state.Job))
+
+	got := r.until(t, ImportCheck)
+	assert.Equal(t, "skipped", got.Online)
+	assert.Len(t, r.online.asked(), 1)
+	assert.Equal(t, []int{0, 1, 3}, []int{got.Matched, got.ToCheck, got.NotFound})
+}
+
+func TestASearchKeepsWhatTheLibrariesFoundWhenTheCatalogFails(t *testing.T) {
+	ctx := context.Background()
+	r := importing(t)
+	got := r.start(t, "title,artist\nArgon,Neon Tundra\n")
+	r.online.down = errSignedOut
+
+	require.NoError(t, r.ImportSearch(ctx, got.Job, 0, "halogen"))
+	assert.Equal(t, []string{"Argon: halogen"}, rows(r.ImportStatus(10).Missing))
+	assert.ErrorIs(t, r.ImportSearch(ctx, got.Job, 0, "nothing at all"), errSignedOut)
+}
+
+func TestAnImportThatCannotBeWrittenIsStillThereAfterwards(t *testing.T) {
+	ctx := context.Background()
+	r := importing(t)
+	_, err := r.Store.db.Exec(`CREATE TRIGGER full BEFORE INSERT ON playlists WHEN NEW.name = 'Evening' BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+	require.NoError(t, err)
+	got := r.start(t, "title,artist,playlist\nHalogen,Neon Tundra,Morning\nTideline,Velvet Harbour,Evening\n")
+
+	done, err := r.ImportFinish(ctx, got.Job, false)
+
+	require.Error(t, err)
+	assert.Len(t, done.Playlists, 1)
+	assert.Equal(t, ImportCheck, r.ImportStatus(0).State)
+
+	_, err = r.Store.db.Exec(`DROP TRIGGER full`)
+	require.NoError(t, err)
+	gone, cancel := context.WithCancel(ctx)
+	cancel()
+	done, err = r.ImportFinish(gone, got.Job, false)
+
+	require.NoError(t, err, "writing doesn't stop with the connection that asked for it")
+	assert.Len(t, done.Playlists, 1, "what was written isn't written again")
+	all, err := r.Store.List(ctx)
+	require.NoError(t, err)
+	assert.Len(t, all, 2)
+	assert.Empty(t, r.ImportStatus(0).State)
+}
+
+func TestASongFoundInAnotherVersionOnlyStartsLeftOut(t *testing.T) {
+	r := importing(t)
+	index(t, r.Libraries.Store(), "disk",
+		source.Track{ID: "remix", Title: "Argon (Juno Remix)", Artist: "Neon Tundra", Duration: 100},
+		source.Track{ID: "orchestral", Title: "Marram (with Orchestra)", Artist: "Saltwater Choir", Duration: 187},
+		source.Track{ID: "edit", Title: "Kitchen Radio", Artist: "The Low Orchard", Duration: 150})
+
+	got := r.start(t, "title,artist,duration\nArgon,Neon Tundra,100\nMarram,Saltwater Choir,187\nKitchen Radio,The Low Orchard,200\n")
+
+	assert.Equal(t, []string{"Argon: remix", "Marram: orchestral", "Kitchen Radio: *edit"}, rows(got.Check))
+	assert.Equal(t, 1, got.Import)
+}
+
+func TestSongsOfALibraryTurnedOffInTheMeantimeAreNotImported(t *testing.T) {
+	ctx := context.Background()
+	r := importing(t)
+	got := r.start(t, "title,artist\nHalogen,Neon Tundra\nFerry Lights,Paper Lanterns\n")
+	require.NoError(t, r.Libraries.Store().SetEnabled(ctx, "srv", false))
+
+	done, err := r.ImportFinish(ctx, got.Job, false)
+
+	require.NoError(t, err)
+	require.Len(t, done.Playlists, 1)
+	assert.Equal(t, 1, done.Playlists[0].Songs)
 }

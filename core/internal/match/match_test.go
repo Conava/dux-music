@@ -1,6 +1,7 @@
 package match
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -15,6 +16,72 @@ func song(title, artist string, seconds float64) source.Track {
 func onAlbum(t source.Track, album string) source.Track {
 	t.Album = album
 	return t
+}
+
+// by is a track of a library that lists its artists.
+func by(title string, names ...string) source.Track {
+	t := song(title, strings.Join(names, ", "), 200)
+	for _, n := range names {
+		t.Artists = append(t.Artists, source.ArtistRef{Name: n})
+	}
+	return t
+}
+
+func named(title, artist string) source.Track { return song(title, artist, 200) }
+
+// Names that real files and libraries write in more than one way.
+func TestRealNamesAreComparedAsTheyAreWritten(t *testing.T) {
+	tests := []struct {
+		name string
+		a, b source.Track
+		want Verdict
+	}{
+		{"a comma inside one name", named("Earfquake", "Tyler, The Creator"), by("Earfquake", "Tyler, The Creator"), Same},
+		{"a comma inside the first of two", named("Earfquake", "Tyler, The Creator"), by("Earfquake", "Tyler, The Creator", "Playboi Carti"), Same},
+		{"a comma and an ampersand", named("September", "Earth, Wind & Fire"), by("September", "Earth, Wind & Fire"), Same},
+		{"a comma and an ampersand with a guest", named("September", "Earth, Wind & Fire"), by("September", "Earth, Wind & Fire", "The Emotions"), Same},
+		{"ampersand spelled out", named("Cecilia", "Simon & Garfunkel"), by("Cecilia", "Simon and Garfunkel"), Same},
+		{"ampersand and the", named("Dreams", "Florence + The Machine"), by("Dreams", "Florence + the Machine"), Same},
+		{"three names in one", named("Ohio", "Crosby, Stills, Nash & Young"), by("Ohio", "Crosby, Stills, Nash & Young"), Same},
+		{"exclamation in a name", named("Sing", "Panic! At The Disco"), by("Sing", "Panic! at the Disco"), Same},
+		{"dots in a name", named("Losing My Religion", "R.E.M."), by("Losing My Religion", "R.E.M."), Same},
+		{"slash in a name", named("Thunderstruck", "AC/DC"), by("Thunderstruck", "AC/DC"), Same},
+		{"stylized letters", named("Hollaback", "P!nk"), by("Hollaback", "P!nk"), Same},
+		{"an x between two", named("Ferrari", "James Hype x Miggy Dela Rosa"), named("Ferrari", "James Hype"), Maybe},
+		{"two joined by and", named("Under Pressure", "Queen & David Bowie"), by("Under Pressure", "Queen", "David Bowie"), Maybe},
+		{"with an orchestra", named("Halogen (with Orchestra)", "Neon Tundra"), named("Halogen", "Neon Tundra"), Maybe},
+		{"with strings", named("Halogen (With Strings)", "Neon Tundra"), named("Halogen", "Neon Tundra"), Maybe},
+		{"with a choir", named("Halogen (with Choir)", "Neon Tundra"), named("Halogen", "Neon Tundra"), Maybe},
+		{"with strings after a dash", named("Halogen - With Strings", "Neon Tundra"), named("Halogen", "Neon Tundra"), Maybe},
+		{"featuring an orchestra", named("Halogen (feat. London Symphony Orchestra)", "Neon Tundra"), named("Halogen", "Neon Tundra"), Maybe},
+		{"the orchestra on both", named("Halogen (with Orchestra)", "Neon Tundra"), named("Halogen - With Orchestra", "Neon Tundra"), Same},
+		{"with someone not credited", named("Halogen (with Juno Vale)", "Neon Tundra"), named("Halogen", "Neon Tundra"), Maybe},
+		{"duet with someone not credited", named("Halogen (Duet with Juno Vale)", "Neon Tundra"), named("Halogen", "Neon Tundra"), Maybe},
+		{"with two, one not credited", named("Halogen (with Juno Vale & Mira)", "Neon Tundra"), by("Halogen", "Neon Tundra", "Juno Vale"), Maybe},
+		{"with a credited guest", named("Halogen (with Juno Vale)", "Neon Tundra"), by("Halogen", "Neon Tundra", "Juno Vale"), Same},
+		{"with a guest in the artist string", named("Halogen (with Juno Vale)", "Neon Tundra, Juno Vale"), named("Halogen", "Neon Tundra"), Same},
+		{"with the same guest on both", named("Halogen (with Juno Vale)", "Neon Tundra"), named("Halogen (with Juno Vale)", "Neon Tundra"), Same},
+		{"a featured guest", named("Halogen (feat. Juno Vale)", "Neon Tundra"), named("Halogen", "Neon Tundra"), Same},
+		{"with is a word of the title", named("Stay With Me", "Neon Tundra"), named("Stay With Me", "Neon Tundra"), Same},
+		{"taylor's version", named("All Too Well (Taylor's Version)", "Taylor Swift"), named("All Too Well", "Taylor Swift"), Maybe},
+		{"from the vault", named("Nothing New (From The Vault)", "Taylor Swift"), named("Nothing New", "Taylor Swift"), Maybe},
+		{"piano version", named("Halogen (Piano Version)", "Neon Tundra"), named("Halogen", "Neon Tundra"), Maybe},
+		{"symphonic", named("Halogen (Symphonic)", "Neon Tundra"), named("Halogen", "Neon Tundra"), Maybe},
+		{"mtv unplugged", named("Halogen (MTV Unplugged)", "Neon Tundra"), named("Halogen", "Neon Tundra"), Maybe},
+		{"2.0", named("Halogen 2.0", "Neon Tundra"), named("Halogen", "Neon Tundra"), No},
+		{"a numbered part", named("Halogen, Pt. 2", "Neon Tundra"), named("Halogen", "Neon Tundra"), No},
+		{"remastered in brackets after a year", named("Heroes - 2017 Remaster", "David Bowie"), named("Heroes", "David Bowie"), Same},
+		{"a dash in the artist", named("Blinding Lights", "The Weeknd - Topic"), named("Blinding Lights", "Weeknd"), Same},
+		{"accents in a name", named("Halo", "Beyoncé"), named("Halo", "Beyonce"), Same},
+		{"non-latin name with a comma list", by("夜に駆ける", "YOASOBI"), named("夜に駆ける", "YOASOBI"), Same},
+		{"one name of a band with a comma", named("Earfquake", "Tyler"), by("Earfquake", "Tyler, The Creator"), No},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, Compare(tt.a, tt.b))
+			assert.Equal(t, tt.want, Compare(tt.b, tt.a), "swapped")
+		})
+	}
 }
 
 func TestWhichSongsAreTheSameRecording(t *testing.T) {
@@ -124,6 +191,8 @@ func TestSameReleaseNeedsEverythingElseToAgree(t *testing.T) {
 		{"another album", onAlbum(song("Halogen", "Neon Tundra", 200), "Best of"), false},
 		{"a deluxe edition is another album", onAlbum(song("Halogen", "Neon Tundra", 200), "Fold II"), false},
 		{"no album", song("Halogen", "Neon Tundra", 200), false},
+		{"with strings", onAlbum(song("Halogen (with Strings)", "Neon Tundra", 200), "Fold"), false},
+		{"with someone not credited", onAlbum(song("Halogen (with Juno Vale)", "Neon Tundra", 200), "Fold"), false},
 		{"another version", onAlbum(song("Halogen (Live)", "Neon Tundra", 200), "Fold"), false},
 		{"another artist", onAlbum(song("Halogen", "Saltwater Choir", 200), "Fold"), false},
 	}

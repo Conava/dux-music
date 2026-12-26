@@ -66,6 +66,18 @@ func TestPlaylistFolders(t *testing.T) {
 	assert.True(s, changed)
 	assert.Equal(s, []string{"Drive: /" + local.ID, "WORK: srv/p2"}, folders(s, store))
 
+	s.Step("a playlist that is listed again is back in its folder, as after switching the account back")
+	changed, err = store.PruneFolders(ctx, "srv", []string{"other"})
+	require.NoError(s, err)
+	assert.True(s, changed)
+	assert.Equal(s, []string{"Drive: /" + local.ID, "WORK:"}, folders(s, store))
+	changed, err = store.PruneFolders(ctx, "srv", []string{"p1", "p2"})
+	require.NoError(s, err)
+	assert.True(s, changed)
+	assert.Equal(s, []string{"Drive: /" + local.ID + " srv/p1", "WORK: srv/p2"}, folders(s, store))
+	_, err = store.PruneFolders(ctx, "srv", []string{"p2"})
+	require.NoError(s, err)
+
 	s.Step("a deleted playlist leaves its folder, which stays")
 	require.NoError(s, store.Delete(ctx, local.ID))
 	require.NoError(s, store.Close())

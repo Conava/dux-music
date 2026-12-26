@@ -33,9 +33,14 @@ type Song struct {
 	// aren't understood and so belong to the title, version those that name
 	// another recording.
 	title, extra, version string
-	// artists are the credited names, the main one first.
+	// artists are the credited names, the main one first; whole is the artist
+	// as one name, since a comma or "&" may be part of it.
 	artists []string
+	whole   string
 	album   string
+	// guests are those the title says the song is "with"; unless they are
+	// credited, they make it another recording.
+	guests []string
 	// live says the album holds live recordings.
 	live   bool
 	length float64
@@ -52,10 +57,15 @@ var (
 		`(?:\d{4} )?(?:digital(?:ly)? )?remaster(?:ed)?(?: version)?(?: \d{4})?` +
 		`|(?:official |offizielles )?(?:music |lyrics? )?(?:video|audio)(?: clip)?|official|lyrics|hd|hq|4k|visuali[sz]er` +
 		`|(?:mono|stereo)(?: version| mix)?|(?:single|album|original) (?:version|mix)` +
-		`|(?:feat|ft|featuring|with) .+` +
+		`|(?:feat|ft|featuring) .+` +
 		`|from .*(?:soundtrack|motion picture|movie|film|series|musical).*` +
 		`|bonus track|explicit` +
 		`)$`)
+
+	// Who an addition says the song is with, and the performers whose playing
+	// along is another recording.
+	with     = regexp.MustCompile(`^(?:duet )?with (.+)$`)
+	ensemble = regexp.MustCompile(`^(?:duet |feat |ft |featuring |with ).*\b(?:orchestra|orchester|philharmoni\w+|symphony|sinfonie\w*|strings|choir|chor|chorus|ensemble|quartet|big band|brass band)\b`)
 
 	// Words that make an addition name another recording.
 	versionWord = regexp.MustCompile(`(?:^| )(?:live|liveversion|remix(?:ed)?|mix|rmx|acoustic|unplugged|akustik(?:version)?|akustisch\w*` +
@@ -111,7 +121,7 @@ func words(s string) string {
 }
 
 // title takes a title apart.
-func title(s string) (base, extra, version string) {
+func title(s string) (base, extra, version string, guests []string) {
 	s = strings.TrimSpace(fold(s))
 	var extras, versions []string
 	for {
@@ -129,6 +139,10 @@ func title(s string) (base, extra, version string) {
 		}
 		w := words(add)
 		switch {
+		case ensemble.MatchString(w):
+			versions = append(versions, w)
+		case with.MatchString(w):
+			guests = append(guests, with.FindStringSubmatch(w)[1])
 		case noise.MatchString(w):
 		case versionWord.MatchString(w):
 			for _, n := range versionNames {
@@ -139,11 +153,11 @@ func title(s string) (base, extra, version string) {
 			extras = append(extras, w)
 		default:
 			// After a dash, what isn't understood is simply the title.
-			return words(s), join(extras), join(versions)
+			return words(s), join(extras), join(versions), guests
 		}
 		s = rest
 	}
-	return words(s), join(extras), join(versions)
+	return words(s), join(extras), join(versions), guests
 }
 
 func join(list []string) string {
@@ -162,19 +176,23 @@ func artists(t source.Track) []string {
 	}
 	var out []string
 	for _, n := range names {
-		n = strings.TrimPrefix(words(strings.TrimSuffix(n, " - topic")), "the ")
-		if n != "" {
+		if n = name(n); n != "" {
 			out = append(out, n)
 		}
 	}
 	return out
 }
 
+// name is one artist's folded name as it is compared.
+func name(folded string) string {
+	return strings.TrimPrefix(words(strings.TrimSuffix(folded, " - topic")), "the ")
+}
+
 // Parse takes a track apart, once for many comparisons.
 func Parse(t source.Track) Song {
-	s := Song{artists: artists(t), length: t.Duration}
-	s.title, s.extra, s.version = title(t.Title)
-	album, albumExtra, albumVersion := title(t.Album)
+	s := Song{artists: artists(t), whole: name(fold(t.Artist)), length: t.Duration}
+	s.title, s.extra, s.version, s.guests = title(t.Title)
+	album, albumExtra, albumVersion, _ := title(t.Album)
 	s.album = strings.Join([]string{album, albumExtra, albumVersion}, "/")
 	if album == "" {
 		s.album = ""
@@ -217,7 +235,8 @@ func (s Song) credit(o Song) credit {
 	if len(s.artists) == 0 || len(o.artists) == 0 {
 		return partlyArtist
 	}
-	if s.artists[0] == o.artists[0] {
+	// Whole names first: "Tyler, The Creator" is one artist.
+	if s.artists[0] == o.artists[0] || s.whole != "" && (s.whole == o.whole || s.whole == o.artists[0]) || o.whole != "" && o.whole == s.artists[0] {
 		return sameArtist
 	}
 	theirs := map[string]bool{}
@@ -236,6 +255,29 @@ func (s Song) credit(o Song) credit {
 	return otherArtist
 }
 
+// sameGuests says whether whoever one title names as playing along, and the
+// other doesn't, is a credited artist of either.
+func (s Song) sameGuests(o Song) bool {
+	if slices.Equal(s.guests, o.guests) {
+		return true
+	}
+	credited := map[string]bool{"and": true}
+	for _, name := range slices.Concat(s.artists, o.artists, []string{s.whole, o.whole}) {
+		for _, w := range strings.Fields(name) {
+			credited[w] = true
+		}
+	}
+	for _, guest := range slices.Concat(s.guests, o.guests) {
+		if slices.Contains(s.guests, guest) && slices.Contains(o.guests, guest) {
+			continue
+		}
+		if slices.ContainsFunc(strings.Fields(guest), func(w string) bool { return !credited[w] }) {
+			return false
+		}
+	}
+	return true
+}
+
 // Compare says whether two songs are the same recording.
 func (s Song) Compare(o Song) Verdict {
 	if s.title == "" || o.title == "" || s.Title() != o.Title() {
@@ -248,7 +290,7 @@ func (s Song) Compare(o Song) Verdict {
 	switch {
 	case by == otherArtist:
 		return No
-	case by != sameArtist, s.title != o.title, s.extra != o.extra, s.version != o.version,
+	case by != sameArtist, s.title != o.title, s.extra != o.extra, s.version != o.version, !s.sameGuests(o),
 		s.album != o.album && (s.live || o.live),
 		s.length <= 0, o.length <= 0, math.Abs(s.length-o.length) > lengthSlack:
 		return Maybe
@@ -256,9 +298,15 @@ func (s Song) Compare(o Song) Verdict {
 	return Same
 }
 
+// OtherVersion says whether the two names or releases are of different
+// recordings: a remix, a live take, other performers.
+func (s Song) OtherVersion(o Song) bool {
+	return s.extra != o.extra || s.version != o.version || !s.sameGuests(o) || s.album != o.album && (s.live || o.live)
+}
+
 // SameRelease says whether two songs agree in title, version, main artist and
 // album, which is all there is to go by when a length is missing.
 func (s Song) SameRelease(o Song) bool {
 	return s.title != "" && s.title == o.title && s.extra == o.extra && s.version == o.version &&
-		s.credit(o) == sameArtist && len(s.artists) > 0 && s.album != "" && s.album == o.album
+		s.sameGuests(o) && s.credit(o) == sameArtist && len(s.artists) > 0 && s.album != "" && s.album == o.album
 }

@@ -140,5 +140,58 @@ expect "karaoke close button" "$from" 4
 ui karaoke false
 expand false
 
+# the dialogs of playlist import and folders cover the window: nothing under them has the hand, their rows and
+# field have their own cursors
+named() { [ -n "$(ask namedAll "$1")" ]; }
+under() { # NAME X Y, a window point beside the dialog
+    local wx wy
+    read -r wx wy < <(winat)
+    blank
+    hover "$((wx + $2))" "$((wy + $3))"
+    nohand "$1" "$from"
+}
+over() { # NAME SHAPE X Y
+    local wx wy
+    read -r wx wy < <(winat)
+    blank
+    hover "$((wx + $3))" "$((wy + $4))"
+    expect "$1" "$from" "$2"
+}
+mkdir -p "$W/imports"
+printf '%s' '{"playlists":[{"name":"One","items":[{"track":{"trackName":"Track 1","artistName":"Test Artist"}}]},{"name":"Two","items":[{"track":{"trackName":"Track 2","artistName":"Test Artist"}}]}]}' >"$W/imports/Playlist1.json"
+rpc localPlaylists.create '{"name":"Cursor"}' >/dev/null
+go playlists
+settle 2
+read -r ix iy iw ih _ < <(ask namedAll Import | sed -n 1p)
+ix=$((ix + iw / 2))
+iy=$((iy + ih / 2))
+clicknamed Import
+wait_until "the path prompt" 10 named Cancel
+settle 1
+wtype -M ctrl -k a -m ctrl
+wtype "$W/imports/Playlist1.json"
+wtype -k Return
+wait_until "the choice of playlists" 30 named "Match songs"
+settle 1
+under "the Import button under the choice of playlists" "$ix" "$iy"
+read -r x y _ <<<"$(ask textPoint Two)"
+over "a row of the choice" 4 "$x" "$y"
+shot cursors-import-choose
+wtype -k Escape
+settle 1
+read -r x y _ <<<"$(ask tilePoint playlist Cursor)"
+read -r wx wy < <(winat)
+rclick "$((wx + x))" "$((wy + y))"
+settle 1
+ask menuTrigger "Move to folder…" >/dev/null
+wait_until "the folder dialog" 10 named "Create and move"
+settle 1
+under "the Import button under the folder dialog" "$ix" "$iy"
+read -r x y _ <<<"$(ask textPoint "New folder")"
+over "the folder's name field" 9 "$x" "$((y + 28))"
+shot cursors-folder-dialog
+wtype -k Escape
+settle 1
+
 cp "$L" "$W/out/wl.log"
 [ "$failed" = 0 ]

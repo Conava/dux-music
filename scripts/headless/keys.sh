@@ -485,4 +485,99 @@ settle 1.5
 expect "Remove takes the selected track" "$(stored)" "$(python3 -I -c 'import sys; a = sys.argv[1].split(); del a[2]; print(" ".join(a))' "$before")"
 shot keys-selection
 
+# playlist import and folders: the two dialogs and the fields keep the keys, and the check page works by keyboard
+named() { [ -n "$(ask namedAll "$1")" ]; }
+gone() { [ -z "$(ask namedAll "$1")" ]; }
+text() { [ -n "$(ask textPoint "$1")" ]; }
+notext() { [ -z "$(ask textPoint "$1")" ]; }
+clicktext() {
+    local x y rest
+    read -r x y rest <<<"$(ask textPoint "$1")"
+    wclick "$x" "$y"
+}
+job() { rpc imports.status '{}' | jsonq 'd["state"]'; }
+folders() { rpc playlistFolders.list '{}' | jsonq '",".join(f["name"] for f in d)'; }
+playlists() { rpc localPlaylists.list '{}' | jsonq '",".join(sorted(p["name"] for p in d))'; }
+mkdir -p "$W/imports"
+python3 -I -c 'import json, sys
+def song(t, a, b): return {"track": {"trackName": t, "artistName": a, "albumName": b}}
+json.dump({"playlists": [{"name": "One", "items": [song("Track 1", "Test Artist", "Test Album"), song("Never Recorded", "Nobody", "Nothing")]},
+    {"name": "Two", "items": [song("Track 2", "Test Artist", "Test Album")]}]}, open(sys.argv[1], "w"))' "$W/imports/Playlist1.json"
+choose_file() {
+    go playlists
+    clicknamed Import
+    wait_until "the path prompt" 10 named Cancel
+    settle 1
+    wtype -M ctrl -k a -m ctrl
+    wtype "$W/imports/Playlist1.json"
+    wtype -k Return
+    wait_until "the choice of playlists" 30 named "Match songs"
+    settle 1
+}
+# paused, or the position moves between two looks at it
+dp play "$W/music" >/dev/null
+dp pause >/dev/null
+dp seek 5 >/dev/null
+settle 1
+choose_file
+shot keys-import-choose
+covered "the choice of playlists"
+key -k Escape
+wait_until "the choice to close" 10 gone "Match songs"
+expect "Escape drops the import" "$(job)" ""
+choose_file
+key -k Return
+wait_until "the check page" 60 named "Import 2 songs"
+expect "Enter matches the songs" "$(ask route | tr -d '\n')" "import/"
+settle 1
+clicktext "Never Recorded"
+wait_until "the choices" 10 text "Leave out"
+settle 1
+clicktext "Search by title or artist"
+settle 1
+field=$(ask focused)
+s=$(state)
+key -k f -k space -k x
+expect "typing keys stay in the song's search" "$(state) $(view)" "$s false"
+key -k Return
+settle 1.5
+expect "the song's search keeps the focus after Enter" "$(ask focused)" "$field"
+shot keys-import-search
+key -k Escape
+wait_until "Escape to close the row" 10 notext "Leave out"
+expect "Escape keeps the check page" "$(ask route | tr -d '\n')" "import/"
+reached=no
+for _ in $(seq 1 60); do
+    key -k Tab
+    [ "$(ask focusName | tr -d '\n')" = "Import 2 songs" ] && reached=yes && break
+done
+expect "Tab reaches the Import button" "$reached" yes
+key -k Return
+imported() { [ "$(playlists)" = "Keys,One,Two" ]; }
+wait_until "the playlists" 30 imported
+move_to_folder() {
+    go playlists
+    settle 1
+    local x y rest wx wy
+    read -r x y rest <<<"$(ask tilePoint playlist One)"
+    read -r wx wy < <(winat)
+    rclick "$((wx + x))" "$((wy + y))"
+    settle 1
+    ask menuTrigger "Move to folder…" >/dev/null
+    wait_until "the folder dialog" 10 named "Create and move"
+    settle 1
+}
+move_to_folder
+shot keys-folder-dialog
+covered "the folder dialog"
+key -k Escape
+wait_until "the folder dialog to close" 10 gone "Create and move"
+expect "Escape makes no folder" "$(folders)" ""
+move_to_folder
+wtype "Trips"
+key -k Return
+made() { [ "$(folders)" = Trips ]; }
+wait_until "the folder" 20 made
+expect "Enter makes the folder" "$(folders)" Trips
+
 [ "$failed" = 0 ]

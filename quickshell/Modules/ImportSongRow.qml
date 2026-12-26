@@ -227,8 +227,12 @@ Column {
                 width: parent.width
                 outlined: true
                 labelText: root.searching ? I18n.tr("Searching", "a search is running") : I18n.tr("Search by title or artist", "import: field that looks for another match of a song")
-                enabled: !root.searching
-                onAccepted: ImportService.search(root.song.row, text.trim())
+                // not disabled, which would drop the focus
+                readOnly: root.searching
+                onAccepted: {
+                    if (!root.searching)
+                        ImportService.search(root.song.row, text.trim());
+                }
             }
         }
     }

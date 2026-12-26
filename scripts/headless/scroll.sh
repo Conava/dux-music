@@ -255,4 +255,30 @@ wheel -400
 wheel -5
 near "history: the list still scrolls to its top" "$(offset)" 0
 
+
+# the check page of a playlist import: Back puts its offset back, and Tab scrolls through its rows
+hyprctl dispatch 'hl.dsp.window.float({action="unset"})' >/dev/null
+settle 2
+mkdir -p "$W/imports"
+python3 -I -c 'import sys
+open(sys.argv[1], "w").write("title,artist\n" + "".join("Gone %d,Nobody\n" % i for i in range(80)))' "$W/imports/gone.csv"
+dp import "$W/imports/gone.csv" >>"$W/out/facts.txt"
+go import
+settle 1
+for _ in $(seq 1 30); do
+    wtype -k Tab
+    sleep 0.1
+done
+settle 1 150
+below "Tab scrolls the check page" 0 "$(offset)"
+pointer m 1280 720
+sleep 0.3
+wheel 3
+i=$(offset)
+below "check page scrolled" 0 "$i"
+go history
+alt Left
+near "check page, back" "$(offset)" "$i"
+shot import
+
 [ "$failed" = 0 ]

@@ -63,6 +63,8 @@ var migrations = []string{
 		folder_id   TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
 		PRIMARY KEY (library_id, playlist_id)
 	);`,
+	// gone: its library last listed its playlists without this one
+	`ALTER TABLE folder_items ADD COLUMN gone INTEGER NOT NULL DEFAULT 0;`,
 }
 
 const (

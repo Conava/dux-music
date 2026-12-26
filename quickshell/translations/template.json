@@ -2583,6 +2583,13 @@
     "comment": ""
   },
   {
+    "term": "Continue without online search",
+    "translation": "",
+    "context": "button on a running import: match with the libraries alone",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Control playback from the system tray.",
     "translation": "",
     "context": "general setting description",
@@ -6510,6 +6517,13 @@
     "comment": ""
   },
   {
+    "term": "No songs in the file",
+    "translation": "",
+    "context": "toast when a song list can't be imported",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "No star ratings",
     "translation": "",
     "context": "library feature missing",
@@ -6527,6 +6541,13 @@
     "term": "No system keyring is running",
     "translation": "",
     "context": "why a server library can't sign in",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "No title and artist columns in the file",
+    "translation": "",
+    "context": "toast when a song list can't be imported",
     "reference": "",
     "comment": ""
   },
@@ -6930,9 +6951,23 @@
     "comment": ""
   },
   {
+    "term": "Online search failed. Only the libraries were searched after that.",
+    "translation": "",
+    "context": "import: the online search kept failing",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Online search is off.",
     "translation": "",
     "context": "import check page: only the libraries were searched",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Online search was skipped.",
+    "translation": "",
+    "context": "import: the user went on without the online search",
     "reference": "",
     "comment": ""
   },
@@ -7220,6 +7255,13 @@
     "term": "People with the link can add tracks.",
     "translation": "",
     "context": "playlist sharing dialog",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Pick a match to import.",
+    "translation": "",
+    "context": "import: why the import button is disabled",
     "reference": "",
     "comment": ""
   },
@@ -10192,6 +10234,13 @@
     "comment": ""
   },
   {
+    "term": "The file is damaged",
+    "translation": "",
+    "context": "toast when a song list can't be imported",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "The file is empty",
     "translation": "",
     "context": "why a theme file can't be imported",
@@ -10202,6 +10251,13 @@
     "term": "The file is too large",
     "translation": "",
     "context": "why a layout file can't be imported | why a theme file can't be imported",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "The file is too large to import",
+    "translation": "",
+    "context": "toast when a song list can't be imported",
     "reference": "",
     "comment": ""
   },
@@ -11014,6 +11070,13 @@
     "term": "Waiting for sign-in in %1",
     "translation": "",
     "context": "sign-in option while the sign-in window is open, %1 is a browser",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Waiting. The online search isn't answering.",
+    "translation": "",
+    "context": "why an import pauses",
     "reference": "",
     "comment": ""
   },

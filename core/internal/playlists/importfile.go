@@ -15,7 +15,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
+	"golang.org/x/text/encoding/charmap"
 	"golang.org/x/text/encoding/unicode"
 
 	"github.com/Conava/dux-music/core/internal/source"
@@ -45,49 +47,71 @@ type ImportList struct {
 	Songs []ImportSong
 }
 
+// The codes name the reason a file is refused to the UI.
 var (
-	errTooLarge = fmt.Errorf("the file is larger than %d MB", maxImportBytes>>20)
-	errDamaged  = errors.New("the file is damaged")
+	errTooLarge     = tooLarge(fmt.Sprintf("the file is larger than %d MB", maxImportBytes>>20))
+	errTooManyLists = tooLarge(fmt.Sprintf("more than %d playlists", maxImportLists))
+	errTooManySongs = tooLarge(fmt.Sprintf("a playlist holds more than %d songs", MaxItems))
+	errDamaged      = source.CodeError{Code: "importDamaged", Message: "the file is damaged"}
+	errUnclosed     = source.CodeError{Code: "importDamaged", Message: "the file is damaged: a quote is never closed"}
+	errNoSongs      = source.CodeError{Code: "importEmpty", Message: "the file holds no songs"}
+	errNoColumns    = source.CodeError{Code: "importNoColumns", Message: "the file has no title and artist columns"}
 
 	spotifyFile = regexp.MustCompile(`^(?:Playlist\d*|YourLibrary)\.json$`)
 )
 
+func tooLarge(why string) error { return source.CodeError{Code: "importTooLarge", Message: why} }
+
 // importer collects the lists of a file, in its order.
 type importer struct {
-	lists  []ImportList
+	lists []ImportList
+	// byName finds the list a CSV's playlist column names.
 	byName map[string]int
 }
 
-func (i *importer) add(list string, s ImportSong) error {
+// add appends a song to the list at *at, which starts as name's own list with
+// its first song while *at is negative.
+func (i *importer) add(at *int, name string, s ImportSong) error {
 	s.Title, s.Artist, s.Album, s.URL = source.Clean(s.Title), source.Clean(s.Artist), source.Clean(s.Album), source.Clean(s.URL)
 	if s.Title == "" {
 		return nil
 	}
-	if list = source.Clean(list); list == "" {
-		list = likedSongs
-	}
-	at, ok := i.byName[list]
-	if !ok {
+	if *at < 0 {
 		if len(i.lists) >= maxImportLists {
-			return fmt.Errorf("more than %d playlists", maxImportLists)
+			return errTooManyLists
 		}
-		at = len(i.lists)
-		if i.byName == nil {
-			i.byName = map[string]int{}
-		}
-		i.byName[list] = at
-		i.lists = append(i.lists, ImportList{Name: list})
+		*at = len(i.lists)
+		i.lists = append(i.lists, ImportList{Name: name})
 	}
-	if len(i.lists[at].Songs) >= MaxItems {
-		return fmt.Errorf("a playlist holds more than %d songs", MaxItems)
+	if len(i.lists[*at].Songs) >= MaxItems {
+		return errTooManySongs
 	}
-	i.lists[at].Songs = append(i.lists[at].Songs, s)
+	i.lists[*at].Songs = append(i.lists[*at].Songs, s)
+	return nil
+}
+
+// addNamed appends a song to the one list of its name.
+func (i *importer) addNamed(name string, s ImportSong) error {
+	if name = source.Clean(name); name == "" {
+		name = likedSongs
+	}
+	at, ok := i.byName[name]
+	if !ok {
+		at = -1
+	}
+	if err := i.add(&at, name, s); err != nil || at < 0 {
+		return err
+	}
+	if i.byName == nil {
+		i.byName = map[string]int{}
+	}
+	i.byName[name] = at
 	return nil
 }
 
 func (i *importer) result() ([]ImportList, error) {
 	if len(i.lists) == 0 {
-		return nil, errors.New("the file holds no songs")
+		return nil, errNoSongs
 	}
 	return i.lists, nil
 }
@@ -140,17 +164,22 @@ func ReadImport(file string) ([]ImportList, error) {
 	case known:
 		return out.result()
 	case ext == ".csv" || ext == ".tsv":
-		return nil, errors.New("the file has no title and artist columns")
+		return nil, errNoColumns
 	}
 	return nil, nil
 }
 
 // decode gives the text as UTF-8, from what a byte order mark says it is.
+// Text without one that isn't UTF-8 is taken as Windows-1252, which
+// spreadsheets on Windows save CSV in.
 func decode(data []byte) ([]byte, error) {
 	if bytes.HasPrefix(data, []byte{0xff, 0xfe}) || bytes.HasPrefix(data, []byte{0xfe, 0xff}) {
 		return unicode.UTF16(unicode.LittleEndian, unicode.UseBOM).NewDecoder().Bytes(data)
 	}
-	return bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")), nil
+	if data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")); utf8.Valid(data) {
+		return data, nil
+	}
+	return charmap.Windows1252.NewDecoder().Bytes(data)
 }
 
 // readArchive reads the Spotify files of a zip into memory; the other entries
@@ -158,7 +187,8 @@ func decode(data []byte) ([]byte, error) {
 func readArchive(file string) ([]ImportList, error) {
 	z, err := zip.OpenReader(file)
 	if err != nil {
-		return nil, errDamaged
+		// Import says what is wrong with a backup.
+		return nil, nil
 	}
 	defer z.Close()
 	var found []*zip.File
@@ -240,9 +270,10 @@ func (i *importer) spotify(data []byte) error {
 	if err := json.Unmarshal(data, &doc); err != nil {
 		return errDamaged
 	}
+	// Every playlist stays its own list, also under a name another has.
 	for _, p := range doc.Playlists {
-		name := p.Name
-		if source.Clean(name) == "" {
+		name, at := source.Clean(p.Name), -1
+		if name == "" {
 			name = "Playlist"
 		}
 		for _, it := range p.Items {
@@ -253,36 +284,48 @@ func (i *importer) spotify(data []byte) error {
 			if s == nil {
 				continue
 			}
-			if err := i.add(name, s.song()); err != nil {
+			if err := i.add(&at, name, s.song()); err != nil {
 				return err
 			}
 		}
 	}
+	liked := -1
 	for _, t := range doc.Tracks {
-		if err := i.add(likedSongs, ImportSong{Title: t.Track, Artist: t.Artist, Album: t.Album}); err != nil {
+		if err := i.add(&liked, likedSongs, ImportSong{Title: t.Track, Artist: t.Artist, Album: t.Album}); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// Column names, lower case, of the lists that are known and of any that says
+// Column names, as columnName writes them, of the lists that are known and of any that says
 // what it holds. The first of a kind wins.
 var columns = map[string][]string{
 	"title":    {"track name", "title", "song", "song name", "track title", "trackname", "track", "titel", "name"},
-	"artist":   {"artist name(s)", "artist name", "artist", "artists", "interpret", "künstler"},
-	"album":    {"album name", "album"},
-	"duration": {"duration (ms)", "duration_ms", "duration", "length", "track duration", "dauer"},
+	"artist":   {"artist name", "artist names", "artist", "artists", "interpret", "künstler"},
+	"album":    {"album name", "album", "album title"},
+	"duration": {"duration", "track duration", "length", "track length", "time", "dauer"},
 	"list":     {"playlist name", "playlist"},
 	"type":     {"type"},
 	"url":      {"url", "link", "track url"},
+}
+
+var (
+	bracketedUnit = regexp.MustCompile(`\s*[(\[][^()\[\]]*[)\]]`)
+	trailingUnit  = regexp.MustCompile(` (?:ms|s|sec|seconds|milliseconds)$`)
+)
+
+// columnName is a header without its case, underscores and unit.
+func columnName(h string) string {
+	h = strings.ReplaceAll(strings.ToLower(h), "_", " ")
+	return trailingUnit.ReplaceAllString(strings.TrimSpace(bracketedUnit.ReplaceAllString(h, "")), "")
 }
 
 // header says which column holds what; ok with a title and an artist.
 func header(row []string) (at map[string]int, ok bool) {
 	names := map[string]int{}
 	for i, h := range row {
-		h = strings.ToLower(strings.TrimSpace(h))
+		h = columnName(h)
 		if _, taken := names[h]; !taken {
 			names[h] = i
 		}
@@ -325,10 +368,17 @@ func (i *importer) csv(data []byte, name string) (known bool, err error) {
 		return true, errDamaged
 	}
 	names = slices.Clone(names)
+	read := []int{}
+	for _, kind := range []string{"title", "artist", "album", "list"} {
+		if n, ok := at[kind]; ok {
+			read = append(read, n)
+		}
+	}
 	// The column's name says so when lengths are in milliseconds.
 	ms := false
 	if n, ok := at["duration"]; ok {
-		ms = strings.Contains(strings.ToLower(names[n]), "ms")
+		unit := strings.ToLower(names[n])
+		ms = strings.Contains(unit, "ms") || strings.Contains(unit, "milli")
 	}
 	for {
 		row, err := r.Read()
@@ -344,6 +394,11 @@ func (i *importer) csv(data []byte, name string) (known bool, err error) {
 			}
 			return ""
 		}
+		for n, value := range row {
+			if swallowed(value, comma, len(names), slices.Contains(read, n)) {
+				return true, errUnclosed
+			}
+		}
 		// A library export lists followed artists and saved albums as rows too.
 		if k := strings.ToLower(cell("type")); k == "artist" || k == "album" {
 			continue
@@ -354,10 +409,23 @@ func (i *importer) csv(data []byte, name string) (known bool, err error) {
 		}
 		s := ImportSong{Title: cell("title"), Artist: cell("artist"), Album: cell("album"), URL: cell("url"),
 			Duration: seconds(cell("duration"), ms)}
-		if err := i.add(list, s); err != nil {
+		if err := i.addNamed(list, s); err != nil {
 			return true, err
 		}
 	}
+}
+
+// swallowed says whether a cell holds the rows after it, which a quote that is
+// never closed does: a name over two lines, or elsewhere a line with as many
+// separators as a row.
+func swallowed(value string, comma rune, columns int, name bool) bool {
+	_, rest, found := strings.Cut(value, "\n")
+	if !found {
+		return false
+	}
+	return name || slices.ContainsFunc(strings.Split(rest, "\n"), func(line string) bool {
+		return columns > 1 && strings.Count(line, string(comma)) >= columns-1
+	})
 }
 
 // seconds reads a length: milliseconds, seconds or m:ss. 0 is unknown.

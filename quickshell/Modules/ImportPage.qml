@@ -17,6 +17,8 @@ Item {
     // the song whose choices show, -1 for none
     property int openRow: -1
     property bool sureShown: false
+    // the check page's column, centred
+    readonly property real sideMargin: Math.max(PlayerMetrics.pagePadding, (width - SettingsMetrics.contentMaxWidth) / 2)
 
     // what stands in the list, top down
     readonly property var entries: {
@@ -55,7 +57,41 @@ Item {
         return out;
     }
 
+    // why the online search isn't, or wasn't all the way, part of the matching
+    readonly property string onlineNote: {
+        switch (job.online) {
+        case "off":
+            return I18n.tr("Online search is off.", "import check page: only the libraries were searched");
+        case "failed":
+            return I18n.tr("Online search failed. Only the libraries were searched after that.", "import: the online search kept failing");
+        case "skipped":
+            return I18n.tr("Online search was skipped.", "import: the user went on without the online search");
+        }
+        return "";
+    }
+    readonly property string waitingFor: {
+        switch (job.code) {
+        case "rateLimited":
+            return I18n.tr("Waiting. The service is limiting requests.", "why an import pauses");
+        case "noAnswer":
+            return I18n.tr("Waiting. The online search isn't answering.", "why an import pauses");
+        }
+        return I18n.tr("Waiting for a connection.", "why an import pauses");
+    }
+
     readonly property string listNames: (job.lists ?? []).filter(l => l.chosen).map(l => l.name).join(", ")
+
+    // Tab goes on through the rows only if the list follows it, which makes the next ones
+    readonly property Item focusItem: Window.activeFocusItem
+    onFocusItemChanged: {
+        for (let p = focusItem; p; p = p.parent) {
+            if (p === list.contentItem) {
+                const top = focusItem.mapToItem(list.contentItem, 0, 0).y;
+                list.revealRange(top, top + focusItem.height + list.bottomMargin);
+                return;
+            }
+        }
+    }
 
     function finish() {
         ImportService.finish(playlists => {
@@ -79,8 +115,8 @@ Item {
 
     PageHeader {
         id: pageTop
-        x: PlayerMetrics.pagePadding
-        width: root.width - PlayerMetrics.pagePadding * 2
+        x: root.sideMargin
+        width: root.width - root.sideMargin * 2
         title: I18n.tr("Import", "button that imports a file")
         subtitle: root.listNames
 
@@ -120,12 +156,21 @@ Item {
 
         StyledText {
             width: parent.width
-            visible: root.phase === "paused"
-            text: root.job.code === "rateLimited" ? I18n.tr("Waiting. The service is limiting requests.", "why an import pauses") : I18n.tr("Waiting for a connection.", "why an import pauses")
+            visible: text !== ""
+            text: root.phase === "paused" ? root.waitingFor : root.phase === "matching" ? root.onlineNote : ""
             font.pixelSize: Theme.fontSizeSmall
             color: Theme.surfaceVariantText
             wrapMode: Text.WordWrap
             horizontalAlignment: Text.AlignHCenter
+        }
+
+        DButton {
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: (root.phase === "matching" || root.phase === "paused") && root.job.online === "on"
+            text: I18n.tr("Continue without online search", "button on a running import: match with the libraries alone")
+            backgroundColor: "transparent"
+            textColor: Theme.primary
+            onClicked: ImportService.skipOnline()
         }
 
         DButton {
@@ -144,13 +189,13 @@ Item {
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.leftMargin: PlayerMetrics.pagePadding
-        anchors.rightMargin: PlayerMetrics.pagePadding
+        anchors.leftMargin: root.sideMargin
+        anchors.rightMargin: root.sideMargin
         visible: root.checking
         clip: true
         currentIndex: -1
         spacing: Theme.groupedListGap
-        bottomMargin: PlayerMetrics.pagePadding + finishButton.height + Theme.spacingL
+        bottomMargin: PlayerMetrics.pagePadding + finishButton.height + Theme.spacingL + (reason.visible ? reason.height + Theme.spacingS : 0)
         readonly property PageScroll _scroll: PageScroll {
             view: list
         }
@@ -164,10 +209,11 @@ Item {
             StyledText {
                 id: offline
                 width: parent.width
-                visible: root.job.online === "off"
-                text: I18n.tr("Online search is off.", "import check page: only the libraries were searched")
+                visible: text !== ""
+                text: root.onlineNote
                 font.pixelSize: Theme.fontSizeMedium
                 color: Theme.surfaceVariantText
+                wrapMode: Text.WordWrap
                 horizontalAlignment: Text.AlignLeft
             }
         }
@@ -266,6 +312,27 @@ Item {
                     }
                 }
             }
+        }
+    }
+
+    // why the button below is disabled
+    Rectangle {
+        id: reason
+        visible: root.checking && !finishButton.enabled
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: finishButton.top
+        anchors.bottomMargin: Theme.spacingS
+        width: reasonText.implicitWidth + Theme.spacingL * 2
+        height: reasonText.implicitHeight + Theme.spacingS * 2
+        radius: Theme.cornerRadius
+        color: Theme.surfaceContainerHigh
+
+        StyledText {
+            id: reasonText
+            anchors.centerIn: parent
+            text: I18n.tr("Pick a match to import.", "import: why the import button is disabled")
+            font.pixelSize: Theme.fontSizeSmall
+            color: Theme.surfaceVariantText
         }
     }
 

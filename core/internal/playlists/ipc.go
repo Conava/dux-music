@@ -148,6 +148,7 @@ func registerImports(r *ipc.Registry, svc func() *Service) {
 		ipc.MethodSpec{Name: "imports.pick", Desc: "Choose the match of a song", Params: []ipc.ParamSpec{job, row, ipc.Req("candidate", "position of the match; -1 leaves the song out")}},
 		ipc.MethodSpec{Name: "imports.search", Desc: "Search for more matches of a song", Params: []ipc.ParamSpec{job, row, ipc.Req("query", "")}},
 		ipc.MethodSpec{Name: "imports.finish", Desc: "Make local playlists of the import", Params: []ipc.ParamSpec{job, ipc.Opt("matchedOnly", "true: leave out every song that wanted checking")}},
+		ipc.MethodSpec{Name: "imports.skipOnline", Desc: "Go on matching with the libraries alone", Params: []ipc.ParamSpec{job}},
 		ipc.MethodSpec{Name: "imports.cancel", Desc: "Drop the import", Params: []ipc.ParamSpec{job}},
 	)
 }
@@ -195,6 +196,8 @@ func handleImport(ctx context.Context, w *ipc.ConnWriter, req ipc.Request, svc *
 	case "imports.finish":
 		matched, _ := ipc.Bool(p, "matchedOnly")
 		ipc.Reply(w, req.ID)(svc.ImportFinish(ctx, job, matched))
+	case "imports.skipOnline":
+		ok(svc.ImportSkipOnline(job))
 	case "imports.cancel":
 		svc.ImportCancel(job)
 		ok(nil)

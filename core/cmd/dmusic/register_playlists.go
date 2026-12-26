@@ -103,7 +103,7 @@ func runImport(path string, yes bool, out io.Writer) error {
 	if err := call(true, "imports.open", map[string]any{"path": path}, &st); err != nil {
 		// A second run with --yes finishes the job the first one left.
 		left, serr := status()
-		if !yes || serr != nil || left.State != playlists.ImportCheck || left.File != filepath.Base(path) {
+		if !yes || serr != nil || !leftBehind(err, left, path) {
 			return err
 		}
 		st = left
@@ -138,8 +138,13 @@ func runImport(path string, yes bool, out io.Writer) error {
 		said = st.Code
 	}
 	fmt.Fprintf(out, "Matched: %d. To check: %d. Not found: %d.\n", st.Matched, st.ToCheck, st.NotFound)
-	if st.Online == "off" {
+	switch st.Online {
+	case "off":
 		fmt.Fprintln(out, "Online search is off, only the libraries were searched.")
+	case "failed":
+		fmt.Fprintln(out, "Online search failed, only the libraries were searched after that.")
+	case "skipped":
+		fmt.Fprintln(out, "Online search was skipped.")
 	}
 	if !yes {
 		fmt.Fprintln(out, "Check them in Dux Music, or run again with --yes to import the matched songs.")
@@ -153,6 +158,12 @@ func runImport(path string, yes bool, out io.Writer) error {
 		fmt.Fprintf(out, "Imported %q. Songs: %d.\n", p.Name, p.Songs)
 	}
 	return nil
+}
+
+// leftBehind says whether opening path failed because an import of that very
+// file waits to be checked.
+func leftBehind(openErr error, left playlists.ImportState, path string) bool {
+	return openErr.Error() == playlists.ErrImportRunning.Error() && left.State == playlists.ImportCheck && left.File == path
 }
 
 // savedTrack is source.Env.Saved.
