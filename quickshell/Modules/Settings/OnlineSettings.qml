@@ -5,6 +5,7 @@ import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
 import qs.Modules
+import "../../Services/OnlineServices.js" as Online
 
 // What is recorded on this device and what goes to services other than the libraries' own servers, a switch each.
 SettingsPage {
@@ -14,7 +15,9 @@ SettingsPage {
     readonly property bool online: !OnlineServices.off
     readonly property bool recording: settings.recordHistory === true
     readonly property var keyProviders: (SettingsService.artistInfo.providers ?? []).filter(p => p.needsKey)
-    readonly property string infoServices: (SettingsService.artistInfo.providers ?? []).map(p => p.name).join(", ")
+    readonly property var infoNames: Online.serviceNames(SettingsService.artistInfo.providers ?? [])
+    readonly property string infoServices: infoNames.length < 2 ? infoNames.join("") : I18n.tr("%1 and %2", "the last two names of a list, %1 is the names before").arg(infoNames.slice(0, -1).join(", ")).arg(infoNames[infoNames.length - 1])
+    readonly property string onlineFirst: I18n.tr("Turn on online services first.", "why a setting of an online service is disabled")
     readonly property string serviceFirst: I18n.tr("Add a YouTube Music library first.", "why a setting of the online service is hidden")
     readonly property string checkedLibrary: CatalogService.libraries.find(l => l.enabled && l.hideAI !== undefined)?.id ?? ""
     property bool keysShown: false
@@ -58,7 +61,7 @@ SettingsPage {
             text: I18n.tr("Use online services", "setting: one switch for everything that goes to services other than the libraries")
             keywords: "privacy offline internet network"
             description: I18n.tr("Libraries still connect to their servers.", "description of the switch for all online services")
-            checked: root.online
+            checked: OnlineServices.any
             onToggled: value => OnlineServices.setAll(value)
         }
     }
@@ -101,7 +104,7 @@ SettingsPage {
             page: "lyrics"
             iconName: "lyrics"
             title: I18n.tr("Online lyrics", "setting: ask the lyrics providers")
-            subtitle: I18n.tr("Sends title, artist, album and length to lyrics providers.", "online lyrics setting description")
+            subtitle: root.online ? I18n.tr("Sends title, artist, album and length to lyrics providers.", "online lyrics setting description") : root.onlineFirst
             checked: OnlineServices.lyrics
             onToggled: value => OnlineServices.setLyrics(value)
         }
@@ -111,7 +114,7 @@ SettingsPage {
             iconName: "artist"
             text: I18n.tr("Look up artist info online", "general setting")
             keywords: "biography image"
-            description: SettingsService.artistInfoKnown ? I18n.tr("Sends artist names to %1.", "artist info setting description, %1 lists online services").arg(root.infoServices) : PlayerService.unavailableText
+            description: !root.online ? root.onlineFirst : SettingsService.artistInfoKnown ? I18n.tr("Sends artist names to %1.", "artist info setting description, %1 lists online services").arg(root.infoServices) : PlayerService.unavailableText
             enabled: root.online && SettingsService.artistInfoKnown
             checked: root.settings.artistInfoOnline
             onToggled: value => SettingsService.setSetting("artistInfoOnline", value)
@@ -124,7 +127,7 @@ SettingsPage {
             iconName: "key"
             title: I18n.tr("API keys", "general setting: keys for online artist info services")
             keywords: "fanart"
-            subtitle: I18n.tr("Required by some services.", "general setting description")
+            subtitle: root.online ? I18n.tr("Required by some services.", "general setting description") : root.onlineFirst
             clickable: true
             Accessible.checkable: true
             Accessible.checked: root.keysShown
@@ -147,7 +150,7 @@ SettingsPage {
                 width: parent?.width ?? 0
                 enabled: root.online && root.settings.artistInfoOnline
                 title: modelData.name
-                subtitle: modelData.hasKey ? I18n.tr("Key stored in the system keyring", "artist info API key state") : I18n.tr("No key set", "artist info API key state")
+                subtitle: !root.online ? root.onlineFirst : modelData.hasKey ? I18n.tr("Key stored in the system keyring", "artist info API key state") : I18n.tr("No key set", "artist info API key state")
                 field.echoMode: TextInput.Password
                 field.showPasswordToggle: true
                 field.placeholderText: I18n.tr("API key", "API key field")
@@ -177,7 +180,7 @@ SettingsPage {
             iconName: "groups"
             text: I18n.tr("Similar artists", "setting: ask ListenBrainz for artists similar to those played")
             keywords: "listenbrainz recommendations suggestions"
-            description: I18n.tr("Sends artist names to ListenBrainz and MusicBrainz.", "similar artists setting description")
+            description: root.online ? I18n.tr("Sends artist names to ListenBrainz and MusicBrainz.", "similar artists setting description") : root.onlineFirst
             checked: root.settings.similarArtistsOnline === true
             onToggled: value => SettingsService.setSetting("similarArtistsOnline", value)
         }
@@ -189,7 +192,7 @@ SettingsPage {
             unavailableReason: root.serviceFirst
             iconName: "search"
             text: I18n.tr("YouTube Music in search", "setting: show the online catalog's results in search")
-            description: I18n.tr("Sends search words to YouTube Music.", "online search setting description")
+            description: root.online ? I18n.tr("Sends search words to YouTube Music.", "online search setting description") : root.onlineFirst
             checked: UiConfig.onlineSearchOn
             onToggled: value => UiConfig.setOnlineSearch(value)
         }
@@ -202,7 +205,7 @@ SettingsPage {
             iconName: "new_releases"
             text: I18n.tr("Check for new releases", "setting: look at followed artists' pages once a day")
             keywords: "followed artists albums"
-            description: I18n.tr("Asks YouTube Music about followed artists daily.", "new releases setting description")
+            description: root.online ? I18n.tr("Asks YouTube Music about followed artists daily.", "new releases setting description") : root.onlineFirst
             checked: root.settings.checkNewReleases === true
             onToggled: value => SettingsService.setSetting("checkNewReleases", value)
         }
@@ -231,7 +234,7 @@ SettingsPage {
             page: "scrobble"
             iconName: "podcasts"
             title: I18n.tr("Scrobbling", "scrobbling: feature and settings tab")
-            subtitle: OnlineServices.hasAccount ? I18n.tr("Sends played tracks to ListenBrainz and Last.fm.", "scrobbling switch description") : I18n.tr("Sign in on the Scrobbling page first.", "why a library's scrobbling setting is unavailable")
+            subtitle: !root.online ? root.onlineFirst : OnlineServices.hasAccount ? I18n.tr("Sends played tracks to ListenBrainz and Last.fm.", "scrobbling switch description") : I18n.tr("Sign in on the Scrobbling page first.", "why a library's scrobbling setting is unavailable")
             switchEnabled: OnlineServices.hasAccount
             checked: OnlineServices.scrobbling
             onToggled: value => OnlineServices.setScrobbling(value)
@@ -242,7 +245,7 @@ SettingsPage {
             page: "integrations"
             iconName: "extension"
             title: I18n.tr("Discord Rich Presence", "integrations setting")
-            subtitle: I18n.tr("Shows the playing track on the Discord profile.", "discord presence description")
+            subtitle: root.online ? I18n.tr("Shows the playing track on the Discord profile.", "discord presence description") : root.onlineFirst
             checked: root.settings.discordPresence
             onToggled: value => SettingsService.setSetting("discordPresence", value)
         }

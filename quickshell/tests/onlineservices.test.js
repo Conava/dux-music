@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/OnlineServices.js"), "utf8").replace(".pragma library", "");
-const O = new Function(source + "; return { running, isOff, changes, anyRunning };")();
+const O = new Function(source + "; return { running, isOff, changes, anyRunning, serviceNames };")();
 
 const provider = (id, enabled) => ({ "id": id, "enabled": enabled });
 const state = more => Object.assign({
@@ -45,6 +45,37 @@ function apply(s, c) {
     assert.deepStrictEqual(apply(quiet, on), before);
 }
 
+// off twice keeps what the first time turned off, with what was turned on in between
+{
+    const before = state();
+    const off = O.changes(before, false, null);
+    const between = apply(before, off);
+    between.settings.discordPresence = true;
+    const again = O.changes(between, false, off.memory);
+    const quiet = apply(between, again);
+    assert.strictEqual(O.anyRunning(quiet), false);
+    const on = apply(quiet, O.changes(quiet, true, again.memory));
+    assert.deepStrictEqual(on, apply(before, { "settings": { "discordPresence": true }, "providers": null, "accounts": {} }));
+}
+
+// with nothing remembered, on turns the defaults on: not Discord, and no account
+{
+    const quiet = apply(state(), O.changes(state(), false, null));
+    for (const memory of [null, {}, { "settings": [], "providers": [], "accounts": [] }, { "settings": "all", "providers": 3 }]) {
+        const on = O.changes(quiet, true, memory);
+        assert.deepStrictEqual(Object.keys(on.settings), ["artistInfoOnline", "similarArtistsOnline", "onlineSearch"], JSON.stringify(memory));
+        assert.deepStrictEqual(on.providers, { "lrclib": true, "other": true }, JSON.stringify(memory));
+        assert.deepStrictEqual(on.accounts, {}, JSON.stringify(memory));
+    }
+}
+
+// the names in the artist info description, fanart.tv only with a key
+{
+    const info = hasKey => [{ "name": "MusicBrainz" }, { "name": "Wikidata, Wikipedia and Wikimedia Commons" }, { "name": "fanart.tv", "needsKey": true, "hasKey": hasKey }];
+    assert.deepStrictEqual(O.serviceNames(info(false)), ["MusicBrainz", "Wikidata", "Wikipedia", "Wikimedia Commons"]);
+    assert.deepStrictEqual(O.serviceNames(info(true)).slice(-2), ["Wikimedia Commons", "fanart.tv"]);
+}
+
 // the switch never says off while something still asks: a service turned on elsewhere brings it back
 {
     const before = state();
@@ -59,7 +90,7 @@ function apply(s, c) {
 // a memory from a damaged state file turns on nothing it shouldn't
 {
     const quiet = apply(state(), O.changes(state(), false, null));
-    for (const memory of [{}, { "settings": "all", "providers": 3, "accounts": null }, { "settings": ["gapless", "__proto__"], "providers": ["nope", "server"], "accounts": ["lastfm", "constructor"] }]) {
+    for (const memory of [{ "settings": ["gapless", "__proto__"], "providers": ["nope", "server"], "accounts": ["lastfm", "constructor"] }]) {
         const on = O.changes(quiet, true, memory);
         assert.deepStrictEqual(Object.keys(on.settings), [], JSON.stringify(memory));
         assert.deepStrictEqual(Object.keys(on.accounts), [], JSON.stringify(memory));

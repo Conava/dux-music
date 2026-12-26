@@ -4,8 +4,8 @@ import qs.Services
 import qs.DCommon.Widgets
 import qs.Modules.Settings
 
-// Asks an installation from before the online services' switches once what the setup asks a new one. Nothing is sent
-// to the new services until it closes, whichever way.
+// Asks an installation from before the online services' switches what the setup asks a new one. Nothing is sent to the
+// new services until Done; closed any other way, it comes again at the next start.
 WindowDialog {
     id: root
     objectName: "onlineNotice"
@@ -17,20 +17,19 @@ WindowDialog {
         opened = true
     Component.onCompleted: if (wanted)
         opened = true
-    onAccepted: finish()
-    onRejected: finish()
-
-    function finish() {
-        opened = false;
-        SettingsService.confirmServices();
-    }
+    // Enter is no answer: only Done confirms
+    acceptEnabled: false
+    onRejected: opened = false
 
     OnlineChoices {}
 
     actions: [
         DButton {
             text: I18n.tr("Done", "edit mode finish button")
-            onClicked: root.finish()
+            onClicked: {
+                root.opened = false;
+                SettingsService.confirmServices();
+            }
         }
     ]
 }

@@ -15,6 +15,8 @@ Singleton {
             "scrobble": SettingsService.scrobble
         })
     readonly property var running: Online.running(state)
+    readonly property bool any: Online.anyRunning(state)
+    // turned off by the switch, which greys the single ones out
     readonly property bool off: Online.isOff(state, SettingsData.servicesBefore.all ?? null)
     readonly property bool lyrics: running.providers.length > 0
     readonly property bool scrobbling: running.accounts.length > 0
