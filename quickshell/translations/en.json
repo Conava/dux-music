@@ -776,7 +776,7 @@
   {
     "term": "Add library",
     "context": "Add library",
-    "reference": "Modules/BrowseList.qml:722, Modules/HomePage.qml:313, Modules/Settings/LibrariesSettings.qml:172, Modules/Settings/LibraryDialog.qml:292",
+    "reference": "Modules/BrowseList.qml:722, Modules/HomePage.qml:313, Modules/Settings/LibrariesSettings.qml:174, Modules/Settings/LibraryDialog.qml:292",
     "comment": "libraries settings primary action"
   },
   {

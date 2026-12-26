@@ -433,12 +433,14 @@ func (p *Player) finishLoad(ctx context.Context, l *load, it Item, st Stream, er
 		p.loadInstead(ctx, l)
 		return
 	} else if h, ok := p.cfg.Resolver.(StreamHolder); ok && h.StreamFailed(it.Track.Ref(), err) {
-		// Its own service is held from now on, and a copy stands in.
-		if p.standsIn(it) {
+		// Its own service is held from now on. Without a copy to open, goPast has
+		// tried what is left, and loading again would only repeat that.
+		noCopy := errors.Is(err, ErrNoCopy)
+		if !noCopy && p.standsIn(it) {
 			p.loadInstead(ctx, l)
 			return
 		}
-		if l.goesOn && !p.stopsAtEnd() && p.queue.PassHeld() {
+		if !noCopy && l.goesOn && !p.stopsAtEnd() && p.queue.PassHeld() {
 			p.tellHeld(it, err)
 			p.loadInstead(ctx, l)
 			return

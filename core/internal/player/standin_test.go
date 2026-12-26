@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -24,16 +25,28 @@ type offlineService struct {
 	// unreached: the broken copy may work later, so it still stands in.
 	unreached bool
 	failed    *atomic.Bool
+	lookups   *atomic.Int32
 }
 
-func (r offlineService) Stream(_ context.Context, ref source.Ref) (Stream, error) {
+// A failed lookup holds the service.
+func (offlineService) StreamFailed(source.Ref, error) bool { return true }
+func (offlineService) StreamWorked(source.Ref) bool        { return false }
+func (offlineService) Held(ref source.Ref) bool            { return ref.Library == "yt" }
+func (offlineService) Stamp() uint64                       { return 0 }
+
+func (r offlineService) Stream(ctx context.Context, ref source.Ref) (Stream, error) {
+	// A runaway retry stops here, so the test can fail instead of spinning.
+	if r.lookups != nil && r.lookups.Add(1) > 50 {
+		<-ctx.Done()
+		return Stream{}, ctx.Err()
+	}
 	switch {
 	case ref.Library != "yt":
 		return Stream{URL: r.file}, nil
-	case ref.ID == "has" && !r.broken && !r.unreached:
+	case strings.HasPrefix(ref.ID, "has") && !r.broken && !r.unreached:
 		return Stream{URL: r.file, Copy: &diskCopy}, nil
 	}
-	if ref.ID == "has" && r.unreached {
+	if strings.HasPrefix(ref.ID, "has") && r.unreached {
 		return Stream{}, ErrNoCopy
 	}
 	// The copy doesn't open and the service is out of reach.
@@ -44,7 +57,7 @@ func (r offlineService) Stream(_ context.Context, ref source.Ref) (Stream, error
 func (offlineService) Skip(ref source.Ref) bool  { return ref.Library == "yt" }
 func (offlineService) Failed(source.Ref, func()) {}
 func (r offlineService) StandsIn(t source.Track) bool {
-	return t.ID == "has" && !r.failed.Load()
+	return strings.HasPrefix(t.ID, "has") && !r.failed.Load()
 }
 
 func TestCopyStandsInWhileItsLibraryCantPlay(t *testing.T) {
@@ -66,7 +79,7 @@ func TestCopyStandsInWhileItsLibraryCantPlay(t *testing.T) {
 				dir := t.TempDir()
 				file := filepath.Join(dir, "song.wav")
 				writeWAV(t, file, 60)
-				res := offlineService{file, tt.broken, tt.unreached, new(atomic.Bool)}
+				res := offlineService{file, tt.broken, tt.unreached, new(atomic.Bool), nil}
 				p := New(Config{Backend: BackendBuiltin, Socket: filepath.Join(dir, "s"), Resolver: res, Publish: func(string, any) {}})
 				ctx, cancel := context.WithCancel(context.Background())
 				t.Cleanup(cancel)
@@ -81,6 +94,36 @@ func TestCopyStandsInWhileItsLibraryCantPlay(t *testing.T) {
 						return err == nil && st.State == StatePlaying && !st.Loading && st.Track.ID == id
 					}, testenv.Wait, 20*time.Millisecond, id)
 				}
+			})
+		})
+	}
+}
+
+// With the network off no copy can be reached either: every song is tried once
+// and playback stops.
+func TestUnreachableCopiesAreTriedOnce(t *testing.T) {
+	for name, ids := range map[string][]string{"one song": {"has"}, "a repeating queue": {"has", "has2", "has3"}} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				useNull(t)
+				res := offlineService{unreached: true, failed: new(atomic.Bool), lookups: new(atomic.Int32)}
+				p := New(Config{Backend: BackendBuiltin, Socket: filepath.Join(t.TempDir(), "s"), Resolver: res, Publish: func(string, any) {}})
+				p.queue.SetRepeat(RepeatAll)
+				ctx, cancel := context.WithCancel(context.Background())
+				t.Cleanup(cancel)
+				run(t, ctx, p)
+				tracks := make([]source.Track, len(ids))
+				for i, id := range ids {
+					tracks[i] = source.Track{Library: "yt", ID: id}
+				}
+				_ = p.Play(ctx, tracks, 0, Origin{Kind: "tracks"})
+				time.Sleep(time.Second)
+				// One each, and one looked up ahead.
+				assert.LessOrEqual(t, int(res.lookups.Load()), len(ids)+1)
+				st, err := p.Status(ctx)
+				require.NoError(t, err)
+				assert.False(t, st.Loading)
+				assert.Equal(t, StateStopped, st.State)
 			})
 		})
 	}
