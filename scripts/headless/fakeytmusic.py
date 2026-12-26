@@ -1499,6 +1499,8 @@ class Handler(BaseHTTPRequestHandler):
         q = parse_qs(url.query)
         with lock:
             calls["media"] = calls.get("media", 0) + 1
+            song = "media:" + q.get("id", [""])[0]
+            calls[song] = calls.get(song, 0) + 1
         if self.headers.get("Range"):
             with lock:
                 calls["mediaRangeHeader"] = calls.get("mediaRangeHeader", 0) + 1
@@ -1540,6 +1542,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.label(body)
         with lock:
             calls[name] = calls.get(name, 0) + 1
+            if name == "player":
+                song = "player:" + str(body.get("videoId", ""))
+                calls[song] = calls.get(song, 0) + 1
             reply, status = self.answer(name, body)
         if name == "browse":
             hold(wanted, HOLDREAD, held_reads)

@@ -6,7 +6,6 @@ The goals for Dux Music. If one of them appeals to you, you are welcome to build
 - **Better lyrics.** More accurate timing, translations and an editor.
 - **More sources.** Internet radio, podcasts and more media servers.
 - **A smarter library.** Smart playlists, folder browsing and albums that span several libraries.
-- **Playlist import.** Bring playlists along from other streaming services.
 - **Remote control.** Control the player from a phone or browser.
-- **At home on the desktop.** A mini player and notifications.
+- **At home on the desktop.** Notifications.
 - **Easy to install.** Available on Flathub.
