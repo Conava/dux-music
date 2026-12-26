@@ -71,6 +71,7 @@ Dux Music is a music player for Linux in the look and feel of [Dux Shell](https:
 - **Bring playlists along.** Import a Spotify account export or a CSV list, check the uncertain matches, and sort playlists into folders.
 - **Backup.** Settings, libraries, playlists, favorites and history go into one file, by hand or on a schedule, and come back whole or in parts, with undo. Logins stay out.
 - **Connected.** Chromecast, DLNA and Sonos, ListenBrainz and Last.fm scrobbling, hearts to ListenBrainz, Discord Rich Presence, MPRIS, an HTTP or SOCKS5 proxy and a `dmusic` command for every action.
+- **English and German,** following the system language or chosen in Settings > General.
 
 The [full feature list](docs/FEATURES.md) has the details, the keyboard shortcuts and the text template syntax.
 

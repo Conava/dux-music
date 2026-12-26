@@ -35,6 +35,7 @@ var entries = [
     {"page": "downloads", "title": ["Download automatically", "downloads settings section: rules that download tracks to folders"], "keywords": "add rule save"},
     {"page": "downloads", "title": ["Remove all cached tracks", "offline action for one library"], "text": [["Rules and downloaded files stay.", "offline clear action description"], ["Remove", "button that removes an item"]]},
     {"page": "downloads", "title": ["Cache again", "button that lets rules cache an excluded track again"]},
+    {"page": "general", "title": ["Language", "general setting: the language of the app"], "text": [["System default", "language option: follow the system's language"]], "keywords": "locale translation deutsch german"},
     {"page": "general", "title": ["Background", "general settings section label"]},
     {"page": "general", "title": ["Keep running in the background", "general setting"], "section": ["Background", "general settings section label"], "text": [["Playback continues after the window is closed.", "general setting description"]], "keywords": "close quit daemon"},
     {"page": "general", "title": ["Start at login", "general setting"], "section": ["Background", "general settings section label"], "text": [["Starts without a window.", "general setting description"]], "keywords": "autostart boot"},

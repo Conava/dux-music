@@ -20,6 +20,16 @@ SettingsPage {
     // the file read for an import, waiting for the confirm dialog
     property string pendingLayout: ""
 
+    readonly property var languages: Object.keys(I18n.presentLocales).sort()
+
+    // each language by its own name, so it can be found from any other
+    function languageName(code) {
+        if (code === "en")
+            return "English";
+        const name = Qt.locale(code).nativeLanguageName;
+        return name.charAt(0).toUpperCase() + name.slice(1);
+    }
+
     function setStatus(text, error) {
         layoutStatus = text;
         layoutStatusError = error;
@@ -34,6 +44,35 @@ SettingsPage {
     function exportLayout(path) {
         exportFile.path = path;
         exportFile.setText(UiConfig.exportLayout());
+    }
+
+    SettingsCard {
+        SettingsRow {
+            title: I18n.tr("Language", "general setting: the language of the app")
+            keywords: "locale translation deutsch german"
+
+            DDropdown {
+                id: languageDropdown
+                objectName: "language"
+                anchors.verticalCenter: parent?.verticalCenter
+                dropdownWidth: SettingsMetrics.dropdownWidth
+                options: [I18n.tr("System default", "language option: follow the system's language")].concat(root.languages.map(code => root.languageName(code)))
+                optionValues: ["system"].concat(root.languages)
+                Accessible.name: I18n.tr("Language", "general setting: the language of the app")
+                onValueChanged: value => SettingsData.language = value === "system" ? "" : value
+            }
+
+            Binding {
+                target: languageDropdown
+                property: "currentValue"
+                value: {
+                    const chosen = SettingsData.language;
+                    if (chosen === "")
+                        return "system";
+                    return root.languages.includes(chosen) ? chosen : chosen.split(/[_-]/)[0];
+                }
+            }
+        }
     }
 
     SettingsCard {

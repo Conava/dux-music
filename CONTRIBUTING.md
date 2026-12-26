@@ -61,6 +61,7 @@ Other targets (`make help` lists them all):
 - UI text is short and in sentence case: "Download on metered connections", not "Download On Metered Connections". Leave out descriptions the label already says, and don't address the user as "you".
 - Go code builds without cgo, and new dependencies must not be GPL-3. Passwords and sign-in tokens go in the keyring, never in settings or logs.
 - User-facing text goes through `I18n.tr()`. Run `make i18n-extract` when you add or change strings; never edit the translation files by hand.
+- Translations come in as POEditor key-value exports: `make i18n-import LANG=de FILE=export.json` checks one and writes the language file, and `make i18n-status` lists what is missing. See [the translations README](quickshell/translations/README.md).
 - Keep the docs current: a change to features, requirements, commands, settings or online services updates the README and any other affected docs in the same PR.
 - Commit messages are [Conventional Commits](https://www.conventionalcommits.org): `kind(area): what and why`, for example `fix(player): keep the position when the queue is reordered, so the song doesn't start over`. A breaking change gets a `!` after the area and a `BREAKING CHANGE:` footer.
 - Once a branch is pushed, add commits instead of force-pushing, and merge `master` into it instead of rebasing.

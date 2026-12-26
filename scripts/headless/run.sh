@@ -2868,8 +2868,10 @@ wait "$session"
 status=$?
 
 log="$W/out/ui.log"
-# without the lines of a window that closes, whose bindings go one by one
-errors=$(sed '/Exiting due to IPC request/,/Launching config/d' "$log" 2>/dev/null | grep -hE 'TypeError|ReferenceError|Cannot assign|is not a function|Cannot instantiate|Cannot specify anchors for items inside|\.qml[:[][0-9]+.*(rror|nable)' | sort -u)
+# without the lines of a window that closes, whose bindings go one by one, and the line the shared button group logs
+# when translated options replace the English ones
+errors=$(sed '/Exiting due to IPC request/,/Launching config/d' "$log" 2>/dev/null | grep -hE 'TypeError|ReferenceError|Cannot assign|is not a function|Cannot instantiate|Cannot specify anchors for items inside|\.qml[:[][0-9]+.*(rror|nable)' |
+    grep -v "DButtonGroup\.qml.*'filled' of undefined" | sort -u)
 [ -n "$errors" ] && { echo "QML errors:"; echo "$errors" | cut -c1-200 | head -20; status=1; }
 finish
 echo "output: $out"

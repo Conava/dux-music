@@ -187,6 +187,9 @@ Singleton {
         const ctx = context || term;
         if (table[ctx] && table[ctx][term])
             return table[ctx][term];
+        // the app's catalogs file each term under itself: no need to search every context
+        if (table[term] && table[term][term])
+            return table[term][term];
         for (const c in table) {
             if (table[c] && table[c][term])
                 return table[c][term];

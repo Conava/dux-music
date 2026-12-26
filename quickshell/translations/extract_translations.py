@@ -6,6 +6,14 @@ from pathlib import Path
 from collections import defaultdict
 
 
+# shared widgets the app shows whose texts dux-qml-common doesn't translate yet
+SHARED_UNTRANSLATED = [
+    'DCommon/Settings/SettingsWindowLayoutPicker.qml',
+    'DCommon/Settings/SettingsWindowModeRow.qml',
+    'DCommon/Widgets/DWindowHandle.qml',
+]
+
+
 def decode_string_literal(content, quote):
     try:
         return ast.literal_eval(f"{quote}{content}{quote}")
@@ -40,7 +48,8 @@ def extract_qstr_strings(root_dir):
 
     # DCommon terms are owned by the dux-qml-common repo (synced through
     # the DMS POEditor project); rglob not following the symlink is load-bearing.
-    for qml_file in sorted(Path(root_dir).rglob('*.qml')):
+    qml_files = sorted(Path(root_dir).rglob('*.qml')) + [Path(root_dir) / name for name in SHARED_UNTRANSLATED]
+    for qml_file in qml_files:
         relative_path = qml_file.relative_to(root_dir)
 
         with open(qml_file, 'r', encoding='utf-8') as f:

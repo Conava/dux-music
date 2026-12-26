@@ -7,6 +7,7 @@ ICON_ID=dev.duxlabs.music
 CORE_DIR=core
 BUILD_DIR=$(CORE_DIR)/bin
 SHELL_DIR=quickshell
+I18N=PYTHONDONTWRITEBYTECODE=1 python3 $(SHELL_DIR)/scripts/i18n.py
 ASSETS_DIR=assets
 QMLFORMAT ?= /usr/lib/qt6/bin/qmlformat
 # find doesn't follow the DCommon symlink, so the submodule is left out
@@ -30,8 +31,8 @@ LICENSES=$(BUILD_DIR)/THIRD_PARTY_LICENSES
 # The lock of the builds in core/: the license script reads the tree they replace.
 FLOCK := $(if $(shell command -v flock 2>/dev/null),flock $(BUILD_DIR)/.lock)
 
-.PHONY: all build dev run run-builtin run-default run-setup headless headless-quick headless-all headless-affected deps clean check check-go check-qml test test-go test-qml test-race test-stress lint lint-go lint-qml lint-qml-format lint-settings-index lint-headless-rows fmt install uninstall quit \
-	dist flatpak update-common update-qtruntime i18n-extract settings-index help
+.PHONY: all build dev run run-builtin run-default run-setup headless headless-quick headless-all headless-affected deps clean check check-go check-qml test test-go test-qml test-race test-stress lint lint-go lint-qml lint-qml-format lint-settings-index lint-headless-rows lint-i18n fmt install uninstall quit \
+	dist flatpak update-common update-qtruntime i18n-extract i18n-import i18n-status settings-index help
 
 all: build
 
@@ -105,7 +106,7 @@ check-go:
 	@$(MAKE) --no-print-directory test-race
 	@$(MAKE) --no-print-directory build
 
-check-qml: lint-qml lint-qml-format lint-settings-index lint-headless-rows test-qml
+check-qml: lint-qml lint-qml-format lint-settings-index lint-headless-rows lint-i18n test-qml
 
 test: test-go test-qml
 
@@ -123,7 +124,7 @@ test-race:
 test-stress:
 	@$(MAKE) -C $(CORE_DIR) test-stress
 
-lint: lint-go lint-qml lint-qml-format lint-settings-index lint-headless-rows
+lint: lint-go lint-qml lint-qml-format lint-settings-index lint-headless-rows lint-i18n
 
 lint-go:
 	@$(MAKE) -C $(CORE_DIR) lint
@@ -218,6 +219,18 @@ settings-index:
 i18n-extract:
 	@python3 $(SHELL_DIR)/translations/extract_translations.py
 
+# Writes translations/poexports/$(LANG).json from a POEditor key-value export; FILE may name several parts.
+i18n-import:
+	@test "$(origin LANG)" = "command line" -a -n "$(FILE)" || { echo "usage: make i18n-import LANG=de FILE=export.json"; exit 2; }
+	@$(I18N) import "$(LANG)" $(FILE)
+
+i18n-status:
+	@$(I18N) status
+
+lint-i18n:
+	@PYTHONDONTWRITEBYTECODE=1 python3 $(SHELL_DIR)/scripts/test_i18n.py -q
+	@$(I18N) check
+
 help:
 	@echo "Build and install (PREFIX=$(PREFIX), DESTDIR= to stage):"
 	@echo "  make                Build $(BUILD_DIR)/$(BINARY_NAME) with the UI embedded; VERSION= overrides git describe"
@@ -233,7 +246,7 @@ help:
 	@echo "  run-builtin         Same, playing with the built-in player instead of mpv"
 	@echo "  quit                Stop the running player"
 	@echo "  check               lint, test, test-race and build, as CI runs them"
-	@echo "  lint                lint-go, lint-qml, lint-qml-format and lint-settings-index"
+	@echo "  lint                Go, qmllint, qmlformat, the settings index and the translations"
 	@echo "  test                test-go and test-qml; TESTFLAGS=-shuffle=on passes flags to go test"
 	@echo "  test-race           The Go tests under the race detector (needs gcc)"
 	@echo "  test-stress         The Go tests COUNT times (default 20), each in a new order"
@@ -244,6 +257,8 @@ help:
 	@echo "  headless-all        Every scenario, JOBS= at a time (default 4), before a release or large merge"
 	@echo "  settings-index      Regenerate the settings search index"
 	@echo "  i18n-extract        Regenerate translations/en.json from the I18n.tr() calls"
+	@echo "  i18n-import         Write a language from an export: LANG=de FILE=export.json"
+	@echo "  i18n-status         List the missing texts per language"
 	@echo "  update-common       Bump the dux-qml-common submodule"
 	@echo "  update-qtruntime    Bump the dux-qt-runtime submodule"
 	@echo "  dist                Release tarballs and checksums in dist/; VERSION= required"

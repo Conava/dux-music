@@ -1883,6 +1883,13 @@
     "comment": ""
   },
   {
+    "term": "Buttons share the title row",
+    "translation": "",
+    "context": "window layout description",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "By Marlon Kranz",
     "translation": "",
     "context": "about page author row",
@@ -2410,7 +2417,7 @@
   {
     "term": "Close",
     "translation": "",
-    "context": "close button | dialog dismiss button",
+    "context": "close button | dialog dismiss button | window handle menu item that closes the window",
     "reference": "",
     "comment": ""
   },
@@ -4916,7 +4923,7 @@
   {
     "term": "Handle",
     "translation": "",
-    "context": "now playing setting: the shape of the seekbar's handle",
+    "context": "now playing setting: the shape of the seekbar's handle | window layout: a thin drag handle replaces the title row",
     "reference": "",
     "comment": ""
   },
@@ -4972,7 +4979,7 @@
   {
     "term": "Hidden",
     "translation": "",
-    "context": "element in an editor, hidden but kept in its place | home shelf in edit mode: not shown on Home",
+    "context": "element in an editor, hidden but kept in its place | home shelf in edit mode: not shown on Home | window layout: no title area at all",
     "reference": "",
     "comment": ""
   },
@@ -5222,6 +5229,13 @@
     "comment": ""
   },
   {
+    "term": "Inline",
+    "translation": "",
+    "context": "settings location option showing settings inside the app window",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Insert field",
     "translation": "",
     "context": "template field: menu of track fields",
@@ -5273,7 +5287,7 @@
   {
     "term": "Integrated",
     "translation": "",
-    "context": "full view controls option: a bar flush with the view",
+    "context": "full view controls option: a bar flush with the view | window layout: window buttons sit in the top row",
     "reference": "",
     "comment": ""
   },
@@ -5390,6 +5404,13 @@
     "comment": ""
   },
   {
+    "term": "Language",
+    "translation": "",
+    "context": "general setting: the language of the app",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Large",
     "translation": "",
     "context": "size option",
@@ -5441,7 +5462,7 @@
   {
     "term": "Layout",
     "translation": "",
-    "context": "appearance settings section label | element picker group: spacer and divider | general setting: every customization as one file | page options section | view options section",
+    "context": "appearance settings section label | element picker group: spacer and divider | general setting: every customization as one file | noun, settings section title for arrangement options | page options section | view options section",
     "reference": "",
     "comment": ""
   },
@@ -5883,6 +5904,13 @@
     "term": "Matching %1 of %2 songs",
     "translation": "",
     "context": "import progress, both are counts",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Maximize",
+    "translation": "",
+    "context": "window handle menu item",
     "reference": "",
     "comment": ""
   },
@@ -6566,6 +6594,13 @@
     "comment": ""
   },
   {
+    "term": "No title area, close with Esc",
+    "translation": "",
+    "context": "window layout description",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "No tracks",
     "translation": "",
     "context": "browse page empty state",
@@ -7080,6 +7115,13 @@
     "term": "Open playlist",
     "translation": "",
     "context": "search popup, what Enter does with a pasted playlist link",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Open settings in",
+    "translation": "",
+    "context": "setting label choosing whether settings open inside the app window or in their own window",
     "reference": "",
     "comment": ""
   },
@@ -8563,7 +8605,7 @@
   {
     "term": "Restore",
     "translation": "",
-    "context": "restore confirm button",
+    "context": "restore confirm button | window handle menu item",
     "reference": "",
     "comment": ""
   },
@@ -9061,6 +9103,13 @@
     "term": "Sent automatically when the connection is restored.",
     "translation": "",
     "context": "scrobbling queue state description",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Separate window",
+    "translation": "",
+    "context": "settings location option opening settings in their own window",
     "reference": "",
     "comment": ""
   },
@@ -10019,7 +10068,7 @@
   {
     "term": "System default",
     "translation": "",
-    "context": "playback device name",
+    "context": "language option: follow the system's language | playback device name",
     "reference": "",
     "comment": ""
   },
@@ -10454,6 +10503,13 @@
     "term": "Theme: %1",
     "translation": "",
     "context": "loaded custom theme name",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Thin drag handle, right-click for actions",
+    "translation": "",
+    "context": "window layout description",
     "reference": "",
     "comment": ""
   },
@@ -11242,6 +11298,13 @@
     "comment": ""
   },
   {
+    "term": "Window handle",
+    "translation": "",
+    "context": "accessible name of the bar that moves the window and opens its menu",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Window layout",
     "translation": "",
     "context": "appearance setting for how the window's top is drawn",
@@ -11420,6 +11483,13 @@
     "term": "https://music.example.net",
     "translation": "",
     "context": "example server address in the add server dialog",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "inline popout separate window",
+    "translation": "",
+    "context": "settings search keywords, space separated, add synonyms in your language",
     "reference": "",
     "comment": ""
   },

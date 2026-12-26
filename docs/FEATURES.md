@@ -132,6 +132,7 @@ mpv 0.38 or newer is recommended. Without it a built-in player plays FLAC, MP3, 
 
 ## Look and layout
 
+- Language in Settings > General: System default, English or German. Texts, dates and numbers change at once, without a restart. The tray menu and the command line stay English.
 - The player has arrangeable elements, also in lines above and below the seekbar.
 - The mini player is a small window in place of the main one: the cover, title and artist, the seekbar, play, previous and next, shuffle, favorite and Add to playlist, with lyrics or the queue over the cover. It opens from the window header, with Ctrl+M or `dmusic mini`; its button, Ctrl+M or `dmusic show` bring the main window back where it was. Closing it is like closing the window. It can be resized from 340 x 536 up and keeps its size. On Hyprland with Dux Shell, the Open floating window rule also pins it on top of every workspace; Hyprland without Dux Shell and Mango have the rule to copy in Settings, niri can't pin a window.
 - Player look in Settings > Now playing: Floating (the default) or Card. Floating is one round pill at the bottom that fills up as the track plays. Its row is fixed: the cover, the title with its heart, then ⋮, shuffle, previous, a larger play and next at the end. When the title runs short, shuffle and then the heart move into ⋮. The ⋮ also holds repeat, go to artist and album, add to playlist, the sleep timer, playback speed, the device and details. A click outside its buttons opens the full view. Lyrics and queue beside the pages are cards.
