@@ -82,9 +82,29 @@ function shelfOf(list, id) {
     return list.find(s => s.id === id) ?? null;
 }
 
-// a name as the daemon tells artists apart (foldName in core/internal/recommend)
+// NameKey of core/internal/source, whose testdata/names.json holds both to it. Qt's JS engine has no \p{…}, so the
+// format characters (Cf) and dashes (Pd) are listed.
+const unseen = /[\u00ad\u0600-\u0605\u061c\u06dd\u070f\u0890\u0891\u08e2\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb'`\u2018\u2019\u201b\u02bc\u2032]|\ud804[\udcbd\udccd]|\ud80d[\udc30-\udc3f]|\ud82f[\udca0-\udca3]|\ud834[\udd73-\udd7a]|\udb40[\udc01\udc20-\udc7f]/g;
+const dashes = /[\u058a\u05be\u1400\u1806\u2010-\u2015\u2212\u2e17\u2e1a\u2e3a\u2e3b\u2e40\u2e5d\u301c\u3030\u30a0\ufe31\ufe32\ufe58\ufe63\uff0d]|\ud803\udead/g;
+const titles = ["dr", "mr", "mrs", "ms", "st", "jr", "sr"];
+
+function undotted(word) {
+    const stem = word.slice(0, -1);
+    if (!word.endsWith(".") || stem.endsWith("."))
+        return word;
+    // one letter, told from a sign by having a capital ("SS" isn't one)
+    const capital = stem.toUpperCase();
+    return stem.includes(".") || stem.length === 1 && capital !== stem && capital.length === 1 || titles.indexOf(stem) >= 0 ? stem : word;
+}
+
 function nameKey(name) {
-    return Catalog.fold(String(name).replace(/\u00b4/g, "'")).replace(/[\u00ad\u200b-\u200f\u2060\ufeff'`\u2018\u2019\u201b\u02bc\u2032]/g, "").replace(/[\u2010-\u2015\u2212]/g, "-").replace(/([a-z\u00df-\u024f])\./g, "$1").replace(/\s+/g, " ").trim();
+    const text = String(name).replace(/\u00b4/g, "'").normalize("NFKD");
+    // Go's white space; \s would take U+FEFF with it
+    const words = s => s.split(/[\t-\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/).filter(w => w !== "");
+    // an accent of a Latin letter goes; on others it makes another letter
+    const bare = text.replace(unseen, "").replace(dashes, "-").replace(/([\u0000-\u02ff])[\u0300-\u036f]+/g, "$1").replace(/^[\u0300-\u036f]+/, "");
+    const kept = words(bare.toLowerCase().replace(/ς/g, "σ"));
+    return kept.length > 0 ? kept.map(undotted).join(" ") : words(text.toLowerCase()).join(" ");
 }
 
 // {key: true} of the hidden artists for hides(); one artist has another id in each library, so names count too

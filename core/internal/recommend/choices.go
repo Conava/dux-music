@@ -33,33 +33,39 @@ func (s *Service) load(ctx context.Context, h *history.Store) error {
 	if loaded {
 		return nil
 	}
+	// No choice may be made between the read and the rows rekey writes back.
+	s.choosing.Lock()
+	defer s.choosing.Unlock()
+	s.mu.Lock()
+	loaded = s.loaded
+	s.mu.Unlock()
+	if loaded {
+		return nil
+	}
 	all, err := h.ArtistChoices(ctx)
 	if err != nil {
 		return err
 	}
-	if all, err = rekey(ctx, h, all); err != nil {
-		return err
-	}
+	all = rekey(ctx, h, all)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.loaded {
-		s.loaded = true
-		for _, c := range all {
-			s.choices[c.Key] = c
-		}
+	s.loaded = true
+	for _, c := range all {
+		s.choices[c.Key] = c
 	}
 	return nil
 }
 
 // rekey stores the choices whose name now folds to another key under that
-// one, and makes one of those that meet there.
-func rekey(ctx context.Context, h *history.Store, all []history.ArtistChoice) ([]history.ArtistChoice, error) {
+// one, and makes one of those that meet there. A failed write leaves the rows
+// for the next start; the choices hold in this run either way.
+func rekey(ctx context.Context, h *history.Store, all []history.ArtistChoice) []history.ArtistChoice {
 	byKey := map[string]history.ArtistChoice{}
-	var old []history.ArtistChoice
+	var old []string
 	changed := map[string]bool{}
 	for _, c := range all {
 		if key := ArtistKey("", "", c.Artist); key != "" && key != c.Key {
-			old = append(old, history.ArtistChoice{Key: c.Key})
+			old = append(old, c.Key)
 			c.Key, changed[key] = key, true
 		}
 		if was, ok := byKey[c.Key]; ok {
@@ -68,19 +74,28 @@ func rekey(ctx context.Context, h *history.Store, all []history.ArtistChoice) ([
 		}
 		byKey[c.Key] = c
 	}
-	// The new row first: a stop in between must not lose a choice.
-	for key := range changed {
-		if err := h.ChooseArtist(ctx, byKey[key]); err != nil {
-			return nil, err
+	write := func() error {
+		// The new row first: a stop in between must not lose a choice.
+		for key := range changed {
+			if err := h.ChooseArtist(ctx, byKey[key]); err != nil {
+				return err
+			}
 		}
-	}
-	// A choice with no times is deleted.
-	for _, c := range old {
-		if err := h.ChooseArtist(ctx, c); err != nil {
-			return nil, err
+		for _, key := range old {
+			if _, kept := byKey[key]; kept {
+				continue
+			}
+			// A choice with no times is deleted.
+			if err := h.ChooseArtist(ctx, history.ArtistChoice{Key: key}); err != nil {
+				return err
+			}
 		}
+		return nil
 	}
-	return slices.Collect(maps.Values(byKey)), nil
+	if err := write(); err != nil {
+		log.Warnf("recommendations: storing the choices under their new names: %v", err)
+	}
+	return slices.Collect(maps.Values(byKey))
 }
 
 // barred are the hidden artists, and for the rest of the day those the user

@@ -130,6 +130,7 @@ type listener struct {
 	t     testing.TB
 	shop  *shop
 	store *history.Store
+	path  string
 	svc   *Service
 	now   atomic.Int64
 	seq   uint64
@@ -139,7 +140,8 @@ type listener struct {
 func newListener(t testing.TB, artists int, online Online) *listener {
 	l := &listener{t: t, shop: newShop(artists)}
 	l.now.Store(noon.Unix())
-	store, err := history.OpenAt(t.Context(), filepath.Join(t.TempDir(), "history.db"), l.clock)
+	l.path = filepath.Join(t.TempDir(), "history.db")
+	store, err := history.OpenAt(t.Context(), l.path, l.clock)
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	l.store = store

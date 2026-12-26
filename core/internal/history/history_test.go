@@ -307,14 +307,29 @@ func TestStats(t *testing.T) {
 		st, err := s.Stats(ctx, 1)
 		require.NoError(t, err)
 		assert.Equal(t, 6, st.Plays)
-		assert.Equal(t, 4, st.Artists, "x of l, x of m, a name in any case, y")
-		require.Len(t, st.TopArtists, 4)
-		assert.Equal(t, 2, st.TopArtists[0].Count)
-		assert.Equal(t, "NAME", st.TopArtists[0].Artist.Name, "ties go to the latest play")
+		assert.Equal(t, 3, st.Artists, "x of both libraries, a name in any case, y")
+		require.Len(t, st.TopArtists, 3)
+		assert.Equal(t, 3, st.TopArtists[0].Count)
+		assert.Equal(t, "Ex", st.TopArtists[0].Artist.Name)
+		assert.Equal(t, "m", st.TopArtists[0].Artist.Library, "the latest play's")
 		assert.Equal(t, 2, st.TopArtists[1].Count)
-		assert.Equal(t, "l", st.TopArtists[1].Artist.Library)
+		assert.Equal(t, "NAME", st.TopArtists[1].Artist.Name)
 		assert.Equal(t, []GenreCount{{"rock", 2}, {"Folk", 1}, {"Jazz", 1}}, st.Genres)
 		assert.Equal(t, 1, st.OtherGenres, "Pop is the fourth genre")
+	})
+
+	t.Run("an artist spelled two ways shows once with all plays", func(t *testing.T) {
+		s, now := newStore(t)
+		for i, name := range []string{"D-Block & S-te-Fan", "D\u2010Block & S\u2010te\u2010Fan", "Mia", "M.I.A."} {
+			require.NoError(t, s.Add(ctx, source.Track{Library: "l", ID: name, ArtistID: name, Artist: name}, now.Add(time.Duration(i-9)*time.Minute)))
+		}
+		require.NoError(t, s.Add(ctx, source.Track{Library: "m", ID: "bare", Artist: "Mia"}, now))
+		st, err := s.Stats(ctx, 1)
+		require.NoError(t, err)
+		assert.Equal(t, 3, st.Artists)
+		require.Len(t, st.TopArtists, 3)
+		assert.Equal(t, []int{2, 2, 1}, []int{st.TopArtists[0].Count, st.TopArtists[1].Count, st.TopArtists[2].Count})
+		assert.Equal(t, &Artist{Library: "l", ID: "Mia", Name: "Mia"}, st.TopArtists[0].Artist, "a later credit without an id keeps the one with it")
 	})
 
 	t.Run("a play counts for each of its genres", func(t *testing.T) {

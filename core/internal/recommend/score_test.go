@@ -1,7 +1,9 @@
 package recommend
 
 import (
+	"database/sql"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -30,6 +32,14 @@ func TestOneArtistHoweverALibrarySpellsThem(t *testing.T) {
 		"a leading article":         {"The Band", "Band", false},
 		"only punctuation":          {"...", "''", false},
 		"a number with a dot":       {".38 Special", "38 Special", false},
+		"initials and a word":       {"M.I.A.", "Mia", false},
+		"a dot inside a name":       {"will.i.am", "William", false},
+		"two initials":              {"T.I.", "Ti", false},
+		"initials without the last": {"N.E.R.D", "Nerd", false},
+		"initials with or without":  {"M.I.A.", "M.I.A", true},
+		"a dot that is the name":    {"fun.", "Fun", false},
+		"a Japanese voiced mark":    {"\u30d0\u30ab", "\u30cf\u30ab", false},
+		"a Cyrillic short i":        {"\u0419\u043e\u0434", "\u0418\u043e\u0434", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			a, b := ArtistKey("l", "1", c.a), ArtistKey("m", "2", c.b)
@@ -94,6 +104,56 @@ func TestALikedSongCountsOnce(t *testing.T) {
 	assert.Greater(t, tasteIn(func(l *diary) { like(l, "l", "Don't Stop"); like(l, "m", "Go") }), one, "two songs")
 }
 
+func TestSongsThatDifferInAVoicedMarkAreTwo(t *testing.T) {
+	liked := func(titles ...string) float64 {
+		return tasteIn(func(l *diary) {
+			for _, title := range titles {
+				l.Favorites.Tracks = append(l.Favorites.Tracks, source.Track{Library: "l", ID: title, Title: title, Artist: "a"})
+			}
+		})
+	}
+	assert.Greater(t, liked("\u30d0\u30ab", "\u30cf\u30ab"), liked("\u30d0\u30ab"))
+}
+
+func TestAFavoriteAlbumAndARatingCountOnce(t *testing.T) {
+	album := func(libraries ...string) float64 {
+		return tasteIn(func(l *diary) {
+			for _, lib := range libraries {
+				l.Favorites.Albums = append(l.Favorites.Albums, source.Album{Library: lib, ID: lib, Name: "First", Artist: "a"})
+			}
+		})
+	}
+	assert.Greater(t, album("l"), 0.0)
+	assert.InDelta(t, album("l"), album("l", "m"), 1e-9, "a favorite album")
+
+	copies := func(what string, libraries ...string) float64 {
+		return tasteIn(func(l *diary) {
+			for _, lib := range []string{"l", "m"} {
+				c := song("a", 1)
+				c.Library = lib
+				l.hear(c, noon, 200, history.Heard{})
+				if slices.Contains(libraries, lib) {
+					l.react(c, noon, what, 5)
+				}
+			}
+		})
+	}
+	for _, what := range []string{"rating", "playlist"} {
+		assert.Greater(t, copies(what, "l"), copies(what), what)
+		assert.InDelta(t, copies(what, "l"), copies(what, "l", "m"), 1e-9, what)
+	}
+
+	rated := func(libraries ...string) float64 {
+		return tasteIn(func(l *diary) {
+			for _, lib := range libraries {
+				l.Songs = append(l.Songs, source.Track{Library: lib, ID: "s", Title: "s", Artist: "a", ArtistID: "id-a"})
+				l.Reactions = append(l.Reactions, history.Reaction{At: noon.Unix(), Library: lib, Kind: source.ItemArtist, ID: "id-a", What: "rating", Value: 4})
+			}
+		})
+	}
+	assert.InDelta(t, rated("l"), rated("l", "m"), 1e-9, "a rated artist")
+}
+
 func TestWhatIsPlayedMostWeighsMost(t *testing.T) {
 	played := func(songs, times int) float64 {
 		return tasteIn(func(l *diary) {
@@ -138,4 +198,49 @@ func TestOwnedArtistsReachTheModel(t *testing.T) {
 	l := newListener(t, 2, Online{})
 	require.NoError(t, l.svc.Prepare(t.Context()))
 	assert.Greater(t, l.svc.model.Load().ArtistTaste("l", "", "artist 0"), 0.0)
+}
+
+func TestTwoOldKeysThatFallTogetherBecomeOneChoice(t *testing.T) {
+	l := newListener(t, 2, Online{})
+	ctx := t.Context()
+	at := noon.Unix()
+	require.NoError(t, l.store.ChooseArtist(ctx, history.ArtistChoice{Key: "d\u2010block", Artist: "D\u2010Block", LessAt: at}))
+	require.NoError(t, l.store.ChooseArtist(ctx, history.ArtistChoice{Key: "d\u2013block", Artist: "D\u2013Block", HiddenAt: at}))
+	stored := func() history.ArtistChoice {
+		all, err := l.store.ArtistChoices(ctx)
+		require.NoError(t, err)
+		require.Len(t, all, 1)
+		assert.Equal(t, "d-block", all[0].Key)
+		return all[0]
+	}
+
+	hidden, err := l.svc.Hidden(ctx)
+	require.NoError(t, err)
+	require.Len(t, hidden, 1)
+	assert.Equal(t, []int64{at, at}, []int64{stored().LessAt, stored().HiddenAt})
+
+	require.NoError(t, l.svc.Unhide(ctx, Artist{Artist: "D-Block"}))
+	assert.Equal(t, []int64{at, 0}, []int64{stored().LessAt, stored().HiddenAt})
+	require.NoError(t, l.svc.Undo(ctx, Artist{Artist: "D-Block"}))
+	l.restart(Online{})
+	hidden, err = l.svc.Hidden(ctx)
+	require.NoError(t, err)
+	assert.Len(t, hidden, 1)
+	assert.Equal(t, []int64{at, at}, []int64{stored().LessAt, stored().HiddenAt})
+}
+
+func TestAHiddenArtistStaysHiddenWhenTheNewKeyCantBeSaved(t *testing.T) {
+	l := newListener(t, 2, Online{})
+	ctx := t.Context()
+	require.NoError(t, l.store.ChooseArtist(ctx, history.ArtistChoice{Key: "d\u2010block", Artist: "D\u2010Block", HiddenAt: noon.Unix()}))
+	db, err := sql.Open("sqlite", l.path+"?_pragma=busy_timeout(5000)")
+	require.NoError(t, err)
+	defer db.Close()
+	_, err = db.ExecContext(ctx, "CREATE TRIGGER full BEFORE INSERT ON artist_choices BEGIN SELECT RAISE(ABORT, 'disk full'); END")
+	require.NoError(t, err)
+
+	assert.True(t, l.svc.Autoplay(ctx).Hidden(source.Track{Library: "l", ID: "x", Artist: "D-Block"}))
+	hidden, err := l.svc.Hidden(ctx)
+	require.NoError(t, err)
+	assert.Len(t, hidden, 1)
 }

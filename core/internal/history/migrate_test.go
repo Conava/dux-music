@@ -119,7 +119,8 @@ func answers(t *testing.T, s *Store) string {
 	return out.String()
 }
 
-// oldAnswers is what schema 4 itself answered to answers.
+// oldAnswers is what schema 4 itself answered to answers, except that the
+// statistics now count an artist once by name (Bob).
 const oldAnswers = `list m/x loose 1799913660
 list l/a1 one 1799913600
 list l/a2 two 1799913600
@@ -147,7 +148,7 @@ top artist recent=true ann Ann 6 1799913600
 top artist recent=true bob Bob 1 1799740800
 album l/A Alpha Ann
 album l/B Beta 
-stats plays=6 artists=4 other=0
+stats plays=6 artists=3 other=0
 day 2027-01-09 0
 day 2027-01-10 0
 day 2027-01-11 0
@@ -156,9 +157,8 @@ day 2027-01-13 2
 day 2027-01-14 3
 day 2027-01-15 0
 topArtist annAnn 4 1799913600
+topArtist bobBob 2 1799827195
 topArtist Cy 1 1799913660
-topArtist Bob 1 1799827195
-topArtist bobBob 1 1799740800
 genre Rock 3
 genre Jazz 1
 genre Pop 1

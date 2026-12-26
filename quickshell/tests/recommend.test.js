@@ -5,7 +5,7 @@ const assert = require("assert");
 
 const read = file => fs.readFileSync(path.join(__dirname, "../Services", file), "utf8").replace(".pragma library", "");
 const C = new Function(read("Catalog.js").replace(/^\.import.*$/mg, "") + "; return { track, album, artist, playlist, fold, liveShelves, shelfId };")();
-const R = new Function("Catalog", read("Recommend.js").replace(/^\.import.*$/mg, "") + "; return { shelves, hiddenIndex, hides, shelfOf };")(C);
+const R = new Function("Catalog", read("Recommend.js").replace(/^\.import.*$/mg, "") + "; return { shelves, hiddenIndex, hides, shelfOf, nameKey };")(C);
 const S = new Function(read("Suggestions.js") + "; return { itemEntry, artistOf };")();
 
 const reason = { "code": "similar", "seedKind": "artist", "seedId": "UCs", "seedLibrary": "yt", "seedName": "Seed" };
@@ -88,5 +88,9 @@ const known = { "track": () => null, "album": id => id === "local:al1" ? { "libr
     const spelled = R.hiddenIndex([{ "library": "yt", "artistId": "", "artist": "D-Block & Dr. K'o" }]);
     assert.strictEqual(R.hides(spelled, { "library": "local", "artistId": "1", "artist": "D\u2010Block &  Dr K\u2019o" }), true, "as the daemon matches names");
 }
+
+// the daemon's table of names and their keys
+for (const row of require("../../core/internal/source/testdata/names.json"))
+    assert.strictEqual(R.nameKey(row.name), row.key, JSON.stringify(row.name));
 
 console.log("recommend.test.js: ok");

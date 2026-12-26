@@ -955,7 +955,11 @@ func (s *Store) Stats(ctx context.Context, days int) (Stats, error) {
 				artists[k] = acc
 			}
 			acc.n++
-			acc.ref, acc.lib, acc.last = a, t.library, at
+			acc.last = at
+			// One credit by name alone would leave nothing to open.
+			if a.ID != "" || acc.ref.ID == "" {
+				acc.ref, acc.lib = a, t.library
+			}
 		}
 		for _, g := range t.genres {
 			k := source.Fold(g)
@@ -1001,6 +1005,14 @@ func (s *Store) Stats(ctx context.Context, days int) (Stats, error) {
 	return st, nil
 }
 
+// statKey is one artist in every library: by name, or by ID without one.
+func statKey(lib string, a source.ArtistRef) string {
+	if name := source.NameKey(a.Name); name != "" {
+		return name
+	}
+	return refKey(lib, a)
+}
+
 // statTrack is what Stats reads of a track, decoded once however often played.
 type statTrack struct {
 	library      string
@@ -1030,7 +1042,7 @@ func (s *Store) statTracks(ctx context.Context, from int64) (map[int64]*statTrac
 		}
 		st := &statTrack{library: lib, artists: artistRefs(t), genres: source.Genres(t.Genre), duration: t.Duration}
 		for _, a := range st.artists {
-			st.keys = append(st.keys, refKey(lib, a))
+			st.keys = append(st.keys, statKey(lib, a))
 		}
 		out[row] = st
 	}

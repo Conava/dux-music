@@ -130,10 +130,13 @@ func (s *Store) Saved(ctx context.Context, libID, id string) bool {
 }
 
 // Songs are a library's tracks that are there, each with only its title and
-// artists.
+// artists. A join rather than artistsCol: it is read whole, and encoding the
+// artists of every track doubles the time.
 func (s *Store) Songs(ctx context.Context, libID string) ([]source.Track, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT t.id, t.title, t.artist, t.artist_id, "+artistsCol(source.ItemTrack, "t")+
-		" FROM tracks t WHERE t.library_id = ? AND t.missing = 0", libID)
+	rows, err := s.db.QueryContext(ctx, `SELECT t.id, t.title, t.artist, t.artist_id, ar.id, ar.name FROM tracks t
+		LEFT JOIN item_artists ia ON ia.library_id = t.library_id AND ia.kind = 'track' AND ia.item_id = t.id
+		LEFT JOIN artists ar ON ar.library_id = ia.library_id AND ar.id = ia.artist_id
+		WHERE t.library_id = ? AND t.missing = 0 ORDER BY t.id, ia.pos`, libID)
 	if err != nil {
 		return nil, err
 	}
@@ -141,12 +144,22 @@ func (s *Store) Songs(ctx context.Context, libID string) ([]source.Track, error)
 	var out []source.Track
 	for rows.Next() {
 		t := source.Track{Library: libID}
-		var artists []byte
-		if err := rows.Scan(&t.ID, &t.Title, &t.Artist, &t.ArtistID, &artists); err != nil {
+		var id, name sql.NullString
+		if err := rows.Scan(&t.ID, &t.Title, &t.Artist, &t.ArtistID, &id, &name); err != nil {
 			return nil, err
 		}
-		t.Artists = artistRefs(artists, t.Artist, t.ArtistID)
-		out = append(out, t)
+		if len(out) == 0 || out[len(out)-1].ID != t.ID {
+			out = append(out, t)
+		}
+		if id.Valid {
+			last := &out[len(out)-1]
+			last.Artists = append(last.Artists, source.ArtistRef{ID: id.String, Name: name.String})
+		}
+	}
+	for i := range out {
+		if t := &out[i]; len(t.Artists) == 0 {
+			t.Artists = source.SingleArtist(t.Artist, t.ArtistID)
+		}
 	}
 	return out, rows.Err()
 }
