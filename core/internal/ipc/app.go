@@ -67,6 +67,7 @@ func RegisterUI(r *Registry, d *Deps) {
 	r.Group("ui", func(ctx context.Context, w *ConnWriter, req Request) { handleUI(ctx, w, req, *d) },
 		MethodSpec{Name: "ui.show", Desc: "Open the window, or raise the open one", Params: []ParamSpec{Opt("shellDir", "quickshell dir instead of the embedded UI")}},
 		MethodSpec{Name: "ui.status", Desc: "Whether the window process runs", Read: true},
+		MethodSpec{Name: "ui.closing", Desc: "The window is about to close"},
 	)
 }
 
@@ -159,6 +160,9 @@ func handleUI(_ context.Context, w *ConnWriter, req Request, deps Deps) {
 			deps.Bus.Publish(TopicUI, map[string]any{"action": "show"})
 		}
 		w.Respond(req.ID, map[string]bool{"started": started})
+	case "ui.closing":
+		deps.Window.Closing()
+		w.Respond(req.ID, map[string]bool{})
 	case "ui.status":
 		w.Respond(req.ID, map[string]bool{"running": deps.Window.Running()})
 	}
