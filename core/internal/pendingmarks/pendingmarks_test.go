@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Conava/dux-music/core/internal/testenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -72,12 +73,14 @@ func TestQueuedMarksMergeAndFlush(t *testing.T) {
 			left:    []Change{{Library: "s", Kind: "track", ID: "1", Favorite: fav(true)}},
 		},
 		{
-			name:    "change made during the send is kept",
+			name:    "change made during the send goes right after",
 			changes: []Change{{Library: "s", Kind: "track", ID: "1", Favorite: fav(true)}},
 			online:  map[string]bool{"s": true},
 			during:  &Change{Library: "s", Kind: "track", ID: "1", Favorite: fav(false)},
-			sent:    []Change{{Library: "s", Kind: "track", ID: "1", Favorite: fav(true)}},
-			left:    []Change{{Library: "s", Kind: "track", ID: "1", Favorite: fav(false)}},
+			sent: []Change{
+				{Library: "s", Kind: "track", ID: "1", Favorite: fav(true)},
+				{Library: "s", Kind: "track", ID: "1", Favorite: fav(false)},
+			},
 		},
 	}
 	for _, tt := range tests {
@@ -93,14 +96,14 @@ func TestQueuedMarksMergeAndFlush(t *testing.T) {
 				if tt.during != nil && len(sent) == 0 {
 					require.NoError(t, q.Add(*tt.during))
 				}
-				c.seq = 0
+				c.seq, c.favSeq, c.ratingSeq = 0, 0, 0
 				sent = append(sent, c)
 				return tt.fail
 			})
 			require.Equal(t, tt.sent, sent)
 			var left []Change
 			for _, c := range Open(path).items {
-				c.seq = 0
+				c.seq, c.favSeq, c.ratingSeq = 0, 0, 0
 				left = append(left, c)
 			}
 			require.Equal(t, tt.left, left)
@@ -236,4 +239,20 @@ func TestPacedChangesGoSlowlyAndSurviveARestart(t *testing.T) {
 	require.Len(t, at, 3, "a refusal stops the run")
 	assert.GreaterOrEqual(t, at[2].Sub(at[0]), 2*q.Every)
 	assert.Equal(t, maxItems+3, Open(path).Len(), "the rest goes on from here later")
+}
+
+// A refusal stops a paced run, which goes on by itself while anything is owed.
+func TestPacedChangesGoOnAfterARefusal(t *testing.T) {
+	q := Open(filepath.Join(t.TempDir(), FileName))
+	q.Every, q.Again = 0, time.Millisecond
+	q.AddPaced([]Change{{Library: "s", Kind: "track", ID: "1", Dislike: true}})
+	var tries atomic.Int32
+	q.FlushPaced(t.Context(), func() map[string]bool { return map[string]bool{"s": true} }, func(context.Context, Change) error {
+		if tries.Add(1) == 1 {
+			return ErrUnreachable
+		}
+		return nil
+	})
+	require.Eventually(t, func() bool { return q.Len() == 0 }, testenv.Wait, time.Millisecond)
+	require.EqualValues(t, 2, tries.Load())
 }

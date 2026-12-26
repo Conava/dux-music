@@ -669,13 +669,16 @@ cat >>"$W/tree/shell.qml" <<'Q'
             firstMs = allMs = -1;
             restart();
         }
+        // the load the window starts by itself is timed from the moment it starts, which a tick can miss
+        readonly property bool loading: CatalogService.tracksLoading
+        onLoadingChanged: {
+            if (running && loading && started === 0)
+                started = last = Date.now();
+        }
         onTriggered: {
             const now = Date.now();
-            if (started === 0) {
-                if (!CatalogService.tracksLoading)
-                    return;
-                started = last = now;
-            }
+            if (started === 0)
+                return;
             longest = Math.max(longest, now - last);
             if (now - last > 50)
                 over50++;
@@ -2857,7 +2860,7 @@ exec env -i LANG=C.UTF-8 USER="$USER" HOME="$W/home" PATH="$W/bin:$links/$$:/usr
     HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 NO_PROXY=0.0.0.0 ${FLATPAK_ID:+FLATPAK_ID="$FLATPAK_ID"} \
     XDG_DATA_DIRS="${XDG_DATA_DIRS:-/usr/share}" QT_QPA_PLATFORMTHEME=qtengine DMUSIC_WINRULES=off DMUSIC_CAST="$([ -n "${CAST:-}" ] && echo on || echo off)" DMUSIC_BACKEND="${DMUSIC_BACKEND:-}" \
     DMUSIC_DISABLE_HOT_RELOAD=1 HYPRLAND_NO_SD_NOTIFY=1 HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_CRASHREPORTER=1 \
-    W="$W" LIB="$here/lib.sh" HEADLESS_REPO="$repo" SCENARIO="$scenario" HEADLESS_NOLIB="$nolib" SERVER="${SERVER:-}" YTM="${YTM:-}" GAP_MAX="${GAP_MAX:-}" SEEN_MAX="${SEEN_MAX:-}" DELAY="${DELAY:-}" SETTLE="${SETTLE:-}" FEEL_LEGS="${FEEL_LEGS:-}" FEEL_SPEED="${FEEL_SPEED:-}" FEEL_COST="${FEEL_COST:-}" HEADLESS_PROFILE="${HEADLESS_PROFILE:-}" HEADLESS_SCALE="${HEADLESS_SCALE:-}" HEADLESS_LOADPROBE="$(head -n 10 "$scenario" | grep -c '^# headless-loadprobe$')" \
+    W="$W" LIB="$here/lib.sh" HEADLESS_REPO="$repo" SCENARIO="$scenario" HEADLESS_NOLIB="$nolib" SERVER="${SERVER:-}" YTM="${YTM:-}" GAP_MAX="${GAP_MAX:-}" SEEN_MAX="${SEEN_MAX:-}" DELAY="${DELAY:-}" LARGE_COUNT="${LARGE_COUNT:-}" SETTLE="${SETTLE:-}" FEEL_LEGS="${FEEL_LEGS:-}" FEEL_SPEED="${FEEL_SPEED:-}" FEEL_COST="${FEEL_COST:-}" HEADLESS_PROFILE="${HEADLESS_PROFILE:-}" HEADLESS_SCALE="${HEADLESS_SCALE:-}" HEADLESS_LOADPROBE="$(head -n 10 "$scenario" | grep -c '^# headless-loadprobe$')" \
     timeout -k 30 "${HEADLESS_TIMEOUT:-$limit}" dbus-run-session --config-file="$W/dbus.conf" -- bash "$here/session.sh"
 ) &
 session=$!

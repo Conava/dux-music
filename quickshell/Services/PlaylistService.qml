@@ -130,7 +130,7 @@ Singleton {
 
     // The tracks as a view shows them: view is plain data ({filter, sortKey, descending, lines, lineOptions}) so a start
     // that waits for the whole list needs nothing of the page that asked. Rows without a position get their index.
-    function arrangeView(list, view) {
+    function arrangeView(list, view, now) {
         const rows = list.map((t, i) => t.position !== undefined ? t : Object.assign({}, t, {
                 "position": i
             }));
@@ -141,14 +141,15 @@ Singleton {
             "sort": view.sortKey,
             "descending": view.descending,
             "lines": view.lines,
-            "lineOptions": view.lineOptions
+            "lineOptions": view.lineOptions,
+            "now": now === true
         });
     }
 
     // {tracks, at}: the whole list as the view shows it, and the row to start from (view.position and view.id name the
     // clicked row; the first row without them)
     function viewPlan(list, view) {
-        const shown = arrangeView(list, view);
+        const shown = arrangeView(list, view, true);
         return {
             "tracks": shown,
             "at": Catalog.viewStart(shown, view)

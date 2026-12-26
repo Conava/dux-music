@@ -279,13 +279,12 @@ Item {
     readonly property var locationOrder: (options.sections ?? []).filter(s => !s.hidden).map(s => s.type)
     // favorite tracks carry a number: their place by date added, which holds under any other sort
     readonly property bool numbered: context.kind === "favorites-tracks"
+    readonly property var _numbered: ({})
     function numberedTracks() {
-        const inOrder = PlayerService.query(type, Object.assign({}, queryOptions, {
+        const inOrder = Catalog.numberedRows(_numbered, PlayerService.query(type, Object.assign({}, queryOptions, {
             "sort": "added",
             "descending": false
-        })).map((t, i) => Object.assign({}, t, {
-                "position": i
-            }));
+        })));
         if (options.sort !== "order")
             return CatalogService.refine(inOrder, type, {
                 "sort": options.sort,
@@ -293,7 +292,7 @@ Item {
                 "lines": options.lines,
                 "lineOptions": options.lineOptions
             });
-        return options.descending ? inOrder.reverse() : inOrder;
+        return options.descending ? inOrder.slice().reverse() : inOrder;
     }
     readonly property var allItems: {
         const queried = numbered ? numberedTracks() : savedView ? Catalog.shape(PlayerService.query(type, queryOptions), options, shuffleSeed, groupKey) : PlayerService.query(type, queryOptions);

@@ -213,7 +213,9 @@ ItemMenu {
                 PlayerService.shuffleTracks(CatalogService.query("tracks", {
                     "filters": {
                         "genre": it.id
-                    }
+                    },
+                    // a shuffle needs no order, and a long sorted list isn't there at once
+                    "sort": ""
                 }), {
                     "type": "genre",
                     "id": it.id,

@@ -193,23 +193,21 @@ func (b *blockRig) heart(t testing.TB, track source.Track, on bool) {
 	b.call(t, "marks.setFavorite", map[string]any{"library": track.Library, "kind": "track", "id": track.ID, "favorite": on})
 }
 
-// heartMeanwhile hearts while something for the song is on its way, which the
-// heart waits for. done returns once it went through.
-func (b *blockRig) heartMeanwhile(t testing.TB, track source.Track) (done func()) {
+// heartMeanwhile hearts while a request is on its way and checks that the heart
+// returns at once.
+func (b *blockRig) heartMeanwhile(t testing.TB, track source.Track) {
 	finished := make(chan error, 1)
 	go func() {
 		finished <- call(false, "marks.setFavorite", map[string]any{"library": track.Library, "kind": "track", "id": track.ID, "favorite": true}, nil)
 	}()
-	// Long enough for one that doesn't wait to arrive first.
 	select {
 	case err := <-finished:
-		finished <- err
-	case <-time.After(100 * time.Millisecond):
+		require.NoError(t, err)
+	case <-time.After(testenv.Wait):
+		require.FailNow(t, "the heart waited for the request on its way")
 	}
-	return func() { require.NoError(t, <-finished) }
 }
 
-// sent waits for the account to be told exactly want.
 func (b *blockRig) sent(t testing.TB, want ...string) {
 	t.Helper()
 	var got []string
@@ -399,10 +397,11 @@ func TestAChangeWhileADislikeIsOnItsWay(t *testing.T) {
 	wait, release = b.acc.hold()
 	b.block(s, two)
 	wait()
-	done := b.heartMeanwhile(s, two)
+	b.heartMeanwhile(s, two)
 	release()
-	done()
-	b.sent(s, "dislike "+two.ID+" true", "like "+two.ID+" true")
+	// The dislike sees the heart and takes itself back with a like, then the
+	// heart goes too.
+	b.sent(s, "dislike "+two.ID+" true", "like "+two.ID+" true", "like "+two.ID+" true")
 
 	s.Step("signed in as someone else meanwhile, the new account is left alone")
 	wait, release = b.acc.hold()
@@ -414,6 +413,33 @@ func TestAChangeWhileADislikeIsOnItsWay(t *testing.T) {
 	b.sent(s, "dislike "+three.ID+" true")
 	b.unblock(s, three)
 	b.quiet(s)
+}
+
+func TestAHangingRequestHoldsUpNothing(t *testing.T) {
+	b := newBlockRig(t)
+	one, two := b.tracks[0], b.tracks[1]
+	wait, release := b.acc.hold()
+	b.block(t, one)
+	wait()
+
+	b.heartMeanwhile(t, one)
+	b.heartMeanwhile(t, two)
+	read := make(chan error, 1)
+	go func() { read <- call(false, "marks.favorites", map[string]any{"library": one.Library}, nil) }()
+	select {
+	case err := <-read:
+		require.NoError(t, err)
+	case <-time.After(testenv.Wait):
+		require.FailNow(t, "the page waited for the request on its way")
+	}
+
+	release()
+	require.Eventually(t, func() bool { return b.deps.Marks.Len() == 0 }, testenv.Wait, 5*time.Millisecond)
+	for _, track := range []source.Track{one, two} {
+		liked, disliked := b.acc.holds(track.ID)
+		assert.True(t, liked)
+		assert.False(t, disliked)
+	}
 }
 
 // The block takes the heart away in the background, and a new heart may not be
@@ -438,9 +464,8 @@ func TestAHeartAfterABlockStays(t *testing.T) {
 			wait, release := delay(b)
 			b.call(t, "blocked.addSong", map[string]any{"library": one.Library, "id": one.ID, "favorite": true})
 			wait()
-			done := b.heartMeanwhile(t, one)
+			b.heartMeanwhile(t, one)
 			release()
-			done()
 			require.Eventually(t, func() bool { ipc.FlushMarks(t.Context(), b.deps); return b.deps.Marks.Len() == 0 }, testenv.Wait, 5*time.Millisecond)
 			liked, disliked := b.acc.holds(one.ID)
 			assert.True(t, liked)

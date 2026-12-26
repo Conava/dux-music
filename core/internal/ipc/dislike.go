@@ -159,19 +159,14 @@ func hearted(ctx context.Context, deps Deps, ref source.Ref) bool {
 // Unfavorite takes a track's heart away without waiting for its service, if it
 // has one; seen says the client showed it with one.
 func Unfavorite(ctx context.Context, deps Deps, ref source.Ref, seen bool) error {
-	if !seen && !hearted(ctx, deps, ref) {
+	// A heart may be on its way that the app doesn't show yet.
+	onItsWay := deps.Marks != nil && deps.Marks.Taken(ref.Library, source.ItemTrack, ref.ID)
+	if !seen && !onItsWay && !hearted(ctx, deps, ref) {
 		return nil
 	}
-	if deps.Marks != nil {
-		defer deps.Marks.Hold(ref.Library, source.ItemTrack, ref.ID)()
-	}
 	off := false
-	if deps.Marks != nil && deps.Libraries.Server(ref.Library) && deps.Libraries.SyncFavorites(ref.Library) {
-		if err := deps.Marks.Add(pendingmarks.Change{Library: ref.Library, Kind: source.ItemTrack, ID: ref.ID, Favorite: &off}); err != nil {
-			return err
-		}
-		go FlushMarks(deps.Ctx, deps)
-	} else {
+	queued := deps.Marks != nil && deps.Libraries.Server(ref.Library) && deps.Libraries.SyncFavorites(ref.Library)
+	if !queued {
 		f, err := deps.Libraries.FavoritesFor(ref.Library)
 		if err == nil {
 			err = f.SetFavorite(ctx, source.ItemTrack, ref.ID, false)
@@ -182,5 +177,12 @@ func Unfavorite(ctx context.Context, deps Deps, ref source.Ref, seen bool) error
 	}
 	applyMark(ctx, deps, map[string]any{"library": ref.Library, "kind": source.ItemTrack, "id": ref.ID, "favorite": false}, &off, nil)
 	deps.Bus.Publish(TopicReaction, Reaction{Library: ref.Library, Kind: source.ItemTrack, ID: ref.ID, Favorite: &off, Told: time.Now()})
+	// Queued once the app shows it: a flush reads the heart from there.
+	if queued {
+		if err := deps.Marks.Add(pendingmarks.Change{Library: ref.Library, Kind: source.ItemTrack, ID: ref.ID, Favorite: &off}); err != nil {
+			return err
+		}
+		go FlushMarks(deps.Ctx, deps)
+	}
 	return nil
 }

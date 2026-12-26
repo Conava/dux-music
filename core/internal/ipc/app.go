@@ -238,16 +238,14 @@ func setMark(ctx context.Context, deps Deps, method string, p map[string]any) (m
 		return nil, errors.New("kind must be track, album or artist, and id is required")
 	}
 	event := map[string]any{"library": lib, "kind": kind, "id": id}
-	if deps.Marks != nil {
-		defer deps.Marks.Hold(lib, kind, id)()
-	}
+	var send func() error
 	var err error
 	switch method {
 	case "marks.setFavorite":
 		var f source.Favorites
 		if f, err = deps.Libraries.FavoritesFor(lib); err == nil {
 			fav := params.BoolLoose(p, "favorite")
-			err = f.SetFavorite(ctx, kind, id, fav)
+			send = func() error { return f.SetFavorite(ctx, kind, id, fav) }
 			event["favorite"] = fav
 		}
 	case "marks.setRating":
@@ -263,18 +261,32 @@ func setMark(ctx context.Context, deps Deps, method string, p map[string]any) (m
 			err = errors.New("rating must be 0 to 5")
 			break
 		}
-		err = r.SetRating(ctx, kind, id, rating)
+		send = func() error { return r.SetRating(ctx, kind, id, rating) }
 		event["rating"] = rating
-	}
-	if err == nil {
-		sentDirectly(ctx, deps, lib, kind, id, method)
-	}
-	// A refused sign-in is not an outage, and Retry would send the password again.
-	if err != nil && !errors.Is(err, source.ErrSignInRefused) && queueMark(ctx, deps, event) {
-		err = nil
 	}
 	if err != nil {
 		return nil, err
+	}
+	// Only what goes to an account takes turns; a heart kept in the app doesn't.
+	turn := takeTurn(deps, lib, kind, id, method == "marks.setRating" || deps.Libraries.SyncFavorites(lib))
+	defer turn.done()
+	if !turn.busy {
+		err = send()
+		// A newer change of the same came in meanwhile: it has the last word.
+		outdated := turn.outdated(method)
+		if err == nil {
+			sentDirectly(ctx, deps, lib, kind, id, method, turn.since)
+		}
+		// A refused sign-in is not an outage, and Retry would send the password again.
+		if err != nil && !outdated && !errors.Is(err, source.ErrSignInRefused) && queueMark(ctx, deps, event) {
+			err = nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if outdated {
+			return event, nil
+		}
 	}
 	var fav *bool
 	var rating *int
@@ -285,24 +297,99 @@ func setMark(ctx context.Context, deps Deps, method string, p map[string]any) (m
 		rating = &v
 	}
 	applyMark(ctx, deps, event, fav, rating)
-	// Still holding the item: a flush in between would see a blocked song
-	// whose dislike the heart just replaced, and send it again.
+	// Before the turn ends: a flush in between would see a blocked song whose
+	// dislike the heart just replaced, and send it again.
 	if deps.Hearted != nil && kind == source.ItemTrack && fav != nil && *fav {
 		deps.Hearted(ctx, source.Ref{Library: lib, ID: id})
+	}
+	// Queued once the app shows it: a flush reads the heart from there.
+	if turn.busy {
+		if err := queueBehind(deps, markOf(event)); err != nil {
+			return nil, err
+		}
 	}
 	deps.Bus.Publish(TopicReaction, Reaction{Library: lib, Kind: kind, ID: id, Favorite: fav, Rating: rating, Told: time.Now()})
 	return event, nil
 }
 
+// markTurn is a direct request's claim on an item, or says that another one has
+// it.
+type markTurn struct {
+	deps          Deps
+	lib, kind, id string
+	release       func()
+	busy          bool
+	since         uint64
+}
+
+// takeTurn claims an item for one request to its account, when toAccount says
+// it is one. While another is on its way the change has to queue instead:
+// nothing waits for a request, and what an account gets for one item arrives in
+// the order it was asked for.
+func takeTurn(deps Deps, lib, kind, id string, toAccount bool) markTurn {
+	t := markTurn{deps: deps, lib: lib, kind: kind, id: id}
+	if deps.Marks == nil {
+		return t
+	}
+	if toAccount && deps.Libraries.Server(lib) {
+		release, ok := deps.Marks.Take(lib, kind, id)
+		t.release, t.busy = release, !ok
+	}
+	t.since = deps.Marks.Seq()
+	return t
+}
+
+// outdated says whether what the method sets was queued anew since the turn
+// began.
+func (t markTurn) outdated(method string) bool {
+	if t.release == nil {
+		return false
+	}
+	favorite, rating := t.deps.Marks.Newer(t.lib, t.kind, t.id, t.since)
+	return method == "marks.setFavorite" && favorite || method == "marks.setRating" && rating
+}
+
+// done ends the turn and sends what queued up behind it.
+func (t markTurn) done() {
+	if t.release == nil {
+		return
+	}
+	t.release()
+	if t.deps.Marks.Has(t.lib, t.kind, t.id) {
+		go FlushMarks(t.deps.Ctx, t.deps)
+	}
+}
+
+// queueBehind queues a change behind the request on its way.
+func queueBehind(deps Deps, c pendingmarks.Change) error {
+	if err := deps.Marks.Add(c); err != nil {
+		return err
+	}
+	// That request may have ended just before the change was queued.
+	go FlushMarks(deps.Ctx, deps)
+	return nil
+}
+
+func markOf(event map[string]any) pendingmarks.Change {
+	c := pendingmarks.Change{Library: event["library"].(string), Kind: event["kind"].(string), ID: event["id"].(string)}
+	if fav, ok := event["favorite"].(bool); ok {
+		c.Favorite = &fav
+	}
+	if rating, ok := event["rating"].(int); ok {
+		c.Rating = &rating
+	}
+	return c
+}
+
 // sentDirectly has a heart or rating that reached its server replace what
 // still waited to say something else.
-func sentDirectly(ctx context.Context, deps Deps, lib, kind, id, method string) {
+func sentDirectly(ctx context.Context, deps Deps, lib, kind, id, method string, since uint64) {
 	heart := method == "marks.setFavorite"
 	if heart {
 		accountHearted(ctx, deps, lib, kind, id)
 	}
 	if deps.Marks != nil {
-		deps.Marks.Sent(lib, kind, id, heart, !heart)
+		deps.Marks.Sent(lib, kind, id, heart, !heart, since)
 	}
 }
 
@@ -310,8 +397,8 @@ func sentDirectly(ctx context.Context, deps Deps, lib, kind, id, method string) 
 // is unreachable, to send once it is back. The event is the change; false
 // when it failed for another reason.
 func queueMark(ctx context.Context, deps Deps, event map[string]any) bool {
-	fav, hasFav := event["favorite"].(bool)
-	rating, hasRating := event["rating"].(int)
+	_, hasFav := event["favorite"].(bool)
+	_, hasRating := event["rating"].(int)
 	if deps.Marks == nil || !hasFav && !hasRating {
 		return false
 	}
@@ -319,14 +406,7 @@ func queueMark(ctx context.Context, deps Deps, event map[string]any) bool {
 	if info, err := deps.Libraries.Retry(ctx, lib); err != nil || info.ErrorCode != library.CodeServerUnreachable {
 		return false
 	}
-	c := pendingmarks.Change{Library: lib, Kind: event["kind"].(string), ID: event["id"].(string)}
-	if hasFav {
-		c.Favorite = &fav
-	}
-	if hasRating {
-		c.Rating = &rating
-	}
-	if err := deps.Marks.Add(c); err != nil {
+	if err := deps.Marks.Add(markOf(event)); err != nil {
 		log.Warnf("queue a mark: %v", err)
 		return false
 	}

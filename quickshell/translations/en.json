@@ -68,7 +68,7 @@
   {
     "term": "%1 (copy)",
     "context": "%1 (copy)",
-    "reference": "Modules/BrowsePage.qml:217, Services/PlaylistService.qml:496",
+    "reference": "Modules/BrowsePage.qml:217, Services/PlaylistService.qml:497",
     "comment": "name of a duplicated custom page | name of a duplicated playlist"
   },
   {
@@ -242,7 +242,7 @@
   {
     "term": "%1 is still unavailable",
     "context": "%1 is still unavailable",
-    "reference": "Services/CatalogService.qml:990",
+    "reference": "Services/CatalogService.qml:968",
     "comment": "snackbar after a retry, %1 is the library"
   },
   {
@@ -692,7 +692,7 @@
   {
     "term": "Add a YouTube Music library first.",
     "context": "Add a YouTube Music library first.",
-    "reference": "Modules/Settings/OnlineSettings.qml:21, Modules/Settings/PlaybackSettings.qml:71, Services/PlaylistService.qml:705",
+    "reference": "Modules/Settings/OnlineSettings.qml:21, Modules/Settings/PlaybackSettings.qml:71, Services/PlaylistService.qml:706",
     "comment": "why a playlist or backup with YouTube songs can't be imported | why a setting of the online service is hidden"
   },
   {
@@ -710,7 +710,7 @@
   {
     "term": "Add a music folder or server.",
     "context": "Add a music folder or server.",
-    "reference": "Modules/BrowseList.qml:713, Modules/ContinueCard.qml:41, Modules/HomePage.qml:312",
+    "reference": "Modules/BrowseList.qml:712, Modules/ContinueCard.qml:41, Modules/HomePage.qml:312",
     "comment": "home empty state when no library is set up"
   },
   {
@@ -776,7 +776,7 @@
   {
     "term": "Add library",
     "context": "Add library",
-    "reference": "Modules/BrowseList.qml:723, Modules/HomePage.qml:313, Modules/Settings/LibrariesSettings.qml:146, Modules/Settings/LibraryDialog.qml:292",
+    "reference": "Modules/BrowseList.qml:722, Modules/HomePage.qml:313, Modules/Settings/LibrariesSettings.qml:146, Modules/Settings/LibraryDialog.qml:292",
     "comment": "libraries settings primary action"
   },
   {
@@ -908,13 +908,13 @@
   {
     "term": "Adding likes and follows: %1.",
     "context": "Adding likes and follows: %1.",
-    "reference": "Services/PlaylistService.qml:722",
+    "reference": "Services/PlaylistService.qml:723",
     "comment": "snackbar after a backup import, %1 is a count"
   },
   {
     "term": "Adding to “%1”",
     "context": "Adding to “%1”",
-    "reference": "Services/PlaylistService.qml:267",
+    "reference": "Services/PlaylistService.qml:268",
     "comment": "toast while a playlist is read before tracks are added to it, %1 is the playlist"
   },
   {
@@ -1022,13 +1022,13 @@
   {
     "term": "All",
     "context": "All",
-    "reference": "Modules/BrowseList.qml:642",
+    "reference": "Modules/BrowseList.qml:641",
     "comment": "library artists list filter: every artist of the library"
   },
   {
     "term": "All artists",
     "context": "All artists",
-    "reference": "Modules/BrowseList.qml:628",
+    "reference": "Modules/BrowseList.qml:627",
     "comment": "artists page: heading of the whole list under the Subscriptions section"
   },
   {
@@ -1166,7 +1166,7 @@
   {
     "term": "An import is still running",
     "context": "An import is still running",
-    "reference": "Services/ImportService.qml:30, Services/PlaylistService.qml:709",
+    "reference": "Services/ImportService.qml:30, Services/PlaylistService.qml:710",
     "comment": "toast when a second backup import is started"
   },
   {
@@ -1184,7 +1184,7 @@
   {
     "term": "Another program has locked the playlists file.",
     "context": "Another program has locked the playlists file.",
-    "reference": "Services/PlaylistService.qml:946",
+    "reference": "Services/PlaylistService.qml:947",
     "comment": "toast when the playlists can't be opened"
   },
   {
@@ -1436,13 +1436,13 @@
   {
     "term": "Backup imported without listening history. Playlists: %1.",
     "context": "Backup imported without listening history. Playlists: %1.",
-    "reference": "Services/PlaylistService.qml:718",
+    "reference": "Services/PlaylistService.qml:719",
     "comment": "snackbar after a backup import, %1 is a count"
   },
   {
     "term": "Backup imported. Playlists: %1, plays: %2.",
     "context": "Backup imported. Playlists: %1, plays: %2.",
-    "reference": "Services/PlaylistService.qml:718",
+    "reference": "Services/PlaylistService.qml:719",
     "comment": "snackbar after a backup import, both are counts"
   },
   {
@@ -1898,7 +1898,7 @@
   {
     "term": "Checking account playlists: %1.",
     "context": "Checking account playlists: %1.",
-    "reference": "Services/PlaylistService.qml:720",
+    "reference": "Services/PlaylistService.qml:721",
     "comment": "snackbar after a backup import, %1 is a count"
   },
   {
@@ -2018,7 +2018,7 @@
   {
     "term": "Clear filters",
     "context": "Clear filters",
-    "reference": "Modules/BrowseList.qml:722",
+    "reference": "Modules/BrowseList.qml:721",
     "comment": "browse empty state action"
   },
   {
@@ -2288,7 +2288,7 @@
   {
     "term": "Couldn't add to the queue",
     "context": "Couldn't add to the queue",
-    "reference": "Modules/Router.qml:750, Services/CatalogService.qml:1041, Services/PlayerService.qml:671, Services/PlayerService.qml:765, Services/PlaylistService.qml:636",
+    "reference": "Modules/Router.qml:750, Services/CatalogService.qml:1019, Services/PlayerService.qml:671, Services/PlayerService.qml:765, Services/PlaylistService.qml:637",
     "comment": "toast when adding tracks to the play queue fails"
   },
   {
@@ -2390,7 +2390,7 @@
   {
     "term": "Couldn't change the library",
     "context": "Couldn't change the library",
-    "reference": "Modules/Settings/LibraryPage.qml:149, Modules/Settings/LibraryPage.qml:164, Modules/Settings/LibraryPage.qml:201, Modules/Settings/LibraryPage.qml:214, Modules/Settings/OnlineSettings.qml:320, Services/CatalogService.qml:952, Services/CatalogService.qml:981",
+    "reference": "Modules/Settings/LibraryPage.qml:149, Modules/Settings/LibraryPage.qml:164, Modules/Settings/LibraryPage.qml:201, Modules/Settings/LibraryPage.qml:214, Modules/Settings/OnlineSettings.qml:320, Services/CatalogService.qml:930, Services/CatalogService.qml:959",
     "comment": "toast when turning a library on or off fails"
   },
   {
@@ -2408,7 +2408,7 @@
   {
     "term": "Couldn't change the playlist",
     "context": "Couldn't change the playlist",
-    "reference": "Services/PlaylistService.qml:486, Services/PlaylistService.qml:601, Services/PlaylistService.qml:989, Services/PlaylistService.qml:997",
+    "reference": "Services/PlaylistService.qml:487, Services/PlaylistService.qml:602, Services/PlaylistService.qml:990, Services/PlaylistService.qml:998",
     "comment": "toast when renaming, adding to, removing from or reordering a playlist fails"
   },
   {
@@ -2426,7 +2426,7 @@
   {
     "term": "Couldn't change who can see it",
     "context": "Couldn't change who can see it",
-    "reference": "Services/PlaylistService.qml:328",
+    "reference": "Services/PlaylistService.qml:329",
     "comment": "toast when changing a playlist between private, unlisted and public fails"
   },
   {
@@ -2480,25 +2480,25 @@
   {
     "term": "Couldn't create the link",
     "context": "Couldn't create the link",
-    "reference": "Services/PlaylistService.qml:335",
+    "reference": "Services/PlaylistService.qml:336",
     "comment": "toast when making a playlist's invite link fails"
   },
   {
     "term": "Couldn't create the link. The playlist may be unlisted now.",
     "context": "Couldn't create the link. The playlist may be unlisted now.",
-    "reference": "Services/PlaylistService.qml:335",
+    "reference": "Services/PlaylistService.qml:336",
     "comment": "toast when making a playlist's invite link fails and the playlist can't be made private again"
   },
   {
     "term": "Couldn't create the playlist",
     "context": "Couldn't create the playlist",
-    "reference": "Services/PlaylistService.qml:205, Services/PlaylistService.qml:213",
+    "reference": "Services/PlaylistService.qml:206, Services/PlaylistService.qml:214",
     "comment": "toast when making a new playlist fails"
   },
   {
     "term": "Couldn't delete the playlist",
     "context": "Couldn't delete the playlist",
-    "reference": "Services/PlaylistService.qml:562, Services/PlaylistService.qml:567",
+    "reference": "Services/PlaylistService.qml:563, Services/PlaylistService.qml:568",
     "comment": "toast when deleting a playlist fails"
   },
   {
@@ -2516,13 +2516,13 @@
   {
     "term": "Couldn't duplicate the playlist",
     "context": "Couldn't duplicate the playlist",
-    "reference": "Services/PlaylistService.qml:500",
+    "reference": "Services/PlaylistService.qml:501",
     "comment": "toast when copying a playlist fails"
   },
   {
     "term": "Couldn't export the playlist",
     "context": "Couldn't export the playlist",
-    "reference": "Services/PlaylistService.qml:764",
+    "reference": "Services/PlaylistService.qml:765",
     "comment": "toast when writing a playlist file fails"
   },
   {
@@ -2540,7 +2540,7 @@
   {
     "term": "Couldn't import the file",
     "context": "Couldn't import the file",
-    "reference": "Services/ImportService.qml:40, Services/PlaylistService.qml:713",
+    "reference": "Services/ImportService.qml:40, Services/PlaylistService.qml:714",
     "comment": "toast when reading a playlist file or backup fails"
   },
   {
@@ -2618,7 +2618,7 @@
   {
     "term": "Couldn't load the playlist",
     "context": "Couldn't load the playlist",
-    "reference": "Modules/PlaylistPage.qml:270, Modules/PlaylistPickList.qml:195, Services/PlaylistService.qml:802",
+    "reference": "Modules/PlaylistPage.qml:270, Modules/PlaylistPickList.qml:195, Services/PlaylistService.qml:803",
     "comment": "toast when a playlist's tracks can't be loaded"
   },
   {
@@ -2684,7 +2684,7 @@
   {
     "term": "Couldn't open the playlists file.",
     "context": "Couldn't open the playlists file.",
-    "reference": "Services/PlaylistService.qml:951",
+    "reference": "Services/PlaylistService.qml:952",
     "comment": "toast when the playlists can't be opened"
   },
   {
@@ -2714,7 +2714,7 @@
   {
     "term": "Couldn't reach %1",
     "context": "Couldn't reach %1",
-    "reference": "Services/CatalogService.qml:988",
+    "reference": "Services/CatalogService.qml:966",
     "comment": "toast when retrying an unavailable library fails, %1 is the library"
   },
   {
@@ -2816,7 +2816,7 @@
   {
     "term": "Couldn't remove the library",
     "context": "Couldn't remove the library",
-    "reference": "Services/CatalogService.qml:1033",
+    "reference": "Services/CatalogService.qml:1011",
     "comment": "toast when removing a library fails"
   },
   {
@@ -2894,13 +2894,13 @@
   {
     "term": "Couldn't save the favorite",
     "context": "Couldn't save the favorite",
-    "reference": "Services/CatalogService.qml:624",
+    "reference": "Services/CatalogService.qml:602",
     "comment": "toast when setting or clearing a favorite fails"
   },
   {
     "term": "Couldn't save the library",
     "context": "Couldn't save the library",
-    "reference": "Services/CatalogService.qml:925",
+    "reference": "Services/CatalogService.qml:903",
     "comment": "toast when editing a library's name, folders or server fails"
   },
   {
@@ -2912,7 +2912,7 @@
   {
     "term": "Couldn't save the rating",
     "context": "Couldn't save the rating",
-    "reference": "Services/CatalogService.qml:666",
+    "reference": "Services/CatalogService.qml:644",
     "comment": "toast when setting a star rating fails"
   },
   {
@@ -2924,7 +2924,7 @@
   {
     "term": "Couldn't scan %1",
     "context": "Couldn't scan %1",
-    "reference": "Services/CatalogService.qml:1518",
+    "reference": "Services/CatalogService.qml:1496",
     "comment": "toast when a library scan fails, %1 is the library"
   },
   {
@@ -2936,7 +2936,7 @@
   {
     "term": "Couldn't search %1",
     "context": "Couldn't search %1",
-    "reference": "Modules/CatalogSearchPage.qml:152, Modules/SearchPage.qml:312, Services/CatalogService.qml:723",
+    "reference": "Modules/CatalogSearchPage.qml:152, Modules/SearchPage.qml:312, Services/CatalogService.qml:701",
     "comment": "toast when searching a library fails, %1 is the library"
   },
   {
@@ -2948,7 +2948,7 @@
   {
     "term": "Couldn't search the library",
     "context": "Couldn't search the library",
-    "reference": "Services/CatalogService.qml:723",
+    "reference": "Services/CatalogService.qml:701",
     "comment": "toast when searching a library that no longer exists fails"
   },
   {
@@ -3002,7 +3002,7 @@
   {
     "term": "Couldn't start the scan",
     "context": "Couldn't start the scan",
-    "reference": "Services/CatalogService.qml:1027",
+    "reference": "Services/CatalogService.qml:1005",
     "comment": "toast when a library scan can't start"
   },
   {
@@ -3032,7 +3032,7 @@
   {
     "term": "Couldn't withdraw the link",
     "context": "Couldn't withdraw the link",
-    "reference": "Services/PlaylistService.qml:341",
+    "reference": "Services/PlaylistService.qml:342",
     "comment": "toast when stopping a playlist's invite link fails"
   },
   {
@@ -3506,7 +3506,7 @@
   {
     "term": "Downloads",
     "context": "Downloads",
-    "reference": "Modules/BrowseList.qml:593, Modules/Settings/SettingsTabs.qml:22",
+    "reference": "Modules/BrowseList.qml:592, Modules/Settings/SettingsTabs.qml:22",
     "comment": "the offline downloads: page, settings tab"
   },
   {
@@ -3734,7 +3734,7 @@
   {
     "term": "Export",
     "context": "Export",
-    "reference": "Modules/MediaMenu.qml:254",
+    "reference": "Modules/MediaMenu.qml:256",
     "comment": "custom theme action"
   },
   {
@@ -3746,7 +3746,7 @@
   {
     "term": "Export playlist",
     "context": "Export playlist",
-    "reference": "Modules/MediaMenu.qml:254",
+    "reference": "Modules/MediaMenu.qml:256",
     "comment": "playlist menu action"
   },
   {
@@ -3758,13 +3758,13 @@
   {
     "term": "Exported %1 tracks",
     "context": "Exported %1 tracks",
-    "reference": "Services/PlaylistService.qml:768",
+    "reference": "Services/PlaylistService.qml:769",
     "comment": "snackbar after a playlist export"
   },
   {
     "term": "Exported %1 tracks. %2 without a local file were skipped.",
     "context": "Exported %1 tracks. %2 without a local file were skipped.",
-    "reference": "Services/PlaylistService.qml:766",
+    "reference": "Services/PlaylistService.qml:767",
     "comment": "snackbar after a playlist export"
   },
   {
@@ -3842,7 +3842,7 @@
   {
     "term": "File (.m3u8 or .pls)",
     "context": "File (.m3u8 or .pls)",
-    "reference": "Modules/MediaMenu.qml:254",
+    "reference": "Modules/MediaMenu.qml:256",
     "comment": "playlist export path field"
   },
   {
@@ -3866,7 +3866,7 @@
   {
     "term": "Filters cleared",
     "context": "Filters cleared",
-    "reference": "Modules/BrowseList.qml:444",
+    "reference": "Modules/BrowseList.qml:443",
     "comment": "toast after clearing a page's filter rules"
   },
   {
@@ -3998,7 +3998,7 @@
   {
     "term": "Followed",
     "context": "Followed",
-    "reference": "Modules/BrowseList.qml:642",
+    "reference": "Modules/BrowseList.qml:641",
     "comment": "library artists list filter: only the artists followed on the service"
   },
   {
@@ -4370,7 +4370,7 @@
   {
     "term": "Import",
     "context": "Import",
-    "reference": "Modules/BrowseList.qml:541, Modules/BrowseList.qml:549, Modules/ImportPage.qml:125, Modules/Settings/LibraryDialog.qml:594, Modules/Settings/LibraryServerDialog.qml:119",
+    "reference": "Modules/BrowseList.qml:540, Modules/BrowseList.qml:548, Modules/ImportPage.qml:125, Modules/Settings/LibraryDialog.qml:594, Modules/Settings/LibraryServerDialog.qml:119",
     "comment": "button that imports a file | button that imports a file or text"
   },
   {
@@ -4400,7 +4400,7 @@
   {
     "term": "Import playlist",
     "context": "Import playlist",
-    "reference": "Modules/BrowseList.qml:549",
+    "reference": "Modules/BrowseList.qml:548",
     "comment": "playlists page action"
   },
   {
@@ -4430,7 +4430,7 @@
   {
     "term": "Imported. %1 tracks not found.",
     "context": "Imported. %1 tracks not found.",
-    "reference": "Services/PlaylistService.qml:672",
+    "reference": "Services/PlaylistService.qml:673",
     "comment": "snackbar after a playlist import, %1 is a count"
   },
   {
@@ -4802,7 +4802,7 @@
   {
     "term": "Likes and follows not sent: %1. Import again later.",
     "context": "Likes and follows not sent: %1. Import again later.",
-    "reference": "Services/PlaylistService.qml:735",
+    "reference": "Services/PlaylistService.qml:736",
     "comment": "snackbar after a backup import, %1 is a count"
   },
   {
@@ -4826,13 +4826,13 @@
   {
     "term": "Link copied",
     "context": "Link copied",
-    "reference": "Services/PlaylistService.qml:349, Services/SearchService.qml:120",
+    "reference": "Services/PlaylistService.qml:350, Services/SearchService.qml:120",
     "comment": "toast after a link was copied to the clipboard | toast after copying an item's web link"
   },
   {
     "term": "Link withdrawn",
     "context": "Link withdrawn",
-    "reference": "Services/PlaylistService.qml:343",
+    "reference": "Services/PlaylistService.qml:344",
     "comment": "toast after a playlist's invite link was stopped"
   },
   {
@@ -5420,13 +5420,13 @@
   {
     "term": "No albums",
     "context": "No albums",
-    "reference": "Modules/ArtistReleasesPage.qml:166, Modules/BrowseList.qml:450",
+    "reference": "Modules/ArtistReleasesPage.qml:166, Modules/BrowseList.qml:449",
     "comment": "browse page empty state"
   },
   {
     "term": "No artists",
     "context": "No artists",
-    "reference": "Modules/BrowseList.qml:452",
+    "reference": "Modules/BrowseList.qml:451",
     "comment": "browse page empty state"
   },
   {
@@ -5468,7 +5468,7 @@
   {
     "term": "No favorites. Use the heart to add some.",
     "context": "No favorites. Use the heart to add some.",
-    "reference": "Modules/BrowseList.qml:715",
+    "reference": "Modules/BrowseList.qml:714",
     "comment": "favorites empty state"
   },
   {
@@ -5480,7 +5480,7 @@
   {
     "term": "No genres",
     "context": "No genres",
-    "reference": "Modules/BrowseList.qml:456",
+    "reference": "Modules/BrowseList.qml:455",
     "comment": "browse page empty state"
   },
   {
@@ -5528,7 +5528,7 @@
   {
     "term": "No music",
     "context": "No music",
-    "reference": "Modules/BrowseList.qml:706, Modules/HomePage.qml:311",
+    "reference": "Modules/BrowseList.qml:705, Modules/HomePage.qml:311",
     "comment": "home empty state title when no library is set up"
   },
   {
@@ -5540,7 +5540,7 @@
   {
     "term": "No permission to read the playlists file.",
     "context": "No permission to read the playlists file.",
-    "reference": "Services/PlaylistService.qml:948",
+    "reference": "Services/PlaylistService.qml:949",
     "comment": "toast when the playlists can't be opened"
   },
   {
@@ -5552,7 +5552,7 @@
   {
     "term": "No playlists",
     "context": "No playlists",
-    "reference": "Modules/BrowseList.qml:454, Services/CatalogService.qml:265",
+    "reference": "Modules/BrowseList.qml:453, Services/CatalogService.qml:265",
     "comment": "browse page empty state | library feature missing"
   },
   {
@@ -5630,7 +5630,7 @@
   {
     "term": "No tracks",
     "context": "No tracks",
-    "reference": "Modules/BrowseList.qml:458, Modules/ContinueCard.qml:41, Modules/PlaylistPage.qml:284",
+    "reference": "Modules/BrowseList.qml:457, Modules/ContinueCard.qml:41, Modules/PlaylistPage.qml:284",
     "comment": "browse page empty state"
   },
   {
@@ -5828,7 +5828,7 @@
   {
     "term": "Nothing matches these filters.",
     "context": "Nothing matches these filters.",
-    "reference": "Modules/BrowseList.qml:711",
+    "reference": "Modules/BrowseList.qml:710",
     "comment": "browse empty state"
   },
   {
@@ -5846,7 +5846,7 @@
   {
     "term": "Nothing played yet.",
     "context": "Nothing played yet.",
-    "reference": "Modules/BrowseList.qml:717, Modules/HistoryPage.qml:82",
+    "reference": "Modules/BrowseList.qml:716, Modules/HistoryPage.qml:82",
     "comment": "history and most played empty state"
   },
   {
@@ -5912,7 +5912,7 @@
   {
     "term": "On %1",
     "context": "On %1",
-    "reference": "Modules/BrowseList.qml:305",
+    "reference": "Modules/BrowseList.qml:304",
     "comment": "playlists section for one server, %1 is the library name"
   },
   {
@@ -6440,7 +6440,7 @@
   {
     "term": "Playlist file, export or backup",
     "context": "Playlist file, export or backup",
-    "reference": "Modules/BrowseList.qml:549",
+    "reference": "Modules/BrowseList.qml:548",
     "comment": "import path field on the Playlists page"
   },
   {
@@ -6464,19 +6464,19 @@
   {
     "term": "Playlists are damaged. Restore a backup to get them back.",
     "context": "Playlists are damaged. Restore a backup to get them back.",
-    "reference": "Services/PlaylistService.qml:942",
+    "reference": "Services/PlaylistService.qml:943",
     "comment": "toast when the playlists file can't be read"
   },
   {
     "term": "Playlists need a newer version of the app.",
     "context": "Playlists need a newer version of the app.",
-    "reference": "Services/PlaylistService.qml:944",
+    "reference": "Services/PlaylistService.qml:945",
     "comment": "toast when the playlists file is from a newer version"
   },
   {
     "term": "Playlists only partly imported: %1. Import again later.",
     "context": "Playlists only partly imported: %1. Import again later.",
-    "reference": "Services/PlaylistService.qml:743",
+    "reference": "Services/PlaylistService.qml:744",
     "comment": "snackbar after a backup import, %1 is a count"
   },
   {
@@ -6506,7 +6506,7 @@
   {
     "term": "Playlists without tracks: %1.",
     "context": "Playlists without tracks: %1.",
-    "reference": "Services/PlaylistService.qml:729",
+    "reference": "Services/PlaylistService.qml:730",
     "comment": "snackbar after a backup import, %1 is a count"
   },
   {
@@ -7076,7 +7076,7 @@
   {
     "term": "Rename playlist",
     "context": "Rename playlist",
-    "reference": "Modules/MediaMenu.qml:248",
+    "reference": "Modules/MediaMenu.qml:250",
     "comment": "playlist menu action"
   },
   {
@@ -7442,7 +7442,7 @@
   {
     "term": "Save",
     "context": "Save",
-    "reference": "Modules/BrowsePage.qml:212, Modules/MediaMenu.qml:248, Modules/Settings/ConnectionDialog.qml:129, Modules/Settings/EqualizerCard.qml:41, Modules/Settings/LibraryPage.qml:244, Modules/Settings/LibraryServerDialog.qml:128, Modules/Settings/OfflineRuleDialog.qml:168, Modules/TextPromptDialog.qml:10",
+    "reference": "Modules/BrowsePage.qml:212, Modules/MediaMenu.qml:250, Modules/Settings/ConnectionDialog.qml:129, Modules/Settings/EqualizerCard.qml:41, Modules/Settings/LibraryPage.qml:244, Modules/Settings/LibraryServerDialog.qml:128, Modules/Settings/OfflineRuleDialog.qml:168, Modules/TextPromptDialog.qml:10",
     "comment": "dialog confirm button"
   },
   {
@@ -7988,7 +7988,7 @@
   {
     "term": "Shuffle all",
     "context": "Shuffle all",
-    "reference": "Modules/BrowseList.qml:686, Modules/ContinueCard.qml:157, Modules/ContinueCard.qml:230, Modules/SpeedDialShelf.qml:71",
+    "reference": "Modules/BrowseList.qml:685, Modules/ContinueCard.qml:157, Modules/ContinueCard.qml:230, Modules/SpeedDialShelf.qml:71",
     "comment": "speed dial tile that shuffles the whole library | tracks page action"
   },
   {
@@ -8270,7 +8270,7 @@
   {
     "term": "Some tracks couldn't be loaded",
     "context": "Some tracks couldn't be loaded",
-    "reference": "Modules/PlaylistPage.qml:213, Services/OnlineCatalogService.qml:232, Services/PlaylistService.qml:823, Services/PlaylistService.qml:933",
+    "reference": "Modules/PlaylistPage.qml:213, Services/OnlineCatalogService.qml:232, Services/PlaylistService.qml:824, Services/PlaylistService.qml:934",
     "comment": "toast when a playlist of an online library loaded only in part"
   },
   {
@@ -8498,7 +8498,7 @@
   {
     "term": "Subscriptions",
     "context": "Subscriptions",
-    "reference": "Modules/BrowseList.qml:109, Modules/BrowseList.qml:620, Modules/BrowsePage.qml:243",
+    "reference": "Modules/BrowseList.qml:109, Modules/BrowseList.qml:619, Modules/BrowsePage.qml:243",
     "comment": "artists page section and page: the artists followed on a service"
   },
   {
@@ -8702,7 +8702,7 @@
   {
     "term": "The backup is damaged or too large",
     "context": "The backup is damaged or too large",
-    "reference": "Services/PlaylistService.qml:711",
+    "reference": "Services/PlaylistService.qml:712",
     "comment": "toast when a Metrolist backup can't be read"
   },
   {
@@ -8864,7 +8864,7 @@
   {
     "term": "The playlists file can't be reached.",
     "context": "The playlists file can't be reached.",
-    "reference": "Services/PlaylistService.qml:950",
+    "reference": "Services/PlaylistService.qml:951",
     "comment": "toast when the drive or folder of the playlists is missing"
   },
   {
@@ -8984,7 +8984,7 @@
   {
     "term": "This isn't a Metrolist backup",
     "context": "This isn't a Metrolist backup",
-    "reference": "Services/PlaylistService.qml:707",
+    "reference": "Services/PlaylistService.qml:708",
     "comment": "toast when an imported zip file is something else"
   },
   {

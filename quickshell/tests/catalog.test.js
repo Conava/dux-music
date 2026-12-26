@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Catalog.js"), "utf8").replace(".pragma library", "");
-const C = new Function(source + "; return { library, otherServer, trackPositions, notHeld, sortBy, sortSteps, sortsAnew, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, applyDiff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries };")();
+const C = new Function(source + "; return { library, otherServer, trackPositions, notHeld, sortBy, sortSteps, sortsAnew, queueSort, runSorts, numberedRows, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, applyDiff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries };")();
 
 // how a server is reached, for the library page
 {
@@ -740,6 +740,38 @@ assert.strictEqual(C.holdsWhole(null), false, "no copy is not whole");
 
     // "Listen again" is the user's own history, not a suggestion
     assert.deepStrictEqual([["listen-again", "Listen again"], ["FEmusic_listen_again", ""], ["UCabc", "Listen again"], ["quick-picks", "Quick picks"]].map(([id, title]) => C.ownHistoryFeed(id, title)), [true, true, true, false]);
+}
+
+// long sorts wait in turn: one per kept order, none for an order no longer kept, and a finished one answers without
+// sorting again
+{
+    const title = t => t.title;
+    const list = [];
+    for (let i = 0; i < 200; i++)
+        list.push({ "id": "i" + i, "title": "Track " + (i * 37 % 101) });
+    const memo = {}, dropped = {}, queue = [];
+    const steps = () => C.sortSteps(list, title, title, false);
+    assert.strictEqual(C.queueSort(queue, dropped, list, steps()), true);
+    assert.strictEqual(C.queueSort(queue, memo, list, steps()), true);
+    assert.strictEqual(C.queueSort(queue, memo, list.slice(1), steps()), false, "one at a time for an order");
+    assert.strictEqual(C.runSorts(queue, [{ "value": memo }], 50, Infinity), 1);
+    assert.deepStrictEqual([queue.length, memo.sorting, dropped.sorted], [0, false, undefined]);
+    assert.deepStrictEqual(memo.sorted, C.sortBy(list, title, title, false));
+    assert.strictEqual(C.sortsAnew(memo, list), false);
+}
+
+// numbered rows are copied once per list, so that sorting them finds the same rows again
+{
+    const list = [];
+    for (let i = 0; i < 200; i++)
+        list.push({ "id": "i" + i, "title": "Track " + i });
+    const memo = {}, order = {};
+    const rows = C.numberedRows(memo, list);
+    assert.deepStrictEqual([rows.length, rows[7].position, rows[7].id, list[7].position], [200, 7, "i7", undefined]);
+    C.resort(order, rows, t => t.title, t => t.title, false);
+    assert.strictEqual(C.numberedRows(memo, list), rows);
+    assert.strictEqual(C.sortsAnew(order, C.numberedRows(memo, list)), false);
+    assert.notStrictEqual(C.numberedRows(memo, list.slice()), rows);
 }
 
 // sortSteps: a long list sorted a few items at a time comes out as sorted at once; what changed while it ran (a mark, a

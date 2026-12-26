@@ -2,6 +2,7 @@ package ipc
 
 import (
 	"context"
+	"github.com/Conava/dux-music/core/internal/pendingmarks"
 
 	"github.com/duxlabs-dev/dux-go/log"
 
@@ -29,14 +30,24 @@ func SetFavorite(ctx context.Context, deps Deps, lib, kind, id string) error {
 	if err != nil {
 		return err
 	}
-	if deps.Marks != nil {
-		defer deps.Marks.Hold(lib, kind, id)()
+	on := true
+	turn := takeTurn(deps, lib, kind, id, deps.Libraries.SyncFavorites(lib))
+	defer turn.done()
+	if !turn.busy {
+		if err = f.SetFavorite(ctx, kind, id, on); err == nil {
+			outdated := turn.outdated("marks.setFavorite")
+			sentDirectly(ctx, deps, lib, kind, id, "marks.setFavorite", turn.since)
+			if outdated {
+				return nil
+			}
+		}
 	}
-	if err := f.SetFavorite(ctx, kind, id, true); err != nil {
+	if err != nil {
 		return err
 	}
-	sentDirectly(ctx, deps, lib, kind, id, "marks.setFavorite")
-	on := true
 	applyMark(ctx, deps, map[string]any{"library": lib, "kind": kind, "id": id, "favorite": true}, &on, nil)
+	if turn.busy {
+		return queueBehind(deps, pendingmarks.Change{Library: lib, Kind: kind, ID: id, Favorite: &on})
+	}
 	return nil
 }

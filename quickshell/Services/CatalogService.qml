@@ -496,18 +496,10 @@ Singleton {
     // {memo, list, step} of the long sorts under way, the oldest first
     readonly property var _sorts: []
 
-    // One sort per kept order at a time; a list that changed meanwhile is asked for again once it is done.
     function _sortLater(memo, list, step) {
-        if (memo.sorting)
-            return;
-        memo.sorting = true;
-        _sorts.push({
-            "memo": memo,
-            "list": list,
-            "step": step
-        });
         // later, as this runs inside bindings
-        Qt.callLater(root._startSorting);
+        if (Catalog.queueSort(_sorts, memo, list, step))
+            Qt.callLater(root._startSorting);
     }
 
     function _startSorting() {
@@ -518,23 +510,8 @@ Singleton {
     }
 
     function _sortSlice() {
-        const until = Date.now() + PlayerMetrics.sortSlice;
-        while (_sorts.length > 0 && Date.now() < until) {
-            const job = _sorts[0];
-            // dropped with its library, or pushed out by newer orders
-            if (!_orders.kept.some(e => e.value === job.memo)) {
-                _sorts.shift();
-                continue;
-            }
-            const sorted = job.step(PlayerMetrics.sortStepItems);
-            if (!sorted)
-                continue;
-            _sorts.shift();
-            job.memo.list = job.list;
-            job.memo.sorted = sorted;
-            job.memo.sorting = false;
+        if (Catalog.runSorts(_sorts, _orders.kept, PlayerMetrics.sortStepItems, Date.now() + PlayerMetrics.sortSlice) > 0)
             orderRevision++;
-        }
         if (_sorts.length === 0) {
             sortSlices.stop();
             ordering = false;
@@ -552,6 +529,7 @@ Singleton {
     // sort leaves the order, for callers that only count. The result may be handed out again: copy it to change it.
     // Sorts and rules use the values the list was loaded with; a new favorite or play shows on the row at
     // once (withMarks) and moves it on the next load, so a play doesn't re-sort a 100k-track list.
+    // options.now sorts a long list at once, for a caller that acts on the answer.
     function refine(list, type, options) {
         const filters = options.filters ?? {};
         const lib = filters.library ?? "";
@@ -574,7 +552,7 @@ Singleton {
         const memo = Catalog.lruGet(_orders.kept, key) ?? {};
         _orders.kept = Catalog.lruPut(_orders.kept, key, memo, ordersMax);
         const label = i => String(i.title ?? i.name ?? "");
-        if (type === "tracks" && list.length > PlayerMetrics.sortSlicedAbove && Catalog.sortsAnew(memo, list) && orderRevision >= 0) {
+        if (type === "tracks" && list.length > PlayerMetrics.sortSlicedAbove && !options.now && Catalog.sortsAnew(memo, list) && orderRevision >= 0) {
             _sortLater(memo, list, Catalog.sortSteps(list, value, label, options.descending === true));
             return memo.sorted ?? [];
         }
@@ -1751,7 +1729,7 @@ Singleton {
         return out;
     }
 
-    // The first full track list shown pages every library in once (500 per call) and keeps it;
+    // The first full track list shown pages every library in once and keeps it;
     // the UI sorts and filters locally. Paging by scroll position would need server-side sorts across libraries.
     function _wantAllTracks() {
         if (_allTracksWanted)
@@ -1829,10 +1807,13 @@ Singleton {
         });
     }
 
-    // Kept orders hold the lists a load replaces. Long ones stay: the page showing one has something to show while the
-    // new list is sorted.
+    // Kept orders hold the lists a load replaces. The long one used last stays: the page showing it has something to show
+    // while the new list is sorted.
     function _releaseOrders() {
-        _orders.kept = _orders.kept.filter(e => (e.value.list?.length ?? 0) > PlayerMetrics.sortSlicedAbove || e.value.sorting);
+        const long = _orders.kept.filter(e => (e.value.list?.length ?? 0) > PlayerMetrics.sortSlicedAbove);
+        const shown = long[long.length - 1];
+        _orders.kept = _orders.kept.filter(e => e === shown || e.value.sorting);
+        _derived.genres = _derived.genreTracks = _derived.byAlbum = _derived.albumTracks = undefined;
     }
 
     function _updateTracksLoading() {

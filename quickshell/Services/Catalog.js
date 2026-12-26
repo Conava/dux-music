@@ -164,6 +164,53 @@ function merging(list, compare) {
 // past this many changes sorting anew is about as fast
 const resortMax = 64;
 
+// Long sorts wait in `queue`, one per kept order: a list that changed meanwhile is asked for again once it is done.
+function queueSort(queue, memo, list, step) {
+    if (memo.sorting)
+        return false;
+    memo.sorting = true;
+    queue.push({
+        "memo": memo,
+        "list": list,
+        "step": step
+    });
+    return true;
+}
+
+// Works on the oldest sorts until the time `until` and answers how many finished; one whose order `kept` no longer
+// holds is dropped.
+function runSorts(queue, kept, items, until) {
+    let done = 0;
+    while (queue.length > 0 && Date.now() < until) {
+        const job = queue[0];
+        if (!kept.some(e => e.value === job.memo)) {
+            queue.shift();
+            continue;
+        }
+        const sorted = job.step(items);
+        if (!sorted)
+            continue;
+        queue.shift();
+        job.memo.list = job.list;
+        job.memo.sorted = sorted;
+        job.memo.sorting = false;
+        done++;
+    }
+    return done;
+}
+
+// The rows with their place in `list` as `position`. The same copies until the list changes, as a long sort of new ones
+// would start over each time.
+function numberedRows(memo, list) {
+    if (memo.of !== list) {
+        memo.of = list;
+        memo.rows = list.map((t, i) => Object.assign({}, t, {
+                "position": i
+            }));
+    }
+    return memo.rows;
+}
+
 // whether resort would have to sort `list` anew
 function sortsAnew(memo, list) {
     return !memo.list || changedItems(memo.list, list, resortMax) === null;
@@ -1191,9 +1238,7 @@ function shape(list, options, seed, group) {
     return mergeSort(rows, (a, b) => (a.g === "") - (b.g === "") || (a.g !== "" ? a.g.localeCompare(b.g) : 0)).map(r => r.item);
 }
 
-// The folded names of the list that was searched last, so the next key only looks through them. Dropped with the
-// text: kept, they would hold a large library's names a second time. On the items themselves they would cost more
-// memory still, and Qt's WeakMap searches its entries one by one.
+// The folded names of the last searched list, dropped with the text so a large library is not held twice.
 var _searched = null;
 var _names = null;
 
