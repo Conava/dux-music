@@ -34,6 +34,18 @@ type daemon struct {
 	onNetwork []func()
 }
 
+// started waits until every start has returned, false when the daemon stops
+// before that. Starts write to d.Deps, so work in the background that copies it
+// waits here first.
+func (d *daemon) started() bool {
+	select {
+	case <-d.ready:
+		return true
+	case <-d.Ctx.Done():
+		return false
+	}
+}
+
 // feature is one register_<name>.go file's contribution. register also runs
 // in the CLI with an empty daemon (`dmusic ipc list`, completion), so it may
 // store d but never read it. start runs once the core services are up;

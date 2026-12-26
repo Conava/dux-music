@@ -18,7 +18,7 @@ func init() {
 			d.Libraries.SetPublish(d.Bus.Publish)
 			// A server that is back takes the marks set while it was away.
 			d.Bus.On(d.Ctx, func(_ string, data any) {
-				if ev, ok := data.(map[string]any); ok && ev["type"] == "changed" {
+				if ev, ok := data.(map[string]any); ok && ev["type"] == "changed" && d.started() {
 					ipc.FlushMarks(d.Ctx, d.Deps)
 				}
 			}, library.TopicLibraries)
@@ -38,13 +38,14 @@ func init() {
 				},
 				WatchMetered: d.Metered.Watch,
 			})
-			d.Libraries.SetRescan(func(id string) { ipc.Rescan(d.Deps, id) })
-			// Later starts still write to d.Deps, which the check's hooks copy.
+			d.Libraries.SetRescan(func(id string) {
+				if d.started() {
+					ipc.Rescan(d.Deps, id)
+				}
+			})
 			go func() {
-				select {
-				case <-d.ready:
+				if d.started() {
 					d.Libraries.Recheck(d.Ctx)
-				case <-d.Ctx.Done():
 				}
 			}()
 			go ipc.RescanStale(d.Deps)
