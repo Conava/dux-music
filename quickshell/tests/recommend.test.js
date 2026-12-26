@@ -62,7 +62,7 @@ const known = { "track": () => null, "album": id => id === "local:al1" ? { "libr
 // whose suggestions a menu entry is about: the first artist, the artist itself, nobody for a playlist
 {
     const track = { "library": "yt", "id": "v", "artist": "A, B", "artistId": "yt:UCa", "artists": [{ "id": "yt:UCa", "name": "A" }, { "id": "yt:UCb", "name": "B" }] };
-    assert.deepStrictEqual(S.artistOf("track", track), { "library": "yt", "artistId": "UCa", "artist": "A" });
+    assert.deepStrictEqual(S.artistOf("track", track), { "library": "yt", "artistId": "UCa", "artist": "A", "several": true });
     assert.deepStrictEqual(S.artistOf("artist", { "library": "yt", "id": "yt:UCx", "rawId": "UCx", "name": "N" }), { "library": "yt", "artistId": "UCx", "artist": "N" });
     for (const [kind, item] of [["playlist", { "library": "yt", "id": "yt:PL", "name": "P" }], ["album", { "library": "yt", "id": "yt:x", "artist": "" }], ["album", null]])
         assert.strictEqual(S.artistOf(kind, item), null, kind);

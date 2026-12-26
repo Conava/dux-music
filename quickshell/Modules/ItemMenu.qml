@@ -104,23 +104,25 @@ Item {
     function suggestionEntries(artist, pageOnly) {
         if (!artist || preview)
             return [];
+        // of several artists only the first is meant, so it is named
+        const named = artist.several === true && artist.artist !== "";
         if (RecommendationService.hidesArtist(artist))
             return [
                 {
                     "id": "unhideArtist",
-                    "text": I18n.tr("Unhide artist", "menu action: suggest a hidden artist again"),
+                    "text": named ? I18n.tr("Unhide %1", "menu action: suggest a hidden artist again, %1 is the artist").arg(artist.artist) : I18n.tr("Unhide artist", "menu action: suggest a hidden artist again"),
                     "icon": "visibility"
                 }
             ];
         const hide = {
             "id": "hideArtist",
-            "text": I18n.tr("Hide artist", "menu action: never suggest this artist"),
+            "text": named ? I18n.tr("Hide %1", "menu action: never suggest this artist, %1 is the artist").arg(artist.artist) : I18n.tr("Hide artist", "menu action: never suggest this artist"),
             "icon": "visibility_off"
         };
         return pageOnly ? [hide] : [
             {
                 "id": "suggestLess",
-                "text": I18n.tr("Suggest less of this artist", "menu action"),
+                "text": named ? I18n.tr("Suggest less of %1", "menu action, %1 is an artist").arg(artist.artist) : I18n.tr("Suggest less of this artist", "menu action"),
                 "icon": "thumb_down"
             },
             hide];

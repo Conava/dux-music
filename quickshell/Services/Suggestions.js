@@ -20,7 +20,7 @@ function rawId(library, id) {
     return (id ?? "").startsWith(library + ":") ? id.slice(library.length + 1) : id ?? "";
 }
 
-// {library, artistId, artist} of an item's first artist, null when nobody is named: a playlist, or no tag
+// {library, artistId, artist} of an item's first artist (several: true when it isn't the only one), null when nobody is named: a playlist, or no tag
 function artistOf(kind, item) {
     const library = item?.library ?? "";
     if (library === "" || ["track", "album", "artist"].indexOf(kind) < 0)
@@ -28,11 +28,16 @@ function artistOf(kind, item) {
     const first = kind === "artist" ? item : item.artists?.[0];
     const artistId = rawId(library, first?.id ?? item.artistId);
     const artist = first?.name ?? item.artist ?? "";
-    return artistId === "" && artist === "" ? null : {
+    if (artistId === "" && artist === "")
+        return null;
+    const by = {
         "library": library,
         "artistId": artistId,
         "artist": artist
     };
+    if (kind !== "artist" && item.artists?.length > 1)
+        by.several = true;
+    return by;
 }
 
 // The entry the daemon stores for a tile of this kind on this shelf, null for what isn't counted.
