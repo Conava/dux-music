@@ -38,6 +38,8 @@ ShellRoot {
 
     // Closing the window keeps the daemon playing when "Keep running" is on; the UI process quits either way.
     function closeWindow() {
+        // asked for again from now on, the daemon opens it anew once this process has ended
+        DaemonBridge.call("ui.closing");
         SettingsData.flush();
         Router.flushUndo(() => SuggestionService.finish(() => Qt.quit()));
     }
