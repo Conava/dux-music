@@ -28,7 +28,7 @@ Dux Music is a music player for Linux in the look and feel of [Dux Shell](https:
 - **YouTube Music.** Your saved library, Discover, New from followed artists, live artist pages, radio and lyrics, with an account or without one. AI-generated music is hidden unless you turn that off.
 - **Music you keep.** Cache servers and YouTube Music for offline playback, or download any album, playlist or artist as tagged files into your own folders.
 - **Goes on where another device stopped.** With a (Open)Subsonic server that keeps the play queue, Home offers the queue left on another device.
-- **Plays without the window.** A background daemon keeps the music going, under MPRIS, the tray icon or a keybind.
+- **Plays without the window.** A background daemon keeps the music going, under MPRIS, the tray icon or a keybind. A mini player with the cover, lyrics and queue stands in for the window.
 - **Yours to arrange.** Home shelves, page columns, navigation, player layout and palette all change to fit how you listen.
 
 ## Screenshots
@@ -138,6 +138,7 @@ The first build also installs the KDE 6.11 runtime and SDK. The package bundles 
 
 ```sh
 dmusic toggle             # play or pause
+dmusic mini               # the mini player
 dmusic next
 dmusic volume +5
 dmusic shuffle favorites

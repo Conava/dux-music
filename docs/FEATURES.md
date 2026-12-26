@@ -131,6 +131,7 @@ mpv 0.38 or newer is recommended. Without it a built-in player plays FLAC, MP3, 
 ## Look and layout
 
 - The player has arrangeable elements, also in lines above and below the seekbar.
+- The mini player is a small window in place of the main one: the cover, title and artist, the seekbar, play, previous and next, shuffle, favorite and Add to playlist, with lyrics or the queue over the cover. It opens from the window header, with Ctrl+M or `dmusic mini`; its button, Ctrl+M or `dmusic show` bring the main window back where it was. Closing it is like closing the window. It can be resized from 340 x 536 up and keeps its size. On Hyprland with Dux Shell, the Open floating window rule also pins it on top of every workspace; other compositors have the rule to copy in Settings.
 - Player look in Settings > Now playing: Floating (the default) or Card. Floating is one round pill at the bottom that fills up as the track plays. Its row is fixed: the cover, the title with its heart, then ⋮, shuffle, previous, a larger play and next at the end. When the title runs short, shuffle and then the heart move into ⋮. The ⋮ also holds repeat, go to artist and album, add to playlist, the sleep timer, playback speed, the device and details. A click outside its buttons opens the full view. Lyrics and queue beside the pages are cards.
 - The window header's lyrics and queue button opens the panel on the view last shown there and closes it again. Without the header, the floating player's ⋮ has the entry instead. The Card player has its own lyrics and queue buttons, so the header button and the panel's selector show with it only when the bar lacks one of them: with nothing playing, in a narrow window or after a button was removed.
 - Elements can sit Across the top of the bar, and the play button can Show label.
@@ -217,6 +218,7 @@ mpv 0.38 or newer is recommended. Without it a built-in player plays FLAC, MP3, 
 - `dmusic restart` starts the player again from its binary, so an update or a rebuild takes over. The window reopens if it was open, playback carries on if it was playing, a paused track stays paused at its position, and a dev window keeps its tree. With nothing running it opens the window.
 - `dmusic searches` lists the last searches, `dmusic searches remove <search>` and `dmusic searches clear` remove them.
 - `dmusic watch` and `dmusic status --format` for status bars and scripts (see below).
+- `dmusic mini` opens the mini player, `dmusic show` the main window.
 - `dmusic dev streams <video id>` tries each way to a YouTube stream once, without a login, and prints which worked. It needs no running app.
 - `dmusic dev pageshape <library> <page>` prints the structure of a YouTube Music page as the library's session receives it (renderer names, counts, id prefixes, what the parser takes) without any title, name or full id, so it can be shared when a page stops loading.
 
@@ -230,6 +232,7 @@ These keys are fixed. Space, the arrows and F leave a text field or a control re
 | Left, Right | Seek back or forward 5 seconds. |
 | Ctrl+Left, Ctrl+Right | Previous or next track. |
 | F | Open or close the full now playing view. |
+| Ctrl+M | Switch between the main window and the mini player. |
 | Ctrl+, | Open the settings. |
 | Escape | Close the dialog, menu or view opened last. |
 | Alt+Left, Alt+Right | Back or forward through the pages. |

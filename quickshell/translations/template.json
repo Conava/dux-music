@@ -989,7 +989,7 @@
   {
     "term": "Add to playlist",
     "translation": "",
-    "context": "track row action",
+    "context": "selection bar action | track row action",
     "reference": "",
     "comment": ""
   },
@@ -2361,7 +2361,7 @@
   {
     "term": "Close",
     "translation": "",
-    "context": "dialog dismiss button",
+    "context": "close button | dialog dismiss button",
     "reference": "",
     "comment": ""
   },
@@ -5761,6 +5761,13 @@
     "comment": ""
   },
   {
+    "term": "Main window",
+    "translation": "",
+    "context": "mini player button that goes back to the app window",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Make it yours",
     "translation": "",
     "context": "setup step title: which pages and Home shelves show and the player look",
@@ -5834,6 +5841,13 @@
     "term": "Microphone",
     "translation": "",
     "context": "custom page icon choice",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Mini player",
+    "translation": "",
+    "context": "header button and window: the small player window",
     "reference": "",
     "comment": ""
   },
@@ -6190,7 +6204,7 @@
   {
     "term": "Next",
     "translation": "",
-    "context": "home shelf arrow | karaoke view: label over the title of the track that plays next | setup button that opens the next step | transport button",
+    "context": "Next | home shelf arrow | karaoke view: label over the title of the track that plays next | setup button that opens the next step | transport button",
     "reference": "",
     "comment": ""
   },
@@ -6720,6 +6734,13 @@
     "comment": ""
   },
   {
+    "term": "Nothing playing",
+    "translation": "",
+    "context": "mini player title with an empty queue",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Now playing",
     "translation": "",
     "context": "Now playing | settings sidebar tab label",
@@ -7100,7 +7121,7 @@
   {
     "term": "Pause",
     "translation": "",
-    "context": "transport button",
+    "context": "Pause | transport button",
     "reference": "",
     "comment": ""
   },
@@ -7198,7 +7219,7 @@
   {
     "term": "Play",
     "translation": "",
-    "context": "button that starts playback",
+    "context": "Play | button that starts playback",
     "reference": "",
     "comment": ""
   },
@@ -7611,7 +7632,7 @@
   {
     "term": "Previous",
     "translation": "",
-    "context": "home shelf arrow | transport button",
+    "context": "Previous | home shelf arrow | transport button",
     "reference": "",
     "comment": ""
   },
@@ -7688,7 +7709,7 @@
   {
     "term": "Queue",
     "translation": "",
-    "context": "playback settings section label | the play queue: panel, toggle",
+    "context": "Queue | playback settings section label | the play queue: panel, toggle",
     "reference": "",
     "comment": ""
   },
@@ -7703,6 +7724,13 @@
     "term": "Queue cleared",
     "translation": "",
     "context": "toast after clearing the queue",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Queue is empty",
+    "translation": "",
+    "context": "mini player queue with nothing in it",
     "reference": "",
     "comment": ""
   },
@@ -9165,7 +9193,7 @@
   {
     "term": "Shuffle",
     "translation": "",
-    "context": "button or mode that plays in random order",
+    "context": "button or mode that plays in random order | shuffle a set of tracks",
     "reference": "",
     "comment": ""
   },

@@ -16,6 +16,9 @@ FocusScope {
     // a button of the owner's in the top end corner: the width it takes and its middle from the top
     property real cornerWidth: 0
     property real cornerCentre: 0
+    // 0: the line size follows the view's size; else this, for a small view
+    property real fixedLeadFontSize: 0
+    property bool sourceShown: true
     property bool following: true
     property real now: 0
     property bool animateFollow: false
@@ -74,7 +77,7 @@ FocusScope {
     // the ends leave room for half a single row line, so scrolling stops with the first or last line centred
     readonly property real endPadding: controller.synced ? Math.max(0, transcript.height / 2 - (leadFontMetrics.lineHeight + Theme.spacingS * 2) / 2) : Theme.spacingS
     readonly property real edgeFade: Math.min(transcript.height * PlayerMetrics.lyricsEdgeFadeRatio, PlayerMetrics.lyricsEdgeFadeMax)
-    readonly property real leadFontSize: Math.round(textScale * Math.max(Theme.fontSizeXLarge, Math.min(Theme.fontSizeDisplay, transcript.height / PlayerMetrics.lyricsLeadHeightDivisor, transcript.width / PlayerMetrics.lyricsLeadWidthDivisor)))
+    readonly property real leadFontSize: Math.round(textScale * (fixedLeadFontSize || Math.max(Theme.fontSizeXLarge, Math.min(Theme.fontSizeDisplay, transcript.height / PlayerMetrics.lyricsLeadHeightDivisor, transcript.width / PlayerMetrics.lyricsLeadWidthDivisor))))
     readonly property string message: PlayerService.lyricsMessage
 
     activeFocusOnTab: true
@@ -454,7 +457,7 @@ FocusScope {
         anchors.topMargin: root.cornerWidth > 0 ? root.cornerCentre - height / 2 : Theme.spacingS
         // centred where a smaller button would sit beside the corner's, as the queue's does
         anchors.rightMargin: root.cornerWidth > 0 ? root.cornerWidth + Theme.spacingXS - (width - Theme.buttonHeightXS) / 2 : Theme.spacingS
-        visible: root.ready
+        visible: root.ready && root.sourceShown
         iconName: "more_vert"
         Accessible.name: I18n.tr("Lyrics source", "button choosing which provider's lyrics a track uses")
         // opens with its list so it never grows: at once when it is fetched, else after the reply; a failed reply still opens it for the slider

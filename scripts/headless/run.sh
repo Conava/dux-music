@@ -1554,6 +1554,51 @@ cat >>"$W/tree/shell.qml" <<'Q'
         }
         // quietMs(WINDOW): ms since that window (main or settings) or a menu popup opened from it last presented a frame,
         // -1 when the window doesn't exist. The first call starts watching, so session.sh makes it before a scenario runs.
+        function mainScroll(): string {
+            return String(Math.round(Router.pageScroll?.view?.contentY ?? -1));
+        }
+        function mainScrollTo(y: string): void {
+            const view = Router.pageScroll?.view;
+            if (view)
+                view.contentY = Number(y);
+        }
+        function addCurrent(playlist: string): void {
+            PlaylistService.addToPlaylist(playlist, [PlayerService.current]);
+        }
+        // the mini player: {shown, built, mainShown, panel, picker, focus, holds, lyricsWatchers, width, height}
+        function miniState(): string {
+            const mini = miniLoader.item;
+            const find = name => mini ? frameProbe.firstIn(mini.contentItem, i => i.visible && i.objectName === name) : null;
+            let focus = mini?.contentItem.Window.window?.activeFocusItem ?? null;
+            while (focus && focus.objectName === "")
+                focus = focus.parent;
+            return JSON.stringify({
+                "shown": mini?.visible ?? false,
+                "built": mini !== null,
+                "mainShown": windowLoader.item?.visible ?? false,
+                "panel": mini?.panel ?? "",
+                "picker": find("miniPicker")?.enabled === true && find("miniPicker").opacity === 1,
+                "focus": focus?.objectName ?? "",
+                "playEnabled": find("miniPlay")?.enabled ?? false,
+                "focusText": mini?.contentItem.Window.window?.activeFocusItem?.Accessible.name ?? "",
+                "holds": PlayerService._positionHolds,
+                "lyricsWatchers": DaemonBridge.watchers.lyrics ?? 0,
+                "width": mini?.width ?? 0,
+                "height": mini?.height ?? 0
+            });
+        }
+        // "X Y W H" in mini player window coordinates of the first visible item with that objectName, or else that
+        // accessible name or text; empty when none shows
+        function miniRect(name: string): string {
+            const root = miniLoader.item?.contentItem;
+            if (!root)
+                return "";
+            const hit = frameProbe.firstIn(root, i => i.visible && i.objectName === name) ?? frameProbe.firstIn(root, i => i.visible && i.width > 0 && (i.Accessible.name === name || i.text === name));
+            if (!hit)
+                return "";
+            const p = hit.mapToItem(root, 0, 0);
+            return [p.x, p.y, hit.width, hit.height].map(Math.round).join(" ");
+        }
         function quietMs(window: string): int {
             const w = frameProbe.windowOf(window);
             if (!w)

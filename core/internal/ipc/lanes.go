@@ -250,7 +250,7 @@ var lanes = map[string]access{
 	"discord.cover": reads(laneLibs, laneSettings), "system.components": reads(laneSettings),
 	"appearance.colorScheme": {}, "appearance.windowRadius": {},
 	"winrules.status": reads(laneRules), "winrules.set": writes(laneRules),
-	"ui.status": reads(laneUI), "ui.show": writes(laneUI), "ui.closing": writes(laneUI), "track.reveal": writes(laneUI, laneLibs),
+	"ui.status": reads(laneUI), "ui.show": writes(laneUI), "ui.closing": writes(laneUI), "ui.window": writes(laneUI), "track.reveal": writes(laneUI, laneLibs),
 }
 
 // accessOf adds what only the params tell to the method's row.

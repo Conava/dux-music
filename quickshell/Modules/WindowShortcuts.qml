@@ -20,6 +20,9 @@ Item {
     required property Item keyItem
 
     signal closeRequested
+    signal miniRequested
+    // the mini player, which has no pages to search or step through
+    property bool playerOnly: false
 
     // a dialog, sheet or volume panel is open in this window: it owns the keys and the mouse buttons
     readonly property bool dialogOpen: root.railOpen || Escape.top(Router.escapeLayers, l => (l.handlesKey || (l.owner as VolumePanel) !== null) && l.owner.visible && l.owner.Window.window === root.Window.window) !== null
@@ -38,13 +41,13 @@ Item {
 
     Shortcut {
         sequence: UiConfig.shortcut("searchPage")
-        enabled: Router.pageSearch !== null && root.appShown && !root.inlineSettingsOpen
+        enabled: Router.pageSearch !== null && root.appShown && !root.inlineSettingsOpen && !root.playerOnly
         onActivated: Router.pageSearch.forceActiveFocus()
     }
 
     Shortcut {
         sequence: UiConfig.shortcut("searchAll")
-        enabled: root.appShown && !root.inlineSettingsOpen
+        enabled: root.appShown && !root.inlineSettingsOpen && !root.playerOnly
         onActivated: Router.searchEverything()
     }
 
@@ -95,7 +98,7 @@ Item {
     // with no track the view would hide the page over nothing
     Shortcut {
         sequence: "F"
-        enabled: root.plainKeys && (Router.nowPlayingOpen || PlayerService.current !== null)
+        enabled: root.plainKeys && !root.playerOnly && (Router.nowPlayingOpen || PlayerService.current !== null)
         autoRepeat: false
         onActivated: Router.nowPlayingOpen ? Router.nowPlayingOpen = false : Router.openNowPlaying("")
     }
@@ -110,15 +113,23 @@ Item {
         onActivated: layer !== null ? layer.escaped() : root.closeRequested()
     }
 
+    // to the mini player and back
+    Shortcut {
+        sequence: "Ctrl+M"
+        enabled: root.appShown && !root.dialogOpen
+        autoRepeat: false
+        onActivated: root.miniRequested()
+    }
+
     Shortcut {
         sequences: ["Alt+Left", "Back"]
-        enabled: root.appShown && !root.dialogOpen && (Router.canGoBack || Router.nowPlayingOpen)
+        enabled: root.appShown && !root.dialogOpen && !root.playerOnly && (Router.canGoBack || Router.nowPlayingOpen)
         onActivated: Router.back()
     }
 
     Shortcut {
         sequences: ["Alt+Right", "Forward"]
-        enabled: root.appShown && !root.dialogOpen && Router.canGoForward
+        enabled: root.appShown && !root.dialogOpen && !root.playerOnly && Router.canGoForward
         onActivated: Router.forward()
     }
 }

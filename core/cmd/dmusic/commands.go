@@ -39,12 +39,25 @@ var showCmd = &cobra.Command{
 	RunE:  func(*cobra.Command, []string) error { return showWindow() },
 }
 
-func showWindow() error {
+var miniCmd = &cobra.Command{
+	Use:   "mini",
+	Short: "Open the mini player (starting the daemon if needed), or raise it",
+	Args:  cobra.NoArgs,
+	RunE:  func(*cobra.Command, []string) error { return openWindow("mini") },
+}
+
+func showWindow() error { return openWindow("") }
+
+// openWindow opens or raises the window of that name, "" the main one.
+func openWindow(window string) error {
 	dir := shellDir
 	if dir == "" {
 		dir = os.Getenv("DMUSIC_SHELL_DIR")
 	}
 	params := map[string]any{}
+	if window != "" {
+		params["window"] = window
+	}
 	if dir != "" {
 		abs, err := filepath.Abs(dir)
 		if err != nil {
@@ -201,7 +214,7 @@ func init() {
 	queueCmd.AddCommand(queueSaveCmd)
 	rootCmd.PersistentFlags().BoolVar(&jsonOutput, "json", false, "Output JSON for programmatic usage (where supported)")
 	rootCmd.AddCommand(versionCmd, daemonCmd, ipcCmd, playCmd, statusCmd, queueCmd, seekCmd, volumeCmd, quitCmd,
-		showCmd, resumeCmd, shuffleCmd, repeatCmd, continueCmd, muteCmd, sleepCmd)
+		showCmd, miniCmd, resumeCmd, shuffleCmd, repeatCmd, continueCmd, muteCmd, sleepCmd)
 	showCmd.Flags().StringVarP(&shellDir, "config", "c", "", "quickshell dir to run instead of the embedded UI (env: DMUSIC_SHELL_DIR)")
 	rootCmd.Flags().StringVarP(&shellDir, "config", "c", "", "quickshell dir to run instead of the embedded UI (env: DMUSIC_SHELL_DIR)")
 	for _, c := range []struct{ use, short, method string }{

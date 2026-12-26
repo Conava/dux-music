@@ -388,4 +388,15 @@ Singleton {
         font.pixelSize: Theme.fontSizeSmall
         text: "0:00:00"
     }
+
+    // the mini player: its smallest size, what lies over the cover and the playlist picker
+    readonly property real miniMinWidth: 340
+    readonly property real miniMinHeight: 536
+    readonly property real miniPlayWidth: Theme.buttonHeightM + Theme.spacingXL
+    readonly property real miniPanelAlpha: 0.92
+    readonly property int miniPanelBlur: 24
+    readonly property real miniHeaderHeight: Theme.buttonHeightS + Theme.spacingS * 2
+    readonly property real miniPickerWidth: 280
+    readonly property real miniPickerRowHeight: 48
+    readonly property real miniPickerEnterScale: 0.92
 }

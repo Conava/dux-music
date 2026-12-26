@@ -77,6 +77,7 @@ func stateDirHint() string {
 // relaunch is what the daemon started after a restart brings back.
 type relaunch struct {
 	window bool
+	mini   bool // the window was the mini player
 	play   bool
 	pause  bool
 	// Dev UI tree; the new daemon opens the same window from it.
@@ -86,7 +87,7 @@ type relaunch struct {
 // Reads the window and playback before stopping, since both go down with the daemon.
 func restartRequest(ctx context.Context, pl *player.Player, ui *window.Launcher, next *atomic.Pointer[relaunch], stop func()) func() {
 	return func() {
-		r := &relaunch{window: ui.Running(), shellDir: ui.Dir()}
+		r := &relaunch{window: ui.Running(), mini: ui.Mini(), shellDir: ui.Dir()}
 		if st, err := pl.Status(ctx); err == nil {
 			r.play = st.State == player.StatePlaying
 			r.pause = st.State == player.StatePaused
@@ -126,6 +127,9 @@ func (r *relaunch) restore() string {
 	if r.window {
 		parts = append(parts, "window")
 	}
+	if r.mini {
+		parts = append(parts, "mini")
+	}
 	if r.play {
 		parts = append(parts, "play")
 	}
@@ -141,6 +145,7 @@ func takeRestore() relaunch {
 	_ = os.Unsetenv(restoreEnv)
 	return relaunch{
 		window: slices.Contains(parts, "window"),
+		mini:   slices.Contains(parts, "mini"),
 		play:   slices.Contains(parts, "play"),
 		pause:  slices.Contains(parts, "pause"),
 	}
@@ -148,7 +153,11 @@ func takeRestore() relaunch {
 
 func (r relaunch) apply(ctx context.Context, pl *player.Player, ui *window.Launcher) {
 	if r.window {
-		if _, err := ui.Start(""); err != nil {
+		var env []string
+		if r.mini {
+			env = []string{"DMUSIC_WINDOW=mini"}
+		}
+		if _, err := ui.Start("", env...); err != nil {
 			log.Warnf("reopen the window after the restart: %v", err)
 		}
 	}

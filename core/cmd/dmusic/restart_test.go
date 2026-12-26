@@ -95,3 +95,36 @@ func TestRestartKeepsThePlaybackState(t *testing.T) {
 		})
 	}
 }
+
+// A restart opens the window that was up: the mini player stays the mini player.
+func TestRestartBringsTheSameWindowBack(t *testing.T) {
+	tree := t.TempDir()
+	for _, f := range []string{"shell.qml", "DCommon/Widgets/DIcon.qml"} {
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(tree, f)), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(tree, f), nil, 0o644))
+	}
+	t.Setenv("DMUSIC_SHELL_DIR", tree)
+	for name, mini := range map[string]bool{"main window": false, "mini player": true} {
+		t.Run(name, func(t *testing.T) {
+			told := filepath.Join(t.TempDir(), "told")
+			exited := make(chan struct{})
+			ui := window.New(window.Config{LogPath: filepath.Join(t.TempDir(), "ui.log"), OnExit: func() { close(exited) },
+				Command: func(ctx context.Context, _ ...string) *exec.Cmd {
+					return exec.CommandContext(ctx, "sh", "-c", `echo "window=$DMUSIC_WINDOW" > "$0"; exec sleep 30`, told)
+				}})
+			before := relaunch{window: true, mini: mini}
+			t.Setenv(restoreEnv, before.restore())
+			takeRestore().apply(context.Background(), nil, ui)
+			defer func() { ui.Stop(); <-exited }()
+
+			want := "window=\n"
+			if mini {
+				want = "window=mini\n"
+			}
+			require.Eventually(t, func() bool {
+				data, _ := os.ReadFile(told)
+				return string(data) == want
+			}, testenv.Wait, 10*time.Millisecond)
+		})
+	}
+}

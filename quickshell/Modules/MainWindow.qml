@@ -16,6 +16,23 @@ DFloatingWindow {
     id: window
 
     signal closeRequested
+    signal miniRequested
+
+    // while the mini player stands in for this window: what had the focus, and whether it was maximized
+    property Item focusBeforeMini: null
+    property bool maximizedBeforeMini: false
+
+    function stepAside() {
+        focusBeforeMini = focusScope.keyItem;
+        maximizedBeforeMini = maximized;
+    }
+
+    // once shown again
+    function comeBack() {
+        maximized = maximizedBeforeMini;
+        (focusBeforeMini?.visible ? focusBeforeMini : focusScope).forceActiveFocus();
+        focusBeforeMini = null;
+    }
 
     // the bottom bar's slides
     component PanelMotion: NumberAnimation {
@@ -176,6 +193,8 @@ DFloatingWindow {
         id: focusScope
         anchors.fill: parent
         focus: true
+        // a hidden window's items still count as visible, so their timers and animations would go on
+        visible: window.visible
 
         LayoutMirroring.enabled: I18n.isRtl
         LayoutMirroring.childrenInherit: true
@@ -224,6 +243,7 @@ DFloatingWindow {
             closesOnEscape: window.closesOnEscape
             keyItem: focusScope.keyItem
             onCloseRequested: window.closeRequested()
+            onMiniRequested: window.miniRequested()
         }
 
         readonly property EscapeLayer _viewLayer: EscapeLayer {
@@ -382,6 +402,19 @@ DFloatingWindow {
                         Accessible.role: Accessible.Button
                         Accessible.name: tooltipText
                         onClicked: Router.openSettings("")
+                    }
+
+                    DIconButton {
+                        objectName: "headerMini"
+                        visible: window.appShown
+                        buttonSize: Theme.buttonHeightXS
+                        iconSize: Theme.iconSizeSmall
+                        iconName: "picture_in_picture_alt"
+                        iconColor: Theme.hostTextVariant
+                        tooltipText: I18n.tr("Mini player", "header button and window: the small player window")
+                        Accessible.role: Accessible.Button
+                        Accessible.name: tooltipText
+                        onClicked: window.miniRequested()
                     }
 
                     DIconButton {
@@ -750,32 +783,9 @@ DFloatingWindow {
                 height: parent.height - window.topHeight
                 visible: !DaemonBridge.connected
 
-                Column {
+                DisconnectedState {
                     anchors.centerIn: parent
                     width: parent.width - PlayerMetrics.pagePadding * 2
-                    spacing: Theme.spacingS
-
-                    DIcon {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        name: "link_off"
-                        size: Theme.iconSizeLarge
-                        color: Theme.hostTextVariant
-                    }
-
-                    StyledText {
-                        width: parent.width
-                        horizontalAlignment: Text.AlignHCenter
-                        text: I18n.tr("Not connected to the player", "main window state when the daemon is unreachable")
-                        font.pixelSize: Theme.fontSizeLarge
-                        color: Theme.surfaceText
-                    }
-
-                    StyledText {
-                        width: parent.width
-                        horizontalAlignment: Text.AlignHCenter
-                        text: I18n.tr("Trying again…", "main window state when the daemon is unreachable")
-                        color: Theme.hostTextVariant
-                    }
                 }
             }
         }

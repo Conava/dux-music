@@ -74,6 +74,9 @@ Singleton {
     property alias statsDays: stateAdapter.statsDays
     // the wide rail as it was left: expanded, with labels beside the icons, or narrow
     property alias railExpanded: stateAdapter.autoRailLabels
+    // the mini player's size as it was left; 0 for the smallest
+    property alias miniWidth: stateAdapter.miniWidth
+    property alias miniHeight: stateAdapter.miniHeight
     // the Library page's last tab, one of its sections; "" until one is picked
     property alias libraryTab: stateAdapter.libraryTab
     // online Home shelves whose last complete answer was empty: {"libraryId\nshelfId": true}; they reserve no room at
@@ -397,6 +400,8 @@ Singleton {
             property int navigationFormat: 0
             property var emptyShelves: ({})
             property var hiddenItems: []
+            property int miniWidth: 0
+            property int miniHeight: 0
             property var servicesBefore: ({})
             property var suggestedShelves: []
         }

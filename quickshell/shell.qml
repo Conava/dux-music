@@ -32,6 +32,11 @@ ShellRoot {
         DC.Log.backend = Log;
         DC.Host.files = FilesService;
         DC.Host.ownWindowDecorations = Qt.binding(() => StyleSource.windowTitleBars);
+        miniBuilt = miniShown;
+        DaemonBridge.subscribeTopic("ui", e => {
+            if (e.action === "show")
+                root.show(e.window ?? "");
+        });
         // the daemon holds a quit from the tray or CLI until this is answered
         DaemonBridge.subscribeTopic("quitting", () => SuggestionService.finish(() => DaemonBridge.acknowledge("quitting")));
     }
@@ -54,18 +59,80 @@ ShellRoot {
         }
     }
 
+    // The mini player stands in for the main window, which stays loaded and hidden. The daemon starts the UI with it
+    // for `dmusic mini`.
+    property bool miniWanted: Quickshell.env("DMUSIC_WINDOW") === "mini"
+    readonly property bool miniShown: miniWanted && !Router.setupOpen
+    // built on first use
+    property bool miniBuilt: false
+    onMiniShownChanged: {
+        if (miniShown)
+            miniBuilt = true;
+        reportWindow();
+    }
+
+    // the daemon brings the same window back after a restart
+    Connections {
+        target: DaemonBridge
+        function onConnectedChanged() {
+            root.reportWindow();
+        }
+    }
+
+    function reportWindow() {
+        DaemonBridge.request("ui.window", {
+            "window": miniShown ? "mini" : "main"
+        });
+    }
+
+    function showMini() {
+        if (miniShown || Router.setupOpen)
+            return;
+        mainWindow?.stepAside();
+        miniWanted = true;
+        Qt.callLater(() => (miniLoader.item as MiniWindow)?.takeFocus());
+    }
+
+    function showMain() {
+        if (!miniWanted)
+            return;
+        miniWanted = false;
+        mainWindow?.comeBack();
+    }
+
+    // window: "main", "mini", or "" to raise whichever is open (tray, MPRIS)
+    function show(window) {
+        if (window === "main")
+            showMain();
+        else if (window === "mini")
+            showMini();
+        raiseWindow();
+    }
+
     LazyLoader {
         id: windowLoader
         active: true
 
         MainWindow {
+            visible: !root.miniShown
             onCloseRequested: root.closeWindow()
+            onMiniRequested: root.showMini()
         }
     }
 
-    // a second `dmusic show` raises the open window
+    LazyLoader {
+        id: miniLoader
+        active: root.miniBuilt
+
+        MiniWindow {
+            visible: root.miniShown
+            onCloseRequested: root.closeWindow()
+            onMainRequested: root.showMain()
+        }
+    }
+
     function raiseWindow() {
-        const title = (windowLoader.item as MainWindow)?.title ?? "";
+        const title = (miniShown ? miniLoader.item as MiniWindow : mainWindow)?.title ?? "";
         const own = (ToplevelManager.toplevels?.values ?? []).find(t => t.appId === WindowRuleService.appId && t.title === title);
         if (!own)
             return;
@@ -74,10 +141,12 @@ ShellRoot {
         own.activate();
     }
 
+    // a link that opens a page needs the main window; one that plays a song doesn't
     Connections {
-        target: PlayerService
-        function onShowRequested() {
-            root.raiseWindow();
+        target: SearchService
+        function onLinkRequested(reply) {
+            if (reply.kind !== "track")
+                root.showMain();
         }
     }
 
@@ -119,10 +188,12 @@ ShellRoot {
     Connections {
         target: Router
         function onSettingsRequested(page) {
+            root.showMain();
             root.openSettings(page);
         }
 
         function onSettingsAtRequested(entry) {
+            root.showMain();
             if (root.settingsInline && root.mainWindow) {
                 root.mainWindow.openSettingsAt(entry);
                 return;
@@ -132,6 +203,7 @@ ShellRoot {
         }
 
         function onRaiseRequested() {
+            root.showMain();
             root.raiseWindow();
         }
     }

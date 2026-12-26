@@ -42,7 +42,7 @@ func TestArgv(t *testing.T) {
 		"matchCriteria": map[string]any{"appId": `^(io\.github\.conava\.DuxMusic)$`},
 		"actions":       map[string]any{"openFloating": true},
 	}, r)
-	assert.Equal(t, []string{"dms", "config", "windowrules", "remove", "hyprland", RuleID}, removeArgv("hyprland"))
+	assert.Equal(t, []string{"dms", "config", "windowrules", "remove", "hyprland", RuleID}, removeArgv("hyprland", RuleID))
 }
 
 func TestActive(t *testing.T) {
@@ -76,19 +76,19 @@ func TestSeededStartReplacesOutdatedRule(t *testing.T) {
 		active     bool
 	}{
 		{"current", listed(appIDMatch, true), []string{"list"}, true},
-		{"outdated", listed(old, true), []string{"list", "add", "reload"}, true},
+		{"outdated", listed(old, true), []string{"list", "add", "add", "reload"}, true},
 		{"outdated but off", listed(old, false), []string{"list"}, false},
 		{"absent", `{"rules":[]}`, []string{"list"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
-			require.NoError(t, os.WriteFile(filepath.Join(dir, fileName), []byte(`{"floatingSeeded":["hyprland"]}`), 0o600))
+			require.NoError(t, os.WriteFile(filepath.Join(dir, fileName), []byte(`{"floatingSeeded":["hyprland","hyprland:mini"]}`), 0o600))
 			f := &fake{}
 			s := service(t, dir, f)
 			s.run = func(_ context.Context, argv []string) (string, error) {
 				f.cmds = append(f.cmds, argv[3])
 				if argv[3] == "add" {
-					assert.Equal(t, addArgv("hyprland"), argv)
+					assert.Contains(t, [][]string{addArgv("hyprland"), miniAddArgv("hyprland")}, argv)
 				}
 				return tc.list, nil
 			}
@@ -136,7 +136,7 @@ func TestSeedOnce(t *testing.T) {
 	st, err := service(t, dir, f).Seed(ctx)
 	require.NoError(t, err)
 	assert.True(t, st.Active)
-	assert.Equal(t, []string{"add", "reload"}, f.cmds)
+	assert.Equal(t, []string{"add", "add", "reload"}, f.cmds)
 
 	s := service(t, dir, f)
 	_, err = s.Set(ctx, false)
@@ -171,4 +171,77 @@ func TestRefreshOverlappingSetKeepsTheSet(t *testing.T) {
 	close(release)
 	assert.True(t, (<-done).Active)
 	assert.True(t, s.Status().Active)
+}
+
+// Where the compositor can pin a window, a second rule keeps the mini player
+// above the others; it comes and goes with Open floating.
+func TestMiniPlayerRule(t *testing.T) {
+	for comp, pins := range map[string]bool{"hyprland": true, "niri": false, "mango": false} {
+		t.Run(comp, func(t *testing.T) {
+			var added, removed []string
+			s := service(t, t.TempDir(), &fake{})
+			s.comp = comp
+			s.run = func(_ context.Context, argv []string) (string, error) {
+				switch argv[3] {
+				case "add":
+					var r struct{ ID string }
+					require.NoError(t, json.Unmarshal([]byte(argv[5]), &r))
+					added = append(added, r.ID)
+				case "remove":
+					removed = append(removed, argv[5])
+				}
+				return "", nil
+			}
+			want := []string{RuleID}
+			if pins {
+				want = append(want, miniRuleID)
+			}
+			_, err := s.Set(context.Background(), true)
+			require.NoError(t, err)
+			_, err = s.Set(context.Background(), false)
+			require.NoError(t, err)
+			assert.Equal(t, want, added)
+			assert.Equal(t, want, removed)
+		})
+	}
+	var r map[string]any
+	require.NoError(t, json.Unmarshal([]byte(miniAddArgv("hyprland")[5]), &r))
+	assert.Equal(t, map[string]any{"appId": `^(io\.github\.conava\.DuxMusic)$`, "title": `^(Mini player)$`}, r["matchCriteria"])
+	assert.Equal(t, map[string]any{"openFloating": true, "pin": true}, r["actions"])
+}
+
+// An install that has the floating rule from before the mini player gets the
+// second rule once, and only while the first one is on.
+func TestUpgradeAddsTheMiniPlayerRuleOnce(t *testing.T) {
+	for name, on := range map[string]bool{"floating on": true, "floating off": false} {
+		t.Run(name, func(t *testing.T) {
+			dir, f := t.TempDir(), &fake{on: on}
+			require.NoError(t, os.WriteFile(filepath.Join(dir, fileName), []byte(`{"floatingSeeded":["hyprland"]}`), 0o600))
+			_, err := service(t, dir, f).Seed(context.Background())
+			require.NoError(t, err)
+			want := []string{"list"}
+			if on {
+				want = []string{"list", "add", "add", "reload"}
+			}
+			assert.Equal(t, want, f.cmds)
+
+			f.cmds = nil
+			_, err = service(t, dir, f).Seed(context.Background())
+			require.NoError(t, err)
+			assert.Equal(t, []string{"list"}, f.cmds)
+		})
+	}
+}
+
+// Without the shell the rules are added by hand.
+func TestSnippets(t *testing.T) {
+	for comp, want := range map[string][]string{
+		"hyprland": {"float = true", "pin = true", "windowrule = pin, title:^(Mini player)$"},
+		"niri":     {"open-floating true"},
+		"mango":    {"isfloating:1", "isoverlay:1,appid:^io\\.github\\.conava\\.DuxMusic$,title:^Mini player$"},
+	} {
+		for _, part := range want {
+			assert.Contains(t, Snippet(comp), part, comp)
+		}
+	}
 }

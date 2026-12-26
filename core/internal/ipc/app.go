@@ -1,6 +1,7 @@
 package ipc
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -87,7 +88,8 @@ func handleEqualizer(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 func RegisterUI(r *Registry, d *Deps) {
 	r.Topics(TopicUI)
 	r.Group("ui", func(ctx context.Context, w *ConnWriter, req Request) { handleUI(ctx, w, req, *d) },
-		MethodSpec{Name: "ui.show", Desc: "Open the window, or raise the open one", Params: []ParamSpec{Opt("shellDir", "quickshell dir instead of the embedded UI")}},
+		MethodSpec{Name: "ui.show", Desc: "Open a window, or raise the open one", Params: []ParamSpec{Opt("shellDir", "quickshell dir instead of the embedded UI"), Opt("window", "main (default) | mini")}},
+		MethodSpec{Name: "ui.window", Desc: "The window process reports which window it shows", Params: []ParamSpec{Req("window", "main | mini")}},
 		MethodSpec{Name: "ui.status", Desc: "Whether the window process runs", Read: true},
 		MethodSpec{Name: "ui.closing", Desc: "The window is about to close"},
 	)
@@ -173,17 +175,35 @@ func handleUI(_ context.Context, w *ConnWriter, req Request, deps Deps) {
 	case "ui.show":
 		// The window process owns the window; a running one is asked to
 		// raise itself, the way Dux Files does it.
-		started, err := deps.Window.Start(Str(req.Params, "shellDir"))
+		name := cmp.Or(Str(req.Params, "window"), "main")
+		var env []string
+		switch name {
+		case "main":
+		case "mini":
+			env = []string{"DMUSIC_WINDOW=mini"}
+		default:
+			w.RespondError(req.ID, "window must be main or mini")
+			return
+		}
+		started, err := deps.Window.Start(Str(req.Params, "shellDir"), env...)
 		if err != nil {
 			w.RespondError(req.ID, err.Error())
 			return
 		}
 		if !started {
-			deps.Bus.Publish(TopicUI, map[string]any{"action": "show"})
+			deps.Bus.Publish(TopicUI, map[string]any{"action": "show", "window": name})
 		}
 		w.Respond(req.ID, map[string]bool{"started": started})
 	case "ui.closing":
 		deps.Window.Closing()
+		w.Respond(req.ID, map[string]bool{})
+	case "ui.window":
+		name := Str(req.Params, "window")
+		if name != "main" && name != "mini" {
+			w.RespondError(req.ID, "window must be main or mini")
+			return
+		}
+		deps.Window.SetMini(name == "mini")
 		w.Respond(req.ID, map[string]bool{})
 	case "ui.status":
 		w.Respond(req.ID, map[string]bool{"running": deps.Window.Running()})

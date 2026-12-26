@@ -1,4 +1,4 @@
-// Package winrules implements "Open floating", a compositor window rule for
+// Package winrules implements "Open floating", compositor window rules for
 // the player's windows: through `dms config windowrules` with Dux Shell, else
 // as a snippet the user adds by hand.
 package winrules
@@ -37,6 +37,11 @@ const (
 	ModeShell       = "shell"
 	ModeManual      = "manual"
 	ModeUnsupported = "unsupported"
+
+	miniRuleID = "dmusic-mini-player"
+	// miniTitle is the mini player's window title, which the rule matches
+	// (quickshell/Modules/MiniWindow.qml).
+	miniTitle = `^(Mini player)$`
 )
 
 // appIDMatch is the rule's pattern. The settings window is a child of the
@@ -44,6 +49,13 @@ const (
 const appIDMatch = `^(io\.github\.conava\.DuxMusic)$`
 
 var rule = `{"id":"` + RuleID + `","enabled":true,"name":"Dux Music Floating Windows","matchCriteria":{"appId":` + strconv.Quote(appIDMatch) + `},"actions":{"openFloating":true}}`
+
+// Wayland gives a window no way to stay on top, so where a compositor rule can
+// pin one, a second rule does that for the mini player.
+var miniRule = `{"id":"` + miniRuleID + `","enabled":true,"name":"Dux Music Mini Player","matchCriteria":{"appId":` + strconv.Quote(appIDMatch) + `,"title":` + strconv.Quote(miniTitle) + `},"actions":{"openFloating":true,"pin":true}}`
+
+// pins reports whether dms can write a pin rule for comp.
+func pins(comp string) bool { return comp == "hyprland" }
 
 type Status struct {
 	// Compositor is hyprland, niri, mango or "".
@@ -72,8 +84,11 @@ func listArgv(comp string) []string { return []string{"dms", "config", "windowru
 func addArgv(comp string) []string {
 	return []string{"dms", "config", "windowrules", "add", comp, rule}
 }
-func removeArgv(comp string) []string {
-	return []string{"dms", "config", "windowrules", "remove", comp, RuleID}
+func miniAddArgv(comp string) []string {
+	return []string{"dms", "config", "windowrules", "add", comp, miniRule}
+}
+func removeArgv(comp, id string) []string {
+	return []string{"dms", "config", "windowrules", "remove", comp, id}
 }
 
 // Snippet is the rule to add by hand when the shell isn't there.
@@ -81,11 +96,14 @@ func Snippet(comp string) string {
 	switch comp {
 	case "hyprland":
 		return "-- hyprland.lua\nhl.window_rule({ match = { class = \"^(io\\\\.github\\\\.conava\\\\.DuxMusic)$\" }, float = true })\n\n" +
-			"# hyprland.conf\nwindowrule = float, class:^(io\\.github\\.conava\\.DuxMusic)$"
+			"# hyprland.conf\nwindowrule = float, class:^(io\\.github\\.conava\\.DuxMusic)$\n\n" +
+			"-- Mini player on top, hyprland.lua\nhl.window_rule({ match = { class = \"^(io\\\\.github\\\\.conava\\\\.DuxMusic)$\", title = \"^(Mini player)$\" }, float = true, pin = true })\n\n" +
+			"# hyprland.conf\nwindowrule = pin, title:^(Mini player)$"
 	case "niri":
 		return "window-rule {\n    match app-id=r#\"^io\\.github\\.conava\\.DuxMusic$\"#\n    open-floating true\n}"
 	case "mango":
-		return "windowrule=isfloating:1,appid:^io\\.github\\.conava\\.DuxMusic$"
+		return "windowrule=isfloating:1,appid:^io\\.github\\.conava\\.DuxMusic$\n" +
+			"# Mini player on top\nwindowrule=isfloating:1,isoverlay:1,appid:^io\\.github\\.conava\\.DuxMusic$,title:^Mini player$"
 	}
 	return ""
 }
@@ -156,18 +174,19 @@ func (s *Service) Status() Status {
 }
 
 // Seed turns the rule on the first time the player runs under a compositor
-// (it's on by default, like the shell's own). Later starts only rewrite a
-// rule that is on but outdated.
+// (it's on by default, like the shell's own). Later starts only write again
+// when the rule is on and outdated, or the mini player's was never added.
 func (s *Service) Seed(ctx context.Context) (Status, error) {
 	if s.Status().Mode != ModeShell {
 		return s.Status(), nil
 	}
 	s.mu.Lock()
 	seeded := slices.Contains(s.seeded, s.comp)
+	unpinned := pins(s.comp) && !slices.Contains(s.seeded, s.comp+":mini")
 	s.mu.Unlock()
 	if seeded {
 		st, stale, err := s.refresh(ctx)
-		if err != nil || !stale {
+		if wanted := stale || unpinned && st.Active; err != nil || !wanted {
 			return st, err
 		}
 		return s.Set(ctx, true)
@@ -176,9 +195,7 @@ func (s *Service) Seed(ctx context.Context) (Status, error) {
 	if err != nil {
 		return st, err
 	}
-	s.mu.Lock()
-	s.seeded = append(s.seeded, s.comp)
-	s.mu.Unlock()
+	s.mark(s.comp)
 	return st, s.save()
 }
 
@@ -210,7 +227,7 @@ func (s *Service) refresh(ctx context.Context) (Status, bool, error) {
 	return st, outdated, err
 }
 
-// Set adds or removes the rule and has the compositor reload it.
+// Set adds or removes the rules and has the compositor reload it.
 func (s *Service) Set(ctx context.Context, enabled bool) (Status, error) {
 	if s.Status().Mode != ModeShell {
 		return s.Status(), errors.New("open floating needs Dux Shell; add the rule by hand")
@@ -218,17 +235,49 @@ func (s *Service) Set(ctx context.Context, enabled bool) (Status, error) {
 	s.mu.Lock()
 	s.sets++
 	s.mu.Unlock()
-	argv := removeArgv(s.comp)
+	argv := removeArgv(s.comp, RuleID)
 	if enabled {
 		argv = addArgv(s.comp)
 	}
 	if _, err := s.run(ctx, argv); err != nil {
 		return s.finish(!enabled, err)
 	}
+	if pins(s.comp) {
+		s.setPin(ctx, enabled)
+	}
 	if err := s.reload(ctx, s.comp); err != nil {
 		log.Warnf("winrules: reload %s: %v", s.comp, err)
 	}
 	return s.finish(enabled, nil)
+}
+
+// setPin adds or removes the mini player's rule. A failure leaves Open floating
+// as it was set and is only logged.
+func (s *Service) setPin(ctx context.Context, enabled bool) {
+	argv := removeArgv(s.comp, miniRuleID)
+	if enabled {
+		argv = miniAddArgv(s.comp)
+	}
+	if _, err := s.run(ctx, argv); err != nil {
+		log.Warnf("winrules: mini player rule: %v", err)
+		return
+	}
+	if enabled && s.mark(s.comp+":mini") {
+		if err := s.save(); err != nil {
+			log.Warnf("winrules: %v", err)
+		}
+	}
+}
+
+// mark records that key has been set up; false when it was already.
+func (s *Service) mark(key string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if slices.Contains(s.seeded, key) {
+		return false
+	}
+	s.seeded = append(s.seeded, key)
+	return true
 }
 
 func (s *Service) finish(on bool, err error) (Status, error) {

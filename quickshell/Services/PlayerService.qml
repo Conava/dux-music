@@ -84,7 +84,6 @@ Singleton {
     // a position report moved the clock by more than drift; timed views (lyrics) schedule again
     signal clockCorrected
     // a second `dmusic show` asks the open window to come forward
-    signal showRequested
     // a result worth a snackbar: a command failed, or part of a selection was skipped
     signal notice(string text)
 
@@ -1244,10 +1243,6 @@ Singleton {
         DaemonBridge.subscribeTopic("queue", q => root._applyQueue(q));
         DaemonBridge.subscribeTopic("playerError", e => root._onPlayerError(e));
         DaemonBridge.subscribeTopic("lyrics", e => root._applyLyrics(e), true);
-        DaemonBridge.subscribeTopic("ui", e => {
-            if (e.action === "show")
-                root.showRequested();
-        });
         DaemonBridge.start();
     }
 
