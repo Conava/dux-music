@@ -65,15 +65,18 @@ Singleton {
     }
 
     function _change(method, params) {
-        DaemonBridge.request(method, params, I18n.tr("Couldn't save the choice", "toast when suggesting less of an artist or hiding one fails"), () => root._load(), () => root._load());
+        DaemonBridge.request(method, params, I18n.tr("Couldn't save the choice", "toast when suggesting less of an artist or blocking one fails"), () => root._load(), () => root._load());
     }
 
     function _load() {
         DaemonBridge.call("blocked.list", null, reply => {
             if (reply.error)
                 return;
-            root.songs = reply.songs ?? [];
-            root.artists = reply.artists ?? [];
+            // suggestions are cut anew by every assignment
+            if (!Blocked.sameSongs(root.songs, reply.songs ?? []))
+                root.songs = reply.songs ?? [];
+            if (!Blocked.sameArtists(root.artists, reply.artists ?? []))
+                root.artists = reply.artists ?? [];
         }, undefined, true);
     }
 

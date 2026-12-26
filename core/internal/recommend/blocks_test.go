@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"net"
+	"strconv"
 	"testing"
 	"time"
 
@@ -137,7 +138,7 @@ func TestBlockedOverIPC(t *testing.T) {
 
 	s.Step("a song is stored once, with what it needs to be told apart in a list")
 	require.Empty(s, ask("blocked.addSong", song, nil))
-	assert.Equal(s, []string{"blocked t1 disliked favorite", "changed t1"}, fx.take())
+	assert.Equal(s, []string{"changed t1", "blocked t1 disliked favorite"}, fx.take())
 	require.Empty(s, ask("blocked.addSong", song, nil))
 	assert.Empty(s, fx.take(), "blocking twice changes nothing")
 	require.Len(s, list().Songs, 1)
@@ -179,6 +180,40 @@ func TestBlockedOverIPC(t *testing.T) {
 	fx.take()
 	require.Empty(s, ask("blocked.removeSong", map[string]any{"library": "l", "id": "t1"}, nil))
 	assert.Equal(s, []string{"unblocked t1", "changed "}, fx.take())
+
+	published := 0
+	publish := l.svc.cfg.Publish
+	l.svc.cfg.Publish = func(topic string, data any) {
+		if topic == TopicBlocked {
+			published++
+		}
+		publish(topic, data)
+	}
+	said := func() int {
+		n := published
+		published = 0
+		return n
+	}
+
+	s.Step("a list moves in full past the limit, and is told once")
+	l.svc.mu.Lock()
+	for i := range maxBlockedSongs {
+		l.svc.songs[source.Ref{Library: "full", ID: strconv.Itoa(i)}] = history.BlockedSong{}
+	}
+	l.svc.mu.Unlock()
+	many := map[string]any{"songs": []any{map[string]any{"library": "l", "id": "m1"}, map[string]any{"library": "l", "id": "m2"}}}
+	require.Empty(s, ask("blocked.import", many, nil))
+	assert.True(s, l.svc.SongBlocked(source.Ref{Library: "l", ID: "m2"}))
+	assert.Equal(s, 1, said())
+	require.Empty(s, ask("blocked.import", many, nil))
+	assert.Zero(s, said())
+	assert.NotEmpty(s, ask("blocked.addSong", map[string]any{"library": "l", "id": "one more"}, nil), "one at a time stops at the limit")
+
+	s.Step("only a change of what is blocked is told")
+	require.NoError(s, l.svc.Less(t.Context(), Artist{Artist: "Artist 2"}))
+	assert.Zero(s, said())
+	require.NoError(s, l.svc.BlockArtist(t.Context(), Artist{Artist: "Artist 2"}))
+	assert.Equal(s, 1, said())
 
 	s.Step("nothing named is refused")
 	assert.NotEmpty(s, ask("blocked.addSong", map[string]any{"library": "l"}, nil))

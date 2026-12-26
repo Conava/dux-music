@@ -3355,7 +3355,7 @@
   {
     "term": "Couldn't save the choice",
     "translation": "",
-    "context": "toast when suggesting less of an artist or hiding one fails",
+    "context": "toast when suggesting less of an artist or blocking one fails",
     "reference": "",
     "comment": ""
   },

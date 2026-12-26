@@ -105,7 +105,7 @@ Singleton {
     }
 
     function _change(method, artist) {
-        DaemonBridge.request(method, artist, I18n.tr("Couldn't save the choice", "toast when suggesting less of an artist or hiding one fails"));
+        DaemonBridge.request(method, artist, I18n.tr("Couldn't save the choice", "toast when suggesting less of an artist or blocking one fails"));
     }
 
     function _start() {

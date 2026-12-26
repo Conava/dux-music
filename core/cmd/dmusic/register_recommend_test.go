@@ -140,9 +140,10 @@ func TestAutoplayLeavesOutBlockedArtistsAndWhatWasSkippedLately(t *testing.T) {
 func TestRecsAnswerOverIPC(t *testing.T) {
 	s := testenv.NewSteps(t)
 	rig := newRecsRig(t, 30)
+	told := 0
 	handle := recommend.Handler(recommender.Load, func(_ context.Context, h *recommend.Home) {
 		finishHome(ipc.Deps{Libraries: rig.libs, Stats: rig.store, Ctx: t.Context()}, h)
-	})
+	}, func(context.Context) { told++ })
 	ask := func(method string, params map[string]any, out any) string {
 		server, client := net.Pipe()
 		defer server.Close()
@@ -179,6 +180,11 @@ func TestRecsAnswerOverIPC(t *testing.T) {
 	assert.Equal(s, "album", first["kind"])
 	assert.NotEmpty(s, first["title"])
 	assert.Equal(s, map[string]any{"code": "fresh"}, first["reason"])
+
+	s.Step("an undo may lift a block, so playback is told")
+	require.NoError(s, rig.svc.BlockArtist(t.Context(), recommend.Artist{Artist: "artist 1"}))
+	require.Empty(s, ask("recs.undo", map[string]any{"artist": "artist 1"}, nil))
+	assert.Equal(s, 1, told)
 }
 
 // likeSource is a server with similar tracks, online one with a catalog as well.

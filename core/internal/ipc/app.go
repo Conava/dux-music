@@ -223,8 +223,12 @@ func handleMarks(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 		w.RespondError(req.ID, err.Error())
 		return
 	}
-	if deps.Hearted != nil && event["favorite"] == true && event["kind"] == source.ItemTrack {
-		deps.Hearted(ctx, source.Ref{Library: Str(p, "library"), ID: Str(p, "id")})
+	if _, hearted := event["favorite"]; hearted && event["kind"] == source.ItemTrack {
+		ref := source.Ref{Library: Str(p, "library"), ID: Str(p, "id")}
+		if deps.Hearted != nil && event["favorite"] == true {
+			deps.Hearted(ctx, ref)
+		}
+		SettleDislike(deps, ref)
 	}
 	w.Respond(req.ID, event)
 }
@@ -261,6 +265,9 @@ func setMark(ctx context.Context, deps Deps, method string, p map[string]any) (m
 		}
 		err = r.SetRating(ctx, kind, id, rating)
 		event["rating"] = rating
+	}
+	if err == nil && method == "marks.setFavorite" {
+		accountHearted(ctx, deps, lib, kind, id)
 	}
 	// A refused sign-in is not an outage, and Retry would send the password again.
 	if err != nil && !errors.Is(err, source.ErrSignInRefused) && queueMark(ctx, deps, event) {
@@ -351,6 +358,7 @@ func sendMark(ctx context.Context, deps Deps, c pendingmarks.Change) error {
 			return err
 		}
 		event["favorite"] = *c.Favorite
+		accountHearted(ctx, deps, c.Library, c.Kind, c.ID)
 	}
 	if c.Rating != nil {
 		r, err := Capability[source.Ratings](deps.Libraries, c.Library, "ratings")
@@ -362,13 +370,8 @@ func sendMark(ctx context.Context, deps Deps, c pendingmarks.Change) error {
 		}
 		event["rating"] = *c.Rating
 	}
-	// Hearts off means the account isn't told anything.
-	if c.Dislike != nil && deps.Libraries.SyncFavorites(c.Library) {
-		src, err := deps.Libraries.Get(c.Library)
-		if d, ok := src.(source.Dislikes); ok {
-			err = d.SetDislike(ctx, c.ID, *c.Dislike)
-		}
-		if err != nil {
+	if c.Kind == source.ItemTrack && (c.Dislike || c.Favorite != nil) {
+		if err := tellDislike(ctx, deps, source.Ref{Library: c.Library, ID: c.ID}); err != nil {
 			return err
 		}
 	}

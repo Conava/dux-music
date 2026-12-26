@@ -217,8 +217,8 @@ var lanes = map[string]access{
 	"recs.less": writes(laneRecs), "recs.undo": writes(laneRecs),
 	// A block is ordered with the hearts and play commands around it.
 	"blocked.list":       reads(laneRecs),
-	"blocked.addSong":    writes(laneRecs, laneMarks, lanePlay, laneLibs),
-	"blocked.removeSong": writes(laneRecs, laneMarks, lanePlay, laneLibs),
+	"blocked.addSong":    {writes: []string{laneRecs, laneMarks}, reads: []string{lanePlay, laneLibs}},
+	"blocked.removeSong": {writes: []string{laneRecs, laneMarks}, reads: []string{lanePlay, laneLibs}},
 	"blocked.addArtist":  writes(laneRecs, lanePlay), "blocked.removeArtist": writes(laneRecs, lanePlay),
 	"blocked.import":  writes(laneRecs, lanePlay),
 	"scrobble.status": reads(laneScrobble), "scrobble.connect": writes(laneScrobble),

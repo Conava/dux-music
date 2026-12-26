@@ -239,6 +239,9 @@ func TestLaneOrder(t *testing.T) {
 		{"marks.setFavorite", a, "marks.setRating", a, true},
 		{"marks.setFavorite", a, "marks.setRating", b, false},
 		{"marks.setFavorite", a, "marks.favorites", nil, true},
+		// Undo of a block hearts the song again.
+		{"blocked.addSong", a, "marks.setFavorite", a, true},
+		{"blocked.addSong", a, "marks.setFavorite", b, false},
 		{"marks.setRating", a, "browse.tracks", a, true},
 		{"marks.setRating", a, "browse.search", b, false},
 		{"marks.setRating", a, "browse.cover", a, false},

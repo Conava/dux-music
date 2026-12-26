@@ -27,7 +27,15 @@ type account struct {
 	mu      sync.Mutex
 	offline bool
 	refuse  bool
-	told    []string
+	// failNext refuses the next request only.
+	failNext bool
+	// held, when set, keeps the next request on its way until it is closed.
+	held, holding chan struct{}
+	told          []string
+	// What the account holds, and the dislikes the app ever set in it.
+	liked, disliked, ever map[string]bool
+	// foreign are takebacks of dislikes the app never set.
+	foreign []string
 }
 
 func (a *account) Ping(context.Context) (source.ServerInfo, error) {
@@ -39,17 +47,40 @@ func (a *account) Ping(context.Context) (source.ServerInfo, error) {
 	return source.ServerInfo{}, nil
 }
 
+// tell records a request the account takes. Like YouTube Music, it holds a
+// like or a dislike, and removing either leaves neither.
 func (a *account) tell(what string, id string, on bool) error {
+	a.mu.Lock()
+	held, holding := a.held, a.holding
+	a.held, a.holding = nil, nil
+	a.mu.Unlock()
+	if held != nil {
+		close(holding)
+		<-held
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	switch {
 	case a.offline:
 		return source.ErrNoConnection
-	case a.refuse:
+	case a.refuse || a.failNext:
+		a.failNext = false
 		return fmt.Errorf("refused")
 	}
 	a.told = append(a.told, fmt.Sprintf("%s %s %t", what, id, on))
+	if what == "dislike" && !on && !a.ever[id] {
+		a.foreign = append(a.foreign, id)
+	}
+	a.ever[id] = a.ever[id] || what == "dislike" && on
+	a.liked[id] = what == "like" && on
+	a.disliked[id] = what == "dislike" && on
 	return nil
+}
+
+func (a *account) holds(id string) (liked, disliked bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.liked[id], a.disliked[id]
 }
 
 func (a *account) SetFavorite(_ context.Context, _, id string, on bool) error {
@@ -76,6 +107,16 @@ func (a *account) take() []string {
 	return out
 }
 
+// hold keeps the next request on its way: wait returns once it is, release
+// lets it arrive.
+func (a *account) hold() (wait, release func()) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	held, holding := make(chan struct{}), make(chan struct{})
+	a.held, a.holding = held, holding
+	return func() { <-holding }, func() { close(held) }
+}
+
 type blockRig struct {
 	*recsRig
 	acc  *account
@@ -84,8 +125,12 @@ type blockRig struct {
 
 // newBlockRig is the daemon's part in blocking over a real socket.
 func newBlockRig(t *testing.T) *blockRig {
-	b := &blockRig{acc: &account{}}
-	b.recsRig = newRecsRig(t, 4, func(s *shelfSource) source.Source {
+	return newBlockRigOf(t, 4)
+}
+
+func newBlockRigOf(t *testing.T, artists int) *blockRig {
+	b := &blockRig{acc: &account{liked: map[string]bool{}, disliked: map[string]bool{}, ever: map[string]bool{}}}
+	b.recsRig = newRecsRig(t, artists, func(s *shelfSource) source.Source {
 		b.acc.shelfSource = s
 		return b.acc
 	})
@@ -101,6 +146,8 @@ func newBlockRig(t *testing.T) *blockRig {
 
 	r := ipc.NewRegistry()
 	ipc.RegisterMarks(r, &b.deps)
+	ipc.RegisterLibraries(r, &b.deps)
+	ipc.RegisterPlayer(r, &b.deps)
 	recommend.RegisterBlocks(r, recommender.Load, blocking{func() ipc.Deps { return b.deps }})
 	srv := ipc.NewServer(r, bus)
 	require.NoError(t, srv.Listen())
@@ -280,6 +327,14 @@ func TestWhatIsBlockedNeverComesUpByItself(t *testing.T) {
 		}
 	}
 
+	s.Step("named alone it plays, in a list of only blocked ones it doesn't")
+	ref := song.Library + ":" + song.ID
+	err := call(false, "player.play", map[string]any{"tracks": []string{ref}}, nil)
+	if err != nil {
+		assert.NotContains(s, err.Error(), "none of the remaining")
+	}
+	assert.ErrorContains(s, call(false, "player.play", map[string]any{"tracks": []string{ref, ref}}, nil), "none of the remaining")
+
 	s.Step("unblocked, both come again")
 	b.unblock(s, song)
 	b.call(s, "blocked.removeArtist", map[string]any{"artist": other.Artist})
@@ -291,3 +346,36 @@ func TestWhatIsBlockedNeverComesUpByItself(t *testing.T) {
 }
 
 func libraryOptions(sync bool) library.Options { return library.Options{SyncFavorites: &sync} }
+
+func TestAChangeWhileADislikeIsOnItsWay(t *testing.T) {
+	s := testenv.NewSteps(t)
+	b := newBlockRig(t)
+	one, two, three := b.tracks[0], b.tracks[1], b.tracks[2]
+
+	s.Step("unblocked meanwhile, it is taken back")
+	wait, release := b.acc.hold()
+	b.block(s, one)
+	wait()
+	b.unblock(s, one)
+	release()
+	b.sent(s, "dislike "+one.ID+" true", "dislike "+one.ID+" false")
+
+	s.Step("hearted meanwhile, the heart wins")
+	wait, release = b.acc.hold()
+	b.block(s, two)
+	wait()
+	b.heart(s, two, true)
+	release()
+	b.sent(s, "like "+two.ID+" true", "dislike "+two.ID+" true", "like "+two.ID+" true")
+
+	s.Step("signed in as someone else meanwhile, the new account is left alone")
+	wait, release = b.acc.hold()
+	b.block(s, three)
+	wait()
+	b.deps.Marks.DropLibrary(three.Library)
+	forgetDislikes(t.Context(), three.Library)
+	release()
+	b.sent(s, "dislike "+three.ID+" true")
+	b.unblock(s, three)
+	b.quiet(s)
+}

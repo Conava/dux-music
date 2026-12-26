@@ -51,9 +51,16 @@ func (s *Service) load(ctx context.Context, h *history.Store) error {
 	if err != nil {
 		return err
 	}
+	disliked, err := h.AccountDislikes(ctx)
+	if err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loaded = true
+	for _, b := range disliked {
+		s.told[source.Ref{Library: b.Library, ID: b.ID}] = true
+	}
 	for _, c := range all {
 		s.choices[c.Key] = c
 	}
@@ -235,7 +242,10 @@ func (s *Service) choose(ctx context.Context, a Artist, change func(c *history.A
 		delete(s.before, key)
 	}
 	s.mu.Unlock()
-	s.blocksChanged()
+	s.Changed(true)
+	if (c.HiddenAt > 0) != (was.HiddenAt > 0) {
+		s.publishBlocked()
+	}
 	return nil
 }
 

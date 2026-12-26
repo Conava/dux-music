@@ -307,7 +307,8 @@ func handlePlayer(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 			break
 		}
 		start := index - skip
-		if !named {
+		// One track named alone is the track the user chose.
+		if !named && len(tracks) > 1 {
 			start = player.FromTop
 		}
 		err = pl.Play(ctx, tracks, start, origin)

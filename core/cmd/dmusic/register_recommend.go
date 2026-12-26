@@ -27,7 +27,8 @@ func init() {
 	var stop func()
 	addFeature(feature{
 		register: func(r *ipc.Registry, d *daemon) {
-			recommend.Register(r, recommender.Load, func(_ context.Context, h *recommend.Home) { finishHome(d.Deps, h) })
+			recommend.Register(r, recommender.Load, func(_ context.Context, h *recommend.Home) { finishHome(d.Deps, h) },
+				func(ctx context.Context) { blocking{func() ipc.Deps { return d.Deps }}.Changed(ctx, source.Ref{}) })
 		},
 		start: func(d *daemon) error {
 			may := asking{d.Settings.Get, d.Metered.Metered}

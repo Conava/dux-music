@@ -24,9 +24,26 @@ function hasSong(blocked, track, library) {
     return !!track && blocked.songs[key(track.library ?? library ?? "", track.id)] === true;
 }
 
-// whether an item is a blocked song or by a blocked artist
+// whether an item is a blocked song or credits a blocked artist, in any place
 function hides(blocked, kind, item) {
-    return kind === "track" && hasSong(blocked, item) || Recommend.hides(blocked.artists, Suggestions.artistOf(kind, item));
+    if (kind === "track" && hasSong(blocked, item) || Recommend.hides(blocked.artists, Suggestions.artistOf(kind, item)))
+        return true;
+    return kind !== "artist" && (item?.artists ?? []).some(a => Recommend.hides(blocked.artists, Suggestions.artistOf("artist", {
+                "library": item.library,
+                "id": a.id,
+                "name": a.name
+            })));
+}
+
+// whether two lists of blocks show and hide the same, in the same order
+function sameSongs(a, b) {
+    const shown = list => JSON.stringify(list.map(s => [s.library, s.id, s.title, s.artist]));
+    return shown(a) === shown(b);
+}
+
+function sameArtists(a, b) {
+    const shown = list => JSON.stringify(list.map(x => JSON.stringify([x.library, x.artistId, x.artist])).sort());
+    return shown(a) === shown(b);
 }
 
 // [{type, item}] or [{type, track|album|playlist|artist}] without what is blocked
@@ -45,8 +62,11 @@ function radio(blocked, tracks, seedId) {
     return tracks.filter(t => t.id === seedId || !hides(blocked, "track", t));
 }
 
+// How many songs of the old list go in one request, which the daemon limits in size.
+var movePart = 500;
+
 // Moves the songs an earlier version kept in the window's state file ([{library, id, name, artist}]) to the daemon.
-// send(songs, done) asks it and reports done(true) once they are stored; only then does clear() drop the list.
+// send(songs, done) asks it and reports done(true) once they are stored; only when all are does clear() drop the list.
 function move(list, send, clear, done) {
     const songs = [];
     for (let i = 0; i < (list?.length ?? 0); i++) {
@@ -58,9 +78,14 @@ function move(list, send, clear, done) {
             "artist": s.artist
         });
     }
-    send(songs, ok => {
-        if (ok)
-            clear();
-        done();
-    });
+    const next = from => send(songs.slice(from, from + movePart), ok => {
+            if (ok && from + movePart < songs.length) {
+                next(from + movePart);
+                return;
+            }
+            if (ok)
+                clear();
+            done();
+        });
+    next(0);
 }

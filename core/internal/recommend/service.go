@@ -61,6 +61,10 @@ type Service struct {
 	mu      sync.Mutex
 	choices map[string]history.ArtistChoice
 	songs   map[source.Ref]history.BlockedSong
+	// told are the songs their accounts may dislike; epoch changes when one
+	// is forgotten.
+	told  map[source.Ref]bool
+	epoch int
 	// unsaved are the old keys of choices whose new one couldn't be stored,
 	// guarded by choosing.
 	unsaved map[string][]string
@@ -191,7 +195,7 @@ func New(cfg Config) *Service {
 	if cfg.Publish == nil {
 		cfg.Publish = func(string, any) {}
 	}
-	return &Service{cfg: cfg, wake: make(chan struct{}, 1), choices: map[string]history.ArtistChoice{}, songs: map[source.Ref]history.BlockedSong{}, before: map[string][]history.Recommended{}, memory: newMemory(), short: map[shelfDay]int{}}
+	return &Service{cfg: cfg, wake: make(chan struct{}, 1), choices: map[string]history.ArtistChoice{}, songs: map[source.Ref]history.BlockedSong{}, told: map[source.Ref]bool{}, before: map[string][]history.Recommended{}, memory: newMemory(), short: map[shelfDay]int{}}
 }
 
 func (s *Service) store() (*history.Store, error) {

@@ -15,7 +15,7 @@ import (
 const TopicBlocked = "blocked"
 
 const (
-	// maxBlockedSongs bounds what a client or a moved list can add.
+	// maxBlockedSongs bounds what blocking one song at a time can add up to.
 	maxBlockedSongs = 10_000
 	maxBlockedText  = 200
 )
@@ -95,12 +95,21 @@ func named(library, id string) bool {
 
 // BlockSong stores the block; blocking a blocked song changes nothing.
 func (s *Service) BlockSong(ctx context.Context, b history.BlockedSong) error {
-	_, err := s.blockSong(ctx, b)
+	_, err := s.addBlock(ctx, b)
 	return err
 }
 
-// blockSong is BlockSong; added is false when it was blocked already.
-func (s *Service) blockSong(ctx context.Context, b history.BlockedSong) (added bool, err error) {
+// addBlock is BlockSong; added is false when it was blocked already.
+func (s *Service) addBlock(ctx context.Context, b history.BlockedSong) (added bool, err error) {
+	added, err = s.storeBlock(ctx, b, maxBlockedSongs)
+	if added {
+		s.blocksChanged()
+	}
+	return added, err
+}
+
+// storeBlock stores a block without telling anyone; limit 0 is no limit.
+func (s *Service) storeBlock(ctx context.Context, b history.BlockedSong, limit int) (added bool, err error) {
 	h, err := s.loadedStore(ctx)
 	if err != nil {
 		return false, err
@@ -113,7 +122,7 @@ func (s *Service) blockSong(ctx context.Context, b history.BlockedSong) (added b
 	ref := source.Ref{Library: b.Library, ID: b.ID}
 	s.mu.Lock()
 	_, was := s.songs[ref]
-	full := len(s.songs) >= maxBlockedSongs
+	full := limit > 0 && len(s.songs) >= limit
 	s.mu.Unlock()
 	switch {
 	case was:
@@ -128,7 +137,6 @@ func (s *Service) blockSong(ctx context.Context, b history.BlockedSong) (added b
 	s.mu.Lock()
 	s.songs[ref] = b
 	s.mu.Unlock()
-	s.blocksChanged()
 	return true, nil
 }
 
@@ -161,15 +169,100 @@ func (s *Service) unblockSong(ctx context.Context, ref source.Ref) (was history.
 	return was, true, nil
 }
 
-// ForgetDislikes is for a library that changed accounts: unblocking must not
-// touch ratings in the new one.
-func (s *Service) ForgetDislikes(ctx context.Context, library string) error {
-	return s.forgetDislikes(ctx, func(ref source.Ref) bool { return ref.Library == library })
+// DislikeState says whether ref's account should dislike it, and whether it
+// may already. Like SongBlocked it reads memory only.
+func (s *Service) DislikeState(ref source.Ref) (want, has bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.songs[ref].Disliked, s.told[ref]
 }
 
-// ForgetDislike is for a dislike that was never sent.
+// OwedDislikes are a library's songs whose account is behind.
+func (s *Service) OwedDislikes(library string) []source.Ref {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var owed []source.Ref
+	for ref, b := range s.songs {
+		if ref.Library == library && b.Disliked && !s.told[ref] {
+			owed = append(owed, ref)
+		}
+	}
+	for ref := range s.told {
+		if ref.Library == library && !s.songs[ref].Disliked {
+			owed = append(owed, ref)
+		}
+	}
+	return owed
+}
+
+// Epoch changes when an account's dislikes are forgotten.
+func (s *Service) Epoch() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.epoch
+}
+
+// SetDisliked notes what an account was told. It does nothing once an account
+// was forgotten since epoch, as the news may be about the old one.
+func (s *Service) SetDisliked(ctx context.Context, ref source.Ref, disliked bool, epoch int) error {
+	h, err := s.loadedStore(ctx)
+	if err != nil {
+		return err
+	}
+	s.choosing.Lock()
+	defer s.choosing.Unlock()
+	s.mu.Lock()
+	stale := epoch != s.epoch || s.told[ref] == disliked
+	s.mu.Unlock()
+	if stale {
+		return nil
+	}
+	if err := h.SetAccountDislike(ctx, ref.Library, ref.ID, disliked); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if disliked {
+		s.told[ref] = true
+	} else {
+		delete(s.told, ref)
+	}
+	return nil
+}
+
+// ForgetDislike is for one the account keeps refusing.
 func (s *Service) ForgetDislike(ctx context.Context, ref source.Ref) error {
 	return s.forgetDislikes(ctx, func(r source.Ref) bool { return r == ref })
+}
+
+// ForgetDislikes is for a library that changed accounts: nothing of the old
+// one's may be sent to the new one.
+func (s *Service) ForgetDislikes(ctx context.Context, library string) error {
+	h, err := s.loadedStore(ctx)
+	if err != nil {
+		return err
+	}
+	if err := s.forgetDislikes(ctx, func(ref source.Ref) bool { return ref.Library == library }); err != nil {
+		return err
+	}
+	s.choosing.Lock()
+	defer s.choosing.Unlock()
+	s.mu.Lock()
+	s.epoch++
+	var told []source.Ref
+	for ref := range s.told {
+		if ref.Library == library {
+			told = append(told, ref)
+			delete(s.told, ref)
+		}
+	}
+	s.mu.Unlock()
+	for _, ref := range told {
+		if err := h.SetAccountDislike(ctx, ref.Library, ref.ID, false); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) forgetDislikes(ctx context.Context, of func(source.Ref) bool) error {
@@ -202,17 +295,21 @@ func (s *Service) forgetDislikes(ctx context.Context, of func(source.Ref) bool) 
 // blocksChanged has Home follow and tells the clients.
 func (s *Service) blocksChanged() {
 	s.Changed(true)
+	s.publishBlocked()
+}
+
+func (s *Service) publishBlocked() {
 	s.cfg.Publish(TopicBlocked, map[string]any{"type": "changed"})
 }
 
 // Effects is what a change of the blocks asks of the rest of the app.
 type Effects interface {
-	// Dislikes says whether blocking the song also dislikes it in an account.
+	// Dislikes says whether the song's account takes a dislike for a block.
 	Dislikes(ref source.Ref) bool
-	// Blocked takes the song's heart away and sends the dislike; favorite is
+	// Blocked takes the song's heart away and has the dislike sent; favorite is
 	// what the client saw.
 	Blocked(ctx context.Context, b history.BlockedSong, favorite bool)
-	// Unblocked takes the dislike back.
+	// Unblocked has the dislike taken back.
 	Unblocked(ctx context.Context, b history.BlockedSong)
 	// Changed tells playback; added is a song just blocked.
 	Changed(ctx context.Context, added source.Ref)
@@ -226,7 +323,7 @@ func RegisterBlocks(r *ipc.Registry, svc func() *Service, fx Effects) {
 	artist := []ipc.ParamSpec{ipc.Opt("artist", "the artist's name, which holds in every library"), ipc.Opt("library", "with artistId, for an artist without a name"), ipc.Opt("artistId", "")}
 	r.Group("blocked", BlocksHandler(svc, fx),
 		ipc.MethodSpec{Name: "blocked.list", Desc: "The blocked songs, the latest first, and artists by name", Read: true},
-		ipc.MethodSpec{Name: "blocked.addSong", Desc: "Never let a song come up by itself: queues pass over it and nothing suggests it. Takes its heart away and, with Sync favorites on for a YouTube Music library, dislikes it there",
+		ipc.MethodSpec{Name: "blocked.addSong", Desc: "Never let a song come up by itself: queues pass over it and nothing suggests it. Takes its heart away and, in a YouTube Music library, dislikes it in the account while Sync favorites is on",
 			Params: append(slices.Clone(song), ipc.Opt("title", "shown in the list of blocked songs"), ipc.Opt("artist", "likewise"), ipc.Opt("favorite", "true: it has a heart"))},
 		ipc.MethodSpec{Name: "blocked.removeSong", Desc: "Unblock a song, and take back the dislike that blocking it set", Params: song},
 		ipc.MethodSpec{Name: "blocked.addArtist", Desc: "Keep an artist out of suggestions, radios, autoplay and library shuffles; albums and playlists still play in full", Params: artist},
@@ -258,9 +355,10 @@ func BlocksHandler(svc func() *Service, fx Effects) ipc.Handler {
 				Disliked: named(ref.Library, ref.ID) && fx.Dislikes(ref)}
 			favorite, _ := ipc.Bool(p, "favorite")
 			var added bool
-			if added, err = s.blockSong(on, b); added {
-				fx.Blocked(on, b, favorite)
+			if added, err = s.addBlock(on, b); added {
+				// The song stops before anything else happens to it.
 				fx.Changed(on, ref)
+				fx.Blocked(on, b, favorite)
 			}
 		case "blocked.removeSong":
 			var was history.BlockedSong
@@ -285,7 +383,8 @@ func BlocksHandler(svc func() *Service, fx Effects) ipc.Handler {
 }
 
 // importSongs blocks what is listed and not blocked yet; entries without a
-// library and id are left out.
+// library and id are left out. A list kept elsewhere moves in full, so the
+// limit on blocks doesn't apply.
 func (s *Service) importSongs(ctx context.Context, list any, fx Effects) error {
 	entries, ok := list.([]any)
 	if !ok {
@@ -301,16 +400,14 @@ func (s *Service) importSongs(ctx context.Context, list any, fx Effects) error {
 			continue
 		}
 		var added bool
-		if added, err = s.blockSong(ctx, b); err != nil {
+		if added, err = s.storeBlock(ctx, b, 0); err != nil {
 			break
 		}
 		changed = changed || added
 	}
 	if changed {
+		s.blocksChanged()
 		fx.Changed(ctx, source.Ref{})
-	}
-	if errors.Is(err, errBlockedFull) {
-		return nil
 	}
 	return err
 }

@@ -2636,7 +2636,7 @@
   {
     "term": "Couldn't load the tracks",
     "context": "Couldn't load the tracks",
-    "reference": "Modules/ArtistSongsPage.qml:98, Modules/ArtistSongsPage.qml:228, Services/OnlineCatalogService.qml:295, Services/PlayerService.qml:608",
+    "reference": "Modules/ArtistSongsPage.qml:98, Modules/ArtistSongsPage.qml:228, Services/OnlineCatalogService.qml:291, Services/PlayerService.qml:608",
     "comment": "toast when the tracks of an album or playlist can't be loaded"
   },
   {
@@ -2804,7 +2804,7 @@
   {
     "term": "Couldn't remove the dislike in %1",
     "context": "Couldn't remove the dislike in %1",
-    "reference": "Services/BlockService.qml:96",
+    "reference": "Services/BlockService.qml:99",
     "comment": "toast, %1 is a library"
   },
   {
@@ -2877,7 +2877,7 @@
     "term": "Couldn't save the choice",
     "context": "Couldn't save the choice",
     "reference": "Services/BlockService.qml:68, Services/RecommendationService.qml:108",
-    "comment": "toast when suggesting less of an artist or hiding one fails"
+    "comment": "toast when suggesting less of an artist or blocking one fails"
   },
   {
     "term": "Couldn't save the delay",
@@ -2948,7 +2948,7 @@
   {
     "term": "Couldn't send the dislike to %1",
     "context": "Couldn't send the dislike to %1",
-    "reference": "Services/BlockService.qml:96",
+    "reference": "Services/BlockService.qml:99",
     "comment": "toast, %1 is a library"
   },
   {
@@ -8270,7 +8270,7 @@
   {
     "term": "Some tracks couldn't be loaded",
     "context": "Some tracks couldn't be loaded",
-    "reference": "Modules/PlaylistPage.qml:213, Services/OnlineCatalogService.qml:236, Services/PlaylistService.qml:823, Services/PlaylistService.qml:933",
+    "reference": "Modules/PlaylistPage.qml:213, Services/OnlineCatalogService.qml:232, Services/PlaylistService.qml:823, Services/PlaylistService.qml:933",
     "comment": "toast when a playlist of an online library loaded only in part"
   },
   {

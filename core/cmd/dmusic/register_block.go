@@ -36,6 +36,7 @@ func startBlocking(deps *ipc.Deps) {
 	deps.Hearted = func(ctx context.Context, ref source.Ref) {
 		unblockHearted(context.WithoutCancel(ctx), *deps, ref)
 	}
+	deps.Dislikes = dislikeBook{}
 	if deps.Marks != nil {
 		deps.Marks.GaveUp = func(c pendingmarks.Change) { dislikeGivenUp(*deps, c) }
 	}
@@ -51,7 +52,7 @@ func blockedEntry(it player.Item) bool {
 // blocking is what a change of the blocks does to the rest of the daemon.
 type blocking struct{ deps func() ipc.Deps }
 
-func (b blocking) Dislikes(ref source.Ref) bool { return ipc.Dislikes(b.deps(), ref.Library) }
+func (b blocking) Dislikes(ref source.Ref) bool { return ipc.TakesDislikes(b.deps(), ref.Library) }
 
 func (b blocking) Blocked(ctx context.Context, s history.BlockedSong, favorite bool) {
 	deps := b.deps()
@@ -59,15 +60,11 @@ func (b blocking) Blocked(ctx context.Context, s history.BlockedSong, favorite b
 	if err := ipc.Unfavorite(ctx, deps, ref, favorite); err != nil {
 		log.Warnf("block: take the heart away: %v", err)
 	}
-	if s.Disliked {
-		ipc.QueueDislike(deps, s.Library, s.ID, true)
-	}
+	ipc.SettleDislike(deps, ref)
 }
 
 func (b blocking) Unblocked(_ context.Context, s history.BlockedSong) {
-	if deps := b.deps(); s.Disliked && ipc.Dislikes(deps, s.Library) {
-		ipc.QueueDislike(deps, s.Library, s.ID, false)
-	}
+	ipc.SettleDislike(b.deps(), source.Ref{Library: s.Library, ID: s.ID})
 }
 
 func (b blocking) Changed(ctx context.Context, added source.Ref) {
@@ -76,8 +73,7 @@ func (b blocking) Changed(ctx context.Context, added source.Ref) {
 	}
 }
 
-// unblockHearted lifts the block of a song the user hearted. The heart takes
-// the place of the dislike in the account.
+// unblockHearted lifts the block of a song the user hearted.
 func unblockHearted(ctx context.Context, deps ipc.Deps, ref source.Ref) {
 	s := recommender.Load()
 	if s == nil || !s.SongBlocked(ref) {
@@ -87,22 +83,62 @@ func unblockHearted(ctx context.Context, deps ipc.Deps, ref source.Ref) {
 		log.Warnf("unblock a hearted song: %v", err)
 		return
 	}
-	ipc.HeartOverDislike(deps, ref.Library, ref.ID)
 	blocking{func() ipc.Deps { return deps }}.Changed(ctx, source.Ref{})
 }
 
-// dislikeGivenUp says so once, and keeps unblocking from taking back what was
-// never set.
+// dislikeGivenUp says so once and stops asking for it.
 func dislikeGivenUp(deps ipc.Deps, c pendingmarks.Change) {
-	if c.Dislike == nil {
+	svc := recommender.Load()
+	if !c.Dislike || svc == nil {
 		return
 	}
-	if s := recommender.Load(); s != nil && *c.Dislike {
-		if err := s.ForgetDislike(deps.Ctx, source.Ref{Library: c.Library, ID: c.ID}); err != nil {
-			log.Warnf("forget a dislike: %v", err)
-		}
+	ref := source.Ref{Library: c.Library, ID: c.ID}
+	want, has := svc.DislikeState(ref)
+	var err error
+	switch {
+	case want == has:
+		return
+	case want:
+		err = svc.ForgetDislike(deps.Ctx, ref)
+	default:
+		err = svc.SetDisliked(deps.Ctx, ref, false, svc.Epoch())
 	}
-	deps.Bus.Publish(recommend.TopicBlocked, map[string]any{"type": "dislikeFailed", "library": c.Library, "disliked": *c.Dislike})
+	if err != nil {
+		log.Warnf("forget a dislike: %v", err)
+	}
+	deps.Bus.Publish(recommend.TopicBlocked, map[string]any{"type": "dislikeFailed", "library": c.Library, "disliked": want})
+}
+
+// dislikeBook reads the recommender only when asked: it exists only in the
+// daemon.
+type dislikeBook struct{}
+
+func (dislikeBook) DislikeState(ref source.Ref) (want, has bool) {
+	if s := recommender.Load(); s != nil {
+		return s.DislikeState(ref)
+	}
+	return false, false
+}
+
+func (dislikeBook) OwedDislikes(library string) []source.Ref {
+	if s := recommender.Load(); s != nil {
+		return s.OwedDislikes(library)
+	}
+	return nil
+}
+
+func (dislikeBook) Epoch() int {
+	if s := recommender.Load(); s != nil {
+		return s.Epoch()
+	}
+	return 0
+}
+
+func (dislikeBook) SetDisliked(ctx context.Context, ref source.Ref, disliked bool, epoch int) error {
+	if s := recommender.Load(); s != nil {
+		return s.SetDisliked(ctx, ref, disliked, epoch)
+	}
+	return nil
 }
 
 // forgetDislikes is for a library that changed accounts.

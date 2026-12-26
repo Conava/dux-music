@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/duxlabs-dev/dux-go/log"
 
@@ -39,11 +40,12 @@ func (p *Player) PlayRefs(ctx context.Context, refs []source.Ref, index int, ori
 	}
 	end := min(index+refsHead, len(refs))
 	head, dropped := resolve(ctx, refs[index:end])
-	// the played ref may be the one that failed: the next that resolves plays
-	for len(head) == 0 && end < len(refs) {
-		next := min(end+refsHead, len(refs))
-		var d int
-		head, d = resolve(ctx, refs[end:next])
+	// the played ref may be the one that failed: the next that resolves plays.
+	// A list played from the top goes on to its first track that may play.
+	for step := refsHead; end < len(refs) && (len(head) == 0 || !named && p.noneMayPlay(head)); step = refsBatch {
+		next := min(end+step, len(refs))
+		more, d := resolve(ctx, refs[end:next])
+		head = append(head, more...)
 		dropped += d
 		end = next
 	}
@@ -82,6 +84,11 @@ func (p *Player) PlayRefs(ctx context.Context, refs []source.Ref, index int, ori
 	}
 	go p.resolveRest(gen, before, after, dropped, resolve)
 	return nil
+}
+
+// noneMayPlay reads only what is set once, so it needs no turn on the loop.
+func (p *Player) noneMayPlay(tracks []source.Track) bool {
+	return !slices.ContainsFunc(tracks, func(t source.Track) bool { return !p.queue.cantPlay(Item{Track: t}) })
 }
 
 func (p *Player) resolveRest(gen uint64, before, after []source.Ref, dropped int, resolve ResolveRefs) {

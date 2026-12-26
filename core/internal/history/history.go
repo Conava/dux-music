@@ -222,6 +222,7 @@ CREATE INDEX suggestions_artist ON suggestions(library, artist_id, artist, day);
 
 	recommendTables,
 	blockTables,
+	dislikeTables,
 }
 
 // Play is one counted play; PlayedAt is unix seconds.

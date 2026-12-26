@@ -303,6 +303,7 @@ func setOptions(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 		queued = true
 	}
 	if o.SyncFavorites != nil && *o.SyncFavorites {
+		queued = queueOwedDislikes(deps, lib) || queued
 		go func() {
 			ctx, cancel := context.WithTimeout(deps.Ctx, library.CheckTimeout)
 			defer cancel()

@@ -94,10 +94,6 @@ Singleton {
         _hideAI = next;
     }
 
-    function hideable(item) {
-        return (item?.id ?? "") !== "" && CatalogService.library(item.library ?? "")?.kind === "ytmusic";
-    }
-
     // then({played: [{library, id, name, artist}], kept: [track]}): what the user already has of a library's
     // albums, raw ids. Played is every album played on this device, kept the tracks stored offline.
     function owned(libraryId, then) {

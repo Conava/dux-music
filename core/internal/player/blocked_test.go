@@ -2,6 +2,8 @@ package player
 
 import (
 	"context"
+	"fmt"
+	"os/exec"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -152,6 +154,91 @@ func TestAStopRuleOnABlockedEntryStopsBeforeIt(t *testing.T) {
 	}, testenv.Wait, 5*time.Millisecond)
 }
 
+func TestPlayingAListFromTheTopFindsTheFirstSongThatMayPlay(t *testing.T) {
+	// More blocked ones than resolve before a start.
+	var ids []string
+	for i := range 3 * refsHead {
+		ids = append(ids, fmt.Sprintf("x%d", i))
+	}
+	p, _, ctx := startBlocking(t, 60, ids...)
+	var refs []source.Ref
+	for _, id := range append(ids, "a", "b") {
+		refs = append(refs, source.Ref{Library: "l", ID: id})
+	}
+	resolve := func(_ context.Context, refs []source.Ref) ([]source.Track, int) {
+		var names []string
+		for _, r := range refs {
+			names = append(names, r.ID)
+		}
+		return tracks(names...), 0
+	}
+	require.NoError(t, p.PlayRefs(ctx, refs, FromTop, Origin{}, false, resolve))
+	plays(t, ctx, p, "a")
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		q, err := p.Queue(ctx)
+		require.NoError(c, err)
+		assert.Len(c, q.Items, len(refs))
+	}, testenv.Wait, 5*time.Millisecond, "the whole list is queued")
+}
+
+// A block while the next song is being faded in, and one while it already is.
+func TestABlockDuringACrossfade(t *testing.T) {
+	bin, err := exec.LookPath("mpv")
+	if err != nil {
+		t.Skip("mpv not installed")
+	}
+	dir := t.TempDir()
+	res := pathResolver{}
+	for _, id := range []string{"a", "b", "c"} {
+		res[id] = filepath.Join(dir, id+".wav")
+		writeWAV(t, res[id], 6)
+	}
+	for name, fadingOut := range map[string]bool{"before it is heard": false, "once it is heard": true} {
+		t.Run(name, func(t *testing.T) {
+			opts := DefaultOptions()
+			opts.Crossfade = 2
+			list := &blockList{ids: map[string]bool{}}
+			p := New(Config{Binary: bin, Socket: filepath.Join(testenv.SocketDir(t), "mpv.sock"), ExtraArgs: []string{"--ao=null"}, Resolver: res, Options: opts, Blocked: list.blocked})
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			run(t, ctx, p)
+			var q []source.Track
+			for _, id := range []string{"a", "b", "c"} {
+				q = append(q, source.Track{Library: "l", ID: id, Title: id, Album: id, Duration: 6})
+			}
+			require.NoError(t, p.Play(ctx, q, 0, Origin{}))
+			fade := func() (in, out bool) {
+				_ = p.do(ctx, func(context.Context) error {
+					in, out = p.xf != nil && p.xf.in != nil, p.xf != nil && p.xf.out != nil
+					return nil
+				})
+				return in, out
+			}
+			require.Eventually(t, func() bool {
+				in, out := fade()
+				return out || !fadingOut && in
+			}, testenv.Wait, 5*time.Millisecond, "no fade started")
+
+			list.set(t, ctx, p, "b", true)
+			// The queue goes on to the last song, never back to the blocked one.
+			require.EventuallyWithT(t, func(c *assert.CollectT) {
+				st, err := p.Status(ctx)
+				require.NoError(c, err)
+				require.NotNil(c, st.Track)
+				if !fadingOut {
+					assert.NotEqual(t, "b", st.Track.ID, "the blocked song played")
+				}
+				assert.Equal(c, "c", st.Track.ID)
+				assert.Equal(c, StatePlaying, st.State)
+			}, testenv.Wait, 10*time.Millisecond)
+			require.Eventually(t, func() bool {
+				in, out := fade()
+				return !in && !out
+			}, testenv.Wait, 10*time.Millisecond, "a second mpv is left over")
+		})
+	}
+}
+
 // A receiver plays on through what it was handed, so blocked entries aren't.
 func TestAReceiverIsNotHandedBlockedEntries(t *testing.T) {
 	p, list, ctx := startBlocking(t, 60, "c")
@@ -166,4 +253,8 @@ func TestAReceiverIsNotHandedBlockedEntries(t *testing.T) {
 	assert.Equal(t, []string{"a", "b", "d"}, handed())
 	list.set(t, ctx, p, "b", true)
 	assert.Equal(t, []string{"a", "d"}, handed())
+
+	// The clicked one is handed over although it is blocked.
+	require.NoError(t, p.Jump(ctx, 2))
+	assert.Equal(t, []string{"a", "c", "d"}, handed())
 }
