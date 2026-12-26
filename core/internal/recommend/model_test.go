@@ -121,17 +121,17 @@ func TestVisibilityOfAnArtist(t *testing.T) {
 	}{
 		"no data":                      {func(*diary) {}, 1},
 		"only others were suggested":   {func(l *diary) { l.suggest(song("b", 1), 0, passed) }, 1},
-		"passed over on a day":         {days(1, 0, passed), 0.97},
-		"passed over on 5 days":        {days(5, 0, passed), 0.86},
-		"passed over on 10 days":       {days(10, 0, passed), 0.77},
-		"the same, 90 days ago":        {days(10, 90, passed), 0.96},
-		"on Home, nothing taken":       {days(10, 0, seen), 0.87},
+		"passed over on a day":         {days(1, 0, passed), 0.985},
+		"passed over on 5 days":        {days(5, 0, passed), 0.94},
+		"passed over on 10 days":       {days(10, 0, passed), 0.89},
+		"the same, 90 days ago":        {days(10, 90, passed), 0.985},
+		"on Home, nothing taken":       {days(10, 0, seen), 0.94},
 		"opened once":                  {days(1, 0, opened), 1.04},
-		"played once":                  {days(1, 0, played), 1.12},
-		"played on 4 days":             {days(4, 0, played), 1.25},
-		"played on 40 days":            {days(40, 0, played), 1.25},
-		"played and skipped at once":   {func(l *diary) { l.suggest(song("a", 1), 0, played); l.hear(song("a", 1), noon, 4, history.Heard{}) }, 0.98},
-		"a day counts once":            {func(l *diary) { each(9, func(i int) { l.suggest(song("a", i), 0, passed) }) }, 0.97},
+		"played once":                  {days(1, 0, played), 1.11},
+		"played on 4 days":             {days(4, 0, played), 1.20},
+		"played on 40 days":            {days(40, 0, played), 1.20},
+		"played and skipped at once":   {func(l *diary) { l.suggest(song("a", 1), 0, played); l.hear(song("a", 1), noon, 4, history.Heard{}) }, 0.99},
+		"a day counts once":            {func(l *diary) { each(9, func(i int) { l.suggest(song("a", i), 0, passed) }) }, 0.985},
 		"opened and ignored elsewhere": {func(l *diary) { l.suggest(song("a", 1), 0, opened); l.suggest(song("a", 2), 0, passed) }, 1.04},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -141,21 +141,21 @@ func TestVisibilityOfAnArtist(t *testing.T) {
 			if c.want == 1 {
 				assert.Equal(t, 1.0, got)
 			}
-			assert.InDelta(t, c.want, got, 0.012)
+			assert.InDelta(t, c.want, got, 0.006)
 		})
 	}
 
 	before := 1.0
-	for n := 1; n <= 300; n *= 2 {
+	for n := 1; n <= 40; n *= 2 {
 		v := visibilityOf(0, float64(n), 0.06)
 		assert.Less(t, v, before, "%d days ignored", n)
-		assert.GreaterOrEqual(t, v, minVisible)
+		assert.GreaterOrEqual(t, v, 0.7)
 		before = math.Max(v, minVisible+1e-9)
 	}
 }
 
 func TestATileTiresFasterThanItsArtist(t *testing.T) {
-	for days, want := range map[float64]float64{0: 1, 1: 0.8, 3: 0.65, 7: 0.51} {
+	for days, want := range map[float64]float64{0: 1, 1: 0.94, 3: 0.89, 7: 0.81} {
 		assert.InDelta(t, want, tiredness(days), 0.01, "after %v days", days)
 	}
 }

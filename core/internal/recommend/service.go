@@ -30,17 +30,13 @@ type Config struct {
 	Catalog Catalog
 	Online  Online
 	Publish func(topic string, data any)
-	// Now is the listener's clock; nil is the system's.
-	Now func() time.Time
+	// Watched says a window is open; nil is always.
+	Watched func() bool
 	// Rand makes the days' draws; nil is a random one.
 	Rand *rand.Rand
-	// PlayGap is the least time between two readings of the history while
-	// music plays; 0 is the default.
-	PlayGap time.Duration
 }
 
 const (
-	defaultPlayGap = 5 * time.Minute
 	// lookAgain bounds how long a new day or part of the day goes unnoticed: a
 	// timer doesn't run while the computer sleeps.
 	lookAgain    = 30 * time.Minute
@@ -58,6 +54,8 @@ type Service struct {
 	model atomic.Pointer[Model]
 	// building lets one build run at a time; it guards rand.
 	building sync.Mutex
+	// choosing orders the choices, which don't wait for a build.
+	choosing sync.Mutex
 	wake     chan struct{}
 
 	mu      sync.Mutex
@@ -68,11 +66,16 @@ type Service struct {
 	// homeSlot is the day and part of it that home was made for.
 	homeSlot string
 	asked    bool
-	// dirty says the history changed since the last build, urgent that the
-	// next one shouldn't wait.
-	dirty, urgent bool
-	built         time.Time
-	fetchedOn     int
+	// dirty says something changed since the last build, urgent that an open
+	// window should see it at once, and wanted that somebody asked for Home.
+	dirty, urgent, wanted bool
+	// short are the shelves that couldn't be filled today, with what they held.
+	short map[shelfDay]int
+	// libraries are those that were on last.
+	libraries []string
+	// restore are the shelves an undo brings back with the next build.
+	restore   []history.Recommended
+	fetchedOn int
 	// before are the shelves as they stood before the last choice.
 	before map[string][]history.Recommended
 	memory memory
@@ -141,7 +144,8 @@ func (s *Service) keepShelves(ctx context.Context, h *history.Store, generation 
 func (s *Service) Cleared() {
 	s.building.Lock()
 	s.mu.Lock()
-	s.memory, s.home, s.before = newMemory(), nil, map[string][]history.Recommended{}
+	s.memory, s.home, s.before, s.restore = newMemory(), nil, map[string][]history.Recommended{}, nil
+	clear(s.short)
 	s.model.Store(nil)
 	s.mu.Unlock()
 	s.building.Unlock()
@@ -149,8 +153,8 @@ func (s *Service) Cleared() {
 }
 
 func New(cfg Config) *Service {
-	if cfg.Now == nil {
-		cfg.Now = time.Now
+	if cfg.Watched == nil {
+		cfg.Watched = func() bool { return true }
 	}
 	if cfg.Rand == nil {
 		cfg.Rand = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
@@ -158,8 +162,7 @@ func New(cfg Config) *Service {
 	if cfg.Publish == nil {
 		cfg.Publish = func(string, any) {}
 	}
-	cfg.PlayGap = cmp.Or(cfg.PlayGap, defaultPlayGap)
-	return &Service{cfg: cfg, wake: make(chan struct{}, 1), choices: map[string]history.ArtistChoice{}, before: map[string][]history.Recommended{}, memory: newMemory()}
+	return &Service{cfg: cfg, wake: make(chan struct{}, 1), choices: map[string]history.ArtistChoice{}, before: map[string][]history.Recommended{}, memory: newMemory(), short: map[shelfDay]int{}}
 }
 
 func (s *Service) store() (*history.Store, error) {
@@ -169,14 +172,53 @@ func (s *Service) store() (*history.Store, error) {
 	return nil, errNoHistory
 }
 
-// Changed says the history or the libraries changed. now is for what the user
-// just did about suggestions; anything else waits its turn.
+// Changed says the history changed. Home follows when it is next asked for, or
+// at once in an open window when now is set.
 func (s *Service) Changed(now bool) {
 	s.mu.Lock()
 	s.dirty = true
 	s.urgent = s.urgent || now
 	s.mu.Unlock()
-	s.poke()
+	if now {
+		s.poke()
+	}
+}
+
+// LibrariesChanged takes a library that is gone or signed out off Home at once.
+func (s *Service) LibrariesChanged(ctx context.Context) {
+	libs, err := s.cfg.Catalog.Libraries(ctx)
+	if err != nil {
+		log.Warnf("recommendations: %v", err)
+		return
+	}
+	s.mu.Lock()
+	moved := s.asked && !slices.Equal(libs, s.libraries)
+	s.libraries = libs
+	clear(s.short)
+	s.mu.Unlock()
+	s.Changed(moved)
+	if moved {
+		s.cfg.Publish(Topic, map[string]any{"type": "home"})
+	}
+}
+
+// PlaylistsChanged takes a deleted playlist off Home at once.
+func (s *Service) PlaylistsChanged(ctx context.Context) {
+	s.mu.Lock()
+	home := s.home
+	s.mu.Unlock()
+	if home == nil {
+		return
+	}
+	for _, shelf := range home.Shelves {
+		for _, it := range shelf.Items {
+			if it.Playlist != nil && s.cfg.Catalog.PlaylistGone(ctx, it.Playlist.Library, it.Playlist.ID) {
+				s.Changed(true)
+				s.cfg.Publish(Topic, map[string]any{"type": "home"})
+				return
+			}
+		}
+	}
 }
 
 func (s *Service) poke() {
@@ -184,6 +226,14 @@ func (s *Service) poke() {
 	case s.wake <- struct{}{}:
 	default:
 	}
+}
+
+// now is the present on the history's clock.
+func (s *Service) now() time.Time {
+	if h := s.cfg.History(); h != nil {
+		return h.Now()
+	}
+	return time.Now()
 }
 
 func slotName(now time.Time) string { return fmt.Sprintf("%d.%d", today(now), slotOf(now)) }
@@ -195,15 +245,15 @@ func (s *Service) Run(ctx context.Context) {
 	var asking sync.WaitGroup
 	defer asking.Wait()
 	for {
+		watched := s.cfg.Watched()
+		now := s.now()
 		s.mu.Lock()
-		wait := lookAgain
+		wait := time.Duration(-1)
 		switch {
-		case !s.asked && s.model.Load() == nil:
-			wait = -1
-		case s.home == nil && s.asked, s.urgent, s.homeSlot != slotName(s.cfg.Now()) && s.asked:
+		case s.wanted, s.asked && watched && (s.urgent || s.homeSlot != slotName(now)):
 			wait = 0
-		case s.dirty:
-			wait = max(0, s.cfg.PlayGap-time.Since(s.built))
+		case s.asked:
+			wait = lookAgain
 		}
 		s.mu.Unlock()
 		if wait == 0 {
@@ -234,23 +284,33 @@ func (s *Service) Run(ctx context.Context) {
 }
 
 // Prepare reads the history and puts today's shelves together.
-func (s *Service) Prepare(ctx context.Context) error {
+func (s *Service) Prepare(ctx context.Context) (err error) {
 	s.building.Lock()
 	defer s.building.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, buildTimeout)
 	defer cancel()
-	s.mu.Lock()
-	s.dirty, s.urgent, s.built = false, false, time.Now()
-	asked := s.asked
-	s.mu.Unlock()
 	h, err := s.store()
 	if err != nil {
 		return err
 	}
+	s.mu.Lock()
+	dirty, urgent, wanted, asked := s.dirty, s.urgent, s.wanted, s.asked
+	s.dirty, s.urgent, s.wanted = false, false, false
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if err == nil {
+			// Whoever asked during the build gets what it made.
+			s.wanted = s.wanted && (s.dirty || s.homeSlot != slotName(h.Now()))
+			return
+		}
+		s.dirty, s.urgent, s.wanted = s.dirty || dirty, s.urgent || urgent, s.wanted || wanted
+	}()
 	if err := s.load(ctx, h); err != nil {
 		return err
 	}
-	now := s.cfg.Now()
+	now := h.Now()
 	generation := h.Generation()
 	m, err := s.read(ctx, h, now)
 	if err != nil {
@@ -305,7 +365,7 @@ func (s *Service) read(ctx context.Context, h *history.Store, now time.Time) (*M
 	defer s.mu.Unlock()
 	for key, c := range s.choices {
 		if c.LessAt > 0 && now.Sub(time.Unix(c.LessAt, 0)) < lessFor {
-			m.visible[key] = min(m.visibility([]string{key}), minVisible)
+			m.visible[key] = min(m.visibility([]string{key}), lessVisible)
 		}
 	}
 	return m, nil
@@ -410,6 +470,9 @@ func (m *Model) standing(k kept, on int) func(shelf, artist string) bool {
 // turned down or is gone.
 func (s *Service) build(ctx context.Context, h *history.Store, generation int, m *Model, now time.Time) error {
 	on := today(now)
+	if err := s.putBack(ctx, h, generation, on); err != nil {
+		return err
+	}
 	rows, err := s.recommended(ctx, h, dayCode(on-keptDays))
 	if err != nil {
 		return err
@@ -428,6 +491,7 @@ func (s *Service) build(ctx context.Context, h *history.Store, generation int, m
 		return err
 	}
 	barred := s.barred(on, now.Location())
+	mk.barred = barred
 	b := newBoard(m, s.cfg.Rand, barred, m.standing(k, on))
 	stay := map[string]keptShelf{}
 	// Shelves that follow what was just heard or released are made anew.
@@ -455,10 +519,13 @@ func (s *Service) build(ctx context.Context, h *history.Store, generation int, m
 		items := stay[id].items()
 		switch id {
 		case ShelfBecause:
-			shelf.Seed, shelf.Items = mk.fillBecause(ctx, b, p, stay[id], resting)
+			shelf.Items = items
+			if s.fillable(p, items, now) {
+				shelf.Seed, shelf.Items = mk.fillBecause(ctx, b, p, stay[id], resting)
+			}
 		case ShelfWeekly:
 			shelf.Items = items
-			if len(items) < p.size {
+			if s.fillable(p, items, now) {
 				known, fresh := mk.weekly(ctx)
 				first := p
 				first.size, first.tryOuts = max(len(items), weeklyKnown), 0
@@ -466,13 +533,14 @@ func (s *Service) build(ctx context.Context, h *history.Store, generation int, m
 			}
 		default:
 			shelf.Items = items
-			if len(items) < p.size {
+			if p.ordered || s.fillable(p, items, now) {
 				shelf.Items = b.fill(p, items, mk.candidates(ctx, id))
 			}
 		}
 		if len(shelf.Items) >= p.least {
 			made[id] = shelf
 		}
+		s.noteShort(p, len(shelf.Items), now)
 	}
 	home := Home{Day: now.Format(time.DateOnly), Shelves: []Shelf{}}
 	var keep []history.Recommended
@@ -505,6 +573,48 @@ func (s *Service) build(ctx context.Context, h *history.Store, generation int, m
 	if !same {
 		s.cfg.Publish(Topic, map[string]any{"type": "home"})
 	}
+	return nil
+}
+
+func shortKey(p shelfPlan, now time.Time) shelfDay { return shelfDay{today(now), partOf(p.id, now)} }
+
+// fillable says a shelf has places left that weren't tried in vain today. One
+// that lost an item since is tried again.
+func (s *Service) fillable(p shelfPlan, items []Item, now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	held, tried := s.short[shortKey(p, now)]
+	return len(items) < p.size && (!tried || len(items) < held)
+}
+
+func (s *Service) noteShort(p shelfPlan, items int, now time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	maps.DeleteFunc(s.short, func(at shelfDay, _ int) bool { return at.day != today(now) })
+	if items < p.size && !p.ordered {
+		if items < p.least {
+			items = 0
+		}
+		s.short[shortKey(p, now)] = items
+	}
+}
+
+// putBack stores the shelves an undo brings back.
+func (s *Service) putBack(ctx context.Context, h *history.Store, generation, on int) error {
+	s.mu.Lock()
+	rows := s.restore
+	s.mu.Unlock()
+	if len(rows) == 0 {
+		return nil
+	}
+	if rows[0].Day == dayCode(on) {
+		if err := s.keepShelves(ctx, h, generation, rows, dayCode(on-keptDays)); err != nil {
+			return err
+		}
+	}
+	s.mu.Lock()
+	s.restore = nil
+	s.mu.Unlock()
 	return nil
 }
 
@@ -582,7 +692,7 @@ func (k *maker) stay(ctx context.Context, b *board, items []Item) []keptItem {
 	var out []keptItem
 	for _, it := range items {
 		key := it.key()
-		if !k.on[key.library] || k.m.rejected[key] {
+		if !k.on[key.library] || k.m.rejected[key] || slices.ContainsFunc(it.SeedArtists, b.barred) {
 			continue
 		}
 		if it.Track != nil {

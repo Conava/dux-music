@@ -72,13 +72,15 @@ const (
 	minRate         = 0.02
 	maxRate         = 0.25
 	boostPower      = 0.2
-	demotePower     = 0.7
-	minVisible      = 0.40
-	maxVisible      = 1.25
-	lessFor         = 180 * day
-	releaseVisible  = 0.8
+	demotePower     = 0.3
+	minVisible      = 0.70
+	maxVisible      = 1.20
+	// lessVisible is for an artist the user wants less of.
+	lessVisible    = 0.40
+	lessFor        = 180 * day
+	releaseVisible = 0.8
 
-	tiredWeight   = 0.25
+	tiredWeight   = 0.06
 	tiredPower    = 0.7
 	tiredHalfLife = 14.0
 )

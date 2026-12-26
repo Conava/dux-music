@@ -54,8 +54,8 @@ func (m *Model) AlbumTaste(a source.Album) float64 {
 	return (al.liking + al.mark) / (al.weight + math.Abs(al.mark) + albumDoubt)
 }
 
-// Visibility is how much an artist's suggestions are held back (down to 0.4)
-// or helped (up to 1.25); exactly 1 without data.
+// Visibility is how much an artist's suggestions are held back or helped, 0.7 to
+// 1.2 by what was done with them and 0.4 by the user's wish; exactly 1 without data.
 func (m *Model) Visibility(library, id, name string) float64 {
 	return m.visibility([]string{m.key(library, id, name)})
 }

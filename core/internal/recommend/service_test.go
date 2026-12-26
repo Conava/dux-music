@@ -31,6 +31,9 @@ type shop struct {
 	favorites source.SearchResult
 	// also are libraries that are on besides l.
 	also []string
+	// off takes l away; reads counts the times someone asked.
+	off   atomic.Bool
+	reads atomic.Int32
 }
 
 const (
@@ -76,6 +79,10 @@ func (c *shop) TracksByGenre(_ context.Context, _, genre string, limit int) ([]s
 	return c.pick(limit, func(t source.Track) bool { return t.Genre == genre })
 }
 func (c *shop) Libraries(context.Context) ([]string, error) {
+	c.reads.Add(1)
+	if c.off.Load() {
+		return c.also, nil
+	}
 	return append([]string{"l"}, c.also...), nil
 }
 func (c *shop) Albums(_ context.Context, lib string) ([]source.Album, error) {
@@ -83,6 +90,14 @@ func (c *shop) Albums(_ context.Context, lib string) ([]source.Album, error) {
 		return nil, nil
 	}
 	return c.albums, nil
+}
+func (c *shop) ArtistName(_ context.Context, _, id string) string {
+	for _, a := range c.albums {
+		if a.ArtistID == id {
+			return a.Artist
+		}
+	}
+	return ""
 }
 func (c *shop) PlaylistGone(context.Context, string, string) bool { return false }
 func (c *shop) Favorites(_ context.Context, lib string) (source.SearchResult, error) {
@@ -126,7 +141,7 @@ func newListener(t testing.TB, artists int, online Online) *listener {
 
 // restart is a new daemon over the same history.
 func (l *listener) restart(online Online) {
-	l.svc = New(Config{History: func() *history.Store { return l.store }, Catalog: l.shop, Online: online, Now: l.clock,
+	l.svc = New(Config{History: func() *history.Store { return l.store }, Catalog: l.shop, Online: online,
 		Rand: rand.New(rand.NewPCG(7, l.seq)), Publish: func(string, any) { l.told.Add(1) }})
 }
 
@@ -430,8 +445,27 @@ func TestArtistsTheUserDoesntWant(t *testing.T) {
 	l.home()
 	assert.Equal(s, 1.0, l.svc.model.Load().Visibility("l", "", other.Artist))
 
-	s.Step("nobody named")
+	s.Step("undo takes back one choice")
+	require.NoError(s, l.svc.Less(ctx, other))
+	l.pass(40 * day)
+	require.NoError(s, l.svc.Less(ctx, other))
+	require.NoError(s, l.svc.Undo(ctx, other))
+	l.home()
+	assert.Equal(s, 0.4, l.svc.model.Load().Visibility("l", "", other.Artist), "the first one holds")
+	require.NoError(s, l.svc.Hide(ctx, Artist{Artist: "artist 3"}))
+	require.NoError(s, l.svc.Undo(ctx, Artist{Artist: "artist 3"}))
+	hidden, err = l.svc.Hidden(ctx)
+	require.NoError(s, err)
+	assert.Len(s, hidden, 1, "it was hidden before that")
+
+	s.Step("an artist never heard is found by library and id, also before the first build")
+	l.restart(Online{})
+	require.NoError(s, l.svc.Hide(ctx, Artist{Library: "l", ArtistID: "ar90"}))
+	assert.True(s, l.svc.Autoplay(ctx).Hidden(source.Track{Library: "l", ID: "z", Artist: "Artist 90"}))
+
+	s.Step("nobody named, and one nobody knows")
 	assert.Error(s, l.svc.Hide(ctx, Artist{}))
+	assert.ErrorContains(s, l.svc.Hide(ctx, Artist{Library: "l", ArtistID: "?"}), "doesn't know")
 }
 
 func TestAnArtistWhoseEveryCardIsIgnoredGoesDownAndComesBack(t *testing.T) {
@@ -452,72 +486,145 @@ func TestAnArtistWhoseEveryCardIsIgnoredGoesDownAndComesBack(t *testing.T) {
 	}
 	s.Step("down, but not out")
 	down := visible()
-	assert.InDelta(s, 0.77, down, 0.03)
+	assert.InDelta(s, 0.89, down, 0.02)
 	s.Step("back near average after three months without being shown")
 	l.pass(90 * day)
-	assert.Greater(s, visible(), 0.94)
+	assert.Greater(s, visible(), 0.97)
 }
 
-func TestServicesFillWhatTheLibraryLacks(t *testing.T) {
-	s := testenv.NewSteps(t)
-	asked := atomic.Int32{}
-	online := Online{
-		Similar: func(_ context.Context, seed source.Track) ([]source.Track, bool, error) {
-			asked.Add(1)
+// services answer about everything and count what they are asked.
+type services struct {
+	asked  atomic.Int32
+	failed error
+	before func()
+}
+
+func (v *services) online() Online {
+	request := func(spend Spend, n int) error {
+		if err := spend(n); err != nil {
+			return err
+		}
+		v.asked.Add(int32(n))
+		if v.before != nil {
+			v.before()
+		}
+		return v.failed
+	}
+	return Online{
+		Similar: func(_ context.Context, seed source.Track, spend Spend) ([]source.Track, bool, error) {
 			var out []source.Track
 			for i := range 12 {
 				out = append(out, source.Track{Library: "l2", ID: fmt.Sprintf("%s-like-%d", seed.ID, i), Title: "like it", Artist: fmt.Sprintf("stranger %d", i), Duration: 100})
 			}
-			return out, true, nil
+			return out, true, request(spend, 1)
 		},
-		Artists: func(_ context.Context, name, _ string) ([]Similar, error) {
-			asked.Add(1)
-			return []Similar{{Name: "far away", Score: 1}, {Name: "nowhere", Score: 0.5}}, nil
+		Artists: func(_ context.Context, name, _ string, spend Spend) ([]Similar, bool, error) {
+			return []Similar{{Name: "far from " + name, Score: 1}, {Name: "nowhere", Score: 0.5}}, true, request(spend, 2)
 		},
-		Find: func(_ context.Context, name string) (*source.Artist, bool, error) {
-			asked.Add(1)
+		Find: func(_ context.Context, name string, spend Spend) (*source.Artist, bool, error) {
 			if name == "nowhere" {
-				return nil, true, nil
+				return nil, true, request(spend, 1)
 			}
-			return &source.Artist{Library: "l", ID: "far", Name: name}, true, nil
+			return &source.Artist{Library: "l", ID: "id " + name, Name: name}, true, request(spend, 1)
 		},
 	}
-	l := newListener(t, 4, online)
-	l.imports(l.shop.order, 6, 3)
+}
 
-	s.Step("nothing is asked before anyone looks at Home, and Home doesn't wait")
+func TestServicesFillWhatTheLibraryLacks(t *testing.T) {
+	s := testenv.NewSteps(t)
+	v := &services{}
+	l := newListener(t, 4, v.online())
+	l.imports(l.shop.order, 6, 3)
+	l.shop.also = []string{"l2"}
+
+	s.Step("nothing is asked before anyone looked at Home")
+	require.NoError(s, l.svc.Prepare(t.Context()))
 	l.svc.fetch(t.Context())
-	assert.Zero(s, asked.Load())
+	assert.Zero(s, v.asked.Load())
 	assert.NotContains(s, l.home(), ShelfDiscover)
-	assert.Zero(s, asked.Load())
 
 	s.Step("the answers fill Home the same day")
-	l.shop.also = []string{"l2"}
 	l.svc.fetch(t.Context())
-	first := asked.Load()
-	assert.Positive(s, first)
-	assert.LessOrEqual(s, first, int32(askTracks+askArtists+askFind))
+	assert.Positive(s, v.asked.Load())
 	home := l.home()
-	assert.Contains(s, artistsOn(home[ShelfDiscover]), "far away")
+	assert.Contains(s, fmt.Sprint(artistsOn(home[ShelfDiscover])), "far from artist")
 	require.Contains(s, home, ShelfBecause)
 	assert.Equal(s, ReasonBecause, home[ShelfBecause].Items[0].Reason.Code)
 	assert.Equal(s, home[ShelfBecause].Seed.ID, home[ShelfBecause].Items[0].Reason.SeedID)
 
-	s.Step("once a day is enough")
-	l.svc.fetch(t.Context())
-	assert.Equal(s, first, asked.Load())
+	s.Step("what was liked by a hidden artist brings nothing any more")
+	seed := home[ShelfBecause].Seed.Artist
+	require.NoError(s, l.svc.Hide(t.Context(), Artist{Artist: seed}))
+	names := func(h Home) {
+		for _, shelf := range h.Shelves {
+			if shelf.Seed != nil {
+				assert.NotEqual(s, seed, shelf.Seed.Artist)
+			}
+			for _, it := range shelf.Items {
+				assert.NotContains(s, it.SeedArtists, ArtistKey("", "", seed), "%s", shelf.ID)
+			}
+		}
+	}
+	at, err := l.svc.Home(t.Context())
+	require.NoError(s, err)
+	names(at)
+	for range 5 {
+		l.home()
+		names(*l.svc.home)
+		l.pass(day)
+	}
+}
 
-	s.Step("a service that fails is left alone for the day")
-	l.pass(10 * day)
-	asked.Store(0)
-	l.restart(Online{Similar: func(context.Context, source.Track) ([]source.Track, bool, error) {
-		asked.Add(1)
-		return nil, false, errors.New("down")
-	}})
+func TestAtMostTwentyFiveRequestsLeaveOnADay(t *testing.T) {
+	for name, c := range map[string]struct {
+		failed error
+		record bool
+		most   int32
+	}{
+		"however often the app starts": {nil, true, 25},
+		"with recording off":           {nil, false, 25},
+		"failed services once each":    {errors.New("down, asked about artist 7"), true, 4},
+	} {
+		t.Run(name, func(t *testing.T) {
+			v := &services{failed: c.failed}
+			l := newListener(t, 200, v.online())
+			l.imports(l.shop.order[:1500], 6, 3)
+			l.store.Recording = func() (bool, bool) { return c.record, c.record }
+			for range 5 {
+				l.restart(v.online())
+				l.home()
+				l.svc.fetch(t.Context())
+			}
+			assert.LessOrEqual(t, v.asked.Load(), c.most)
+			assert.Greater(t, v.asked.Load(), c.most-3)
+			before := v.asked.Load()
+			l.pass(day)
+			l.home()
+			l.svc.fetch(t.Context())
+			assert.Greater(t, v.asked.Load(), before, "the next day is a new one")
+		})
+	}
+}
+
+func TestDeletingTheHistoryWhileServicesAreAskedStopsThem(t *testing.T) {
+	s := testenv.NewSteps(t)
+	v := &services{}
+	l := newListener(t, 60, v.online())
+	l.imports(l.shop.order[:300], 6, 3)
 	l.home()
+
+	s.Step("between the build and the first question")
+	require.NoError(s, l.store.Clear(t.Context()))
+	l.svc.Cleared()
 	l.svc.fetch(t.Context())
-	assert.Equal(s, int32(1), asked.Load())
-	assert.NotEmpty(s, l.home())
+	assert.Zero(s, v.asked.Load())
+
+	s.Step("after the first question the others aren't asked")
+	l.imports(l.shop.order[:300], 6, 3)
+	l.home()
+	v.before = func() { require.NoError(s, l.store.Clear(t.Context())) }
+	l.svc.fetch(t.Context())
+	assert.Equal(s, int32(1), v.asked.Load())
 }
 
 func TestNewReleasesComeByWeekAndTaste(t *testing.T) {
@@ -572,9 +679,7 @@ func TestKeepListeningHoldsWhatWasBegun(t *testing.T) {
 func TestNothingSuggestedIsStoredWhileThatIsOffOrDeleted(t *testing.T) {
 	s := testenv.NewSteps(t)
 	ctx := t.Context()
-	online := Online{Similar: func(context.Context, source.Track) ([]source.Track, bool, error) {
-		return []source.Track{{Library: "l2", ID: "x", Title: "x", Artist: "stranger"}}, true, nil
-	}}
+	online := (&services{}).online()
 	l := newListener(t, 80, online)
 	l.imports(l.shop.order[:150], 6, 100)
 	stored := func() int {
@@ -657,35 +762,43 @@ func TestThisTimeOfDayHasWhatIsHeardThen(t *testing.T) {
 	assert.NotContains(t, l.home(), ShelfTimeOfDay, "never heard at night")
 }
 
-// Every artist is as good as the next and one half of them is never taken: what
-// was taken comes up more often, but doesn't take over, and nobody disappears.
+// Every artist is as good as the next. A third is taken up, a third ignored,
+// and of a third nothing is known.
 func TestTakenArtistsComeUpALittleMoreAndIgnoredOnesLess(t *testing.T) {
 	testenv.NotUnderRace(t, "starts no goroutine")
 	l := newListener(t, 120, Online{})
 	l.imports(l.shop.order, 6, 100)
-	taken := func(a string) bool {
+	const groups = 3
+	kind := func(a string) int {
 		var n int
 		_, err := fmt.Sscanf(a, "artist %d", &n)
-		return err == nil && n%2 == 0
+		require.NoError(t, err)
+		return n % groups
 	}
-	shown := map[bool]float64{}
+	const taken, ignored, untouched = 0, 1, 2
+	shown := [3]float64{}
 	met := map[string]bool{}
 	for d := range 60 {
 		home := l.home()
 		if d >= 30 {
 			for a, n := range places(home) {
-				shown[taken(a)] += float64(n)
+				shown[kind(a)] += float64(n)
 				met[a] = true
 			}
 		}
-		l.look(home, func(_ string, it Item) bool { return taken(artistOf(it)) })
+		for id, s := range home {
+			s.Items = slices.DeleteFunc(slices.Clone(s.Items), func(it Item) bool { return kind(artistOf(it)) == untouched })
+			home[id] = s
+		}
+		l.look(home, func(_ string, it Item) bool { return kind(artistOf(it)) == taken })
 		l.pass(day)
 	}
-	ratio := shown[true] / shown[false]
-	assert.Greater(t, ratio, 1.15)
-	assert.Less(t, ratio, 3.0)
-	assert.Greater(t, len(met), 110, "nobody is gone for good")
-	t.Logf("taken against ignored %.2f, %d artists met", ratio, len(met))
+	overIgnored, overUnknown := shown[taken]/shown[ignored], shown[taken]/shown[untouched]
+	t.Logf("taken %.2f times as often as ignored, %.2f as unknown, %d artists met", overIgnored, overUnknown, len(met))
+	assert.InDelta(t, 1.4, overIgnored, 0.15)
+	assert.Greater(t, overUnknown, 1.05)
+	assert.Less(t, overUnknown, overIgnored-0.1, "what nothing is known of stands between")
+	assert.Greater(t, len(met), 115, "nobody is gone for good")
 }
 
 func TestASeedRestsForTwoWeeks(t *testing.T) {
@@ -744,6 +857,94 @@ func TestTheDaemonPreparesInTheBackgroundAndSaysSo(t *testing.T) {
 	for _, shelf := range h.Shelves {
 		assert.NotContains(s, artistsOn(shelf), gone)
 	}
+}
+
+func TestALibraryThatIsGoneLeavesHomeAtOnce(t *testing.T) {
+	l := newListener(t, 80, Online{})
+	l.imports(l.shop.order[:150], 6, 100)
+	require.NotEmpty(t, l.home())
+	told := l.told.Load()
+	l.shop.off.Store(true)
+	l.svc.LibrariesChanged(t.Context())
+	assert.Greater(t, l.told.Load(), told)
+	h, err := l.svc.Home(t.Context())
+	require.NoError(t, err)
+	assert.Empty(t, h.Shelves)
+}
+
+func TestAChoiceDoesntWaitForABuild(t *testing.T) {
+	l := newListener(t, 60, Online{})
+	l.imports(l.shop.order[:150], 6, 100)
+	gone := artistsOn(l.home()[ShelfForgotten])[0]
+	l.svc.building.Lock()
+	defer l.svc.building.Unlock()
+	done := make(chan error, 1)
+	go func() { done <- l.svc.Hide(t.Context(), Artist{Artist: gone}) }()
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(testenv.Wait):
+		t.Fatal("hiding waits for the build")
+	}
+	h, err := l.svc.Home(t.Context())
+	require.NoError(t, err)
+	for _, shelf := range h.Shelves {
+		assert.NotContains(t, artistsOn(shelf), gone)
+	}
+}
+
+func TestAFailedBuildIsMadeUpFor(t *testing.T) {
+	l := newListener(t, 60, Online{})
+	l.home()
+	l.svc.Changed(true)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	require.Error(t, l.svc.Prepare(ctx))
+	assert.True(t, l.svc.dirty)
+	assert.True(t, l.svc.urgent)
+	h, err := l.svc.Home(t.Context())
+	require.NoError(t, err)
+	assert.True(t, h.Preparing)
+}
+
+func TestNothingIsWorkedOutWhileNobodyLooks(t *testing.T) {
+	s := testenv.NewSteps(t)
+	l := newListener(t, 60, Online{})
+	l.svc.cfg.Watched = func() bool { return false }
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); l.svc.Run(ctx) }()
+	defer func() { cancel(); <-done }()
+	ready := func() bool {
+		h, err := l.svc.Home(ctx)
+		return err == nil && !h.Preparing
+	}
+	require.Eventually(s, ready, testenv.Wait, time.Millisecond)
+
+	s.Step("plays and even choices only wait")
+	model := l.svc.model.Load()
+	for range 5 {
+		l.play(l.shop.order[0], 200)
+		l.svc.Changed(false)
+		l.svc.Changed(true)
+	}
+	assert.Never(s, func() bool { return l.svc.model.Load() != model }, 100*time.Millisecond, 5*time.Millisecond)
+
+	s.Step("until Home is asked for")
+	require.Eventually(s, ready, testenv.Wait, time.Millisecond)
+	assert.NotSame(s, model, l.svc.model.Load())
+}
+
+func TestAShelfThatCantBeFilledIsTriedOnceADay(t *testing.T) {
+	l := newListener(t, 8, Online{})
+	l.home()
+	plan := planOf(ShelfDiscover)
+	items := l.home()[ShelfDiscover].Items
+	require.Len(t, items, 8)
+	assert.False(t, l.svc.fillable(plan, items, l.svc.now()))
+	assert.True(t, l.svc.fillable(plan, items[:7], l.svc.now()), "one was taken away")
+	l.pass(day)
+	assert.True(t, l.svc.fillable(plan, items, l.svc.now()))
 }
 
 func TestAnItemReadsLikeAServicesOwn(t *testing.T) {

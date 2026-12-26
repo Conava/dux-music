@@ -14,17 +14,24 @@ import (
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
+// Spend has to be called before requests are made, with their number. An error
+// says that they must not be made.
+type Spend func(requests int) error
+
+// ErrSpent says the day's requests are used up.
+var ErrSpent = errors.New("no more requests today")
+
 // Online asks services about what the shelves start from. Each is optional,
-// and what they answer is kept for listsKept.
+// and what they answer is kept for listsKept. A question that may not be asked
+// now has no answer: ok is false.
 type Online struct {
 	// Similar are the tracks a library's service finds like one of its own;
-	// ok is false for a library whose service has no such answer.
-	Similar func(ctx context.Context, seed source.Track) (tracks []source.Track, ok bool, err error)
+	// ok is also false for a library whose service has no such answer.
+	Similar func(ctx context.Context, seed source.Track, spend Spend) (tracks []source.Track, ok bool, err error)
 	// Artists are the artists like another; mbid is "" when it isn't known.
-	Artists func(ctx context.Context, name, mbid string) ([]Similar, error)
-	// Find is the artist of that name in an online catalog, nil when none has
-	// one; ok is false when catalogs aren't to be searched.
-	Find func(ctx context.Context, name string) (artist *source.Artist, ok bool, err error)
+	Artists func(ctx context.Context, name, mbid string, spend Spend) (artists []Similar, ok bool, err error)
+	// Find is the artist of that name in an online catalog, nil when none has one.
+	Find func(ctx context.Context, name string, spend Spend) (artist *source.Artist, ok bool, err error)
 }
 
 const (
@@ -35,6 +42,8 @@ const (
 	askTracks  = 10
 	askArtists = 5
 	askFind    = 10
+	// maxRequests is what all of them may send on a day.
+	maxRequests = 25
 	// maxListed bounds a stored list.
 	maxListed = 50
 )
@@ -84,73 +93,121 @@ func sortedKeys[V any](m map[string]V) []string { return slices.Sorted(maps.Keys
 // the next days' shelves start from. What stands on a shelf today stays, and
 // what the answers bring fills the places left.
 func (s *Service) fetch(ctx context.Context) {
-	now := s.cfg.Now()
+	h, err := s.store()
+	if err != nil {
+		return
+	}
+	now := h.Now()
 	s.mu.Lock()
 	due := s.asked && s.fetchedOn != today(now)
 	if due {
 		s.fetchedOn = today(now)
 	}
 	s.mu.Unlock()
-	h, err := s.store()
-	if !due || err != nil {
+	if !due {
 		return
 	}
 	ctx, cancel := context.WithTimeout(source.WithPriority(ctx, source.PriorityPrefetch), fetchTimeout)
 	defer cancel()
-	added, err := s.ask(ctx, h, now)
-	if err != nil && ctx.Err() == nil {
-		log.Infof("recommendations: %v", err)
+	added, sent, err := s.ask(ctx, h, now)
+	switch {
+	case errors.Is(err, history.ErrCleared), ctx.Err() != nil:
+	case err != nil:
+		log.Warnf("recommendations: can't keep what services answered: %v", err)
+	}
+	if sent == 0 {
+		// Nothing could be asked, which may change during the day.
+		s.mu.Lock()
+		s.fetchedOn = 0
+		s.mu.Unlock()
 	}
 	if added > 0 {
+		s.mu.Lock()
+		clear(s.short)
+		s.mu.Unlock()
 		s.Changed(true)
 	}
 }
 
-func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time) (added int, err error) {
+func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time) (added, sent int, err error) {
+	m := s.model.Load()
+	if m == nil {
+		return 0, 0, nil
+	}
+	day := dayCode(today(now))
+	spent, failed, err := h.Requests(ctx, day)
+	if err != nil {
+		return 0, 0, err
+	}
+	// Counted before they are sent, so that a restart can't forget them.
+	spend := func(n int) error {
+		if spent+n > maxRequests {
+			return ErrSpent
+		}
+		if err := h.NoteRequests(ctx, day, spent+n, failed); err != nil {
+			return err
+		}
+		spent += n
+		sent += n
+		return nil
+	}
 	generation := h.Generation()
 	stored, err := h.SimilarLists(ctx, now.Add(-listsKept))
 	if err != nil {
-		return 0, err
+		return 0, sent, err
 	}
 	l := readLists(s.lists(stored))
-	m := s.model.Load()
+	barred := s.barred(today(now), now.Location())
 	s.building.Lock()
 	k, err := newMaker(ctx, m, s.cfg.Rand, s.cfg.Catalog, l, nil)
 	var seeds []source.Track
 	if err == nil {
+		k.barred = barred
 		seeds = k.seeds(ctx, nil)
 	}
 	s.building.Unlock()
 	if err != nil {
-		return 0, err
+		return 0, sent, err
 	}
-	barred := s.barred(today(now), now.Location())
 	seeds = slices.DeleteFunc(seeds, func(t source.Track) bool { return slices.ContainsFunc(m.trackKeys(t), barred) })
-	var errs []error
+	var lost error
 	keep := func(list, library, seed string, v any) {
 		data, err := json.Marshal(v)
 		if err == nil {
 			row := history.SimilarList{Source: list, Library: library, Seed: seed, At: now.Unix(), Items: data}
 			if err = h.KeepSimilarList(ctx, generation, row); err == nil {
+				added++
 				s.remember(func(k *memory) { k.lists[[3]string{list, library, seed}] = row })
 			}
 		}
-		if err == nil {
-			added++
+		if err != nil {
+			lost = err
 		}
-		errs = append(errs, err)
 	}
-	// each runs one question at a time; a service that fails isn't asked again today.
-	each := func(n int, next func(ctx context.Context) (asked bool, err error)) {
+	// each asks one question at a time. A service that fails isn't asked again
+	// that day, and what it said isn't logged: it can name what was asked about.
+	each := func(kind string, n int, next func(ctx context.Context) (asked bool, err error)) {
+		if slices.Contains(failed, kind) {
+			return
+		}
 		for range n {
-			if ctx.Err() != nil {
+			if ctx.Err() != nil || lost != nil {
 				return
 			}
 			actx, cancel := context.WithTimeout(ctx, askTimeout)
 			asked, err := next(actx)
 			cancel()
-			errs = append(errs, err)
-			if err != nil || !asked {
+			switch {
+			case errors.Is(err, ErrSpent):
+				return
+			case err != nil:
+				if ctx.Err() == nil {
+					failed = append(failed, kind)
+					log.Infof("recommendations: a service for similar %s failed and is left alone today", kind)
+					lost = h.NoteRequests(ctx, day, spent, failed)
+				}
+				return
+			case !asked:
 				return
 			}
 		}
@@ -158,13 +215,13 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time) (add
 
 	if ask := s.cfg.Online.Similar; ask != nil {
 		i := 0
-		each(askTracks, func(ctx context.Context) (bool, error) {
+		each(listTracks, askTracks, func(ctx context.Context) (bool, error) {
 			for ; i < len(seeds); i++ {
 				seed := seeds[i]
 				if _, ok := l.tracks[seed.Ref()]; ok {
 					continue
 				}
-				ts, ok, err := ask(ctx, seed)
+				ts, ok, err := ask(ctx, seed, spend)
 				if err != nil {
 					return false, err
 				}
@@ -179,7 +236,7 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time) (add
 	}
 	if ask := s.cfg.Online.Artists; ask != nil {
 		i := 0
-		each(askArtists, func(ctx context.Context) (bool, error) {
+		each(listArtists, askArtists, func(ctx context.Context) (bool, error) {
 			for ; i < len(seeds); i++ {
 				keys := m.trackKeys(seeds[i])
 				if len(keys) == 0 || m.artists[keys[0]] == nil || m.artists[keys[0]].name == "" {
@@ -188,17 +245,13 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time) (add
 				if _, ok := l.artists[keys[0]]; ok {
 					continue
 				}
-				as, err := ask(ctx, m.artists[keys[0]].name, "")
-				if err != nil {
+				as, ok, err := ask(ctx, m.artists[keys[0]].name, "", spend)
+				if err != nil || !ok {
 					return false, err
 				}
 				i++
 				l.artists[keys[0]] = as[:min(len(as), maxListed)]
-				// Nothing may also mean that asking is switched off, which is
-				// not an answer to keep.
-				if len(as) > 0 {
-					keep(listArtists, "", keys[0], l.artists[keys[0]])
-				}
+				keep(listArtists, "", keys[0], l.artists[keys[0]])
 				return true, nil
 			}
 			return false, nil
@@ -226,13 +279,13 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time) (add
 			return 1
 		})
 		i := 0
-		each(askFind, func(ctx context.Context) (bool, error) {
+		each(listFound, askFind, func(ctx context.Context) (bool, error) {
 			for ; i < len(wanted); i++ {
 				key := wanted[i]
 				if _, ok := l.found[key]; ok || len(k.byArtist[key]) > 0 || !m.unheard([]string{key}) || barred(key) {
 					continue
 				}
-				a, ok, err := ask(ctx, names[key])
+				a, ok, err := ask(ctx, names[key], spend)
 				if err != nil || !ok {
 					return false, err
 				}
@@ -243,5 +296,5 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time) (add
 			return false, nil
 		})
 	}
-	return added, errors.Join(errs...)
+	return added, sent, lost
 }

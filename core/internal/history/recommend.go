@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/Conava/dux-music/core/internal/player"
@@ -22,8 +23,18 @@ CREATE TABLE artist_choices (
 	artist_id TEXT NOT NULL,
 	artist    TEXT NOT NULL,
 	less_at   INTEGER NOT NULL,
-	hidden_at INTEGER NOT NULL
+	hidden_at INTEGER NOT NULL,
+	-- the two before the last choice, for undo
+	less_before   INTEGER NOT NULL,
+	hidden_before INTEGER NOT NULL
 ) WITHOUT ROWID;
+-- How many requests recommendations made on a day and which services failed.
+-- It says nothing of what was asked, so it is kept whatever else is recorded.
+CREATE TABLE recommend_requests (
+	day      INTEGER PRIMARY KEY,
+	requests INTEGER NOT NULL,
+	failed   TEXT NOT NULL
+);
 -- The shelves as they were put together for a day.
 CREATE TABLE recommended (
 	day   INTEGER NOT NULL,
@@ -236,10 +247,12 @@ type ArtistChoice struct {
 	Key                       string
 	Library, ArtistID, Artist string
 	LessAt, HiddenAt          int64
+	// The two before the last choice.
+	LessBefore, HiddenBefore int64
 }
 
 func (s *Store) ArtistChoices(ctx context.Context) ([]ArtistChoice, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT key, library, artist_id, artist, less_at, hidden_at FROM artist_choices ORDER BY key")
+	rows, err := s.db.QueryContext(ctx, "SELECT key, library, artist_id, artist, less_at, hidden_at, less_before, hidden_before FROM artist_choices ORDER BY key")
 	if err != nil {
 		return nil, err
 	}
@@ -247,7 +260,7 @@ func (s *Store) ArtistChoices(ctx context.Context) ([]ArtistChoice, error) {
 	var out []ArtistChoice
 	for rows.Next() {
 		var c ArtistChoice
-		if err := rows.Scan(&c.Key, &c.Library, &c.ArtistID, &c.Artist, &c.LessAt, &c.HiddenAt); err != nil {
+		if err := rows.Scan(&c.Key, &c.Library, &c.ArtistID, &c.Artist, &c.LessAt, &c.HiddenAt, &c.LessBefore, &c.HiddenBefore); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -258,12 +271,12 @@ func (s *Store) ArtistChoices(ctx context.Context) ([]ArtistChoice, error) {
 // ChooseArtist replaces what is stored about c's artist, or removes it when
 // nothing is left. Clear keeps it: it is a setting, not something recorded.
 func (s *Store) ChooseArtist(ctx context.Context, c ArtistChoice) error {
-	if c.LessAt == 0 && c.HiddenAt == 0 {
+	if c.LessAt == 0 && c.HiddenAt == 0 && c.LessBefore == 0 && c.HiddenBefore == 0 {
 		_, err := s.db.ExecContext(ctx, "DELETE FROM artist_choices WHERE key = ?", c.Key)
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, "INSERT OR REPLACE INTO artist_choices VALUES (?, ?, ?, ?, ?, ?)",
-		c.Key, c.Library, c.ArtistID, c.Artist, c.LessAt, c.HiddenAt)
+	_, err := s.db.ExecContext(ctx, "INSERT OR REPLACE INTO artist_choices VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+		c.Key, c.Library, c.ArtistID, c.Artist, c.LessAt, c.HiddenAt, c.LessBefore, c.HiddenBefore)
 	return err
 }
 
@@ -374,3 +387,27 @@ func (s *Store) KeepSimilarList(ctx context.Context, generation int, l SimilarLi
 		(SELECT source, library, seed FROM similar_lists ORDER BY at DESC LIMIT -1 OFFSET ?)`, maxSimilarLists)
 	return errors.Join(err, old)
 }
+
+// Requests is how many requests recommendations made on a day and the kinds of
+// those that failed.
+func (s *Store) Requests(ctx context.Context, day int) (n int, failed []string, err error) {
+	var kinds string
+	err = s.db.QueryRowContext(ctx, "SELECT requests, failed FROM recommend_requests WHERE day = ?", day).Scan(&n, &kinds)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil, nil
+	}
+	return n, strings.Fields(kinds), err
+}
+
+// NoteRequests replaces what is stored about a day's requests and drops the
+// days before.
+func (s *Store) NoteRequests(ctx context.Context, day, n int, failed []string) error {
+	if _, err := s.db.ExecContext(ctx, "INSERT OR REPLACE INTO recommend_requests VALUES (?, ?, ?)", day, n, strings.Join(failed, " ")); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, "DELETE FROM recommend_requests WHERE day < ?", day)
+	return err
+}
+
+// Now is the present on the listener's clock, which follows the system's zone.
+func (s *Store) Now() time.Time { return s.now().In(s.zone()) }

@@ -13,7 +13,10 @@ import (
 	"github.com/Conava/dux-music/core/internal/history"
 	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/library"
+	"github.com/Conava/dux-music/core/internal/playlists"
 	"github.com/Conava/dux-music/core/internal/recommend"
+	"github.com/Conava/dux-music/core/internal/settings"
+	"github.com/Conava/dux-music/core/internal/similarartists"
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
@@ -27,14 +30,16 @@ func init() {
 			recommend.Register(r, recommender.Load, func(_ context.Context, h *recommend.Home) { finishHome(d.Deps, h) })
 		},
 		start: func(d *daemon) error {
+			may := asking{d.Settings.Get, d.Metered.Metered}
 			svc := recommend.New(recommend.Config{
 				History: historyStore.Load,
 				Catalog: suggestible{catalog{d.Libraries}},
 				Online: recommend.Online{
-					Similar: servedSimilar(d.Libraries),
-					Artists: listenedWith,
-					Find:    findOnline(d.Libraries, func() bool { return d.Settings.Get().OnlineSearch }),
+					Similar: servedSimilar(d.Libraries, may),
+					Artists: listenedWith(may, similarArtists.Load),
+					Find:    findOnline(d.Libraries, may),
 				},
+				Watched: d.Window.Running,
 				Publish: d.Bus.Publish,
 			})
 			recommender.Store(svc)
@@ -50,12 +55,8 @@ func init() {
 			}
 			d.Bus.On(ctx, func(topic string, data any) {
 				ev, _ := data.(map[string]any)
-				if topic == history.Topic && ev["type"] == "cleared" {
-					svc.Cleared()
-					return
-				}
-				svc.Changed(false)
-			}, history.Topic, ipc.TopicReaction, library.TopicLibraries)
+				followSuggestions(ctx, svc, topic, ev)
+			}, history.Topic, ipc.TopicReaction, library.TopicLibraries, playlists.Topic)
 			return nil
 		},
 		stop: func() {
@@ -65,6 +66,50 @@ func init() {
 		},
 	})
 	rootCmd.AddCommand(suggestionsCmd())
+}
+
+// followSuggestions tells svc what changed. A play only counts once Home is
+// next looked at, and the progress of a scan changes nothing.
+func followSuggestions(ctx context.Context, svc *recommend.Service, topic string, ev map[string]any) {
+	switch topic {
+	case library.TopicLibraries:
+		switch ev["type"] {
+		case "scanDone":
+			if changed, known := ev["changed"].(bool); known && !changed {
+				return
+			}
+		case "indexChanged", "changed", "removed", "accountChanged":
+		default:
+			return
+		}
+		svc.LibrariesChanged(ctx)
+	case playlists.Topic:
+		svc.PlaylistsChanged(ctx)
+	case history.Topic:
+		if ev["type"] == "cleared" {
+			svc.Cleared()
+			return
+		}
+		svc.Changed(false)
+	default:
+		svc.Changed(false)
+	}
+}
+
+// asking says what may be asked for in the background. A server of the user's
+// own needs no switch.
+type asking struct {
+	prefs   func() settings.Settings
+	metered func() bool
+}
+
+func (a asking) ownServer() bool { return !a.metered() }
+func (a asking) listenBrainz() bool {
+	return !a.metered() && a.prefs().SimilarArtistsAllowed()
+}
+func (a asking) catalogs() bool {
+	p := a.prefs()
+	return !a.metered() && p.ServicesSeen && p.OnlineSearch
 }
 
 // finishHome gives the items the favorites, play counts and availability of now.
@@ -91,7 +136,7 @@ func (c suggestible) Libraries(ctx context.Context) ([]string, error) {
 	all, err := c.libs.Store().Libraries(ctx)
 	var out []string
 	for _, l := range all {
-		if l.Enabled {
+		if l.Enabled && !c.libs.SignedOut(l.ID) {
 			out = append(out, l.ID)
 		}
 	}
@@ -151,6 +196,10 @@ func (c suggestible) Present(ctx context.Context, tracks []source.Track) []sourc
 	return out
 }
 
+func (c suggestible) ArtistName(ctx context.Context, lib, id string) string {
+	return c.libs.Store().ItemName(ctx, lib, source.ItemArtist, id)
+}
+
 func (c suggestible) PlaylistGone(ctx context.Context, lib, id string) bool {
 	svc := localPlaylists.Load()
 	if lib != "" || svc == nil {
@@ -160,9 +209,9 @@ func (c suggestible) PlaylistGone(ctx context.Context, lib, id string) bool {
 	return errors.Is(err, source.ErrNotFound)
 }
 
-func servedSimilar(libs *library.Manager) func(context.Context, source.Track) ([]source.Track, bool, error) {
+func servedSimilar(libs *library.Manager, may asking) func(context.Context, source.Track, recommend.Spend) ([]source.Track, bool, error) {
 	ask := serverSimilar(libs)
-	return func(ctx context.Context, seed source.Track) ([]source.Track, bool, error) {
+	return func(ctx context.Context, seed source.Track, spend recommend.Spend) ([]source.Track, bool, error) {
 		src, err := libs.Get(seed.Library)
 		if err != nil {
 			return nil, false, nil
@@ -170,38 +219,53 @@ func servedSimilar(libs *library.Manager) func(context.Context, source.Track) ([
 		if _, ok := src.(source.SimilarTracks); !ok {
 			return nil, false, nil
 		}
+		allowed := may.ownServer
+		if _, online := src.(source.OnlineCatalog); online {
+			allowed = may.catalogs
+		}
+		if !allowed() {
+			return nil, false, nil
+		}
+		if err := spend(1); err != nil {
+			return nil, false, err
+		}
 		ts, err := ask(ctx, seed)
 		for i := range ts {
 			if ts[i].Library == "" {
 				ts[i].Library = seed.Library
 			}
 		}
-		if f, ok := src.(source.AIFilter); ok && err == nil {
-			ts = f.LeaveOutAI(ctx, ts)
-		}
 		return ts, true, err
 	}
 }
 
-// listenedWith are the artists ListenBrainz names; none while it isn't to be asked.
-func listenedWith(ctx context.Context, name, mbid string) ([]recommend.Similar, error) {
-	c := similarArtists.Load()
-	if c == nil {
-		return nil, nil
+// listenedWith are the artists ListenBrainz names.
+func listenedWith(may asking, client func() *similarartists.Client) func(context.Context, string, string, recommend.Spend) ([]recommend.Similar, bool, error) {
+	return func(ctx context.Context, name, mbid string, spend recommend.Spend) ([]recommend.Similar, bool, error) {
+		c := client()
+		if c == nil || !may.listenBrainz() {
+			return nil, false, nil
+		}
+		requests := 1
+		if mbid == "" {
+			requests++ // MusicBrainz is asked for the id first
+		}
+		if err := spend(requests); err != nil {
+			return nil, false, err
+		}
+		found, err := c.SimilarArtists(ctx, name, mbid)
+		out := make([]recommend.Similar, len(found))
+		for i, a := range found {
+			out[i] = recommend.Similar(a)
+		}
+		return out, true, err
 	}
-	found, err := c.SimilarArtists(ctx, name, mbid)
-	out := make([]recommend.Similar, len(found))
-	for i, a := range found {
-		out[i] = recommend.Similar(a)
-	}
-	return out, err
 }
 
-// findOnline looks an artist up in the libraries with an online catalog, while
-// those may be searched.
-func findOnline(libs *library.Manager, allowed func() bool) func(context.Context, string) (*source.Artist, bool, error) {
-	return func(ctx context.Context, name string) (*source.Artist, bool, error) {
-		if !allowed() {
+// findOnline looks an artist up in the libraries with an online catalog.
+func findOnline(libs *library.Manager, may asking) func(context.Context, string, recommend.Spend) (*source.Artist, bool, error) {
+	return func(ctx context.Context, name string, spend recommend.Spend) (*source.Artist, bool, error) {
+		if !may.catalogs() {
 			return nil, false, nil
 		}
 		srcs, err := libs.Working(ctx)
@@ -212,6 +276,9 @@ func findOnline(libs *library.Manager, allowed func() bool) func(context.Context
 			c, ok := src.(source.OnlineCatalog)
 			if !ok {
 				continue
+			}
+			if err := spend(1); err != nil {
+				return nil, false, err
 			}
 			found, err := c.CatalogSearch(ctx, name, 5)
 			if err != nil {

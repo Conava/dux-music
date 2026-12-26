@@ -4,8 +4,10 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"path/filepath"
 	"testing"
 	"time"
@@ -20,6 +22,8 @@ import (
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/recommend"
+	"github.com/Conava/dux-music/core/internal/settings"
+	"github.com/Conava/dux-music/core/internal/similarartists"
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/testenv"
 )
@@ -183,4 +187,125 @@ func TestRecsAnswerOverIPC(t *testing.T) {
 	require.Empty(s, ask("recs.hidden", nil, &hidden))
 	assert.Empty(s, hidden)
 	assert.NotEmpty(s, ask("recs.hide", nil, nil))
+}
+
+// likeSource is a server with similar tracks, online one with a catalog as well.
+type likeSource struct {
+	markedSource
+	asked int
+}
+
+func (s *likeSource) SimilarTracks(context.Context, source.Track, int) ([]source.Track, error) {
+	s.asked++
+	return []source.Track{{ID: "x"}}, nil
+}
+
+type onlineSource struct {
+	likeSource
+	source.OnlineCatalog
+}
+
+func (s *onlineSource) CatalogSearch(context.Context, string, int) (source.CatalogResult, error) {
+	s.asked++
+	return source.CatalogResult{Artists: []source.Artist{{ID: "a", Name: "Someone"}}}, nil
+}
+
+type countingTransport struct{ requests int }
+
+func (c *countingTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	c.requests++
+	return nil, errors.New("offline")
+}
+
+func TestServicesAreAskedOnlyWhenAllowedAndCounted(t *testing.T) {
+	all := settings.Settings{ServicesSeen: true, OnlineSearch: true, SimilarArtistsOnline: true}
+	but := func(f func(*settings.Settings)) settings.Settings { s := all; f(&s); return s }
+	for name, c := range map[string]struct {
+		prefs   settings.Settings
+		metered bool
+		// requests to the user's own server, to online catalogs and to ListenBrainz
+		own, catalogs, listens int
+	}{
+		"everything on":          {all, false, 1, 2, 1},
+		"metered":                {all, true, 0, 0, 0},
+		"the notice wasn't seen": {but(func(s *settings.Settings) { s.ServicesSeen = false }), false, 1, 0, 0},
+		"online search off":      {but(func(s *settings.Settings) { s.OnlineSearch = false }), false, 1, 0, 1},
+		"similar artists off":    {but(func(s *settings.Settings) { s.SimilarArtistsOnline = false }), false, 1, 2, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			store := openLibrary(t)
+			t.Cleanup(func() { store.Close() })
+			own, online := &likeSource{}, &onlineSource{}
+			libs := library.NewManager(store, source.Registry{
+				"own":    func(l source.Library, _ source.Env) (source.Source, error) { own.lib = l; return own, nil },
+				"online": func(l source.Library, _ source.Env) (source.Source, error) { online.lib = l; return online, nil },
+			}, source.Env{})
+			t.Cleanup(libs.Close)
+			require.NoError(t, libs.Load(ctx))
+			ownLib, err := libs.Add(ctx, "own", "Own", map[string]any{}, nil)
+			require.NoError(t, err)
+			onlineLib, err := libs.Add(ctx, "online", "Online", map[string]any{}, nil)
+			require.NoError(t, err)
+			may := asking{func() settings.Settings { return c.prefs }, func() bool { return c.metered }}
+			wire := &countingTransport{}
+			client := similarartists.New(similarartists.Config{Dir: t.TempDir(), Enabled: func() bool { return true }, Transport: wire})
+			counted := 0
+			spend := func(n int) error { counted += n; return nil }
+
+			similar := servedSimilar(libs, may)
+			for _, lib := range []string{ownLib.ID, onlineLib.ID} {
+				_, _, err := similar(ctx, source.Track{Library: lib, ID: "t"}, spend)
+				require.NoError(t, err)
+			}
+			_, _, err = findOnline(libs, may)(ctx, "someone", spend)
+			require.NoError(t, err)
+			_, _, err = listenedWith(may, func() *similarartists.Client { return client })(ctx, "Someone", "0383dadf-2a4e-4d10-a46a-e9e041da8eb3", spend)
+			if c.listens > 0 {
+				require.Error(t, err)
+				assert.NotContains(t, err.Error(), "0383dadf", "an error may be logged")
+			}
+
+			assert.Equal(t, c.own, own.asked)
+			assert.Equal(t, c.catalogs, online.asked)
+			assert.Equal(t, c.listens, wire.requests)
+			assert.Equal(t, c.own+c.catalogs+c.listens, counted)
+		})
+	}
+}
+
+func TestSpendingStopsARequest(t *testing.T) {
+	may := asking{func() settings.Settings { return settings.Settings{ServicesSeen: true, SimilarArtistsOnline: true} }, func() bool { return false }}
+	wire := &countingTransport{}
+	client := similarartists.New(similarartists.Config{Dir: t.TempDir(), Enabled: func() bool { return true }, Transport: wire})
+	_, _, err := listenedWith(may, func() *similarartists.Client { return client })(t.Context(), "Someone", "", func(int) error { return recommend.ErrSpent })
+	require.ErrorIs(t, err, recommend.ErrSpent)
+	assert.Zero(t, wire.requests)
+}
+
+func TestARemovedLibraryLeavesHomeAndAScanInProgressChangesNothing(t *testing.T) {
+	s := testenv.NewSteps(t)
+	ctx := t.Context()
+	rig := newRecsRig(t, 30)
+	_, err := rig.svc.Home(ctx)
+	require.NoError(s, err)
+	require.NoError(s, rig.svc.Prepare(ctx))
+	preparing := func() bool {
+		h, err := rig.svc.Home(ctx)
+		require.NoError(s, err)
+		return h.Preparing
+	}
+	require.False(s, preparing())
+
+	s.Step("progress and a scan that found nothing are ignored")
+	followSuggestions(ctx, rig.svc, library.TopicLibraries, map[string]any{"type": "scanProgress"})
+	followSuggestions(ctx, rig.svc, library.TopicLibraries, map[string]any{"type": "scanDone", "changed": false})
+	assert.False(s, preparing())
+
+	s.Step("a library that is gone is off Home before anything is made anew")
+	require.NoError(s, rig.libs.Store().SetEnabled(ctx, rig.tracks[0].Library, false))
+	followSuggestions(ctx, rig.svc, library.TopicLibraries, map[string]any{"type": "removed"})
+	h, err := rig.svc.Home(ctx)
+	require.NoError(s, err)
+	assert.Empty(s, h.Shelves)
 }

@@ -26,6 +26,8 @@ type Catalog interface {
 	Favorites(ctx context.Context, library string) (source.SearchResult, error)
 	// Present returns the tracks that can still be suggested, as they are now.
 	Present(ctx context.Context, tracks []source.Track) []source.Track
+	// ArtistName is the name of a library's artist, "" when it isn't known.
+	ArtistName(ctx context.Context, library, id string) string
 	// PlaylistGone says a playlist no longer exists.
 	PlaylistGone(ctx context.Context, library, id string) bool
 }
@@ -82,14 +84,14 @@ type maker struct {
 	on       map[string]bool
 	albums   map[source.Ref]source.Album
 	byArtist map[string][]source.Album
-	// titles name the seeds of the reasons.
-	titles map[source.Ref]string
-	warned map[string]bool
+	warned   map[string]bool
+	// barred artists aren't seeds either.
+	barred func(artist string) bool
 }
 
 func newMaker(ctx context.Context, m *Model, r *rand.Rand, c Catalog, l lists, releases []release) (*maker, error) {
 	k := &maker{m: m, r: r, catalog: c, lists: l, releases: releases, on: map[string]bool{},
-		albums: map[source.Ref]source.Album{}, byArtist: map[string][]source.Album{}, titles: map[source.Ref]string{}, warned: map[string]bool{}}
+		albums: map[source.Ref]source.Album{}, byArtist: map[string][]source.Album{}, warned: map[string]bool{}, barred: func(string) bool { return false }}
 	libs, err := c.Libraries(ctx)
 	if err != nil {
 		return nil, err
@@ -367,7 +369,7 @@ func (k *maker) because(ctx context.Context, seed source.Track) []candidate {
 	var out []candidate
 	for _, ref := range sorted(scores) {
 		it := trackItem(tracks[ref])
-		it.Reason = reason
+		it.Reason, it.SeedArtists = reason, own
 		out = append(out, k.candidate(it, scores[ref], k.m.Taste(tracks[ref])))
 	}
 	return out
@@ -412,6 +414,7 @@ func (k *maker) tracksOf(ctx context.Context, keys []string, limit int) []source
 type likeness struct {
 	fit    float64
 	reason Reason
+	artist string
 }
 
 // near are the artists like those the listener likes, by the stored lists.
@@ -419,13 +422,13 @@ func (k *maker) near() map[string]likeness {
 	out := map[string]likeness{}
 	for _, key := range slices.Sorted(maps.Keys(k.lists.artists)) {
 		a := k.m.artists[key]
-		if a == nil || a.taste <= 0 {
+		if a == nil || a.taste <= 0 || k.barred(key) {
 			continue
 		}
 		for _, s := range k.lists.artists[key] {
 			fit := similarFit * s.Score * math.Exp(tasteSway*a.taste)
 			if to := ArtistKey("", "", s.Name); fit > out[to].fit {
-				out[to] = likeness{fit, Reason{Code: ReasonSimilar, SeedKind: source.ItemArtist, SeedName: a.name}}
+				out[to] = likeness{fit, Reason{Code: ReasonSimilar, SeedKind: source.ItemArtist, SeedName: a.name}, key}
 			}
 		}
 	}
@@ -459,7 +462,7 @@ func (k *maker) discover() []candidate {
 			it.Reason = Reason{Code: ReasonFresh}
 			if l, ok := near[key]; ok {
 				fit += l.fit
-				it.Reason = l.reason
+				it.Reason, it.SeedArtists = l.reason, []string{l.artist}
 			}
 			c := k.candidate(it, fit, k.m.AlbumTaste(a))
 			// An artist isn't likelier for having more albums.
@@ -472,9 +475,14 @@ func (k *maker) discover() []candidate {
 		fit    float64
 		best   float64
 		reason Reason
+		seed   []string
 	}
 	tracks := map[source.Ref]found{}
 	for _, seed := range sorted(k.lists.tracks) {
+		st := k.m.tracks[seed]
+		if st == nil || slices.ContainsFunc(st.keys, k.barred) {
+			continue
+		}
 		for place, t := range k.lists.tracks[seed] {
 			if !k.usable(t) || !k.m.unheard(k.m.trackKeys(t)) {
 				continue
@@ -485,7 +493,8 @@ func (k *maker) discover() []candidate {
 			f.fit += fit
 			if fit > f.best {
 				f.best = fit
-				f.reason = Reason{Code: ReasonSimilar, SeedKind: source.ItemTrack, SeedID: seed.ID, SeedLibrary: seed.Library, SeedName: k.title(seed)}
+				f.reason = Reason{Code: ReasonSimilar, SeedKind: source.ItemTrack, SeedID: seed.ID, SeedLibrary: seed.Library, SeedName: st.track.Title}
+				f.seed = st.keys
 			}
 			tracks[t.Ref()] = f
 		}
@@ -493,7 +502,7 @@ func (k *maker) discover() []candidate {
 	for _, ref := range sorted(tracks) {
 		f := tracks[ref]
 		it := trackItem(f.track)
-		it.Reason = f.reason
+		it.Reason, it.SeedArtists = f.reason, f.seed
 		out = append(out, k.candidate(it, f.fit, k.m.Taste(f.track)))
 	}
 	for _, key := range slices.Sorted(maps.Keys(near)) {
@@ -502,17 +511,10 @@ func (k *maker) discover() []candidate {
 			continue
 		}
 		it := artistItem(*a)
-		it.Reason = near[key].reason
+		it.Reason, it.SeedArtists = near[key].reason, []string{near[key].artist}
 		out = append(out, k.candidate(it, near[key].fit, 0))
 	}
 	return out
-}
-
-func (k *maker) title(ref source.Ref) string {
-	if st := k.m.tracks[ref]; st != nil {
-		return st.track.Title
-	}
-	return ""
 }
 
 // weekly is a list of tracks for a week: what was liked and not heard for some

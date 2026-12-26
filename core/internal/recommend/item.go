@@ -46,6 +46,9 @@ type Item struct {
 	source.ShelfItem
 	Reason Reason `json:"reason"`
 	Policy int    `json:"policy"`
+	// SeedArtists are the keys of the artists Reason goes back to. They are
+	// kept, not told to clients.
+	SeedArtists []string `json:"seedArtists,omitempty"`
 }
 
 // keptItem is an Item as it is stored: whole, and not flattened.

@@ -18,7 +18,7 @@ func TestAnOlderHistoryTakesArtistChoicesAndKeepsThemWhenCleared(t *testing.T) {
 	s := testenv.NewSteps(t)
 	ctx := t.Context()
 	path := filepath.Join(t.TempDir(), "history.db")
-	old, err := library.OpenDB(ctx, path, migrations[:6])
+	old, err := library.OpenDB(ctx, path, migrations[:8])
 	require.NoError(s, err)
 	require.NoError(s, old.Close())
 	h, err := Open(ctx, path)
