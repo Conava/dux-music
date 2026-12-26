@@ -276,7 +276,7 @@ fact "restored: preset" "$(presets)" "Kitchen speaker"
 fact "restored: shortcut" "$(pref shortcuts)" '{"miniPlayer":"N"}'
 fact "restored: language" "$(pref language)" '"de"'
 # the toast can be told before the window has loaded its catalog, and then reads English
-note "toast after a restore in German: $(ask notices | tr '\n' ' ')"
+expect "the toast after a restore is in German" "$(ask notices | grep -c "Backup wiederhergestellt\|Sicherung wiederhergestellt")" 1
 note "statistics after the restore: $(rpc history.stats '{}' | jsonq 'd["plays"]') plays"
 go playlists
 settle 2

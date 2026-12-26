@@ -45,7 +45,7 @@ func TestAddedLibraryIsScanned(t *testing.T) {
 	t.Cleanup(func() { store.Close() })
 	done := make(chan struct{})
 	libs := library.NewManager(store, source.Registry{"fake": func(l source.Library, _ source.Env) (source.Source, error) {
-		return scanned{lib: l, done: done}, nil
+		return &scanned{lib: l, done: done}, nil
 	}}, source.Env{})
 	t.Cleanup(libs.Close)
 

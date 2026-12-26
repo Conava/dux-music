@@ -113,10 +113,10 @@ const itemCatalog = dict({
     },
     "queue": {
         "trailing": ["addedByYou", "duration", "addToPlaylist", "remove", "more"],
-        "menu": ["playAfter", "stopAfter", "addToQueue", "addToPlaylist", "favorite", "rate", "goToAlbum", "goToArtist", "details", "showInFolder", "keepTrack", "removeFromQueue"],
+        "menu": ["playAfter", "stopAfter", "addToQueue", "addToPlaylist", "favorite", "rate", "goToAlbum", "goToArtist", "details", "showInFolder", "keepTrack", "hide", "removeFromQueue"],
         "trailingDefault": ["addedByYou", "remove", "more"],
         "hoverDefault": [],
-        "menuDefault": ["playAfter", "stopAfter", "addToPlaylist", "favorite", "rate", "divider", "goToAlbum", "goToArtist", "details", "showInFolder", "keepTrack", "divider", "removeFromQueue"]
+        "menuDefault": ["playAfter", "stopAfter", "addToPlaylist", "favorite", "rate", "divider", "goToAlbum", "goToArtist", "details", "showInFolder", "keepTrack", "hide", "divider", "removeFromQueue"]
     }
 });
 const itemTypes = ["track", "album", "artist", "playlist", "genre", "queue"];

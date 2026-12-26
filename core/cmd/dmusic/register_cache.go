@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
@@ -31,13 +32,11 @@ func init() {
 
 // cacheFeature is the feature, and the cache once it has started.
 func cacheFeature() (feature, func() *cache.Cache) {
-	var c *cache.Cache
-	favorites := cache.Burst{Run: func(ctx context.Context, lib string) { c.Favorited(ctx, lib) },
-		Spawn: func(f func()) bool { return c.Spawn(f) }}
+	var current atomic.Pointer[cache.Cache]
 	return feature{
-		register: func(r *ipc.Registry, d *daemon) { cache.Register(r, func() *cache.Cache { return c }) },
+		register: func(r *ipc.Registry, d *daemon) { cache.Register(r, current.Load) },
 		start: func(d *daemon) error {
-			opened, err := cache.Open(d.Ctx, cache.Config{Dir: filepath.Join(d.CacheDir, "tracks"), ConfigDir: d.ConfigDir,
+			c, err := cache.Open(d.Ctx, cache.Config{Dir: filepath.Join(d.CacheDir, "tracks"), ConfigDir: d.ConfigDir,
 				Libraries: d.Libraries, Meter: d.Libraries.Meter(), Publish: d.Bus.Publish, HasSubscriber: d.Bus.HasSubscriber,
 				LocalPlaylist:  localPlaylistTracks,
 				MostPlayed:     mostPlayedTracks,
@@ -53,7 +52,8 @@ func cacheFeature() (feature, func() *cache.Cache) {
 				log.Warnf("track cache unavailable: %v", err)
 				return nil
 			}
-			c = opened
+			current.Store(c)
+			favorites := cache.Burst{Run: c.Favorited, Spawn: c.Spawn}
 			d.Libraries.SetOffline(c)
 			clearRestored(d, c)
 			c.Start()
@@ -151,11 +151,11 @@ func cacheFeature() (feature, func() *cache.Cache) {
 			return nil
 		},
 		stop: func() {
-			if c != nil {
+			if c := current.Load(); c != nil {
 				c.Close()
 			}
 		},
-	}, func() *cache.Cache { return c }
+	}, current.Load
 }
 
 // clearRestored removes the cached tracks and covers of libraries a restore

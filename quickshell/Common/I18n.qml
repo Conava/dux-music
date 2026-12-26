@@ -38,6 +38,9 @@ Singleton {
     property var commonTranslations: ({})
     property bool commonTranslationsLoaded: false
 
+    // Text kept as a string, like a toast's, stays in English when it is made before this.
+    property bool ready: false
+
     property url _selectedPath: ""
     property url _commonSelectedPath: ""
 
@@ -84,6 +87,7 @@ Singleton {
             try {
                 root.translations = JSON.parse(text());
                 root.translationsLoaded = true;
+                root.ready = true;
                 root.log.info(`Loaded translations for '${root._resolvedLocale}' (${Object.keys(root.translations).length} contexts)`);
             } catch (e) {
                 root.log.warn(`Error parsing '${root._resolvedLocale}':`, e, "- falling back to English");
@@ -150,12 +154,15 @@ Singleton {
         translationsLoaded = false;
         translations = ({});
         log.info(`Using locale '${localeTag}' from ${fileUrl}`);
+        if (fileUrl === "")
+            ready = true;
     }
 
     function _fallbackToEnglish() {
         _selectedPath = "";
         translationsLoaded = false;
         translations = ({});
+        ready = true;
     }
 
     function _pickCommonTranslation() {

@@ -158,9 +158,27 @@ Singleton {
     }
 
     // a restore restarts the window, so its outcome is told by the next one
+    // a result that came before the texts were loaded
+    property var _unreported: null
+
+    Connections {
+        target: I18n
+        enabled: root._unreported !== null
+
+        function onReadyChanged() {
+            const result = root._unreported;
+            root._unreported = null;
+            root._report(result);
+        }
+    }
+
     function _report(result) {
         if (!result || result.seen)
             return;
+        if (!I18n.ready) {
+            _unreported = result;
+            return;
+        }
         if (result.error) {
             log.warn("restore", result.error);
             _tell(true, refusedText(result.reason, result.tick));

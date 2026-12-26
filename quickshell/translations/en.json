@@ -1466,7 +1466,7 @@
   {
     "term": "Backup restored",
     "context": "Backup restored",
-    "reference": "Services/BackupService.qml:168",
+    "reference": "Services/BackupService.qml:186",
     "comment": "toast after restoring a backup"
   },
   {
@@ -3242,7 +3242,7 @@
   {
     "term": "Damaged files kept as %1",
     "context": "Damaged files kept as %1",
-    "reference": "Services/BackupService.qml:170",
+    "reference": "Services/BackupService.qml:188",
     "comment": "after a restore replaced files it couldn't read, %1 is a list of files"
   },
   {
@@ -7256,7 +7256,7 @@
   {
     "term": "Replaced data is in %1",
     "context": "Replaced data is in %1",
-    "reference": "Services/BackupService.qml:172",
+    "reference": "Services/BackupService.qml:190",
     "comment": "after undoing a restore, %1 is a backup file"
   },
   {
@@ -7484,7 +7484,7 @@
   {
     "term": "Restore undone",
     "context": "Restore undone",
-    "reference": "Services/BackupService.qml:168",
+    "reference": "Services/BackupService.qml:186",
     "comment": "toast after undoing a restore"
   },
   {
