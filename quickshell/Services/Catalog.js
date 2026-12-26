@@ -924,7 +924,10 @@ function contextOf(origin) {
 function shelfId(shelf) {
     if (shelf.type === "recommendation")
         return feedShelfId(shelf.options.feed ?? "");
-    return shelf.type === "serviceShelf" || shelf.type === "suggested" ? shelf.options.shelf ?? "" : shelf.type;
+    // both have a Discover, whose counts must not mix
+    if (shelf.type === "suggested")
+        return "recs-" + (shelf.options.shelf ?? "");
+    return shelf.type === "serviceShelf" ? shelf.options.shelf ?? "" : shelf.type;
 }
 
 // A feed's id may be a title, and the daemon takes ASCII ids of at most 64 characters: the feed's ASCII letters, or

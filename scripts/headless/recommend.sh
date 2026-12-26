@@ -174,10 +174,10 @@ sleep 0.3
 pointer m "$((wx + 320))" "$((wy + 810))"
 sleep 3
 go stats
-seen_stored() { [ -n "$(query 'SELECT 1 FROM suggestions WHERE shelf = "discover"')" ]; }
+seen_stored() { [ -n "$(query 'SELECT 1 FROM suggestions WHERE shelf = "recs-discover"')" ]; }
 wait_until "the suggestions to be stored" 15 seen_stored
-expect "each names the ranking" "$(query 'SELECT count(*) FROM suggestions WHERE shelf IN ("discover", "because") AND policy = 0')" 0
-expect "and its reason and seed" "$(query 'SELECT DISTINCT reason, seed_kind, seed_id != "" FROM suggestions WHERE shelf = "because"')" "because track 1"
+expect "each names the ranking" "$(query 'SELECT count(*) FROM suggestions WHERE shelf IN ("recs-discover", "recs-because") AND policy = 0')" 0
+expect "and its reason and seed" "$(query 'SELECT DISTINCT reason, seed_kind, seed_id != "" FROM suggestions WHERE shelf = "recs-because"')" "because track 1"
 
 # 4. less of an artist and none at all, both with Undo
 go home

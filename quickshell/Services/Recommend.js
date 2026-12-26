@@ -40,15 +40,24 @@ function itemOf(raw, known) {
     });
 }
 
+// a playlist of this device has no library, and is there while its list is
+function stands(raw, known, usable) {
+    if (!raw || kinds.indexOf(raw.kind) < 0 || text(raw.id) === "")
+        return false;
+    if (text(raw.library) === "")
+        return raw.kind === "playlist" && known.playlist(":" + raw.id, "") !== null;
+    return usable(raw.library);
+}
+
 // [{id, seed, items: [{type, item}]}] of recs.home, without empty shelves. known: {track, album, artist, playlist}, each
-// (id, library) => the catalog's item or null, and online(library), whether it has an online
-// catalog; usable(library) is false for one that is turned off
+// (id, library) => the catalog's item or null, and online(library), whether it has an online catalog. usable(library) is
+// false for one that is turned off.
 function shelves(answer, known, usable) {
     const list = Array.isArray(answer?.shelves) ? answer.shelves : [];
     return list.map(s => ({
                 "id": text(s?.id),
-                "seed": text(s?.seed?.name) || text(s?.seed?.seedName),
-                "items": (Array.isArray(s?.items) ? s.items : []).filter(i => i && kinds.indexOf(i.kind) >= 0 && text(i.id) !== "" && text(i.library) !== "" && usable(i.library)).map(i => ({
+                "seed": text(s?.seed?.name),
+                "items": (Array.isArray(s?.items) ? s.items : []).filter(i => stands(i, known, usable)).map(i => ({
                             "type": i.kind,
                             "item": itemOf(i, known)
                         }))

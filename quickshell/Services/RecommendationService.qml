@@ -29,8 +29,8 @@ Singleton {
     readonly property int maxAge: 1800000
 
     property var _answer: null
-    // an item is the catalog's own copy once its library is loaded
-    readonly property string _catalog: JSON.stringify([CatalogService.libraries.map(l => [l.id, l.enabled]), CatalogService.albumLibraries])
+    // an item is the catalog's own copy once its library is loaded, a playlist once it is listed
+    readonly property string _catalog: JSON.stringify([CatalogService.libraries.map(l => [l.id, l.enabled]), CatalogService.albumLibraries, PlaylistService.playlists.map(p => p.id)])
     on_CatalogChanged: if (_answer)
         _apply()
 

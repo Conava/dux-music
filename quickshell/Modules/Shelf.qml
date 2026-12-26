@@ -326,8 +326,9 @@ Column {
             loadExplore();
     }
 
-    readonly property var own: suggested ? RecommendationService.shelf(shelfId) : null
-    readonly property bool ownExpected: suggested && RecommendationService.expects(shelfId)
+    readonly property string ownId: suggested ? shelf.options.shelf ?? "" : ""
+    readonly property var own: suggested ? RecommendationService.shelf(ownId) : null
+    readonly property bool ownExpected: suggested && RecommendationService.expects(ownId)
     onOwnExpectedChanged: loadOwn()
     onOwnChanged: loadOwn()
 

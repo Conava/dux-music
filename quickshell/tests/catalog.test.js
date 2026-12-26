@@ -681,7 +681,7 @@ assert.strictEqual(C.holdsWhole(null), false, "no copy is not whole");
 
     assert.strictEqual(C.shelfId({ "type": "mostPlayed", "options": {} }), "mostPlayed");
     assert.strictEqual(C.shelfId({ "type": "serviceShelf", "options": { "source": "yt", "shelf": "discover" } }), "discover");
-    assert.strictEqual(C.shelfId({ "type": "suggested", "options": { "shelf": "because" } }), "because");
+    assert.strictEqual(C.shelfId({ "type": "suggested", "options": { "shelf": "discover" } }), "recs-discover", "apart from the service's Discover");
     assert.strictEqual(C.shelfId({ "type": "playlist", "options": { "source": "local:p" } }), "playlist");
 
     // each recommendation feed has an id of its own, one the daemon takes, also when the feed's id is a title

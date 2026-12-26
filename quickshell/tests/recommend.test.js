@@ -48,6 +48,17 @@ const known = { "track": () => null, "album": id => id === "local:al1" ? { "libr
     assert.strictEqual("reason" in S.itemEntry("discover", "album", { "library": "yt", "id": "yt:q", "rawId": "q" }), false);
 }
 
+// a playlist of this device belongs to no library: it shows while it exists, and isn't an online one
+{
+    const answer = { "shelves": [{ "id": "keepListening", "items": [
+        { "kind": "playlist", "library": "", "id": "p1", "title": "Road", "reason": { "code": "continue" }, "policy": 4 },
+        { "kind": "playlist", "library": "", "id": "p2", "title": "Deleted" }
+    ] }] };
+    const local = { "library": "", "id": ":p1", "rawId": "p1", "name": "Road trip", "kind": "local" };
+    const [shelf] = R.shelves(answer, Object.assign({}, known, { "playlist": id => id === ":p1" ? local : null }), () => false);
+    assert.deepStrictEqual(shelf.items.map(e => [e.type, e.item.id, e.item.name, e.item.suggestion.policy]), [["playlist", ":p1", "Road trip", 4]]);
+}
+
 // whose suggestions a menu entry is about: the first artist, the artist itself, nobody for a playlist
 {
     const track = { "library": "yt", "id": "v", "artist": "A, B", "artistId": "yt:UCa", "artists": [{ "id": "yt:UCa", "name": "A" }, { "id": "yt:UCb", "name": "B" }] };
