@@ -414,12 +414,17 @@ func TestTheNextTrackIsLookedUpWhenDue(t *testing.T) {
 					var lined bool
 					_ = p.do(ctx, func(context.Context) error { lined = p.nextEntry != 0; return nil })
 					st, _ := p.Status(ctx)
-					return st.Position > 0.3 && (lined || !tt.picky)
+					res.mu.Lock()
+					defer res.mu.Unlock()
+					named := len(tt.due) == 0 || len(res.due) > 0 && slices.Equal(res.due[len(res.due)-1], tt.due[len(tt.due)-1])
+					return st.Position > 0.3 && named && (lined || !tt.picky)
 				}, testenv.Wait, 10*time.Millisecond, "b must line up while a plays")
 				res.mu.Lock()
 				defer res.mu.Unlock()
 				if tt.due != nil {
-					assert.Equal(t, tt.due, res.due)
+					// The next song may be named once by itself before its copy is known.
+					due := slices.DeleteFunc(res.due, func(ids []string) bool { return tt.copies && slices.Contains(ids, "b") })
+					assert.Equal(t, tt.due, due)
 				}
 				if tt.asked != nil {
 					assert.Equal(t, tt.asked, res.asked)

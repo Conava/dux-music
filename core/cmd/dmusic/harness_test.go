@@ -207,7 +207,7 @@ func (j *journey) run(args ...string) (string, error) {
 	defer out.Close()
 	stdout := os.Stdout
 	os.Stdout = out
-	rootCmd.SetArgs(args)
+	rootCmd.SetArgs(append([]string{}, args...)) // with nil it reads the test's own
 	rootCmd.SetOut(out)
 	rootCmd.SetErr(io.Discard)
 	err = rootCmd.Execute()

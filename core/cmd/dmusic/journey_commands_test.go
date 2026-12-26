@@ -161,7 +161,7 @@ func TestJourneyOpeningFilesAndFolders(t *testing.T) {
 	stat := j.cmd("ipc", "files.list", "path="+filepath.Dir(files[0]))
 	assert.Contains(t, stat, "01 Dawn 1.wav")
 	assert.Contains(t, j.cmd("ipc", "files.stat", "path="+files[0]), `"size"`)
-	assert.Contains(t, j.cmd("ipc", "files.count", "paths="+folder), "2")
+	assert.Contains(t, j.cmd("ipc", "files.count", "paths="+filepath.Dir(files[0])), `"count": 2`)
 	assert.Contains(t, j.cmd("ipc", "files.userDirs"), j.home)
 	assert.Contains(t, j.cmd("ipc", "system.components"), "keyring")
 }
