@@ -67,6 +67,7 @@ Dux Music is a music player for Linux in the look and feel of [Dux Shell](https:
 - **Sound.** Gapless playback, crossfade, loudness normalization, an equalizer with a preset per output and headphone correction, and several outputs at once. Intros and talking in music videos can be skipped, as marked by SponsorBlock.
 - **Discovery.** When the queue ends it goes on with similar tracks. Mixes, Discover, Explore, and moods and genres come from YouTube Music, whose radios play the song rather than its music video.
 - **Yours to arrange.** Home shelves, page columns, custom pages, the navigation and the player, with text lines from a template, all change to fit how you listen.
+- **Bring playlists along.** Import a Spotify account export or a CSV list, check the uncertain matches, and sort playlists into folders.
 - **Backup.** Settings, libraries, playlists, favorites and history go into one file, by hand or on a schedule, and come back whole or in parts, with undo. Logins stay out.
 - **Connected.** Chromecast, ListenBrainz and Last.fm scrobbling, hearts to ListenBrainz, Discord Rich Presence, MPRIS, an HTTP or SOCKS5 proxy and a `dmusic` command for every action.
 

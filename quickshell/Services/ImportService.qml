@@ -1,0 +1,123 @@
+pragma Singleton
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import Quickshell
+import qs.Common
+
+// The daemon's import job for another service's export or a CSV list: what it is doing, the songs to check and what
+// finishing it makes.
+Singleton {
+    id: root
+
+    // the daemon's job: state is "" without one, else "choose", "matching", "paused" or "check"; in "check" it holds up
+    // to `limit` songs of each section (check, missing, sure)
+    property var job: ({
+            "state": ""
+        })
+    readonly property string state: job.state ?? ""
+    readonly property bool active: state !== ""
+    readonly property int pageSize: 200
+    property int limit: pageSize
+    // row -> true while a search for it runs
+    property var searching: ({})
+
+    // Opens a file: a song list becomes the job (asked() once it is there), any other file is imported the present
+    // way with imported(playlistId).
+    function open(path, asked, imported) {
+        DaemonBridge.request("imports.open", {
+            "path": path
+        }, result => result.code === "importRunning" ? I18n.tr("An import is still running", "toast when a second backup import is started") : I18n.tr("Couldn't import the file", "toast when reading a playlist file or backup fails"), result => {
+            if (!result.handled) {
+                PlaylistService.importPlaylist(path, imported);
+                return;
+            }
+            root.limit = root.pageSize;
+            root.job = result;
+            // one list leaves nothing to choose
+            const single = result.lists.length === 1;
+            if (single)
+                root.start([0]);
+            asked(single);
+        }, null, 120000);
+    }
+
+    function _request(method, params, then, failed, timeoutMs) {
+        DaemonBridge.request(method, Object.assign({
+            "job": job.job
+        }, params), I18n.tr("Couldn't change the import", "toast when choosing, searching or finishing in an import fails"), then, failed, timeoutMs);
+    }
+
+    function start(lists) {
+        _request("imports.start", {
+            "lists": lists
+        });
+    }
+
+    function pick(row, candidate) {
+        _request("imports.pick", {
+            "row": row,
+            "candidate": candidate
+        });
+    }
+
+    // done() once the matches are there
+    function search(row, query, done) {
+        if (searching[row])
+            return;
+        const set = on => root.searching = Object.assign({}, root.searching, {
+                [row]: on
+            });
+        set(true);
+        _request("imports.search", {
+            "row": row,
+            "query": query
+        }, () => {
+            set(false);
+            done?.();
+        }, () => set(false), 60000);
+    }
+
+    function showMore() {
+        limit += pageSize;
+        _refresh();
+    }
+
+    // done(playlists) with [{id, name, songs}]
+    function finish(done) {
+        _request("imports.finish", {}, result => done(result.playlists), null, 120000);
+    }
+
+    function cancel() {
+        if (active)
+            _request("imports.cancel", {});
+    }
+
+    function _refresh() {
+        DaemonBridge.request("imports.status", {
+            "limit": limit
+        }, null, status => root.job = status);
+    }
+
+    // events carry everything but the songs
+    function _onEvent(e) {
+        if (e.state === "check")
+            _refresh();
+        else
+            job = e;
+    }
+
+    Component.onCompleted: {
+        DaemonBridge.subscribeTopic("imports", e => root._onEvent(e));
+        if (DaemonBridge.subscribed)
+            _refresh();
+    }
+
+    Connections {
+        target: DaemonBridge
+
+        function onResubscribed() {
+            root._refresh();
+        }
+    }
+}

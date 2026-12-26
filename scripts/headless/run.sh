@@ -1892,6 +1892,12 @@ cat >>"$W/tree/shell.qml" <<'Q'
             walk(frameProbe.window().contentItem);
             return out.join("\n");
         }
+        // "X Y": the centre of the first visible text of the main window that reads `label`, "" when none
+        function textPoint(label: string): string {
+            const item = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && i.width > 0 && i.opacity > 0 && i.text === label);
+            const p = item ? item.mapToItem(null, item.width / 2, item.height / 2) : null;
+            return p ? Math.round(p.x) + " " + Math.round(p.y) : "";
+        }
         // "X Y": the centre of the first visible item named `label` inside the first visible item with that objectName, "" when none
         function namedUnder(objectName: string, label: string): string {
             const root = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && i.objectName === objectName);

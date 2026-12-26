@@ -50,6 +50,13 @@ Item {
         const page = root.page;
         const id = root.itemId;
         switch (page) {
+        case "playlistFolder":
+            return {
+                "type": "playlists",
+                "kind": "playlists",
+                "title": PlaylistService.folder(id)?.name ?? "",
+                "folder": id
+            };
         case "mostPlayed":
             return {
                 "type": "tracks",
@@ -236,7 +243,27 @@ Item {
             }
         return I18n.tr("Search in %1", "a page's own search field, %1 is the page, playlist or artist").arg(context.title);
     }
-    readonly property var items: Catalog.filterText(allItems, filterText)
+    // folders lead the whole list of playlists; a search looks through all of them
+    readonly property bool foldersShown: isPlaylists && filterText.trim() === "" && PlaylistService.folders.length > 0
+    // what stands in the list itself: on a folder's page its playlists, else all that aren't shown inside a folder
+    readonly property var listItems: {
+        const of = PlaylistService.folderOfPlaylist;
+        if (context.folder !== undefined)
+            return allItems.filter(p => of[p.id] === context.folder);
+        return foldersShown ? allItems.filter(p => !of[p.id]) : allItems;
+    }
+    readonly property var items: Catalog.filterText(listItems, filterText)
+    // what the header counts
+    readonly property int itemCount: items.length + (foldersShown ? allItems.length - listItems.length : 0)
+    // deleted while its page shows
+    readonly property bool folderGone: page === "playlistFolder" && PlaylistService.foldersLoaded && PlaylistService.folder(itemId) === null
+    onFolderGoneChanged: {
+        if (!folderGone)
+            return;
+        Router.forget(page, itemId);
+        if (Router.page === page && Router.itemId === itemId)
+            Router.leave();
+    }
     // playlists: grouped by where they live, in the order of the page's sections; a hidden section's are left out
     readonly property string deviceHeading: I18n.tr("On this device", "playlists section for local playlists")
     readonly property bool grouped: type === "playlists" && options.group === "location" && options.layout !== "grid"
@@ -289,11 +316,11 @@ Item {
     readonly property bool filtered: context.kind === "mostPlayed" || context.partial === true || narrowed
     readonly property bool noMusic: CatalogService.librariesLoaded && PlayerService.libraries.length === 0 && type !== "playlists"
     // no empty state while the list may still arrive
-    readonly property bool showEmpty: items.length === 0 && CatalogService.librariesLoaded && !(type === "tracks" && CatalogService.tracksLoading)
+    readonly property bool showEmpty: items.length === 0 && !foldersShown && CatalogService.librariesLoaded && !(type === "tracks" && CatalogService.tracksLoading)
     readonly property real tileWidth: options.tileSize === "s" ? PlayerMetrics.tileSizeS : options.tileSize === "l" ? PlayerMetrics.tileSizeL : PlayerMetrics.gridCellWidth
     readonly property bool isPlaylists: type === "playlists" && (root.page === "playlists" || root.page === "collection")
     // Import stands beside the heading of the local playlists, or on a line above the list when there is none
-    readonly property bool deviceHeaded: grouped && allItems.some(p => p.kind !== "server")
+    readonly property bool deviceHeaded: grouped && listItems.some(p => p.kind !== "server")
     readonly property bool collectionTiles: isPlaylists && options.collectionTiles === true
     readonly property bool isArtists: type === "artists" && (page === "collection" || page === "artists" && itemId === "")
     // the artists followed on a service lead the list of all artists, until it is narrowed
@@ -516,7 +543,10 @@ Item {
         buttonHeight: Theme.buttonHeightXS
         backgroundColor: Theme.secondaryContainer
         textColor: Theme.onSecondaryContainer
-        onClicked: Router.prompt(I18n.tr("Import playlist", "playlists page action"), "~/", I18n.tr("Import", "button that imports a file"), path => PlayerService.importPlaylist(Paths.expandTilde(path), id => Router.go("playlist", id)), I18n.tr("Playlist file or Metrolist backup", "import path field on the Playlists page"))
+        // read at creation, which asks the daemon for a running import before the first click
+        readonly property bool running: ImportService.active && ImportService.state !== "choose"
+        // a running import is gone back to; there is one at a time
+        onClicked: running ? Router.go("import") : Router.prompt(I18n.tr("Import playlist", "playlists page action"), "~/", I18n.tr("Import", "button that imports a file"), path => Router.importFile(Paths.expandTilde(path)), I18n.tr("Playlist file, export or backup", "import path field on the Playlists page"))
     }
 
     // what stands above the list and scrolls away with it
@@ -616,6 +646,33 @@ Item {
                         root.setOptions(Object.assign({}, root.options, {
                             "allArtists": index === 1
                         }));
+                }
+            }
+        }
+
+        // placed like the grid's cells, or rows like the list's
+        Flow {
+            id: folderFlow
+            readonly property bool rows: root.options.layout !== "grid"
+            readonly property int columns: rows ? 1 : Math.max(1, Math.floor(width / root.tileWidth))
+            readonly property real cell: Math.floor(width / columns)
+            width: parent.width
+            visible: root.foldersShown
+            spacing: rows ? Theme.groupedListGap : 0
+
+            Repeater {
+                model: root.foldersShown ? PlaylistService.folders : []
+
+                FolderEntry {
+                    required property var modelData
+                    required property int index
+                    folder: modelData
+                    playlists: root.allItems.filter(p => PlaylistService.folderOfPlaylist[p.id] === modelData.id)
+                    row: folderFlow.rows
+                    firstInGroup: index === 0
+                    lastInGroup: index === PlaylistService.folders.length - 1
+                    width: folderFlow.cell
+                    height: folderFlow.rows ? implicitHeight : folderFlow.cell + (root.options.tileSize === "l" ? PlayerMetrics.gridCaptionHeightL : PlayerMetrics.gridCaptionHeight)
                 }
             }
         }

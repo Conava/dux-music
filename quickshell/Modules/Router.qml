@@ -169,6 +169,10 @@ Singleton {
     // tracks waiting for the add-to-playlist dialog
     property var playlistPick: []
     property string playlistPickReason: ""
+    // the playlist waiting for the Move to folder dialog, "" for none
+    property string folderPick: ""
+    // the playlist being dragged onto a folder
+    property string dragPlaylist: ""
     // tracks being dragged, for drop targets (queue, playlists)
     property var dragTracks: []
     // the playlist a drag started in, so dropping back onto it doesn't duplicate tracks
@@ -193,6 +197,7 @@ Singleton {
     // the Libraries settings page opens its add dialog: "" none, "any" or the library kind to add
     property string wantAddLibrary: ""
 
+    signal importListsRequested
     signal settingsRequested(string page)
     // the settings window opens at a settings search entry, its row highlighted
     signal settingsAtRequested(var entry)
@@ -753,6 +758,28 @@ Singleton {
                         }, I18n.tr("Couldn't restore the queue order", "toast when undoing a queue removal can't put a track back in place"));
                 });
             }));
+    }
+
+    // folderId "" takes the playlist out of its folder; the toast's Undo puts it back where it was
+    function moveToFolder(id, folderId) {
+        const was = PlaylistService.folderOfPlaylist[id] ?? "";
+        if (folderId === was)
+            return;
+        PlaylistService.moveToFolder(id, folderId, () => root.offerMoveUndo(id, PlaylistService.folder(folderId)?.name ?? "", was));
+    }
+
+    function offerMoveUndo(id, name, was) {
+        offerUndo(name === "" ? I18n.tr("Removed from folder", "toast after taking a playlist out of its folder") : I18n.tr("Moved to %1", "toast after moving a playlist into a folder, %1 is the folder").arg(name), () => PlaylistService.moveToFolder(id, was));
+    }
+
+    // Imports a file: a song list is matched and checked on its own page, any other file opens as the playlist it becomes
+    function importFile(path) {
+        ImportService.open(path, started => {
+            if (started)
+                go("import");
+            else
+                root.importListsRequested();
+        }, playlist => go("playlist", playlist));
     }
 
     // Deletes a playlist: held back behind the undo toast.

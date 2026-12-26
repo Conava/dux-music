@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import qs.Common
 import qs.Services
@@ -118,6 +120,15 @@ DListItem {
         item: root.item
         hovering: root.hovered || pointerInside || menu.opened
         textColor: root.supportingContentColor
+    }
+
+    Loader {
+        anchors.fill: parent
+        active: root.kind === "playlist" && PlaylistService.folders.length > 0 && root.item?.live !== true && !root.preview
+
+        sourceComponent: PlaylistDrag {
+            playlist: root.item
+        }
     }
 
     // tracks dragged onto a playlist are added to it

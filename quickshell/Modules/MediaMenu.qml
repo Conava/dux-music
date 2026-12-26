@@ -131,8 +131,16 @@ ItemMenu {
             return [];
         const link = linkRef ? [entry("copyLink", I18n.tr("Copy link", "menu action that copies the web link of an item"), "link")] : [];
         const share = shareable ? [entry("share", I18n.tr("Sharing…", "menu action on an own online playlist: who can see it, invite link"), "group_add")] : [];
-        const all = share.concat(link);
+        const all = share.concat(link, folderEntries());
         return saves && saver ? all.concat(saver.entries()) : all;
+    }
+
+    // a playlist of the device or a server, which a folder can hold
+    function folderEntries() {
+        if (kind !== "playlist" || !item || item.live === true)
+            return [];
+        const move = entry("moveToFolder", I18n.tr("Move to folder…", "playlist menu action"), "folder");
+        return PlaylistService.folderOfPlaylist[item.id] ? [move, entry("removeFromFolder", I18n.tr("Remove from folder", "playlist menu action"), "folder_off")] : [move];
     }
 
     // who a suggestion is by; hiding also applies on an artist's own page
@@ -184,6 +192,12 @@ ItemMenu {
         switch (id) {
         case "share":
             PlaylistService.share(it.id);
+            return;
+        case "moveToFolder":
+            Router.folderPick = it.id;
+            return;
+        case "removeFromFolder":
+            Router.moveToFolder(it.id, "");
             return;
         case "copyLink":
             SearchService.copyLink(linkRef.kind, linkRef.library, linkRef.id);

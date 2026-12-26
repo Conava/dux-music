@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/PlaylistEdits.js"), "utf8").replace(".pragma library", "");
-const E = new Function(source + "; return { entriesAt, without, moved, expectRemoval, expectMove, removal, settle, requestUndo, undoPlan, shown, rollback };")();
+const E = new Function(source + "; return { entriesAt, without, moved, expectRemoval, expectMove, removal, settle, requestUndo, undoPlan, shown, rollback, addQueues };")();
 
 const list = ids => ids.split("").map(id => ({ "id": id, "duration": 10 }));
 const ids = items => items.map(t => t.id).join("");
@@ -152,3 +152,34 @@ for (const [early, ok, wanted] of [[true, true, [false, true]], [true, false, [f
     assert.deepStrictEqual(E.rollback(null, patch, before), {}, "a playlist gone meanwhile");
 }
 assert.strictEqual(ids(E.moved(list("abcd"), 0, 2)), "bcad");
+
+// adds by hand: in order per playlist, and a slow playlist holds up no other
+{
+    const q = E.addQueues();
+    const started = [], finish = {};
+    const job = name => done => {
+        started.push(name);
+        finish[name] = done;
+    };
+    q.push("a", job("a1"));
+    q.push("a", job("a2"));
+    q.push("b", job("b1"));
+    assert.deepStrictEqual(started, ["a1", "b1"]);
+    finish.a1();
+    assert.deepStrictEqual(started, ["a1", "b1", "a2"]);
+    finish.b1();
+    finish.a2();
+    q.push("a", job("a3"));
+    assert.deepStrictEqual(started, ["a1", "b1", "a2", "a3"]);
+}
+
+// after a failed add the playlist is read again before the next one is checked
+{
+    const q = E.addQueues();
+    assert.strictEqual(q.mustRead("a"), false);
+    q.failed("a");
+    assert.strictEqual(q.mustRead("a"), true);
+    assert.strictEqual(q.mustRead("b"), false);
+    q.read("a");
+    assert.strictEqual(q.mustRead("a"), false);
+}

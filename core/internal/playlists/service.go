@@ -12,6 +12,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/duxlabs-dev/dux-go/log"
+
 	"github.com/Conava/dux-music/core/internal/atomicfile"
 	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/library"
@@ -43,12 +45,34 @@ type Service struct {
 	// its requests.
 	Ctx   context.Context
 	Pause time.Duration
+	// Online says whether the online catalog may be asked; Retry is the first
+	// wait of an import that paused.
+	Online func() bool
+	Retry  time.Duration
 
 	background sync.WaitGroup
+	importMu   sync.Mutex
+	job        *importJob
 }
 
 func (s *Service) changed(id string) {
 	s.Publish(Topic, map[string]any{"type": "changed", "id": id})
+}
+
+func (s *Service) foldersChanged() {
+	s.Publish(Topic, map[string]any{"type": "folders"})
+}
+
+// Listed is told the playlists a library was just read to have; those gone
+// from the server leave their folders.
+func (s *Service) Listed(ctx context.Context, lib string, ids []string) {
+	changed, err := s.Store.PruneFolders(ctx, lib, ids)
+	switch {
+	case err != nil:
+		log.Warnf("playlist folders: %v", err)
+	case changed:
+		s.foldersChanged()
+	}
 }
 
 // Get returns a playlist whose tracks say whether they can play now. Tracks

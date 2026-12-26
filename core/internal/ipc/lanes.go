@@ -44,6 +44,9 @@ const (
 	laneSearches    = "searches"
 	laneSearchAsk   = "searchAsk"
 	laneBackup      = "backup"
+	laneImports     = "imports"
+	// A search for one song may take a while and holds up nothing else.
+	laneImportSearch = "importSearch"
 
 	// laneNewLibrary writes the libraries lane for a library that has no id
 	// yet: only reads of all libraries wait for it.
@@ -158,7 +161,14 @@ var lanes = map[string]access{
 	"localPlaylists.delete": writes(laneLocal), "localPlaylists.add": writes(laneLocal, laneLibs),
 	"localPlaylists.remove": writes(laneLocal), "localPlaylists.move": writes(laneLocal),
 	"localPlaylists.setCover": writes(laneLocal), "localPlaylists.import": writes(laneLocal, laneLibs),
-	"localPlaylists.export":    writes(laneLocal, laneLibs),
+	"localPlaylists.export": writes(laneLocal, laneLibs),
+	"playlistFolders.list":  reads(laneLocal), "playlistFolders.create": writes(laneLocal),
+	"playlistFolders.rename": writes(laneLocal), "playlistFolders.delete": writes(laneLocal),
+	"playlistFolders.move": writes(laneLocal),
+	"imports.open":         writes(laneImports, laneLibs), "imports.start": writes(laneImports, laneLibs),
+	"imports.status": reads(laneImports), "imports.pick": writes(laneImports), "imports.cancel": writes(laneImports),
+	"imports.search":           writes(laneImportSearch, laneImports, laneLibs),
+	"imports.finish":           {writes: []string{laneImports, laneLocal}, reads: []string{laneLibs}},
 	"localPlaylists.duplicate": writes(laneLocal, lanePlaylists, laneLibs),
 	// A later edit of the queue must not change what is being saved.
 	"localPlaylists.saveQueue": {writes: []string{laneLocal, lanePlay}},

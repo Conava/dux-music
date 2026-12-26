@@ -69,6 +69,8 @@ Rectangle {
             return "SearchPage.qml";
         case "history":
             return "HistoryPage.qml";
+        case "import":
+            return "ImportPage.qml";
         case "stats":
             return "StatisticsPage.qml";
         case "explore":

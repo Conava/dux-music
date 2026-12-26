@@ -1,0 +1,675 @@
+package playlists
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"math"
+	"net"
+	"path/filepath"
+	"slices"
+	"time"
+
+	"github.com/duxlabs-dev/dux-go/log"
+
+	"github.com/Conava/dux-music/core/internal/library"
+	"github.com/Conava/dux-music/core/internal/logtext"
+	"github.com/Conava/dux-music/core/internal/match"
+	"github.com/Conava/dux-music/core/internal/source"
+)
+
+// The job that matches another service's export: one at a time, in memory, so
+// it goes on with no window open and is gone after a restart. Playlists are
+// only written when it is finished.
+
+const (
+	TopicImports = "imports"
+
+	ImportNone     = ""
+	ImportChoose   = "choose"
+	ImportMatching = "matching"
+	ImportPaused   = "paused"
+	ImportCheck    = "check"
+
+	maxCandidates = 5
+	maxSearched   = 10
+	searchTimeout = 30 * time.Second
+	// The waits of a paused job double from Retry up to this many times it.
+	maxBackoff = 20
+	// A song the catalog can't answer for this often, for no passing reason, is
+	// matched without it.
+	maxTries = 3
+	// progressEvery spaces the events of a fast matching.
+	progressEvery = 200 * time.Millisecond
+)
+
+var (
+	errImportRunning = source.CodeError{Code: "importRunning", Message: "an import is still running"}
+	errNoImport      = errors.New("there is no such import")
+)
+
+// ImportListState is one playlist of the file.
+type ImportListState struct {
+	Name   string `json:"name"`
+	Songs  int    `json:"songs"`
+	Chosen bool   `json:"chosen"`
+}
+
+// ImportRow is a song of the file and the tracks that could be it.
+type ImportRow struct {
+	Row    int    `json:"row"`
+	List   int    `json:"list"`
+	Title  string `json:"title"`
+	Artist string `json:"artist"`
+	// Candidates are best first; Pick is the one to import, -1 to leave the
+	// song out.
+	Candidates []source.Track `json:"candidates"`
+	Pick       int            `json:"pick"`
+}
+
+// ImportState is the job as the window shows it.
+type ImportState struct {
+	// Handled says the file is one an import job reads.
+	Handled bool              `json:"handled,omitempty"`
+	Job     string            `json:"job"`
+	File    string            `json:"file"`
+	State   string            `json:"state"`
+	Lists   []ImportListState `json:"lists"`
+	Done    int               `json:"done"`
+	Total   int               `json:"total"`
+	// Code says why a paused job waits.
+	Code string `json:"code,omitempty"`
+	// Online is on, off (by the setting) or none (no library has a catalog).
+	Online   string `json:"online"`
+	Matched  int    `json:"matched"`
+	ToCheck  int    `json:"toCheck"`
+	NotFound int    `json:"notFound"`
+	// Import is how many songs finishing would take.
+	Import int `json:"toImport"`
+
+	Check   []ImportRow `json:"check,omitempty"`
+	Missing []ImportRow `json:"missing,omitempty"`
+	Sure    []ImportRow `json:"sure,omitempty"`
+}
+
+// ImportEvent is what the imports topic carries: the state without rows.
+type ImportEvent struct {
+	Type string `json:"type"`
+	ImportState
+}
+
+// ImportDone is what finishing made.
+type ImportDone struct {
+	Playlists []ImportedList `json:"playlists"`
+}
+
+type ImportedList struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Songs int    `json:"songs"`
+}
+
+type section int
+
+const (
+	sectionSure section = iota
+	sectionCheck
+	sectionMissing
+)
+
+type jobRow struct {
+	ImportRow
+	song    ImportSong
+	section section
+}
+
+// importJob is guarded by Service.importMu.
+type importJob struct {
+	id, file, state, code, online string
+	lists                         []ImportList
+	chosen                        []bool
+	rows                          []jobRow
+	done                          int
+	cancel                        context.CancelFunc
+}
+
+// ImportOpen reads a file and keeps it as the job to start. A file Import
+// reads is not Handled.
+func (s *Service) ImportOpen(ctx context.Context, path string) (ImportState, error) {
+	lists, err := ReadImport(path)
+	if err != nil || lists == nil {
+		return ImportState{}, err
+	}
+	online := s.onlineState(ctx)
+	s.importMu.Lock()
+	defer s.importMu.Unlock()
+	// A job not started yet makes way.
+	if s.job != nil && s.job.state != ImportChoose {
+		return ImportState{}, errImportRunning
+	}
+	s.job = &importJob{id: source.NewID(), file: filepath.Base(path), state: ImportChoose, online: online,
+		lists: lists, chosen: make([]bool, len(lists))}
+	for i := range s.job.chosen {
+		s.job.chosen[i] = true
+	}
+	s.publishLocked()
+	state := s.stateLocked(0)
+	state.Handled = true
+	return state, nil
+}
+
+// ImportStart matches the lists at the given positions; all of them when none
+// are named.
+func (s *Service) ImportStart(id string, lists []int) error {
+	s.importMu.Lock()
+	defer s.importMu.Unlock()
+	j := s.job
+	if j == nil || j.id != id || j.state != ImportChoose {
+		return errNoImport
+	}
+	if len(lists) > 0 {
+		clear(j.chosen)
+		for _, n := range lists {
+			if n < 0 || n >= len(j.lists) {
+				return errors.New("there is no playlist at that position")
+			}
+			j.chosen[n] = true
+		}
+	}
+	for n, l := range j.lists {
+		if !j.chosen[n] {
+			continue
+		}
+		for _, song := range l.Songs {
+			j.rows = append(j.rows, jobRow{song: song, ImportRow: ImportRow{Row: len(j.rows), List: n,
+				Title: song.Title, Artist: song.Artist, Candidates: []source.Track{}, Pick: -1}})
+		}
+	}
+	ctx, cancel := context.WithCancel(s.Ctx)
+	j.state, j.cancel = ImportMatching, cancel
+	s.publishLocked()
+	s.background.Go(func() {
+		defer cancel()
+		if err := s.matchJob(ctx, j); err != nil && ctx.Err() == nil {
+			log.Warnf("import: matching stopped: %v", err)
+			s.ImportCancel(j.id)
+		}
+	})
+	return nil
+}
+
+func (s *Service) ImportCancel(id string) {
+	s.importMu.Lock()
+	defer s.importMu.Unlock()
+	if s.job == nil || s.job.id != id {
+		return
+	}
+	s.dropLocked()
+}
+
+func (s *Service) dropLocked() {
+	if s.job.cancel != nil {
+		s.job.cancel()
+	}
+	s.job = nil
+	s.publishLocked()
+}
+
+// ImportStatus is the job with at most limit rows of each section.
+func (s *Service) ImportStatus(limit int) ImportState {
+	s.importMu.Lock()
+	defer s.importMu.Unlock()
+	return s.stateLocked(limit)
+}
+
+func (s *Service) stateLocked(limit int) ImportState {
+	j := s.job
+	if j == nil {
+		return ImportState{Lists: []ImportListState{}}
+	}
+	out := ImportState{Job: j.id, File: j.file, State: j.state, Code: j.code, Online: j.online, Done: j.done, Total: len(j.rows),
+		Lists: make([]ImportListState, len(j.lists))}
+	for i, l := range j.lists {
+		out.Lists[i] = ImportListState{Name: l.Name, Songs: len(l.Songs), Chosen: j.chosen[i]}
+	}
+	if j.state != ImportCheck {
+		return out
+	}
+	for _, r := range j.rows {
+		count, list := &out.Matched, &out.Sure
+		switch r.section {
+		case sectionCheck:
+			count, list = &out.ToCheck, &out.Check
+		case sectionMissing:
+			count, list = &out.NotFound, &out.Missing
+		}
+		*count++
+		if r.Pick >= 0 {
+			out.Import++
+		}
+		if len(*list) < limit {
+			*list = append(*list, r.ImportRow)
+		}
+	}
+	return out
+}
+
+func (s *Service) publishLocked() {
+	s.Publish(TopicImports, ImportEvent{Type: "changed", ImportState: s.stateLocked(0)})
+}
+
+// rowLocked is a row of the job being checked.
+func (s *Service) rowLocked(id string, row int) (*jobRow, error) {
+	if s.job == nil || s.job.id != id || s.job.state != ImportCheck || row < 0 || row >= len(s.job.rows) {
+		return nil, errNoImport
+	}
+	return &s.job.rows[row], nil
+}
+
+// ImportPick takes the candidate of a row, or with -1 leaves the song out.
+func (s *Service) ImportPick(id string, row, candidate int) error {
+	s.importMu.Lock()
+	defer s.importMu.Unlock()
+	r, err := s.rowLocked(id, row)
+	if err != nil {
+		return err
+	}
+	if candidate < -1 || candidate >= len(r.Candidates) {
+		return errors.New("there is no match at that position")
+	}
+	r.Pick = candidate
+	s.publishLocked()
+	return nil
+}
+
+// ImportSearch looks the libraries, and with online search on the catalog, up
+// for what the user typed and offers that for the row. A picked track stays.
+func (s *Service) ImportSearch(ctx context.Context, id string, row int, query string) error {
+	query = source.Clean(query)
+	if query == "" {
+		return errors.New("empty search")
+	}
+	s.importMu.Lock()
+	_, err := s.rowLocked(id, row)
+	s.importMu.Unlock()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, searchTimeout)
+	defer cancel()
+	found, err := s.searchLibraries(ctx, query)
+	if err != nil {
+		return err
+	}
+	if src := s.catalog(ctx); src != nil && s.Online() {
+		res, err := src.CatalogSearch(ctx, query, maxSearched)
+		if err != nil {
+			return source.Unreachable(err)
+		}
+		found = append(found, res.Tracks...)
+	}
+	s.importMu.Lock()
+	defer s.importMu.Unlock()
+	r, err := s.rowLocked(id, row)
+	if err != nil {
+		return err
+	}
+	list := []source.Track{}
+	if r.Pick >= 0 {
+		list = append(list, r.Candidates[r.Pick])
+		r.Pick = 0
+	}
+	for _, t := range found {
+		if !slices.ContainsFunc(list, func(o source.Track) bool { return o.Ref() == t.Ref() }) && len(list) <= maxSearched {
+			list = append(list, t)
+		}
+	}
+	r.Candidates = list
+	s.publishLocked()
+	return nil
+}
+
+func (s *Service) searchLibraries(ctx context.Context, query string) ([]source.Track, error) {
+	libs, err := s.Libraries.Store().Libraries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []source.Track
+	for _, l := range libs {
+		if !l.Enabled {
+			continue
+		}
+		res, err := s.Libraries.Store().Search(ctx, l.ID, query, maxCandidates)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res.Tracks...)
+	}
+	return out, nil
+}
+
+// ImportFinish makes a local playlist of each chosen list, in the file's
+// order; with matchedOnly the songs that wanted checking are left out.
+func (s *Service) ImportFinish(ctx context.Context, id string, matchedOnly bool) (ImportDone, error) {
+	done := ImportDone{Playlists: []ImportedList{}}
+	s.importMu.Lock()
+	j := s.job
+	if j == nil || j.id != id || j.state != ImportCheck {
+		s.importMu.Unlock()
+		return done, errNoImport
+	}
+	tracks := make([][]source.Track, len(j.lists))
+	for _, r := range j.rows {
+		if r.Pick >= 0 && (!matchedOnly || r.section == sectionSure) {
+			tracks[r.List] = append(tracks[r.List], r.Candidates[r.Pick])
+		}
+	}
+	// Gone before anything is written, so a second finish adds nothing.
+	s.dropLocked()
+	s.importMu.Unlock()
+	var ids []string
+	for n, l := range j.lists {
+		if len(tracks[n]) == 0 {
+			continue
+		}
+		p, err := s.Store.Create(ctx, l.Name, tracks[n])
+		if err != nil {
+			return done, err
+		}
+		s.changed(p.ID)
+		ids = append(ids, p.ID)
+		done.Playlists = append(done.Playlists, ImportedList{ID: p.ID, Name: p.Name, Songs: len(tracks[n])})
+	}
+	s.Complete(ids...)
+	return done, nil
+}
+
+// catalog is the first working library with an online catalog, or nil.
+func (s *Service) catalog(ctx context.Context) source.OnlineCatalog {
+	srcs, err := s.Libraries.Working(ctx)
+	if err != nil {
+		return nil
+	}
+	for _, src := range srcs {
+		if c, ok := src.(source.OnlineCatalog); ok {
+			return c
+		}
+	}
+	return nil
+}
+
+func (s *Service) onlineState(ctx context.Context) string {
+	switch {
+	case s.catalog(ctx) == nil:
+		return "none"
+	case !s.Online():
+		return "off"
+	}
+	return "on"
+}
+
+// index reads every enabled library once and keeps the tracks whose title one
+// of the songs has.
+func (s *Service) index(ctx context.Context, songs []match.Song) (map[string][]source.Track, error) {
+	out := map[string][]source.Track{}
+	for _, song := range songs {
+		out[song.Title()] = nil
+	}
+	delete(out, "")
+	libs, err := s.Libraries.Store().Libraries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range libs {
+		if !l.Enabled {
+			continue
+		}
+		err := s.Libraries.Store().EachTrack(ctx, l.ID, func(t source.Track) {
+			key := match.Parse(source.Track{Title: t.Title}).Title()
+			if list, ok := out[key]; ok {
+				out[key] = append(list, t)
+			}
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// wantedSong is a song of the file as match takes it.
+func wantedSong(s ImportSong) source.Track {
+	return source.Track{Title: s.Title, Artist: s.Artist, Album: s.Album, Duration: s.Duration}
+}
+
+type candidate struct {
+	track   source.Track
+	verdict match.Verdict
+	album   bool
+	off     float64
+	certain bool
+}
+
+// rank keeps the tracks that could be the song, best first.
+func rank(song source.Track, tracks []source.Track) []candidate {
+	want := match.Parse(song)
+	var out []candidate
+	for _, t := range tracks {
+		got := match.Parse(t)
+		c := candidate{track: t, verdict: want.Compare(got), album: want.SameRelease(got), off: math.Inf(1)}
+		if c.verdict == match.No {
+			continue
+		}
+		if song.Duration > 0 && t.Duration > 0 {
+			c.off = math.Abs(song.Duration - t.Duration)
+		}
+		// A file without lengths still says which release it means. A music
+		// video may differ from the song in ways its name doesn't tell.
+		c.certain = !t.Video && (c.verdict == match.Same || song.Duration == 0 && c.album)
+		out = append(out, c)
+	}
+	slices.SortStableFunc(out, func(a, b candidate) int {
+		return cmp.Or(boolFirst(a.certain, b.certain), cmp.Compare(b.verdict, a.verdict), boolFirst(a.album, b.album), cmp.Compare(a.off, b.off))
+	})
+	return out
+}
+
+func boolFirst(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case a:
+		return -1
+	}
+	return 1
+}
+
+// matcher is what one job remembers while it matches.
+type matcher struct {
+	links   []source.Source
+	index   map[string][]source.Track
+	catalog source.OnlineCatalog
+	asked   map[string][]source.Track
+	said    time.Time
+}
+
+func (s *Service) matchJob(ctx context.Context, j *importJob) error {
+	// Only the job's goroutine changes rows while it is matching.
+	links, err := s.Libraries.LinkSources(ctx)
+	if err != nil {
+		return err
+	}
+	songs := make([]match.Song, len(j.rows))
+	for i := range j.rows {
+		songs[i] = match.Parse(wantedSong(j.rows[i].song))
+	}
+	m := &matcher{links: links, catalog: s.catalog(ctx), asked: map[string][]source.Track{}}
+	if m.index, err = s.index(ctx, songs); err != nil {
+		return err
+	}
+	for i := range j.rows {
+		r := j.rows[i]
+		if err := s.matchRow(ctx, j, m, &r, songs[i].Title()); err != nil {
+			return err
+		}
+		s.importMu.Lock()
+		j.rows[i] = r
+		j.done++
+		if time.Since(m.said) >= progressEvery && s.job == j {
+			m.said = time.Now()
+			s.publishLocked()
+		}
+		s.importMu.Unlock()
+	}
+	s.importMu.Lock()
+	defer s.importMu.Unlock()
+	if s.job == j {
+		j.state = ImportCheck
+		s.publishLocked()
+	}
+	return ctx.Err()
+}
+
+func (s *Service) matchRow(ctx context.Context, j *importJob, m *matcher, r *jobRow, title string) error {
+	if t, ok, err := s.linked(ctx, m.links, r.song); err != nil {
+		return err
+	} else if ok {
+		r.Candidates, r.Pick, r.section = []source.Track{t}, 0, sectionSure
+		return nil
+	}
+	song := wantedSong(r.song)
+	tracks := m.index[title]
+	found := rank(song, tracks)
+	if (len(found) == 0 || !found[0].certain) && m.catalog != nil && title != "" {
+		online, err := s.ask(ctx, j, m, r.song)
+		if err != nil {
+			return err
+		}
+		found = rank(song, append(slices.Clone(tracks), online...))
+	}
+	r.section = sectionMissing
+	if len(found) == 0 {
+		return nil
+	}
+	if r.section = sectionCheck; found[0].certain {
+		r.section, found = sectionSure, found[:1]
+	}
+	for _, c := range found[:min(len(found), maxCandidates)] {
+		r.Candidates = append(r.Candidates, c.track)
+	}
+	r.Pick = 0
+	return nil
+}
+
+// linked is the track a song's link names, the indexed one where there is one.
+func (s *Service) linked(ctx context.Context, srcs []source.Source, song ImportSong) (source.Track, bool, error) {
+	if song.URL == "" {
+		return source.Track{}, false, nil
+	}
+	t, ok := library.ResolveLink(srcs, song.URL)
+	if !ok {
+		return source.Track{}, false, nil
+	}
+	t.Title, t.Artist, t.Album, t.Duration = song.Title, song.Artist, song.Album, song.Duration
+	rows, err := s.Libraries.Store().TracksByID(ctx, t.Library, []string{t.ID})
+	if row, ok := rows[t.ID]; ok {
+		t = row
+	}
+	return t, true, err
+}
+
+// passing says whether a failed request is one to make again later, and why.
+func passing(err error) (code string, ok bool) {
+	var netErr net.Error
+	var later interface{ Temporary() bool }
+	switch {
+	case errors.Is(err, source.ErrRateLimited), errors.Is(err, source.ErrTooManyRequests):
+		return source.ErrRateLimited.Code, true
+	case errors.Is(err, source.ErrNoConnection), errors.Is(err, source.ErrTimedOut), errors.Is(err, context.DeadlineExceeded),
+		errors.As(err, &netErr), errors.As(err, &later) && later.Temporary():
+		return source.ErrNoConnection.Code, true
+	}
+	return "", false
+}
+
+// ask is the catalog's answer for a song, waiting out what passes: a rate
+// limit or a lost connection never makes a song "not found". It gives nothing
+// while online search is off.
+func (s *Service) ask(ctx context.Context, j *importJob, m *matcher, song ImportSong) ([]source.Track, error) {
+	query := song.Artist + " " + song.Title
+	if found, ok := m.asked[query]; ok {
+		return found, nil
+	}
+	wait, failed := s.Retry, 0
+	// The wait between two requests.
+	if len(m.asked) > 0 {
+		if err := sleep(ctx, s.Pause); err != nil {
+			return nil, err
+		}
+	}
+	for {
+		if !s.Online() {
+			s.setOnline(j, "off")
+			return nil, nil
+		}
+		rctx, cancel := context.WithTimeout(ctx, searchTimeout)
+		res, err := m.catalog.CatalogSearch(rctx, query, maxSearched)
+		cancel()
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if err == nil {
+			s.pause(j, "")
+			m.asked[query] = res.Tracks
+			return res.Tracks, nil
+		}
+		code, again := passing(err)
+		if !again {
+			if failed++; failed >= maxTries {
+				log.Infof("import: the catalog can't answer for a song: %s", logtext.Clean(err.Error()))
+				s.pause(j, "")
+				m.asked[query] = nil
+				return nil, nil
+			}
+		} else {
+			s.pause(j, code)
+		}
+		d := wait
+		if held, ok := source.HeldFor(err); ok {
+			d = max(d, held)
+		}
+		if err := sleep(ctx, d); err != nil {
+			return nil, err
+		}
+		wait = min(2*wait, maxBackoff*s.Retry)
+	}
+}
+
+func sleep(ctx context.Context, d time.Duration) error {
+	select {
+	case <-time.After(d):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// pause marks the job as waiting for code, or with "" as matching again.
+func (s *Service) pause(j *importJob, code string) {
+	s.importMu.Lock()
+	defer s.importMu.Unlock()
+	if s.job != j || j.code == code {
+		return
+	}
+	j.code, j.state = code, ImportMatching
+	if code != "" {
+		j.state = ImportPaused
+	}
+	s.publishLocked()
+}
+
+func (s *Service) setOnline(j *importJob, online string) {
+	s.importMu.Lock()
+	defer s.importMu.Unlock()
+	j.online = online
+}

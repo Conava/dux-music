@@ -1,7 +1,7 @@
 # headless-timeout: 600
 # A YouTube Music playlist of the account's own, against the fake server: adding a track it holds asks first (Escape
 # adds nothing, Add anyway doubles it, Enter skips it), also from the Add to playlist dialog; overlapping adds are
-# neither doubled nor lost; its menu opens Sharing, which changes who can see it, says that
+# neither doubled nor lost, and another playlist doesn't wait for them; its menu opens Sharing, which changes who can see it, says that
 # a link makes a private playlist unlisted, copies the link and withdraws it; someone else's playlist offers no
 # sharing, and no log holds the link. Screenshots in dark and light. Needs YTM=1.
 failed=0
@@ -50,6 +50,12 @@ ui addToPlaylist "$lib:$own" "$lib" headless401
 settle 1
 fact "a playlist being read says so" "$(said "Adding to “Road Mix”" && echo yes || echo no)" yes
 shot sharing-reading
+# the read being held holds up this playlist's adds only
+side=$(rpc localPlaylists.create '{"name":"Side list"}' | jsonq 'd["id"]')
+wait_until "the local playlist" 20 ask playlistId "Side list"
+ui addToPlaylist ":$side" "$lib" headless401
+on_side() { [ "$(rpc localPlaylists.get "{\"id\":\"$side\"}" | jsonq 'd["trackCount"]')" = 1 ]; }
+fact "another playlist doesn't wait" "$(settle 2; on_side && echo yes || echo no)" yes
 released
 wait_until "the question about the second drop" 30 asks
 settle 2

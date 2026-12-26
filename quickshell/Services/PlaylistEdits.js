@@ -130,3 +130,34 @@ function rollback(now, patch, before) {
         "duration": before.duration
     };
 }
+
+// Adds by hand, one queue per playlist, so that each is checked against what the one before it left. push(id, job):
+// job(done) runs once the playlist's earlier jobs are done. A playlist an add failed on may hold the tracks all the
+// same (a reply that came too late), so it mustRead until it was read again.
+function addQueues() {
+    const waiting = {};
+    const busy = {};
+    const unsure = {};
+    function run(id) {
+        if (busy[id] || !waiting[id] || waiting[id].length === 0)
+            return;
+        busy[id] = true;
+        waiting[id].shift()(() => {
+            busy[id] = false;
+            run(id);
+        });
+    }
+    return {
+        "push": (id, job) => {
+            waiting[id] = (waiting[id] || []).concat([job]);
+            run(id);
+        },
+        "failed": id => {
+            unsure[id] = true;
+        },
+        "read": id => {
+            unsure[id] = false;
+        },
+        "mustRead": id => unsure[id] === true
+    };
+}

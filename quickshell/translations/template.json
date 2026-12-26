@@ -322,9 +322,23 @@
     "comment": ""
   },
   {
+    "term": "%1 matched",
+    "translation": "",
+    "context": "import: heading of the songs that matched for certain",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "%1 minutes",
     "translation": "",
     "context": "sleep timer option, %1 is 15 or more",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "%1 not found",
+    "translation": "",
+    "context": "import: heading of the songs without a match",
     "reference": "",
     "comment": ""
   },
@@ -352,7 +366,7 @@
   {
     "term": "%1 playlists",
     "translation": "",
-    "context": "playlist count, plural",
+    "context": "how many playlists a folder holds | playlist count, plural",
     "reference": "",
     "comment": ""
   },
@@ -385,9 +399,23 @@
     "comment": ""
   },
   {
+    "term": "%1 songs",
+    "translation": "",
+    "context": "how many songs a playlist of an import file holds",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "%1 subscribers",
     "translation": "",
     "context": "subscriber count of an artist, plural, %1 is a rounded count",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "%1 to check",
+    "translation": "",
+    "context": "import: heading of the songs whose match isn't certain",
     "reference": "",
     "comment": ""
   },
@@ -576,7 +604,7 @@
   {
     "term": "1 playlist",
     "translation": "",
-    "context": "playlist count, singular",
+    "context": "how many playlists a folder holds | playlist count, singular",
     "reference": "",
     "comment": ""
   },
@@ -591,6 +619,13 @@
     "term": "1 selected",
     "translation": "",
     "context": "selection count, singular",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "1 song",
+    "translation": "",
+    "context": "how many songs a playlist of an import file holds",
     "reference": "",
     "comment": ""
   },
@@ -1995,6 +2030,13 @@
     "comment": ""
   },
   {
+    "term": "Cancel import",
+    "translation": "",
+    "context": "button that drops an import that is being checked",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Card",
     "translation": "",
     "context": "full view controls option: a raised card | player look option",
@@ -2656,6 +2698,20 @@
     "term": "Couldn't change the file format",
     "translation": "",
     "context": "toast when the format of downloaded files can't be changed",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't change the folder",
+    "translation": "",
+    "context": "toast when making, renaming, deleting or filling a playlist folder fails",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't change the import",
+    "translation": "",
+    "context": "toast when choosing, searching or finishing in an import fails",
     "reference": "",
     "comment": ""
   },
@@ -3451,6 +3507,13 @@
     "comment": ""
   },
   {
+    "term": "Create and move",
+    "translation": "",
+    "context": "button that makes a folder and moves the playlist into it",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Create link",
     "translation": "",
     "context": "button that makes a playlist's invite link",
@@ -3621,7 +3684,7 @@
   {
     "term": "Delete %1?",
     "translation": "",
-    "context": "delete an equalizer preset, %1 is its name",
+    "context": "delete an equalizer preset, %1 is its name | title of the question before deleting a playlist folder, %1 is its name",
     "reference": "",
     "comment": ""
   },
@@ -3629,6 +3692,13 @@
     "term": "Delete and exclude",
     "translation": "",
     "context": "dialog button that deletes a cached track and keeps rules from caching it",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Delete folder",
+    "translation": "",
+    "context": "button that deletes a playlist folder",
     "reference": "",
     "comment": ""
   },
@@ -4417,6 +4487,13 @@
     "comment": ""
   },
   {
+    "term": "Folder %1",
+    "translation": "",
+    "context": "a playlist folder, %1 is its name",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Folder not found. It was removed or its drive isn't mounted.",
     "translation": "",
     "context": "why a track can't play",
@@ -4956,6 +5033,20 @@
     "comment": ""
   },
   {
+    "term": "Import %1 songs",
+    "translation": "",
+    "context": "button that makes the playlists of an import",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Import 1 song",
+    "translation": "",
+    "context": "button that makes the playlists of an import",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Import correction",
     "translation": "",
     "context": "file picker title: a headphone correction file",
@@ -4987,6 +5078,20 @@
     "term": "Imported %1",
     "translation": "",
     "context": "custom theme import status",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Imported %1 playlists",
+    "translation": "",
+    "context": "toast after an import",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Imported 1 playlist",
+    "translation": "",
+    "context": "toast after an import",
     "reference": "",
     "comment": ""
   },
@@ -5306,9 +5411,23 @@
     "comment": ""
   },
   {
+    "term": "Leave out",
+    "translation": "",
+    "context": "import: don't import this song",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Left",
     "translation": "",
     "context": "now playing zone",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Left out",
+    "translation": "",
+    "context": "import: a song that won't be imported",
     "reference": "",
     "comment": ""
   },
@@ -5663,6 +5782,13 @@
     "comment": ""
   },
   {
+    "term": "Match songs",
+    "translation": "",
+    "context": "button that looks the songs of an import up",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Match timing to the audio",
     "translation": "",
     "context": "lyrics setting",
@@ -5673,6 +5799,13 @@
     "term": "Matches the audio, not changed",
     "translation": "",
     "context": "automatic lyrics: their timing was right",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Matching %1 of %2 songs",
+    "translation": "",
+    "context": "import progress, both are counts",
     "reference": "",
     "comment": ""
   },
@@ -5747,6 +5880,13 @@
     "comment": ""
   },
   {
+    "term": "More for %1",
+    "translation": "",
+    "context": "menu button of a playlist folder, %1 is its name",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "More like %1",
     "translation": "",
     "context": "home shelf title: suggestions similar to an artist, album or track that was played",
@@ -5817,6 +5957,20 @@
     "comment": ""
   },
   {
+    "term": "Move to folder",
+    "translation": "",
+    "context": "dialog title",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Move to folder…",
+    "translation": "",
+    "context": "playlist menu action",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Move up",
     "translation": "",
     "context": "editor row menu",
@@ -5834,6 +5988,13 @@
     "term": "Moved %1 s to match the audio",
     "translation": "",
     "context": "automatic lyrics: what was done to their timing, %1 is signed seconds",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Moved to %1",
+    "translation": "",
+    "context": "toast after moving a playlist into a folder, %1 is the folder",
     "reference": "",
     "comment": ""
   },
@@ -5938,7 +6099,7 @@
   {
     "term": "Name already in use",
     "translation": "",
-    "context": "toast when an equalizer preset name is taken",
+    "context": "toast when a folder is renamed to another folder's name | toast when an equalizer preset name is taken",
     "reference": "",
     "comment": ""
   },
@@ -5974,6 +6135,13 @@
     "term": "New custom page",
     "translation": "",
     "context": "action and dialog that create a custom page",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "New folder",
+    "translation": "",
+    "context": "field for the name of a new folder",
     "reference": "",
     "comment": ""
   },
@@ -6153,6 +6321,13 @@
     "comment": ""
   },
   {
+    "term": "No import running",
+    "translation": "",
+    "context": "import page without an import",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "No key set",
     "translation": "",
     "context": "artist info API key state",
@@ -6177,6 +6352,13 @@
     "term": "No lyrics available",
     "translation": "",
     "context": "lyrics lookup found nothing",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "No match",
+    "translation": "",
+    "context": "import: a song nothing was found for",
     "reference": "",
     "comment": ""
   },
@@ -6667,6 +6849,13 @@
     "term": "Online lyrics",
     "translation": "",
     "context": "setting: ask the lyrics providers",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Online search is off.",
+    "translation": "",
+    "context": "import check page: only the libraries were searched",
     "reference": "",
     "comment": ""
   },
@@ -7196,7 +7385,7 @@
     "comment": ""
   },
   {
-    "term": "Playlist file or Metrolist backup",
+    "term": "Playlist file, export or backup",
     "translation": "",
     "context": "import path field on the Playlists page",
     "reference": "",
@@ -7241,6 +7430,13 @@
     "term": "Playlists only partly imported: %1. Import again later.",
     "translation": "",
     "context": "snackbar after a backup import, %1 is a count",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Playlists to import",
+    "translation": "",
+    "context": "dialog title",
     "reference": "",
     "comment": ""
   },
@@ -7756,6 +7952,13 @@
     "comment": ""
   },
   {
+    "term": "Remove from folder",
+    "translation": "",
+    "context": "playlist menu action",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Remove from playlist",
     "translation": "",
     "context": "playlist track action",
@@ -7847,6 +8050,13 @@
     "comment": ""
   },
   {
+    "term": "Removed from folder",
+    "translation": "",
+    "context": "toast after taking a playlist out of its folder",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Removed from the queue",
     "translation": "",
     "context": "toast after removing a track from the queue",
@@ -7884,7 +8094,14 @@
   {
     "term": "Rename",
     "translation": "",
-    "context": "menu action that renames an item",
+    "context": "dialog confirm button | menu action that renames an item",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Rename folder",
+    "translation": "",
+    "context": "folder menu action",
     "reference": "",
     "comment": ""
   },
@@ -7919,7 +8136,7 @@
   {
     "term": "Rename…",
     "translation": "",
-    "context": "menu entry that renames an item",
+    "context": "folder menu action | menu entry that renames an item",
     "reference": "",
     "comment": ""
   },
@@ -8456,6 +8673,13 @@
     "comment": ""
   },
   {
+    "term": "Search by title or artist",
+    "translation": "",
+    "context": "import: field that looks for another match of a song",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Search everything",
     "translation": "",
     "context": "keyboard shortcut name",
@@ -8536,6 +8760,13 @@
     "term": "Search tracks",
     "translation": "",
     "context": "Tracks page search field",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Searching",
+    "translation": "",
+    "context": "a search is running",
     "reference": "",
     "comment": ""
   },
@@ -8885,7 +9116,7 @@
   {
     "term": "Show more",
     "translation": "",
-    "context": "expands an artist's biography",
+    "context": "button that shows more of a long list | expands an artist's biography",
     "reference": "",
     "comment": ""
   },
@@ -9926,6 +10157,13 @@
     "comment": ""
   },
   {
+    "term": "The playlists stay.",
+    "translation": "",
+    "context": "what deleting a playlist folder leaves",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "The port for casting files is already in use",
     "translation": "",
     "context": "cast error",
@@ -10647,6 +10885,13 @@
     "comment": ""
   },
   {
+    "term": "Waiting for a connection.",
+    "translation": "",
+    "context": "why an import pauses",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Waiting for approval",
     "translation": "",
     "context": "Quick Connect state",
@@ -10664,6 +10909,13 @@
     "term": "Waiting for sign-in in %1",
     "translation": "",
     "context": "sign-in option while the sign-in window is open, %1 is a browser",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Waiting. The service is limiting requests.",
+    "translation": "",
+    "context": "why an import pauses",
     "reference": "",
     "comment": ""
   },

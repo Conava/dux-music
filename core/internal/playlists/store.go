@@ -52,6 +52,17 @@ var migrations = []string{
 		WHERE CASE WHEN json_valid(cover) THEN json_extract(cover, '$.type') = 'shape'
 			AND coalesce(json_extract(cover, '$.accent'), '') NOT IN
 			('red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink') ELSE 0 END;`,
+	// Folders hold playlists of any library; library_id is '' for a local one.
+	`CREATE TABLE folders (
+		id   TEXT PRIMARY KEY,
+		name TEXT NOT NULL
+	);
+	CREATE TABLE folder_items (
+		library_id  TEXT NOT NULL,
+		playlist_id TEXT NOT NULL,
+		folder_id   TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+		PRIMARY KEY (library_id, playlist_id)
+	);`,
 }
 
 const (
@@ -392,6 +403,9 @@ func (s *Store) update(ctx context.Context, id, set string, arg any) error {
 }
 
 func (s *Store) Delete(ctx context.Context, id string) error {
+	if err := s.MovePlaylist(ctx, "", id, ""); err != nil {
+		return err
+	}
 	res, err := s.db.ExecContext(ctx, "DELETE FROM playlists WHERE id = ?", id)
 	if err != nil {
 		return err

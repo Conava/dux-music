@@ -46,6 +46,9 @@ type Deps struct {
 	// SetStartAtLogin adds or removes the login entry; nil outside the daemon.
 	SetStartAtLogin func(ctx context.Context, on bool) error
 	Version         string
+	// PlaylistsListed is told the server playlists a library was read to have;
+	// nil outside the daemon.
+	PlaylistsListed func(ctx context.Context, library string, ids []string)
 	// Commit is the git commit the binary was built from ("unknown" without one).
 	Commit string
 	// Stats adds play counts to browse replies; nil without history.

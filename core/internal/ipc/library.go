@@ -778,7 +778,15 @@ func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 			return
 		}
 		if req.Method == "playlists.list" {
-			replyServer(w, req.ID)(pls.Playlists(ctx))
+			list, err := pls.Playlists(ctx)
+			if err == nil && deps.PlaylistsListed != nil {
+				ids := make([]string, len(list))
+				for i, p := range list {
+					ids[i] = p.ID
+				}
+				deps.PlaylistsListed(ctx, lib, ids)
+			}
+			replyServer(w, req.ID)(list, err)
 			return
 		}
 		id := Str(p, "id")

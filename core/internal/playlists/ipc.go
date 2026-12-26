@@ -12,6 +12,8 @@ import (
 // open the database, where why then says what is wrong with it.
 func Register(r *ipc.Registry, svc func() *Service, why func() string) {
 	id := ipc.Req("id", "local playlist id")
+	registerImports(r, svc)
+	registerFolders(r, svc)
 	r.Topics(Topic)
 	r.Group("localPlaylists", func(ctx context.Context, w *ipc.ConnWriter, req ipc.Request) {
 		s := svc()
@@ -116,5 +118,129 @@ func handle(ctx context.Context, w *ipc.ConnWriter, req ipc.Request, svc *Servic
 		ipc.Reply(w, req.ID)(svc.Import(ctx, ipc.Str(p, "path"), ipc.Str(p, "name")))
 	case "localPlaylists.export":
 		ipc.Reply(w, req.ID)(svc.Export(ctx, id, ipc.Str(p, "path"), ipc.Str(p, "format")))
+	}
+}
+
+// Rows of each section an import's status holds unless asked for more.
+const importRows = 200
+
+// registerImports adds the job that matches another service's export.
+func registerImports(r *ipc.Registry, svc func() *Service) {
+	job := ipc.Req("job", "id of the import job")
+	row := ipc.Req("row", "number of the song")
+	r.Topics(TopicImports)
+	r.Group("imports", func(ctx context.Context, w *ipc.ConnWriter, req ipc.Request) {
+		s := svc()
+		if s == nil {
+			w.RespondError(req.ID, "local playlists are not available")
+			return
+		}
+		handleImport(ctx, w, req, s)
+	},
+		ipc.MethodSpec{Name: "imports.open", Desc: "Read a Spotify export or CSV song list as the import to start; handled is false for other files", Params: []ipc.ParamSpec{ipc.Req("path", "absolute path of the file")}},
+		ipc.MethodSpec{Name: "imports.start", Desc: "Match the songs of the file's playlists", Params: []ipc.ParamSpec{job, ipc.Opt("lists", "positions of the playlists to take; default: all")}},
+		ipc.MethodSpec{Name: "imports.status", Desc: "The running import; state is empty without one", Params: []ipc.ParamSpec{ipc.Opt("limit", "songs per section, default 200")}, Read: true},
+		ipc.MethodSpec{Name: "imports.pick", Desc: "Choose the match of a song", Params: []ipc.ParamSpec{job, row, ipc.Req("candidate", "position of the match; -1 leaves the song out")}},
+		ipc.MethodSpec{Name: "imports.search", Desc: "Search for more matches of a song", Params: []ipc.ParamSpec{job, row, ipc.Req("query", "")}},
+		ipc.MethodSpec{Name: "imports.finish", Desc: "Make local playlists of the import", Params: []ipc.ParamSpec{job, ipc.Opt("matchedOnly", "true: leave out every song that wanted checking")}},
+		ipc.MethodSpec{Name: "imports.cancel", Desc: "Drop the import", Params: []ipc.ParamSpec{job}},
+	)
+}
+
+func handleImport(ctx context.Context, w *ipc.ConnWriter, req ipc.Request, svc *Service) {
+	p := req.Params
+	job := ipc.Str(p, "job")
+	ok := func(err error) { ipc.ReplyOK(w, req.ID, err) }
+	switch req.Method {
+	case "imports.open":
+		ipc.Reply(w, req.ID)(svc.ImportOpen(ctx, ipc.Str(p, "path")))
+	case "imports.start":
+		var lists []int
+		if p["lists"] != nil {
+			var err error
+			if lists, err = ipc.Ints(p, "lists"); err != nil {
+				w.RespondError(req.ID, err.Error())
+				return
+			}
+		}
+		ok(svc.ImportStart(job, lists))
+	case "imports.status":
+		limit, err := ipc.Int(p, "limit", importRows)
+		if err != nil {
+			w.RespondError(req.ID, err.Error())
+			return
+		}
+		ipc.Reply(w, req.ID)(svc.ImportStatus(max(0, min(limit, MaxItems))), nil)
+	case "imports.pick", "imports.search":
+		row, err := ipc.Int(p, "row", -1)
+		if err != nil {
+			w.RespondError(req.ID, err.Error())
+			return
+		}
+		if req.Method == "imports.search" {
+			ok(svc.ImportSearch(ctx, job, row, ipc.Str(p, "query")))
+			return
+		}
+		candidate, err := ipc.Int(p, "candidate", -1)
+		if err != nil || p["candidate"] == nil {
+			w.RespondError(req.ID, "candidate is required")
+			return
+		}
+		ok(svc.ImportPick(job, row, candidate))
+	case "imports.finish":
+		matched, _ := ipc.Bool(p, "matchedOnly")
+		ipc.Reply(w, req.ID)(svc.ImportFinish(ctx, job, matched))
+	case "imports.cancel":
+		svc.ImportCancel(job)
+		ok(nil)
+	}
+}
+
+// registerFolders adds the folders of playlists, local and server ones alike.
+func registerFolders(r *ipc.Registry, svc func() *Service) {
+	folder := ipc.Req("folder", "folder id")
+	r.Group("playlistFolders", func(ctx context.Context, w *ipc.ConnWriter, req ipc.Request) {
+		s := svc()
+		if s == nil {
+			w.RespondError(req.ID, "local playlists are not available")
+			return
+		}
+		handleFolders(ctx, w, req, s)
+	},
+		ipc.MethodSpec{Name: "playlistFolders.list", Desc: "Playlist folders with their playlists", Read: true},
+		ipc.MethodSpec{Name: "playlistFolders.create", Desc: "Make a folder, or take the one of that name, and move a playlist into it", Params: []ipc.ParamSpec{ipc.Req("name", ""), ipc.Opt("playlist", "playlist id to move in"), ipc.Opt("library", "set for a server playlist")}},
+		ipc.MethodSpec{Name: "playlistFolders.rename", Desc: "Rename a playlist folder", Params: []ipc.ParamSpec{folder, ipc.Req("name", "")}},
+		ipc.MethodSpec{Name: "playlistFolders.delete", Desc: "Delete a playlist folder; the playlists stay", Params: []ipc.ParamSpec{folder}},
+		ipc.MethodSpec{Name: "playlistFolders.move", Desc: "Move a playlist into a folder or out of its own", Params: []ipc.ParamSpec{ipc.Req("playlist", "playlist id"), ipc.Opt("library", "set for a server playlist"), ipc.Opt("folder", "folder id; empty takes it out")}},
+	)
+}
+
+func handleFolders(ctx context.Context, w *ipc.ConnWriter, req ipc.Request, svc *Service) {
+	p := req.Params
+	folder, lib, playlist := ipc.Str(p, "folder"), ipc.Str(p, "library"), ipc.Str(p, "playlist")
+	ok := func(err error) {
+		if err == nil {
+			svc.foldersChanged()
+		}
+		ipc.ReplyOK(w, req.ID, err)
+	}
+	switch req.Method {
+	case "playlistFolders.list":
+		ipc.Reply(w, req.ID)(svc.Store.Folders(ctx))
+	case "playlistFolders.create":
+		f, err := svc.Store.CreateFolder(ctx, ipc.Str(p, "name"))
+		if err == nil && playlist != "" {
+			err = svc.Store.MovePlaylist(ctx, lib, playlist, f.ID)
+		}
+		if err == nil {
+			svc.foldersChanged()
+		}
+		ipc.Reply(w, req.ID)(f, err)
+	case "playlistFolders.rename":
+		ok(svc.Store.RenameFolder(ctx, folder, ipc.Str(p, "name")))
+	case "playlistFolders.delete":
+		ok(svc.Store.DeleteFolder(ctx, folder))
+	case "playlistFolders.move":
+		ok(svc.Store.MovePlaylist(ctx, lib, playlist, folder))
 	}
 }

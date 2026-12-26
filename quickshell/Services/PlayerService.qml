@@ -1496,9 +1496,6 @@ Singleton {
     function deletePlaylist(id) {
         PlaylistService.deletePlaylist(id);
     }
-    function importPlaylist(path, done) {
-        PlaylistService.importPlaylist(path, done);
-    }
     function exportPlaylist(id, path) {
         PlaylistService.exportPlaylist(id, path);
     }

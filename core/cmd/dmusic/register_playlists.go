@@ -3,12 +3,15 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sync/atomic"
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
+	"github.com/spf13/cobra"
 
 	"github.com/Conava/dux-music/core/internal/history"
 	"github.com/Conava/dux-music/core/internal/ipc"
@@ -29,9 +32,15 @@ var playlistsProblem atomic.Pointer[string]
 // importPause is the wait between two requests of an import's background work.
 const importPause = time.Second
 
+// importRetry is the first wait of an import that paused for a rate limit or a
+// lost connection.
+const importRetry = 30 * time.Second
+
 var errNeedsYouTube = source.CodeError{Code: "needsYouTubeMusic", Message: "add a YouTube Music library first"}
 
 func init() {
+	importCmd.Flags().BoolVar(&importYes, "yes", false, "import the songs that match for certain, without checking the rest")
+	rootCmd.AddCommand(importCmd)
 	addFeature(feature{
 		register: func(r *ipc.Registry, d *daemon) {
 			playlists.Register(r, func() *playlists.Service { return localPlaylists.Load() }, func() string {
@@ -56,12 +65,94 @@ func init() {
 				store.Close()
 			}()
 			svc := &playlists.Service{Store: store, Libraries: d.Libraries, Player: d.Player, Publish: d.Bus.Publish,
-				Unclaimed: unclaimedLink, Ctx: d.Ctx, Pause: importPause}
+				Unclaimed: unclaimedLink, Ctx: d.Ctx, Pause: importPause, Retry: importRetry,
+				Online: func() bool { return d.Settings.Get().OnlineSearch }}
 			svc.Backup = backupImport(d, svc)
 			localPlaylists.Store(svc)
+			d.PlaylistsListed = svc.Listed
 			return nil
 		},
 	})
+}
+
+var importYes bool
+
+var importCmd = &cobra.Command{
+	Use:   "import <file>",
+	Short: "Import a playlist file, a Spotify export or a CSV song list",
+	Args:  cobra.ExactArgs(1),
+	RunE: func(_ *cobra.Command, args []string) error {
+		path, err := filepath.Abs(args[0])
+		if err != nil {
+			return err
+		}
+		return runImport(path, importYes, os.Stdout)
+	},
+}
+
+// importPoll is how often the command asks how far the matching is.
+const importPoll = 300 * time.Millisecond
+
+// runImport imports one file. A song list is matched first; without yes it is
+// left for the window to check.
+func runImport(path string, yes bool, out io.Writer) error {
+	status := func() (st playlists.ImportState, err error) {
+		return st, call(true, "imports.status", map[string]any{"limit": 0}, &st)
+	}
+	var st playlists.ImportState
+	if err := call(true, "imports.open", map[string]any{"path": path}, &st); err != nil {
+		// A second run with --yes finishes the job the first one left.
+		left, serr := status()
+		if !yes || serr != nil || left.State != playlists.ImportCheck || left.File != filepath.Base(path) {
+			return err
+		}
+		st = left
+	} else if !st.Handled {
+		var res playlists.ImportResult
+		if err := call(true, "localPlaylists.import", map[string]any{"path": path}, &res); err != nil {
+			return err
+		}
+		switch {
+		case res.Backup != nil:
+			fmt.Fprintf(out, "Backup imported. Playlists: %d.\n", res.Backup.Playlists)
+		case res.Playlist != nil:
+			fmt.Fprintf(out, "Imported %q. Not found: %d.\n", res.Playlist.Name, res.Missed)
+		}
+		return nil
+	} else if err := call(true, "imports.start", map[string]any{"job": st.Job}, nil); err != nil {
+		return err
+	}
+	job, said := st.Job, ""
+	for st.State != playlists.ImportCheck {
+		time.Sleep(importPoll)
+		var err error
+		if st, err = status(); err != nil {
+			return err
+		}
+		if st.Job != job {
+			return errors.New("the import was cancelled")
+		}
+		if st.Code != said && st.Code != "" {
+			fmt.Fprintf(out, "Waiting after %d of %d songs: %s\n", st.Done, st.Total, st.Code)
+		}
+		said = st.Code
+	}
+	fmt.Fprintf(out, "Matched: %d. To check: %d. Not found: %d.\n", st.Matched, st.ToCheck, st.NotFound)
+	if st.Online == "off" {
+		fmt.Fprintln(out, "Online search is off, only the libraries were searched.")
+	}
+	if !yes {
+		fmt.Fprintln(out, "Check them in Dux Music, or run again with --yes to import the matched songs.")
+		return nil
+	}
+	var done playlists.ImportDone
+	if err := call(true, "imports.finish", map[string]any{"job": job, "matchedOnly": true}, &done); err != nil {
+		return err
+	}
+	for _, p := range done.Playlists {
+		fmt.Fprintf(out, "Imported %q. Songs: %d.\n", p.Name, p.Songs)
+	}
+	return nil
 }
 
 // savedTrack is source.Env.Saved.

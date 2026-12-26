@@ -67,7 +67,7 @@ func TestShuffleFromKeepsTheShelf(t *testing.T) {
 	assert.Error(t, startShuffle(ctx, pl, sh, map[string]any{"origin": map[string]any{"kind": "tracks", "shelf": "no good"}}))
 }
 
-func (s *editedSource) Playlists(context.Context) ([]source.Playlist, error) { return nil, nil }
+func (s *editedSource) Playlists(context.Context) ([]source.Playlist, error) { return s.lists, s.fail }
 
 func (s *editedSource) Playlist(context.Context, string) (source.Playlist, error) {
 	s.reads++

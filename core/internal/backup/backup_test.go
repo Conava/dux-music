@@ -467,8 +467,8 @@ func TestAnOlderDatabaseIsMigrated(t *testing.T) {
 	a := newDirs(t)
 	addPlaylist(t, a, "Old")
 	file := rewrite(t, create(t, a), true, func(f map[string][]byte, _ *Manifest) {
-		// The schema before the last migration, which only rewrote covers.
-		f["playlists/playlists.db"] = alter(t, f["playlists/playlists.db"], "PRAGMA user_version = 2")
+		// The schema before covers were rewritten and folders came.
+		f["playlists/playlists.db"] = alter(t, f["playlists/playlists.db"], "DROP TABLE folder_items; DROP TABLE folders; PRAGMA user_version = 2")
 	})
 	b := newDirs(t)
 	restore(t, b, file, map[string]string{"playlists": Replace})

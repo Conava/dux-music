@@ -24,8 +24,20 @@ Singleton {
     property var hiddenIds: ({})
     // {name, title, doubled, count} of the add waiting on answerDuplicates, else null
     property var duplicateQuestion: null
-    property var _adds: []
-    property bool _adding: false
+    property var _questions: []
+    // [{id, name, items: [playlist id]}], by name
+    property var folders: []
+    property bool foldersLoaded: false
+    // playlist id -> the id of its folder
+    readonly property var folderOfPlaylist: {
+        const out = {};
+        for (const f of folders) {
+            for (const id of f.items)
+                out[id] = f.id;
+        }
+        return out;
+    }
+    readonly property var _adds: PlaylistEdits.addQueues()
     // {name, library, rawId} of the playlist whose sharing is open, else null
     property var sharing: null
     // "private" | "unlisted" | "public", "" until read
@@ -59,6 +71,61 @@ Singleton {
 
     function playlistTracks(id) {
         return (playlist(id)?.items ?? []).map(ref => CatalogService.track(ref)).filter(t => t !== null);
+    }
+
+    function folder(id) {
+        return folders.find(f => f.id === id) ?? null;
+    }
+
+    function _refreshFolders() {
+        DaemonBridge.request("playlistFolders.list", null, null, list => {
+            root.folders = list.map(f => ({
+                        "id": f.id,
+                        "name": f.name,
+                        "items": f.items.map(i => i.library + ":" + i.id)
+                    }));
+            root.foldersLoaded = true;
+        });
+    }
+
+    // {library, playlist} as the daemon takes a playlist of this id
+    function _folderRef(id) {
+        const at = id.indexOf(":");
+        return {
+            "library": id.slice(0, at),
+            "playlist": id.slice(at + 1)
+        };
+    }
+
+    function _folderFailure(result) {
+        return result.code === "folderNameTaken" ? I18n.tr("Name already in use", "toast when a folder is renamed to another folder's name") : I18n.tr("Couldn't change the folder", "toast when making, renaming, deleting or filling a playlist folder fails");
+    }
+
+    // folderId "" takes the playlist out of its folder; done() once it is moved
+    function moveToFolder(id, folderId, done) {
+        DaemonBridge.request("playlistFolders.move", Object.assign(_folderRef(id), {
+            "folder": folderId
+        }), _folderFailure, done);
+    }
+
+    // done(folder) with the new folder, or the one that had the name
+    function createFolder(name, id, done) {
+        DaemonBridge.request("playlistFolders.create", Object.assign(_folderRef(id), {
+            "name": name
+        }), _folderFailure, done);
+    }
+
+    function renameFolder(id, name) {
+        DaemonBridge.request("playlistFolders.rename", {
+            "folder": id,
+            "name": name
+        }, _folderFailure);
+    }
+
+    function deleteFolder(id) {
+        DaemonBridge.request("playlistFolders.delete", {
+            "folder": id
+        }, _folderFailure);
     }
 
     // The tracks as a view shows them: view is plain data ({filter, sortKey, descending, lines, lineOptions}) so a start
@@ -157,61 +224,55 @@ Singleton {
         return parts.skipped;
     }
 
-    // Adds by hand run one after the other, so each is checked against what the one before it left. One asks first
-    // about tracks the playlist has already, so a playlist that isn't loaded is read before anything is sent.
+    // One asks first about tracks the playlist has already, so a playlist that isn't loaded is read before anything
+    // is sent.
     function _addAsking(id, tracks, failed, reason) {
-        _adds.push({
-            "id": id,
-            "tracks": tracks,
-            "failed": failed,
-            "reason": reason
-        });
-        _nextAdd();
+        _adds.push(id, next => root._runAdd(id, tracks, failed, reason, next));
     }
 
-    function _nextAdd() {
-        if (_adding || _adds.length === 0)
-            return;
-        _adding = true;
-        const add = _adds.shift();
-        const next = () => {
-            root._adding = false;
-            root._nextAdd();
-        };
+    function _runAdd(id, tracks, failed, reason, next) {
         const drop = () => {
-            add.failed?.();
+            failed?.();
             next();
         };
-        const send = tracks => {
-            const p = root.playlist(add.id);
-            if (p && tracks.length > 0)
-                root._add(p, tracks, add.failed, add.reason, next);
+        const send = chosen => {
+            const p = root.playlist(id);
+            if (p && chosen.length > 0)
+                root._add(p, chosen, failed, reason, next);
             else
                 drop();
         };
         const check = () => {
-            const p = root.playlist(add.id);
-            const rest = Catalog.notHeld(p?.items ?? [], add.tracks);
-            if (!p || rest.length === add.tracks.length) {
-                send(add.tracks);
+            root._adds.read(id);
+            const p = root.playlist(id);
+            const rest = Catalog.notHeld(p?.items ?? [], tracks);
+            if (!p || rest.length === tracks.length) {
+                send(tracks);
                 return;
             }
-            root.duplicateQuestion = {
+            root._ask({
                 "name": p.name,
                 // the playlist's own row: a dropped reference may not name the track
-                "title": add.tracks.length === 1 ? p.items[Catalog.trackPositions(p.items, add.tracks)[0]].title : "",
-                "doubled": add.tracks.length - rest.length,
-                "count": add.tracks.length,
-                "answer": choice => send(choice === "add" ? add.tracks : choice === "skip" ? rest : [])
-            };
+                "title": tracks.length === 1 ? p.items[Catalog.trackPositions(p.items, tracks)[0]].title : "",
+                "doubled": tracks.length - rest.length,
+                "count": tracks.length,
+                "answer": choice => send(choice === "add" ? tracks : choice === "skip" ? rest : [])
+            });
         };
-        const target = playlist(add.id);
-        if (!target || Catalog.holdsWhole(target)) {
+        const target = playlist(id);
+        if (!target || Catalog.holdsWhole(target) && !_adds.mustRead(id)) {
             check();
             return;
         }
         DaemonBridge.notice(I18n.tr("Adding to “%1”", "toast while a playlist is read before tracks are added to it, %1 is the playlist").arg(target.name));
-        loadPlaylist(add.id, check, drop);
+        loadPlaylist(id, check, drop);
+    }
+
+    // Playlists are added to side by side, but there is one dialog: their questions wait for each other.
+    function _ask(question) {
+        _questions.push(question);
+        if (!duplicateQuestion && !nextQuestion.running)
+            duplicateQuestion = _questions.shift();
     }
 
     // choice: "add" (all of them), "skip" (only the new ones) or "" (nothing)
@@ -220,7 +281,16 @@ Singleton {
         if (!question)
             return;
         duplicateQuestion = null;
+        // the dialog closes in between, so a double click can't answer the next question too
+        if (_questions.length > 0)
+            nextQuestion.restart();
         question.answer(choice);
+    }
+
+    Timer {
+        id: nextQuestion
+        interval: Theme.expressiveDurations.normal
+        onTriggered: root.duplicateQuestion = root._questions.shift() ?? null
     }
 
     // Opens the sharing of an own playlist of a server that has it.
@@ -327,6 +397,7 @@ Singleton {
     function _add(p, tracks, failed, reason, done) {
         const undo = _show(p.id, (p.items ?? []).concat(tracks));
         const revert = () => {
+            root._adds.failed(p.id);
             undo();
             failed?.();
             done();
@@ -674,6 +745,9 @@ Singleton {
                     _importNotice(parts.join(" "));
                 break;
             }
+        case "folders":
+            _refreshFolders();
+            break;
         default:
             _refreshLocal(e.id);
         }
@@ -927,8 +1001,10 @@ Singleton {
         DaemonBridge.subscribeTopic("localPlaylists", e => root._onLocalEvent(e));
         DaemonBridge.subscribeTopic("playlists", e => root._onPlaylistsEvent(e));
         DaemonBridge.subscribeTopic("playlistLoad", e => root._onLoadEvent(e));
-        if (DaemonBridge.subscribed)
+        if (DaemonBridge.subscribed) {
             _refreshLocal();
+            _refreshFolders();
+        }
     }
 
     Connections {
@@ -936,6 +1012,7 @@ Singleton {
 
         function onResubscribed() {
             root._refreshLocal();
+            root._refreshFolders();
         }
     }
 

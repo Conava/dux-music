@@ -363,6 +363,15 @@ StyledButton {
         }
     }
 
+    Loader {
+        anchors.fill: parent
+        active: root.kind === "playlist" && PlaylistService.folders.length > 0 && root.item?.live !== true
+
+        sourceComponent: PlaylistDrag {
+            playlist: root.item
+        }
+    }
+
     // tracks dragged onto a playlist are added to it
     TrackDropArea {
         enabled: root.kind === "playlist"

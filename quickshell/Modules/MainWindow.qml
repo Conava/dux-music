@@ -821,6 +821,20 @@ DFloatingWindow {
 
         AddToPlaylistDialog {}
 
+        FolderDialog {}
+
+        ImportListsDialog {
+            id: importLists
+        }
+
+        Connections {
+            target: Router
+
+            function onImportListsRequested() {
+                importLists.ask();
+            }
+        }
+
         DuplicatesDialog {
             z: Theme.zPrompt
         }

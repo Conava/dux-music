@@ -21,6 +21,7 @@ type editedSource struct {
 	edit  source.PlaylistEdit
 	move  [2]int
 	reads int
+	lists []source.Playlist
 }
 
 func (s *editedSource) CreatePlaylist(context.Context, string, []string) (source.Playlist, error) {
@@ -45,6 +46,12 @@ func newEditRig(t *testing.T) (*Registry, *editedSource, <-chan map[string]strin
 
 func newEditRigBus(t *testing.T) (*Registry, *editedSource, <-chan map[string]string, *Bus) {
 	t.Helper()
+	r, src, events, deps := newEditRigDeps(t)
+	return r, src, events, deps.Bus
+}
+
+func newEditRigDeps(t *testing.T) (*Registry, *editedSource, <-chan map[string]string, *Deps) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	store, err := library.Open(ctx, dbPath(t))
@@ -61,7 +68,7 @@ func newEditRigBus(t *testing.T) (*Registry, *editedSource, <-chan map[string]st
 	RegisterLibraries(r, deps)
 	events := make(chan map[string]string, 8)
 	deps.Bus.On(ctx, func(_ string, data any) { events <- data.(map[string]string) }, TopicPlaylists)
-	return r, src, events, deps.Bus
+	return r, src, events, deps
 }
 
 // The rows a client expects reach the source; without them an edit is what it
@@ -142,4 +149,24 @@ func TestEveryPlaylistEditIsAnnounced(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Folders drop what a server no longer lists, so only a list that was read is told.
+func TestOnlyAReadPlaylistListIsTold(t *testing.T) {
+	r, src, _, deps := newEditRigDeps(t)
+	var told []string
+	deps.PlaylistsListed = func(_ context.Context, lib string, ids []string) {
+		for _, id := range ids {
+			told = append(told, lib+":"+id)
+		}
+	}
+	src.lists = []source.Playlist{{ID: "PL1"}, {ID: "PL2"}}
+
+	src.fail = source.ErrNoConnection
+	assert.NotEmpty(t, call(t, r, "playlists.list", map[string]any{"library": "p"}).Error)
+	assert.Empty(t, told)
+
+	src.fail = nil
+	require.Empty(t, call(t, r, "playlists.list", map[string]any{"library": "p"}).Error)
+	assert.Equal(t, []string{"p:PL1", "p:PL2"}, told)
 }
