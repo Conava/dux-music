@@ -25,3 +25,11 @@ func TestTheNetworkIsReadFromTheDefaultGateway(t *testing.T) {
 		})
 	}
 }
+
+// Router pairs answer with an address made of a group number, so two networks
+// can have the same one.
+func TestAnAddressRouterPairsShareNamesNoNetwork(t *testing.T) {
+	for mac, want := range map[string]bool{"00:00:5e:00:01:01": true, "00:00:0c:07:ac:05": true, "00:00:5e:00:53:01": false, "aa:bb:cc:dd:ee:ff": false} {
+		assert.Equal(t, want, shared(mac), mac)
+	}
+}

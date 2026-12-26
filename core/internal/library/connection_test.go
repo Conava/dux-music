@@ -35,6 +35,8 @@ type reached struct {
 	mu    sync.Mutex
 	seen  []*http.Request
 	print string
+	// down closes connections without an answer.
+	down atomic.Bool
 }
 
 func (s *reached) signIns() int {
@@ -62,6 +64,9 @@ func newReached(t *testing.T, kind string, secure bool) *reached {
 		s.mu.Lock()
 		s.seen = append(s.seen, r.Clone(r.Context()))
 		s.mu.Unlock()
+		if s.down.Load() {
+			panic(http.ErrAbortHandler)
+		}
 		if strings.HasSuffix(r.URL.Path, "/stream") {
 			_, _ = io.WriteString(w, "audio")
 			return

@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -82,6 +83,15 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 	accepted, _ := config[source.ConfigTrust].(map[string]any)
 	config = maps.Clone(config)
 	delete(config, source.ConfigTrust)
+	// Headers and a client certificate given with the edit are the new
+	// server's, so they are added after the old ones are dropped.
+	added := map[string]any{}
+	for _, key := range []string{source.ConfigHeaders, source.ConfigClientCert} {
+		if v, ok := config[key]; ok {
+			added[key] = v
+			delete(config, key)
+		}
+	}
 	applyConfig(lib.Config, config)
 	// Headers and the client certificate are for one server; they don't follow
 	// to another, nor onto a connection anyone can read.
@@ -95,6 +105,11 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 	case stepped:
 		leave = dropCredentials(lib.Config)
 	}
+	if len(added) > 0 && !moved && !stepped {
+		return lib, errors.New("headers and a client certificate of the same server are changed with its connection settings")
+	}
+	applyConfig(lib.Config, added)
+	leave = slices.DeleteFunc(leave, func(key string) bool { _, given := secrets[key]; return given })
 	accept(lib.Config, accepted)
 	if err := m.checkConflicts(ctx, id, lib.Name, before, lib.Config); err != nil {
 		return lib, err
@@ -177,6 +192,7 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 		case stepped:
 			dropCredentials(fresh.Config)
 		}
+		applyConfig(fresh.Config, added)
 		accept(fresh.Config, accepted)
 		lib = fresh
 		if reindex && markForget == nil {
@@ -227,7 +243,7 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 	// Saving the server again learns anew who it is, and a new address is
 	// confirmed where it was typed in.
 	if c, ok := m.connected(id); ok && changed {
-		c.ConfirmNetwork(ctx)
+		_ = c.ConfirmNetwork(ctx)
 	} else if ok && addressGiven {
 		c.Relearn(ctx)
 	}

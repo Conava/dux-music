@@ -20,7 +20,7 @@ var entries = [
     {"page": "libraries", "title": ["Cached tracks", "library offline overview section"]},
     {"page": "libraries", "title": ["Remove library", "library page action"], "text": [["Remove", "button that removes an item"]]},
     {"page": "libraries", "title": ["Connection", "library page section: how the server is reached"], "text": [["Second address, certificates and headers.", "description of the row that shows the connection settings"]], "keywords": "vpn proxy tls mtls"},
-    {"page": "libraries", "title": ["Second address", "connection setting: another address of the same server"], "text": [["Used when the first address doesn't answer.", "second server address description"]]},
+    {"page": "libraries", "title": ["Second address", "connection setting: another address of the same server"], "text": [["First address not used on this network.", "second server address: why everything goes over it"], ["Used when the first address doesn't answer.", "second server address description"], ["Use here", "button that uses the first server address on the current network"]]},
     {"page": "libraries", "title": ["Client certificate", "connection setting: a certificate that identifies this device to the server"], "keywords": "mtls p12 pfx"},
     {"page": "libraries", "title": ["Add header", "connection setting action: an extra request header"], "keywords": "proxy authorization"},
     {"page": "downloads", "title": ["Cache", "downloads settings section: copies stored in the app"]},

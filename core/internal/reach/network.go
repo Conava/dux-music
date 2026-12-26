@@ -4,10 +4,19 @@ import (
 	"encoding/binary"
 	"net"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
+
+// sharedPrefixes start the addresses router pairs answer with (VRRP, HSRP,
+// GLBP). They are made of a group number, so unrelated networks have the same.
+var sharedPrefixes = []string{"00:00:5e:00:01:", "00:00:0c:07:ac:", "00:00:0c:9f:f", "00:07:b4:00:"}
+
+func shared(mac string) bool {
+	return slices.ContainsFunc(sharedPrefixes, func(p string) bool { return strings.HasPrefix(mac, p) })
+}
 
 // CurrentNetwork names the network this device is on by the hardware address of
 // its default gateway, "" when it can't tell, as on a VPN or IPv6 alone.
@@ -29,6 +38,9 @@ var CurrentNetwork = func() string {
 			time.Sleep(100 * time.Millisecond)
 			mac = hardwareAddress(read("/proc/net/arp"), gateway, device)
 		}
+	}
+	if shared(mac) {
+		return ""
 	}
 	return mac
 }

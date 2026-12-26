@@ -96,7 +96,7 @@ func (m *Manager) PublishChanges(ctx context.Context) {
 			cert = *info.Certificate
 		}
 		connection := fmt.Sprint(cert, info.Config[source.ConfigSecondURL], info.Config[source.ConfigClientCert],
-			info.Config[source.ConfigHeaders], info.Config[source.ConfigTrust])
+			info.Config[source.ConfigHeaders], info.Config[source.ConfigTrust], info.OtherNetwork)
 		now[info.ID] = fmt.Sprint(info.Enabled, info.Available, info.Error, info.Capabilities, info.Notices, info.Synced, fav, hide, queue, songs, connection)
 	}
 	m.mu.Lock()

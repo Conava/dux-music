@@ -419,6 +419,11 @@ func loopbackDirect(vars []string) []string {
 		if !ok {
 			kept = cmp.Or(set["no_proxy"], set["NO_PROXY"])
 		}
+		// "*" alone means every host; with more beside it mpv no longer reads it so.
+		if kept == "*" {
+			vars = append(vars, key+"=*")
+			continue
+		}
 		if kept != "" {
 			kept += ","
 		}

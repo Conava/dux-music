@@ -834,6 +834,22 @@ function localPlaylist(p, old) {
     };
 }
 
+// Whether an address is another server than the saved one, as the daemon sees
+// it: another host or port, or https given up. Headers and certificates are
+// for one server.
+function otherServer(saved, typed) {
+    const parts = address => {
+        const m = /^(?:([a-z]+):\/\/)?(?:[^\/@]*@)?(\[[^\]]*\]|[^\/:?#]*)(?::(\d+))?/i.exec(address) ?? [];
+        const scheme = (m[1] ?? "").toLowerCase();
+        const port = m[3] ?? "";
+        const implied = scheme === "http" && port === "80" || scheme === "https" && port === "443";
+        return [scheme, (m[2] ?? "").toLowerCase(), implied ? "" : port];
+    };
+    const a = parts(saved);
+    const b = parts(typed);
+    return a[1] !== b[1] || a[2] !== b[2] || a[0] === "https" && b[0] === "http";
+}
+
 // old: the UI's earlier copy; scanning is the UI's own flag (libraries.list has no scan state)
 function library(l, old) {
     const config = l.config ?? {};
@@ -847,7 +863,9 @@ function library(l, old) {
                     "fingerprint": config.trust[address]
                 })),
         // one an address presented that could be accepted
-        "certificate": l.certificate ?? null
+        "certificate": l.certificate ?? null,
+        // the plain first address is held back on this network
+        "otherNetwork": l.otherNetwork ?? false
     };
     connection.usesConnection = connection.secondUrl !== "" || connection.clientCert !== "" || connection.headers.length > 0 || connection.trust.length > 0 || connection.certificate !== null;
     return Object.assign(connection, {

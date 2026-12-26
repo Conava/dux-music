@@ -247,3 +247,76 @@ func TestJellyfinRefusesTheHeadersItSendsItself(t *testing.T) {
 		assert.Equal(t, CodeBadHeader, code(t, err), name)
 	}
 }
+
+func TestASecondAddressSavedAwayFromHomeWorksThereAndAtHome(t *testing.T) {
+	home, away := newReached(t, "navidrome", false), newReached(t, "navidrome", true)
+	network := "cafe"
+	onNetwork(t, &network)
+	m, _ := subsonicManager(t, abroad(home))
+	home.down.Store(true)
+	require.NoError(t, m.SetConnection(t.Context(), "srv", trustOf(away)))
+	require.NoError(t, m.SetConnection(t.Context(), "srv", ConnectionChange{SecondAddress: &away.URL}))
+
+	at := func(where string, want *reached) {
+		t.Helper()
+		network = where
+		home.down.Store(where != "home")
+		m.forgetAddresses("srv")
+		h, a := home.count(), away.count()
+		src, err := m.get("srv")
+		require.NoError(t, err)
+		_, err = src.(source.Pinger).Ping(t.Context())
+		require.NoError(t, err, where)
+		if want == home {
+			assert.Greater(t, home.count(), h)
+			return
+		}
+		assert.Greater(t, away.count(), a)
+		assert.Equal(t, h, home.count(), "nothing went to the plain address")
+	}
+	held := func() bool { return only(t, m).OtherNetwork }
+
+	at("cafe", away)
+	at("home", away)
+	assert.True(t, held(), "home was never confirmed, which the library says")
+	require.NoError(t, m.SetConnection(t.Context(), "srv", ConnectionChange{UseHere: true}))
+	assert.False(t, held())
+	at("home", home)
+	at("cafe", away)
+
+	// What was known of the server is gone.
+	require.NoError(t, os.Remove(reach.StateFile(m.env.CacheDir, "srv")))
+	at("cafe", away)
+	at("home", away)
+	require.NoError(t, m.SetConnection(t.Context(), "srv", ConnectionChange{UseHere: true}))
+	at("home", home)
+
+	// Confirming needs the server to answer there.
+	network = "elsewhere"
+	home.down.Store(true)
+	m.forgetAddresses("srv")
+	assert.Error(t, m.SetConnection(t.Context(), "srv", ConnectionChange{UseHere: true}))
+	assert.True(t, held())
+}
+
+func TestAnEditToAnotherServerTakesItsHeaders(t *testing.T) {
+	s := newReached(t, "navidrome", false)
+	m, secrets := subsonicManager(t, s.URL)
+	require.NoError(t, m.SetConnection(t.Context(), "srv", ConnectionChange{Header: "X-Key", HeaderValue: "old"}))
+	next := proxy(t, "subsonic")
+	config, keys := map[string]any{"url": next.URL}, map[string]string{"password": "pw"}
+	require.NoError(t, Connection{Headers: map[string]string{"X-Key": "s3cret"}}.Apply(config, keys))
+	lib, err := m.Update(t.Context(), "srv", "", config, keys)
+	require.NoError(t, err)
+	assert.Equal(t, []any{"X-Key"}, lib.Config[source.ConfigHeaders])
+	v, err := secrets.Get("srv", "header:X-Key")
+	require.NoError(t, err, "the new server's secret stays though the old one had its name")
+	assert.Equal(t, "s3cret", v)
+	assert.Empty(t, only(t, m).ErrorCode)
+
+	// For the same server they are changed with the connection settings.
+	config, keys = map[string]any{"url": next.URL}, map[string]string{}
+	require.NoError(t, Connection{Headers: map[string]string{"X-Other": "v"}}.Apply(config, keys))
+	_, err = m.Update(t.Context(), "srv", "", config, keys)
+	require.Error(t, err)
+}

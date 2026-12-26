@@ -4214,6 +4214,13 @@
     "comment": ""
   },
   {
+    "term": "First address not used on this network.",
+    "translation": "",
+    "context": "second server address: why everything goes over it",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "First letter",
     "translation": "",
     "context": "group by choice: the first letter of the name",
@@ -10167,6 +10174,13 @@
     "term": "Use built-in key",
     "translation": "",
     "context": "Last.fm sign-in action",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Use here",
+    "translation": "",
+    "context": "button that uses the first server address on the current network",
     "reference": "",
     "comment": ""
   },

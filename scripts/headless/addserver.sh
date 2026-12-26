@@ -3,7 +3,7 @@
 # nothing listens on shows the error with Continue anyway and Try again, and editing the address after a passed check
 # goes back to the address step. Back returns to the cards and Escape closes the dialog. A typed name names the library.
 # A server behind a proxy that asks for a header, and one that asks for a client certificate, show the fields for
-# them once the check says so, and are added with them. Needs SERVER=1 and openssl.
+# them once the check says so, and are added with them. So does a library moved behind that proxy in its Server dialog. Needs SERVER=1 and openssl.
 failed=0
 fact() { # fact NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then
@@ -223,6 +223,35 @@ wait_until "the server that wants a certificate is added" 20 eval '[ "$(has cert
 fact "it keeps the certificate" "$(has certified clientCert)" "[True]"
 wtype -k Escape
 settle 1
+
+# a library moved to a server behind the proxy asks for its header like a new one
+named_id=$(rpc libraries.list '{}' | jsonq '[l["id"] for l in d if l["name"] == "Named"][0]')
+ui settings "libraries/$named_id"
+settle 2
+ask press Server 0 >/dev/null
+settle 1
+addressclick "http://127.0.0.1:$port"
+settle 0.5 150
+wtype -M ctrl -k a -m ctrl
+wtype "http://127.0.0.1:$(cat "$W/server/port4")"
+settle 0.5 150
+fill "Password" "pw"
+ask press "Test connection" -1 >/dev/null
+settle 3
+shot addserver-moved-asked
+fact "a move that is refused shows the header fields" "$(ask shown "Header name")" 1
+fill "Header name" "X-Access-Key"
+fill "Header value" "s3cret"
+ask press "Test connection" -1 >/dev/null
+settle 3
+shot addserver-moved-tested
+fact "with the header the test passes" "$([ "$(ask shown "Connected")" -ge 1 ] && echo 1)" 1
+ask press Save -1 >/dev/null
+moved() { rpc libraries.list '{}' | jsonq "[(l['config']['url'].endswith(':$(cat "$W/server/port4")'), l['config'].get('headers'), l.get('available')) for l in d if l['id'] == '$named_id'][0]"; }
+wait_until "the library moves with its header" 20 eval '[ "$(moved)" = "(True, ['"'"'X-Access-Key'"'"'], True)" ]'
+fact "the library moves with its header" "$(moved)" "(True, ['X-Access-Key'], True)"
+settle 1
+shot addserver-moved
 
 # Add library asked for from outside the settings: inline from closed, in the separate window last on another page,
 # and inline again with that window hidden on Libraries

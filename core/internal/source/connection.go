@@ -61,7 +61,9 @@ type Connected interface {
 	// shows before its address is needed.
 	CheckAddresses(ctx context.Context)
 	// ConfirmNetwork trusts a plain first address where this device is now.
-	ConfirmNetwork(ctx context.Context)
+	ConfirmNetwork(ctx context.Context) error
+	// OtherNetwork says the plain first address is held back on this network.
+	OtherNetwork() bool
 	// Relearn takes what answers at the first address for the server.
 	Relearn(ctx context.Context)
 	// SecondError is why the second address last failed.

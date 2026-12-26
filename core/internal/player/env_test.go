@@ -13,6 +13,8 @@ func TestLoopbackNeverGoesThroughAProxy(t *testing.T) {
 		"none set":     {[]string{"http_proxy=http://p:8080"}, []string{"no_proxy=" + local, "NO_PROXY=" + local}},
 		"one is kept":  {[]string{"NO_PROXY=.lan"}, []string{"no_proxy=.lan," + local, "NO_PROXY=.lan," + local}},
 		"both differ":  {[]string{"no_proxy=a", "NO_PROXY=b"}, []string{"no_proxy=a," + local, "NO_PROXY=b," + local}},
+		"everything":   {[]string{"no_proxy=*"}, []string{"no_proxy=*", "NO_PROXY=*"}},
+		"one of them":  {[]string{"no_proxy=a", "NO_PROXY=*"}, []string{"no_proxy=a," + local, "NO_PROXY=*"}},
 		"the last one": {[]string{"no_proxy=a", "no_proxy=c"}, []string{"no_proxy=c," + local, "NO_PROXY=c," + local}},
 	} {
 		want := append(append([]string(nil), tc.set...), tc.added...)

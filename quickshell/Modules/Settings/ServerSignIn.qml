@@ -37,12 +37,15 @@ Column {
     property var certificate: null
     // the one accepted for the address as typed, sent with every call
     property string fingerprint: ""
-    // a new server asked for a client certificate or refused the request, so the fields for them show
+    // the server asked for a client certificate or refused the request, so the fields for them show
     property bool asksConnection: false
+    property int headerCount: 1
 
     readonly property bool editing: libraryId !== ""
     readonly property var library: editing ? PlayerService.library(libraryId) : null
     readonly property string url: urlField.text.trim().replace(/\/+$/, "")
+    // an edit that leaves for another server takes that server's certificate and headers
+    readonly property bool moving: editing && url !== "" && CatalogService.otherServer(library?.url ?? "", url)
     // an address the daemon calls malformed can't work on a second try
     readonly property bool canSkipCheck: probeCode !== "badAddress" && probeCode !== "credentialsInAddress"
     readonly property string user: userField.text.trim()
@@ -93,9 +96,9 @@ Column {
             selectMethod("quickConnect");
     }
 
-    // What reaching the server takes beyond its address: of an edit the library's own, of a new server the fields.
+    // What reaching the server takes beyond its address: of an edit that stays the library's own, else the fields.
     function connection() {
-        if (editing)
+        if (editing && !moving)
             return {
                 "library": libraryId
             };
@@ -115,8 +118,18 @@ Column {
     }
 
     function offerConnection(code) {
-        if (!editing && (code === "addressRefused" || code === "clientCertificateNeeded"))
+        if ((!editing || moving) && (code === "addressRefused" || code === "clientCertificateNeeded"))
             asksConnection = true;
+    }
+
+    // A failed test only says the sign-in didn't work; the address check says whether the new server wants more.
+    function askMoved() {
+        const ticket = testTicket;
+        const self = root;
+        PlayerService.probeServer(kind, url, r => {
+            if (ticket === self.testTicket && r.error)
+                self.offerConnection(r.code);
+        }, fingerprint, connection());
     }
 
     // they belong to one server
@@ -124,12 +137,13 @@ Column {
         asksConnection = false;
         certificateField.text = "";
         certificatePassword.text = "";
-        headerModel.clear();
-        headerModel.append({});
+        headerCount = 1;
+        for (let i = 0; i < headerFields.count; i++)
+            (headerFields.itemAt(i) as HeaderFields)?.empty();
     }
 
     function clear() {
-        certificatePassword.text = "";
+        dropConnection();
         passwordField.text = "";
         invalidateTest();
         CatalogService.cancelQuickConnect();
@@ -273,7 +287,8 @@ Column {
             "password": noPassword.checked ? "" : passwordField.text || undefined,
             // back to a password, from a library that signed in with a code
             "auth": codeLibrary ? "" : undefined,
-            "fingerprint": fingerprint
+            "fingerprint": fingerprint,
+            "connection": moving && asksConnection ? connection() : undefined
         };
     }
 
@@ -281,6 +296,11 @@ Column {
     component HeaderFields: Column {
         readonly property string name: headerName.text.trim()
         readonly property string value: headerValue.text
+
+        function empty() {
+            headerName.text = "";
+            headerValue.text = "";
+        }
         width: parent?.width ?? 0
         spacing: root.spacing
 
@@ -319,6 +339,8 @@ Column {
                 return;
             root.offerCertificate(code, detail);
             root.offerConnection(code);
+            if (!ok && root.moving && !root.asksConnection)
+                root.askMoved();
             root.testState = ok ? "ok" : "failed";
             root.testMessage = message;
             const pending = root.savePending;
@@ -351,6 +373,8 @@ Column {
                 root.fingerprint = "";
                 root.certificate = null;
             }
+            if (root.editing && !root.applyingProbe && root.asksConnection)
+                root.dropConnection();
             if (!root.editing && root.stage !== "address" && !root.applyingProbe)
                 root.backToAddress();
             root.invalidateTest();
@@ -432,22 +456,19 @@ Column {
 
         Repeater {
             id: headerFields
-            model: ListModel {
-                id: headerModel
-                ListElement {}
-            }
+            model: root.headerCount
 
             HeaderFields {}
         }
 
         DButton {
             // the daemon's limit
-            visible: headerModel.count < 8
+            visible: root.headerCount < 8
             text: I18n.tr("Add header", "connection setting action: an extra request header")
             iconName: "add"
             backgroundColor: Theme.secondaryContainer
             textColor: Theme.onSecondaryContainer
-            onClicked: headerModel.append({})
+            onClicked: root.headerCount++
         }
     }
 

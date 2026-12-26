@@ -672,7 +672,11 @@ Singleton {
         }, connection), done);
     }
 
-    // change: {secondAddress, certificate, fingerprint, clientCert, clientCertPassword, header, value}, see
+    function otherServer(saved, typed) {
+        return Catalog.otherServer(saved, typed);
+    }
+
+    // change: {secondAddress, certificate, fingerprint, clientCert, clientCertPassword, header, value, useHere}, see
     // libraries.setConnection. done gets the daemon's reply.
     function setConnection(libraryId, change, done) {
         DaemonBridge.call("libraries.setConnection", Object.assign({
@@ -796,6 +800,7 @@ Singleton {
         }
         if (old)
             patchLibrary(id, shown);
+        Object.assign(params, patch.connection);
         DaemonBridge.call("libraries.update", params, r => {
             if (done)
                 done(r);

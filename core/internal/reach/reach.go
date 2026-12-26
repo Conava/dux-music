@@ -133,10 +133,12 @@ type Conn struct {
 	cancel context.CancelFunc
 	// relearn takes whatever answers at the first address for the server.
 	relearn bool
-	active  int // -1 before a check
-	checked time.Time
-	since   time.Time
-	pending map[int]source.Certificate
+	// until when the network counts as unknown, in Unix nanoseconds
+	unknownUntil atomic.Int64
+	active       int // -1 before a check
+	checked      time.Time
+	since        time.Time
+	pending      map[int]source.Certificate
 }
 
 // New checks the options; it does no network I/O.
@@ -277,6 +279,7 @@ func (c *Conn) NetworkChanged() {
 	}
 	c.mu.Lock()
 	c.gen++
+	c.unknownUntil.Store(0)
 	c.cancel()
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	c.active = -1
@@ -341,20 +344,45 @@ func (c *Conn) usable(i int) bool {
 	if !c.guarded(i) {
 		return true
 	}
-	network := CurrentNetwork()
+	network := c.network()
 	return network != "" && c.known().Network == network
+}
+
+// unknownFor is how long a network that couldn't be told isn't asked again,
+// since asking sends a packet and waits.
+const unknownFor = 5 * time.Second
+
+func (c *Conn) network() string {
+	if time.Now().UnixNano() < c.unknownUntil.Load() {
+		return ""
+	}
+	network := CurrentNetwork()
+	if network == "" {
+		c.unknownUntil.Store(time.Now().Add(unknownFor).UnixNano())
+	}
+	return network
+}
+
+// OtherNetwork says the plain first address is held back because this network
+// isn't the one it was confirmed on, and could be.
+func (c *Conn) OtherNetwork() bool {
+	if c == nil || !c.guarded(0) {
+		return false
+	}
+	network := c.network()
+	return network != "" && c.known().Network != network
 }
 
 // ConfirmNetwork trusts the plain first address on the current network, if the
 // server answers there now. Only a choice the user just made calls for it.
-func (c *Conn) ConfirmNetwork(ctx context.Context) {
+func (c *Conn) ConfirmNetwork(ctx context.Context) error {
 	if c == nil || !c.guarded(0) {
-		return
+		return nil
 	}
 	network := CurrentNetwork()
 	gen, err := c.check(ctx, 0, true)
 	if err != nil || network == "" {
-		return
+		return err
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -363,7 +391,9 @@ func (c *Conn) ConfirmNetwork(ctx context.Context) {
 		k.Network = network
 		c.remember(k)
 		c.active = -1
+		c.unknownUntil.Store(0)
 	}
+	return nil
 }
 
 // Relearn asks the first address who the server is and takes its answer, as
@@ -568,7 +598,9 @@ func (c *Conn) ask(conn context.Context, i int, r *running) {
 		case k.Identity == id && id != "":
 		// A verified certificate proves the first address, so a reinstalled
 		// server is learned anew there.
-		case i == 0 && (k.Identity == "" || c.relearn || a.url.Scheme == "https"):
+		// A certificate proves the host the user typed, so an https address
+		// may also say who the server is while the first one can't.
+		case k.Identity == "" && (i == 0 || a.url.Scheme == "https"), i == 0 && (c.relearn || a.url.Scheme == "https"):
 			k.Identity = id
 			c.remember(k)
 		case k.Identity == "":

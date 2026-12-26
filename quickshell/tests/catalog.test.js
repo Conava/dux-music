@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Catalog.js"), "utf8").replace(".pragma library", "");
-const C = new Function(source + "; return { library, trackPositions, notHeld, sortBy, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries };")();
+const C = new Function(source + "; return { library, otherServer, trackPositions, notHeld, sortBy, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries };")();
 
 // how a server is reached, for the library page
 {
@@ -19,6 +19,18 @@ const C = new Function(source + "; return { library, trackPositions, notHeld, so
     assert.deepStrictEqual([set.secondUrl, set.clientCert, set.headers, set.trust, set.certificate, set.usesConnection],
         ["https://away", "/c.p12", ["X-Key"], [{ "address": "home:443", "fingerprint": "cd" }], cert, true]);
 }
+
+// an edit to another server asks for that server's headers and certificate
+for (const [typed, other] of [
+    ["https://home", false],
+    ["https://HOME:443/music", false],
+    ["https://home:8443", true],
+    ["https://other", true],
+    ["http://home", true],
+    ["https://me@home/", false]
+])
+    assert.strictEqual(C.otherServer("https://home", typed), other, typed);
+assert.strictEqual(C.otherServer("http://home", "https://home"), false);
 
 function apply(list, edit) {
     const out = list.slice();

@@ -44,6 +44,9 @@ type Info struct {
 	Server *source.ServerInfo `json:"server,omitempty"`
 	// Certificate is one of the server's addresses that the user could accept.
 	Certificate *source.Certificate `json:"certificate,omitempty"`
+	// OtherNetwork says the plain first address is held back because this
+	// network isn't the confirmed one.
+	OtherNetwork bool `json:"otherNetwork,omitempty"`
 	// SyncFavorites is the Sync favorites option, set only for a server
 	// that keeps favorites.
 	SyncFavorites *bool `json:"syncFavorites,omitempty"`
@@ -394,11 +397,18 @@ func (m *Manager) List(ctx context.Context) ([]Info, error) {
 		}
 		counts[lib.ID], _ = m.store.TrackCount(ctx, lib.ID)
 	}
+	// Outside the lock: telling the network can take a moment.
+	held := map[string]bool{}
+	for _, lib := range libs {
+		if c, ok := m.connected(lib.ID); ok {
+			held[lib.ID] = c.OtherNetwork()
+		}
+	}
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	out := make([]Info, 0, len(libs))
 	for _, lib := range libs {
-		info := Info{Library: lib, Capabilities: []string{}, Notices: []string{}, NoticeCodes: []source.Notice{}}
+		info := Info{Library: lib, Capabilities: []string{}, Notices: []string{}, NoticeCodes: []source.Notice{}, OtherNetwork: held[lib.ID]}
 		src, built := m.sources[lib.ID]
 		switch {
 		case built:

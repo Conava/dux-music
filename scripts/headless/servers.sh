@@ -1,7 +1,8 @@
 # The connection settings of a server library (the one Connection row, a second address, refused over plain http, the
 # header dialog), playback going on at the second address when the first server dies, and a server whose certificate
 # is accepted by its fingerprint in the Add library dialog. The queue is saved on the server, and one another device
-# left there is offered on the continue card and taken over by its button. Needs SERVER=1 and openssl.
+# left there is offered on the continue card and taken over by its button. On a network it wasn't confirmed on, a plain
+# first address is held back, which the second address row says, with a button that uses it there. Needs SERVER=1 and openssl.
 failed=0
 fact() { # fact NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then
@@ -128,6 +129,33 @@ shot queue-taken
 fact "its track, part way in" "$(rpc player.status '{}' | jsonq 'd["track"]["id"], d["index"], d["position"] >= 4')" "('$track', 1, True)"
 fact "the offer is gone" "$(offered)" ""
 rpc player.stop '{}' >/dev/null
+# a plain first address beside an https one is held back on a network it wasn't confirmed on
+port2=$(cat "$W/server/port2")
+port3=$(cat "$W/server/port3")
+other=$(rpc libraries.add "{\"kind\":\"subsonic\",\"url\":\"http://0.0.0.0:$port2\",\"username\":\"elsewhere\",\"password\":\"pw\",\"name\":\"Cabin\"}" | jsonq 'd["id"]')
+print=$(openssl x509 -in "$W/server/cert.pem" -noout -fingerprint -sha256 | sed 's/.*=//; s/://g')
+rpc libraries.setConnection "{\"library\":\"$other\",\"certificate\":\"127.0.0.1:$port3\",\"fingerprint\":\"$print\"}" >/dev/null
+rpc libraries.setConnection "{\"library\":\"$other\",\"secondAddress\":\"https://127.0.0.1:$port3\"}" >/dev/null
+state=$(find "$W" -name "$other.reach.json" | head -1)
+python3 -I -c 'import json,sys
+k = json.load(open(sys.argv[1]))
+k["network"] = "02:00:00:00:00:01"
+json.dump(k, open(sys.argv[1], "w"))' "$state"
+rpc libraries.retry "{\"library\":\"$other\"}" >/dev/null
+held() { rpc libraries.list '{}' | jsonq "[l.get('otherNetwork', False) for l in d if l['id'] == '$other'][0]"; }
+fact "the first address is held back elsewhere" "$(held)" True
+ui settings "libraries/$other"
+settle 2
+shot connection-held
+row=$(printf 'https://127.0.0.1:%s\nFirst address not used on this network.' "$port3")
+fact "the row says so" "$(ask shown "$row")" 1
+fact "Use here found" "$([ "$(ask press "Use here" 0)" -ge 1 ] && echo 1)" 1
+wait_until "the network is confirmed" 20 eval '[ "$(held)" = False ]'
+settle 1.5
+shot connection-confirmed
+fact "the sentence goes" "$(ask shown "$row")" 0
+fact "the button goes" "$(ask shown "Use here")" 0
+
 # what is sent has its switch with the others
 ui settings online
 wait_until "the Online services page" 10 eval '[ "$(ask shown "Sync play queue")" -ge 1 ]'

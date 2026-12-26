@@ -30,6 +30,8 @@ type ConnectionChange struct {
 	// Header names an extra request header; HeaderValue "" removes it.
 	Header      string
 	HeaderValue string
+	// UseHere confirms the plain first address for the current network.
+	UseHere bool
 }
 
 // Connection is what reaching a server that isn't in a library yet takes.
@@ -91,6 +93,18 @@ func (m *Manager) SetConnection(ctx context.Context, id string, change Connectio
 	if address, _ := lib.Config["url"].(string); address == "" {
 		return errNoServer
 	}
+	if change.UseHere {
+		c, ok := m.connected(id)
+		if !ok {
+			return errNoServer
+		}
+		if err := c.ConfirmNetwork(ctx); err != nil {
+			return failure(err)
+		}
+		m.check(ctx, lib)
+		m.PublishChanges(ctx)
+		return nil
+	}
 	config, secrets, drop, err := connectionConfig(lib.Config, change)
 	if err != nil {
 		return err
@@ -120,7 +134,7 @@ func (m *Manager) SetConnection(ctx context.Context, id string, change Connectio
 	// Saving a second address is the user's word that the first one is right
 	// on this network.
 	if connected && change.SecondAddress != nil && *change.SecondAddress != "" {
-		c.ConfirmNetwork(ctx)
+		_ = c.ConfirmNetwork(ctx)
 	}
 	m.check(ctx, lib)
 	if connected {

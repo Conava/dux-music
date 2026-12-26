@@ -51,7 +51,7 @@ func RegisterLibraries(r *Registry, d *Deps) {
 		MethodSpec{Name: "libraries.remove", Desc: "Remove a library and its index", Params: []ParamSpec{Req("library", "")}},
 		MethodSpec{Name: "libraries.scan", Desc: "Rescan a library or sync a server's catalog; progress on the libraries topic. A sync that would remove much of the app's copy (the server lists no tracks, under half of them, or under half of the favorites) removes nothing and sends a scanConfirm event with tracks and favorites to remove; confirm=true runs it again and lets it through", Params: []ParamSpec{Req("library", ""), Opt("confirm", "true|false: let a sync remove what scanConfirm reported; default false"), Opt("tracks", "with confirm: the tracks scanConfirm reported; a sync that would remove more asks again"), Opt("favorites", "with confirm: the favorites scanConfirm reported; a sync that would remove more asks again")}},
 		MethodSpec{Name: "libraries.ping", Desc: "Check a remote library's server", Params: []ParamSpec{Req("library", "")}, Read: true},
-		MethodSpec{Name: "libraries.update", Desc: "Rename a library or change its folders, server, password or browser session", Params: []ParamSpec{Req("library", ""), Opt("name", ""), Opt("folders", "local: absolute folders, replacing the old ones"), Opt("subfolders", "local: true|false, read folders below each folder"), Opt("url", ""), Opt("username", ""), Opt("password", "stored in the keyring"), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey"), Opt("session", "browser sign-in again: a ticket from libraries.importSession; also signs in a library added without an account"), Opt("fingerprint", fingerprintDesc)}},
+		MethodSpec{Name: "libraries.update", Desc: "Rename a library or change its folders, server, password or browser session", Params: []ParamSpec{Req("library", ""), Opt("name", ""), Opt("folders", "local: absolute folders, replacing the old ones"), Opt("subfolders", "local: true|false, read folders below each folder"), Opt("url", ""), Opt("username", ""), Opt("password", "stored in the keyring"), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey"), Opt("session", "browser sign-in again: a ticket from libraries.importSession; also signs in a library added without an account"), Opt("fingerprint", fingerprintDesc), Opt("clientCert", "with another server: full path of its PKCS #12 file"), Opt("clientCertPassword", "stored in the keyring"), Opt("headers", "with another server: "+headersDesc)}},
 		MethodSpec{Name: "libraries.setEnabled", Desc: "Turn a library on or off", Params: []ParamSpec{Req("library", ""), Req("enabled", "true|false")}},
 		MethodSpec{Name: "libraries.setOptions", Desc: "Change a library's options; answers the library", Params: []ParamSpec{Req("library", ""), Opt("syncFavorites", "true|false: take the service's likes and send hearts to it; off keeps hearts in the app"), Opt("hideAI", "true|false: hide AI-generated music from what the service suggests or finds (YouTube Music); default true"), Opt("syncQueue", "true|false: keep the play queue on the server for other devices ((Open)Subsonic); default true"), Opt("preferSongs", "true|false: play the song in place of a music video in radios and autoplay (YouTube Music); default true")}},
 		MethodSpec{Name: "libraries.retry", Desc: "Check an unavailable library again now", Params: []ParamSpec{Req("library", "")}},
@@ -59,7 +59,7 @@ func RegisterLibraries(r *Registry, d *Deps) {
 		MethodSpec{Name: "libraries.quickConnectCancel", Desc: "Stop waiting for a Quick Connect approval", Params: []ParamSpec{Req("session", "from libraries.quickConnect")}},
 		MethodSpec{Name: "libraries.probe", Desc: "Check that a server address answers like the kind, without signing in", Params: []ParamSpec{Req("kind", "a server kind from libraries.kinds"), Req("url", ""), Opt("fingerprint", fingerprintDesc), Opt("clientCert", "full path of a PKCS #12 file (.p12, .pfx)"), Opt("clientCertPassword", "stored in the keyring"), Opt("headers", headersDesc)}, Read: true},
 		MethodSpec{Name: "libraries.test", Desc: "Ping a server without adding it", Params: []ParamSpec{Opt("library", "editing: reach the server as this library does while the host is unchanged"), Req("kind", "a server kind from libraries.kinds"), Req("url", ""), Opt("username", ""), Opt("password", ""), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey"), Opt("fingerprint", fingerprintDesc), Opt("clientCert", "full path of a PKCS #12 file (.p12, .pfx)"), Opt("clientCertPassword", "stored in the keyring"), Opt("headers", headersDesc)}, Read: true},
-		MethodSpec{Name: "libraries.setConnection", Desc: "Change how a server is reached: a second address, an accepted certificate, a client certificate, an extra request header", Params: []ParamSpec{Req("library", ""), Opt("secondAddress", "used when the first doesn't answer; empty removes it"), Opt("certificate", "host:port of an address whose certificate to accept; with an empty fingerprint it is forgotten"), Opt("fingerprint", fingerprintDesc), Opt("clientCert", "full path of a PKCS #12 file (.p12, .pfx); empty removes it"), Opt("clientCertPassword", "stored in the keyring"), Opt("header", "name of an extra request header"), Opt("value", "its value, stored in the keyring; empty removes the header")}},
+		MethodSpec{Name: "libraries.setConnection", Desc: "Change how a server is reached: a second address, an accepted certificate, a client certificate, an extra request header", Params: []ParamSpec{Req("library", ""), Opt("secondAddress", "used when the first doesn't answer; empty removes it"), Opt("certificate", "host:port of an address whose certificate to accept; with an empty fingerprint it is forgotten"), Opt("fingerprint", fingerprintDesc), Opt("clientCert", "full path of a PKCS #12 file (.p12, .pfx); empty removes it"), Opt("clientCertPassword", "stored in the keyring"), Opt("header", "name of an extra request header"), Opt("value", "its value, stored in the keyring; empty removes the header"), Opt("useHere", "true: use the plain first address on the current network")}},
 	)
 	r.Group("browse", func(ctx context.Context, w *ConnWriter, req Request) { handleBrowse(ctx, w, req, *d) },
 		MethodSpec{Name: "browse.artists", Desc: "Artists of a library", Params: []ParamSpec{Req("library", "")}, Read: true},
@@ -201,6 +201,10 @@ func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 				respondErr(w, req.ID, err)
 				return
 			}
+		}
+		if err := connectionParams(p).Apply(config, secrets); err != nil {
+			respondErr(w, req.ID, err)
+			return
 		}
 		updated, err := deps.Libraries.Update(ctx, lib, Str(p, "name"), config, secrets)
 		if err == nil && ticket != "" {
@@ -449,6 +453,7 @@ func connectionChange(p map[string]any) library.ConnectionChange {
 	}
 	c := library.ConnectionChange{SecondAddress: given("secondAddress"), ClientCert: given("clientCert"),
 		ClientCertPassword: given("clientCertPassword"), Header: strings.TrimSpace(Str(p, "header")), HeaderValue: Str(p, "value")}
+	c.UseHere, _ = Bool(p, "useHere")
 	if address := Str(p, "certificate"); address != "" {
 		c.Accept = &source.Certificate{Address: address, Fingerprint: Str(p, "fingerprint")}
 	}

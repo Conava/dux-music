@@ -237,3 +237,45 @@ func TestARefusalAndAWantedClientCertificateAreTold(t *testing.T) {
 	_, err := get(connect(t, Options{Primary: "http://127.0.0.1:1"}), "http://127.0.0.1:1", "/data")
 	assert.NotErrorIs(t, err, ErrNeedsClientCert)
 }
+
+// Adding the second address away from home is the likeliest moment: nothing
+// has said who the server is yet, and the certificate does.
+func TestAnHTTPSAddressSaysWhoTheServerIsWhileThePlainOneIsHeldBack(t *testing.T) {
+	cert, print := selfSigned(t)
+	away := secure(t, "a", cert, tls.NoClientCert)
+	network := "cafe"
+	onNetwork(t, &network)
+	// Whatever answers at the plain address has to be that same server.
+	stranger := plain(t, "b")
+	o := Options{Primary: abroad(stranger.Server), Second: away.URL, Trust: map[string]string{away.Listener.Addr().String(): print}}
+	c := connect(t, o)
+
+	got, err := get(c, o.Primary, "/data")
+	require.NoError(t, err)
+	assert.Equal(t, "from "+away.URL, got)
+
+	assert.ErrorIs(t, c.ConfirmNetwork(t.Context()), ErrOtherServer)
+	got, err = get(c, o.Primary, "/data")
+	require.NoError(t, err)
+	assert.Equal(t, "from "+away.URL, got)
+	assert.Empty(t, stranger.requests("/data"))
+}
+
+func TestANetworkThatCantBeToldIsNotAskedForEveryRequest(t *testing.T) {
+	cert, print := selfSigned(t)
+	away := secure(t, "a", cert, tls.NoClientCert)
+	var asked atomic.Int32
+	old := CurrentNetwork
+	CurrentNetwork = func() string { asked.Add(1); return "" }
+	t.Cleanup(func() { CurrentNetwork = old })
+	c := connect(t, Options{Primary: "http://0.0.0.0:1", Second: away.URL, Trust: map[string]string{away.Listener.Addr().String(): print}})
+	for range 5 {
+		_, err := get(c, "http://0.0.0.0:1", "/data")
+		require.NoError(t, err)
+	}
+	assert.EqualValues(t, 1, asked.Load())
+	c.NetworkChanged()
+	_, err := get(c, "http://0.0.0.0:1", "/data")
+	require.NoError(t, err)
+	assert.EqualValues(t, 2, asked.Load())
+}
