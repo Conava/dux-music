@@ -202,6 +202,7 @@ func runDaemon() (*relaunch, error) {
 		Resolver: libs,
 		Publish:  bus.Publish,
 		Continue: continueQueue(libs),
+		Blocked:  blockedEntry,
 		Refeed: func(ctx context.Context, o player.Origin) (player.Feed, error) {
 			sh, err := libs.PickSource(ctx, o.Kind, o.ID, o.Albums)
 			if err == nil && sh.Feed == nil {

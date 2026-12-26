@@ -5,7 +5,6 @@ import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
 import "../Services/Catalog.js" as Catalog
-import "../Services/Hidden.js" as Hidden
 import "../Services/Releases.js" as Releases
 
 // One shelf of Home or a library page: a source of items shown as a carousel row, a grid, a list, a ranked list or a
@@ -27,8 +26,8 @@ Column {
     readonly property var savedView: source.type === "view" ? UiConfig.effective.savedViews.find(v => v.id === source.id) ?? null : null
     // a recommendation, service or suggested shelf: [{type, item}] of its feed, mixed kinds, filled once it is answered
     property var feedAll: []
-    // without the artists hidden from suggestions
-    readonly property var feedItems: suggests ? feedAll.filter(e => !RecommendationService.hides(e.type, e.item)) : feedAll
+    // without what is blocked; lists of the user's own keep it
+    readonly property var feedItems: suggests ? feedAll.filter(e => !BlockService.hides(e.type, e.item)) : feedAll
     property bool feedLoaded: false
     readonly property bool recommended: source.type === "recommendation"
     readonly property bool service: source.type === "serviceShelf"
@@ -195,13 +194,6 @@ Column {
             "seed": seed,
             "limit": PlayerMetrics.shelfFetchLimit
         });
-    }
-
-    // a hidden item leaves a shelf that shows it at once
-    readonly property int hiddenCount: SettingsData.hiddenItems.length
-    onHiddenCountChanged: {
-        if (feedAll.length > 0)
-            feedAll = Hidden.entries(OnlineCatalogService.hidden, feedAll);
     }
 
     function loadFeed() {

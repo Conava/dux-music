@@ -4,8 +4,8 @@
 # asked until Done, which alone confirms; the page Online Services & Data Collection dark, light and narrow,
 # its one switch turning off everything online and bringing back only what was on, each switch reaching the daemon. Then a
 # seeded history of made-up artists: the shelves with data show with a reason per item and those without don't, the
-# counts carry reason, seed and ranking, Hide artist and Suggest less of this artist act at once and come back with
-# Undo, Settings lists a hidden artist, the shelves stay without similar artists from online, and nothing is stored
+# counts carry reason, seed and ranking, Block artist and Suggest less of this artist act at once and come back with
+# Undo, Settings lists a blocked artist, the shelves stay without similar artists from online, and nothing is stored
 # with the history off.
 failed=0
 fact() { echo "$*" >>"$W/out/facts.txt"; }
@@ -235,7 +235,7 @@ expect "and its reason and seed" "$(query 'SELECT DISTINCT reason, seed_kind, se
 # 4. less of an artist and none at all, both with Undo
 go home
 settle 1
-hidden() { rpc recs.hidden '{}' | jsonq 'len(d)'; }
+hidden() { rpc blocked.list '{}' | jsonq 'len(d["artists"])'; }
 hidden_is() { [ "$(hidden)" = "$1" ]; }
 on_home() { ask shelves | grep -q "$1"; }
 off_home() { ! on_home "$1"; }
@@ -256,39 +256,39 @@ choose() { # LABEL: a row of the open menu, by its place among the entries, with
     wtype -k Return
     wait_until "the menu to close" 5 menu_closed
 }
-open_tile_menu "Hide artist"
+open_tile_menu "Block artist"
 shot menu
-choose "Hide artist"
+choose "Block artist"
 wait_until "the artist's tile to go" 10 off_home "$tile"
-wait_until "the daemon to hide the artist" 10 hidden_is 1
-shot hidden
+wait_until "the daemon to block the artist" 10 hidden_is 1
+shot blocked
 clicknamed Undo
 wait_until "the artist to come back" 15 on_home "$tile"
-wait_until "Undo to unhide at the daemon" 10 hidden_is 0
+wait_until "Undo to unblock at the daemon" 10 hidden_is 0
 wait_until "the toast to go" 10 undo_gone
 open_tile_menu "Suggest less of this artist"
 choose "Suggest less of this artist"
 wait_until "the toast" 5 undo_shown
 wait_until "less of the artist today" 15 off_home "$tile"
-expect "less doesn't hide" "$(hidden)" 0
+expect "less doesn't block" "$(hidden)" 0
 clicknamed Undo
 wait_until "the suggestion to come back" 15 on_home "$tile"
 wait_until "the toast to go" 10 undo_gone
-open_tile_menu "Hide artist"
-choose "Hide artist"
-wait_until "the artist hidden again" 10 off_home "$tile"
-wait_until "the daemon to hide it again" 10 hidden_is 1
+open_tile_menu "Block artist"
+choose "Block artist"
+wait_until "the artist blocked again" 10 off_home "$tile"
+wait_until "the daemon to block it again" 10 hidden_is 1
 ui settings online
 wait_until "the page" 10 shown allOnlineRow
-name=$(rpc recs.hidden '{}' | jsonq 'd[0]["artist"]')
-wait_until "the hidden artist in Settings" 10 check_text "$name"
+name=$(rpc blocked.list '{}' | jsonq 'd["artists"][0]["artist"]')
+wait_until "the blocked artist in Settings" 10 check_text "$name"
 read -r wx wy <<<"$(winat)"
 pointer m "$((wx + 800))" "$((wy + 600))"
 for _ in 1 2 3 4 5 6; do pointer w 5; sleep 0.1; done
 settle 1
-shot settings-hidden
-clicknamed Unhide
-wait_until "the artist shown again" 10 hidden_is 0
+shot settings-blocked
+clicknamed Unblock
+wait_until "the artist unblocked" 10 hidden_is 0
 
 # 5. without the online source the shelves still come from the library
 rpc settings.set '{"similarArtistsOnline":false}' >/dev/null

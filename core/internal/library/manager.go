@@ -120,6 +120,8 @@ type Manager struct {
 	// changes counts what can change Held and Skip, besides the copies.
 	changes atomic.Uint64
 	copies  copies
+	// blocked, when set, says what library shuffles leave out.
+	blocked func(source.Track) bool
 	// pacers space out the downloads of each library.
 	pacers map[string]*holdoff.Pacer
 	// held are the libraries whose service gives no streams for now.

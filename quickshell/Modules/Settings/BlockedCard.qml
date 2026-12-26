@@ -6,35 +6,59 @@ import qs.Services
 import qs.DCommon.Widgets
 import qs.Modules
 
-// artists kept out of suggestions and autoplay
+// what never comes up by itself
 SettingsCard {
-    title: I18n.tr("Hidden artists", "online services settings section: artists never suggested")
-    keywords: "suggestions recommendations unhide block"
+    id: root
+
+    title: I18n.tr("Blocked songs and artists", "online services settings section")
+    keywords: "block unblock hidden suggestions recommendations dislike"
 
     Repeater {
-        model: RecommendationService.hidden
+        model: BlockService.songs
 
         SettingsRow {
-            id: hiddenRow
+            id: songRow
             required property var modelData
-            title: modelData.artist || modelData.artistId
+            title: modelData.title || modelData.id
             searchable: false
-            subtitle: CatalogService.manyLibraries ? CatalogService.libraryName(modelData.library) : ""
-            iconName: "visibility_off"
+            subtitle: CatalogService.manyLibraries ? Phrases.joinAll([modelData.artist, CatalogService.libraryName(modelData.library)]) : modelData.artist
+            iconName: "music_note"
             iconColor: Theme.surfaceVariantText
 
             DButton {
                 anchors.verticalCenter: parent.verticalCenter
-                text: I18n.tr("Unhide", "button that shows a hidden song again")
+                text: I18n.tr("Unblock", "menu action that takes a block back")
                 backgroundColor: Theme.secondaryContainer
                 textColor: Theme.onSecondaryContainer
-                onClicked: RecommendationService.unhide(hiddenRow.modelData)
+                onClicked: BlockService.unblockSong(songRow.modelData)
+            }
+        }
+    }
+
+    Repeater {
+        model: BlockService.artists
+
+        SettingsRow {
+            id: artistRow
+            required property var modelData
+            title: modelData.artist || modelData.artistId
+            searchable: false
+            subtitle: CatalogService.manyLibraries ? CatalogService.libraryName(modelData.library) : ""
+            iconName: "artist"
+            iconColor: Theme.surfaceVariantText
+
+            DButton {
+                anchors.verticalCenter: parent.verticalCenter
+                text: I18n.tr("Unblock", "menu action that takes a block back")
+                backgroundColor: Theme.secondaryContainer
+                textColor: Theme.onSecondaryContainer
+                onClicked: BlockService.unblockArtist(artistRow.modelData)
             }
         }
     }
 
     SettingsEmptyRow {
-        visible: RecommendationService.hidden.length === 0
-        title: I18n.tr("No hidden artists", "empty list of the artists never suggested")
+        visible: BlockService.songs.length === 0 && BlockService.artists.length === 0
+        title: I18n.tr("Nothing blocked", "empty list of blocked songs and artists")
     }
 }

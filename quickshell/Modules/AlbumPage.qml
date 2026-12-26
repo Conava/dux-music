@@ -162,11 +162,11 @@ Item {
                 enabled: root.album !== null
                 onPlay: shuffle => {
                     if (!root.live)
-                        PlayerService.playAlbum(root.album.id, shuffle, 0, null, root.context.shelf);
+                        PlayerService.playAlbum(root.album.id, shuffle, undefined, null, root.context.shelf);
                     else if (shuffle)
                         PlayerService.shuffleTracks(root.tracks, root.context, true);
                     else
-                        PlayerService.playTracks(root.tracks, 0, root.context);
+                        PlayerService.playTracks(root.tracks, undefined, root.context);
                 }
 
                 DIconButton {

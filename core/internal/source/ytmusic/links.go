@@ -69,6 +69,11 @@ func (s *Source) TracksByID(ctx context.Context, ids []string) ([]source.Track, 
 	return out, nil
 }
 
+// SetDislike is the writer's, with a dead session told apart.
+func (s *Source) SetDislike(ctx context.Context, id string, disliked bool) error {
+	return s.fail(s.writer.SetDislike(ctx, id, disliked))
+}
+
 // SetFavorite is the writer's, with a dead session told apart.
 func (s *Source) SetFavorite(ctx context.Context, kind, id string, favorite bool) error {
 	return s.fail(s.writer.SetFavorite(ctx, kind, id, favorite))

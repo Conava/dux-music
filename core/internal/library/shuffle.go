@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	mathrand "math/rand/v2"
+	"slices"
 	"strings"
 
 	"github.com/duxlabs-dev/dux-go/log"
@@ -82,6 +83,46 @@ func (m *Manager) pools(ctx context.Context, srcs []source.Source) []shuffle.Poo
 	return out
 }
 
+// SetBlocked leaves what blocked says out of shuffles over whole libraries. Set
+// it before the first one; blocked must not block.
+func (m *Manager) SetBlocked(blocked func(source.Track) bool) { m.blocked = blocked }
+
+// unblockedFeed drops what is blocked from what its feed draws.
+type unblockedFeed struct {
+	feed    player.Feed
+	blocked func(source.Track) bool
+}
+
+// emptyDraws is how many draws with nothing but blocked tracks end a feed.
+const emptyDraws = 5
+
+func (f *unblockedFeed) Next(ctx context.Context, n int) ([]source.Track, error) {
+	for range emptyDraws {
+		tracks, err := f.feed.Next(ctx, n)
+		if err != nil || len(tracks) == 0 {
+			return tracks, err
+		}
+		if tracks = slices.DeleteFunc(slices.Clone(tracks), f.blocked); len(tracks) > 0 {
+			return tracks, nil
+		}
+	}
+	return nil, nil
+}
+
+func (f *unblockedFeed) DropLibrary(lib string) {
+	if d, ok := f.feed.(interface{ DropLibrary(string) }); ok {
+		d.DropLibrary(lib)
+	}
+}
+
+// unblock wraps a fed shuffle once blocks are known.
+func (m *Manager) unblock(sh Shuffle) Shuffle {
+	if sh.Feed != nil && m.blocked != nil {
+		sh.Feed = &unblockedFeed{sh.Feed, m.blocked}
+	}
+	return sh
+}
+
 func newShuffler(p []shuffle.Pool) *shuffle.Shuffler {
 	return shuffle.New(p, mathrand.New(mathrand.NewPCG(mathrand.Uint64(), mathrand.Uint64())))
 }
@@ -89,7 +130,8 @@ func newShuffler(p []shuffle.Pool) *shuffle.Shuffler {
 // ShuffleSource resolves `dmusic shuffle`: every library's tracks, all
 // favorites, one library, or one server playlist by name.
 func (m *Manager) ShuffleSource(ctx context.Context, from, name string) (Shuffle, error) {
-	return m.shuffleSource(ctx, from, name)
+	sh, err := m.shuffleSource(ctx, from, name)
+	return m.unblock(sh), err
 }
 
 func (m *Manager) shuffleSource(ctx context.Context, from, name string) (Shuffle, error) {
@@ -148,7 +190,7 @@ func (m *Manager) shuffleSource(ctx context.Context, from, name string) (Shuffle
 func (m *Manager) PickSource(ctx context.Context, from, name string, albums bool) (Shuffle, error) {
 	sh, err := m.shuffleSource(ctx, from, name)
 	if err != nil || !albums {
-		return sh, err
+		return m.unblock(sh), err
 	}
 	sh.Origin.Albums = true
 	if sh.Feed == nil {
@@ -162,5 +204,5 @@ func (m *Manager) PickSource(ctx context.Context, from, name string, albums bool
 		album, err := b.Album(ctx, t.AlbumID)
 		return album.Tracks, err
 	})
-	return sh, nil
+	return m.unblock(sh), nil
 }

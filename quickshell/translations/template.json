@@ -1750,6 +1750,48 @@
     "comment": ""
   },
   {
+    "term": "Block %1",
+    "translation": "",
+    "context": "menu action: never suggest this artist, %1 is the artist",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Block artist",
+    "translation": "",
+    "context": "menu action: never suggest this artist",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Block song",
+    "translation": "",
+    "context": "track menu action: never play or suggest this song by itself",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Block songs",
+    "translation": "",
+    "context": "track menu action for several selected songs",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Blocked",
+    "translation": "",
+    "context": "state of a blocked song | toast after a song is blocked",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Blocked songs and artists",
+    "translation": "",
+    "context": "online services settings section",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Blocklist of AI-generated music (CC BY-NC 4.0)",
     "translation": "",
     "context": "about page credit",
@@ -3220,6 +3262,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't remove the dislike in %1",
+    "translation": "",
+    "context": "toast, %1 is a library",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't remove the library",
     "translation": "",
     "context": "toast when removing a library fails",
@@ -3377,6 +3426,13 @@
     "term": "Couldn't search the library",
     "translation": "",
     "context": "toast when searching a library that no longer exists fails",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't send the dislike to %1",
+    "translation": "",
+    "context": "toast, %1 is a library",
     "reference": "",
     "comment": ""
   },
@@ -4893,30 +4949,9 @@
     "comment": ""
   },
   {
-    "term": "Hid %1 from suggestions",
-    "translation": "",
-    "context": "toast, %1 is an artist",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Hidden",
     "translation": "",
-    "context": "element in an editor, hidden but kept in its place | home shelf in edit mode: not shown on Home | toast after an online song is hidden",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Hidden artists",
-    "translation": "",
-    "context": "online services settings section: artists never suggested",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Hidden songs",
-    "translation": "",
-    "context": "library page section",
+    "context": "element in an editor, hidden but kept in its place | home shelf in edit mode: not shown on Home",
     "reference": "",
     "comment": ""
   },
@@ -4930,21 +4965,7 @@
   {
     "term": "Hide",
     "translation": "",
-    "context": "eye button on an editor row | home edit mode: hide a shelf | track menu action that keeps an online song out of recommendations and searches",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Hide %1",
-    "translation": "",
-    "context": "menu action: never suggest this artist, %1 is the artist",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Hide artist",
-    "translation": "",
-    "context": "menu action: never suggest this artist",
+    "context": "eye button on an editor row | home edit mode: hide a shelf",
     "reference": "",
     "comment": ""
   },
@@ -6363,13 +6384,6 @@
     "comment": ""
   },
   {
-    "term": "No hidden artists",
-    "translation": "",
-    "context": "empty list of the artists never suggested",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "No import running",
     "translation": "",
     "context": "import page without an import",
@@ -6730,6 +6744,13 @@
     "term": "Not signed in to this account",
     "translation": "",
     "context": "why a browser sign-in can't be used",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Nothing blocked",
+    "translation": "",
+    "context": "empty list of blocked songs and artists",
     "reference": "",
     "comment": ""
   },
@@ -10696,6 +10717,27 @@
     "comment": ""
   },
   {
+    "term": "Unblock",
+    "translation": "",
+    "context": "menu action that takes a block back",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Unblock %1",
+    "translation": "",
+    "context": "menu action, %1 is a blocked artist",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Unblock artist",
+    "translation": "",
+    "context": "menu action",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Undo",
     "translation": "",
     "context": "button that undoes the last action | snackbar button that reverts a removal",
@@ -10713,27 +10755,6 @@
     "term": "Undo the last restore?",
     "translation": "",
     "context": "undo restore confirmation title",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Unhide",
-    "translation": "",
-    "context": "button that shows a hidden song again",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Unhide %1",
-    "translation": "",
-    "context": "menu action: suggest a hidden artist again, %1 is the artist",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Unhide artist",
-    "translation": "",
-    "context": "menu action: suggest a hidden artist again",
     "reference": "",
     "comment": ""
   },

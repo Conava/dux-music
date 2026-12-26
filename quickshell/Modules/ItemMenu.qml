@@ -100,32 +100,32 @@ Item {
     }
 
     // The entries about suggesting an artist ({library, artistId, artist}, null for none), after the configured ones.
-    // pageOnly: the artist's own page, where only hiding applies.
+    // pageOnly: the artist's own page, where only blocking applies.
     function suggestionEntries(artist, pageOnly) {
         if (!artist || preview)
             return [];
         // of several artists only the first is meant, so it is named
         const named = artist.several === true && artist.artist !== "";
-        if (RecommendationService.hidesArtist(artist))
+        if (BlockService.artistBlocked(artist))
             return [
                 {
-                    "id": "unhideArtist",
-                    "text": named ? I18n.tr("Unhide %1", "menu action: suggest a hidden artist again, %1 is the artist").arg(artist.artist) : I18n.tr("Unhide artist", "menu action: suggest a hidden artist again"),
-                    "icon": "visibility"
+                    "id": "unblockArtist",
+                    "text": named ? I18n.tr("Unblock %1", "menu action, %1 is a blocked artist").arg(artist.artist) : I18n.tr("Unblock artist", "menu action"),
+                    "icon": "check_circle"
                 }
             ];
-        const hide = {
-            "id": "hideArtist",
-            "text": named ? I18n.tr("Hide %1", "menu action: never suggest this artist, %1 is the artist").arg(artist.artist) : I18n.tr("Hide artist", "menu action: never suggest this artist"),
-            "icon": "visibility_off"
+        const block = {
+            "id": "blockArtist",
+            "text": named ? I18n.tr("Block %1", "menu action: never suggest this artist, %1 is the artist").arg(artist.artist) : I18n.tr("Block artist", "menu action: never suggest this artist"),
+            "icon": "block"
         };
-        return pageOnly ? [hide] : [
+        return pageOnly ? [block] : [
             {
                 "id": "suggestLess",
                 "text": named ? I18n.tr("Suggest less of %1", "menu action, %1 is an artist").arg(artist.artist) : I18n.tr("Suggest less of this artist", "menu action"),
                 "icon": "thumb_down"
             },
-            hide];
+            block];
     }
 
     // true when id was one of them
@@ -137,12 +137,12 @@ Item {
             RecommendationService.less(artist);
             Router.offerUndo(I18n.tr("Suggesting less of %1", "toast, %1 is an artist").arg(name), undo);
             return true;
-        case "hideArtist":
-            RecommendationService.hide(artist);
-            Router.offerUndo(I18n.tr("Hid %1 from suggestions", "toast, %1 is an artist").arg(name), undo);
+        case "blockArtist":
+            BlockService.blockArtist(artist);
+            Router.offerUndo(I18n.tr("Blocked", "toast after a song is blocked"), () => BlockService.unblockArtist(artist));
             return true;
-        case "unhideArtist":
-            RecommendationService.unhide(artist);
+        case "unblockArtist":
+            BlockService.unblockArtist(artist);
             return true;
         }
         return false;

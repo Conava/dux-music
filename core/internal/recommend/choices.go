@@ -20,7 +20,7 @@ type Artist struct {
 	Artist   string `json:"artist"`
 }
 
-// HiddenArtist is one the user hid; Since is in unix seconds.
+// HiddenArtist is one the user blocked; Since is in unix seconds.
 type HiddenArtist struct {
 	Artist
 	Since int64 `json:"since"`
@@ -47,11 +47,18 @@ func (s *Service) load(ctx context.Context, h *history.Store) error {
 		return err
 	}
 	all, s.unsaved = rekey(ctx, h, all)
+	songs, err := h.BlockedSongs(ctx)
+	if err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loaded = true
 	for _, c := range all {
 		s.choices[c.Key] = c
+	}
+	for _, b := range songs {
+		s.songs[source.Ref{Library: b.Library, ID: b.ID}] = b
 	}
 	return nil
 }
@@ -103,7 +110,7 @@ func rekey(ctx context.Context, h *history.Store, all []history.ArtistChoice) ([
 	return slices.Collect(maps.Values(byKey)), renamed
 }
 
-// barred are the hidden artists, and for the rest of the day those the user
+// barred are the blocked artists, and for the rest of the day those the user
 // wants less of: the choice has to show at once.
 func (s *Service) barred(on int, loc *time.Location) func(artist string) bool {
 	s.mu.Lock()
@@ -228,8 +235,7 @@ func (s *Service) choose(ctx context.Context, a Artist, change func(c *history.A
 		delete(s.before, key)
 	}
 	s.mu.Unlock()
-	s.Changed(true)
-	s.cfg.Publish(Topic, map[string]any{"type": "artists"})
+	s.blocksChanged()
 	return nil
 }
 
@@ -244,8 +250,8 @@ func (s *Service) Less(ctx context.Context, a Artist) error {
 	return s.choose(ctx, a, func(c *history.ArtistChoice, now int64) { decide(c, now, c.HiddenAt) })
 }
 
-// Hide keeps the artist out of every suggestion and out of autoplay.
-func (s *Service) Hide(ctx context.Context, a Artist) error {
+// BlockArtist keeps the artist out of every suggestion and out of autoplay.
+func (s *Service) BlockArtist(ctx context.Context, a Artist) error {
 	return s.choose(ctx, a, func(c *history.ArtistChoice, now int64) {
 		hidden := c.HiddenAt
 		if hidden == 0 {
@@ -255,8 +261,8 @@ func (s *Service) Hide(ctx context.Context, a Artist) error {
 	})
 }
 
-// Unhide takes Hide back.
-func (s *Service) Unhide(ctx context.Context, a Artist) error {
+// UnblockArtist takes BlockArtist back.
+func (s *Service) UnblockArtist(ctx context.Context, a Artist) error {
 	return s.choose(ctx, a, func(c *history.ArtistChoice, _ int64) { decide(c, c.LessAt, 0) })
 }
 
@@ -265,8 +271,8 @@ func (s *Service) Undo(ctx context.Context, a Artist) error {
 	return s.choose(ctx, a, func(c *history.ArtistChoice, _ int64) { c.LessAt, c.HiddenAt = c.LessBefore, c.HiddenBefore })
 }
 
-// Hidden are the hidden artists by name.
-func (s *Service) Hidden(ctx context.Context) ([]HiddenArtist, error) {
+// BlockedArtists are the blocked artists by name.
+func (s *Service) BlockedArtists(ctx context.Context) ([]HiddenArtist, error) {
 	h, err := s.store()
 	if err != nil {
 		return nil, err
@@ -360,6 +366,7 @@ func (s *Service) shown(ctx context.Context, home Home, now time.Time, pending b
 		shelf.Items = slices.DeleteFunc(slices.Clone(shelf.Items), func(it Item) bool {
 			k := it.key()
 			return gone(k.library) || slices.ContainsFunc(m.artistsOf(it), barred) || slices.ContainsFunc(it.SeedArtists, barred) ||
+				s.blockedItem(it) ||
 				k.kind == kindPlaylist && s.cfg.Catalog.PlaylistGone(ctx, k.library, k.id)
 		})
 		if len(shelf.Items) > 0 {
@@ -369,6 +376,9 @@ func (s *Service) shown(ctx context.Context, home Home, now time.Time, pending b
 	return out, nil
 }
 
+// blockedItem says whether an item is a blocked song.
+func (s *Service) blockedItem(it Item) bool { return it.Track != nil && s.SongBlocked(it.Track.Ref()) }
+
 // Autoplay is what auto-continue asks about its candidates.
 type Autoplay struct {
 	Hidden func(source.Track) bool
@@ -376,7 +386,7 @@ type Autoplay struct {
 	Policy int
 }
 
-// Autoplay reads the history when nothing did yet today. Without one, hidden artists
+// Autoplay reads the history when nothing did yet today. Without one, blocked artists
 // are still left out and every track weighs the same.
 func (s *Service) Autoplay(ctx context.Context) Autoplay {
 	h, err := s.store()
@@ -384,7 +394,7 @@ func (s *Service) Autoplay(ctx context.Context) Autoplay {
 		err = s.load(ctx, h)
 	}
 	if err != nil {
-		log.Warnf("recommendations: autoplay goes on without the hidden artists: %v", err)
+		log.Warnf("recommendations: autoplay goes on without the blocks: %v", err)
 	}
 	m := s.model.Load()
 	if err == nil && (m == nil || today(m.now) != today(h.Now())) {
@@ -408,7 +418,7 @@ func (s *Service) Autoplay(ctx context.Context) Autoplay {
 	s.mu.Unlock()
 	return Autoplay{
 		Hidden: func(t source.Track) bool {
-			return slices.ContainsFunc(m.trackKeys(t), func(a string) bool { return hidden[a] })
+			return s.SongBlocked(t.Ref()) || slices.ContainsFunc(m.trackKeys(t), func(a string) bool { return hidden[a] })
 		},
 		Weigh:  m.Weigh,
 		Policy: policyRanked,

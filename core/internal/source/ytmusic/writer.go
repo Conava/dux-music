@@ -379,6 +379,29 @@ func (w *writer) SetFavorite(ctx context.Context, kind, id string, favorite bool
 	return nil
 }
 
+// SetDislike implements source.Dislikes; false also removes a like, so call it
+// only for a dislike that was set here.
+func (w *writer) SetDislike(ctx context.Context, id string, disliked bool) error {
+	if id == "" {
+		return errors.New("no id given")
+	}
+	endpoint := "like/removelike"
+	if disliked {
+		endpoint = "like/dislike"
+	}
+	n, err := w.c.Post(ctx, endpoint, map[string]any{"target": map[string]any{"videoId": id}}, innertube.AuthRequired)
+	if err != nil {
+		return err
+	}
+	if st := n.Get("status").Str(); st != "" && st != statusSucceeded {
+		return errors.New("couldn't dislike the track: YouTube Music refused it")
+	}
+	if w.onLike != nil {
+		w.onLike()
+	}
+	return nil
+}
+
 func likeEndpoint(on bool) string {
 	if on {
 		return "like/like"

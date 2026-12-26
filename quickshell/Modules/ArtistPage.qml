@@ -510,7 +510,7 @@ Item {
                     if ((root.filtering || root.liveOnly) && shuffle)
                         PlayerService.shuffleTracks(root.shownTracks, root.context, true);
                     else if (root.filtering || root.liveOnly)
-                        PlayerService.playTracks(root.shownTracks, 0, root.context);
+                        PlayerService.playTracks(root.shownTracks, undefined, root.context);
                     else
                         PlayerService.playArtist(root.artist, shuffle, root.context.shelf);
                 }

@@ -5,7 +5,7 @@ import QtQuick
 import Quickshell
 import qs.Common
 import "Catalog.js" as Catalog
-import "Hidden.js" as Hidden
+import "Blocked.js" as Blocked
 
 // What online libraries add to the library catalog: search, live album, artist and playlist pages for items
 // outside the synced library, recommendations, Explore, radio, and the sign-in with a browser session. Nothing
@@ -32,10 +32,10 @@ Singleton {
 
     readonly property int cacheSize: 40
 
-    // Hidden songs never come back from a service. Answers are cut when they arrive, and the held ones are dropped
-    // when the list changes so the next ask applies it.
-    readonly property var hidden: Hidden.index(SettingsData.hiddenItems)
-    onHiddenChanged: {
+    // What is blocked never comes back as a suggestion. Answers are cut when they arrive, and the held ones are
+    // dropped when the lists change so the next ask applies them.
+    readonly property var blocked: BlockService.index
+    onBlockedChanged: {
         _recommended = ({});
         _homeShelves = ({});
         _searches = [];
@@ -98,19 +98,6 @@ Singleton {
         return (item?.id ?? "") !== "" && CatalogService.library(item.library ?? "")?.kind === "ytmusic";
     }
 
-    function hideTrack(track) {
-        if (!hideable(track) || Hidden.hides(hidden, track))
-            return;
-        SettingsData.hiddenItems = SettingsData.hiddenItems.concat([
-            {
-                "library": track.library,
-                "id": track.id,
-                "name": (track.title ?? "").slice(0, 200),
-                "artist": (track.artist ?? "").slice(0, 200)
-            }
-        ]);
-    }
-
     // then({played: [{library, id, name, artist}], kept: [track]}): what the user already has of a library's
     // albums, raw ids. Played is every album played on this device, kept the tracks stored offline.
     function owned(libraryId, then) {
@@ -133,10 +120,6 @@ Singleton {
     // the last answer of owned() in this session, null before the first
     function knownOwned(libraryId) {
         return _owned[libraryId] ?? null;
-    }
-
-    function unhideTrack(entry) {
-        SettingsData.hiddenItems = SettingsData.hiddenItems.filter(h => !(h.library === entry.library && h.id === entry.id));
     }
 
     function _withCapability(capability) {
@@ -408,7 +391,7 @@ Singleton {
         const key = _searchKey(query);
         _ask("search", "catalog.search", {
             "query": query
-        }, reply => Hidden.search(root.hidden, Catalog.liveSearch(reply)), reply => {
+        }, reply => Catalog.liveSearch(reply), reply => {
             if (Array.isArray(reply) && !reply.some(r => r.error !== undefined))
                 root._searches = Catalog.lruPut(root._searches, key, {
                     "results": reply,
@@ -428,7 +411,7 @@ Singleton {
         };
         if (cursor)
             params.cursor = cursor;
-        _ask("searchPage\n" + libraryId, "catalog.searchPage", params, reply => Hidden.searchPage(root.hidden, Catalog.liveSearchPage(reply, libraryId), libraryId), then);
+        _ask("searchPage\n" + libraryId, "catalog.searchPage", params, reply => Catalog.liveSearchPage(reply, libraryId), then);
     }
 
     // then([album]) with every release of an artist; sort is "newest" or "popular"
@@ -499,7 +482,7 @@ Singleton {
                 waiters.forEach(w => w?.(failure));
                 return;
             }
-            const shelves = Hidden.shelves(root.hidden, Catalog.liveShelves(reply, libraryId));
+            const shelves = Blocked.shelves(root.blocked, Catalog.liveShelves(reply, libraryId));
             root._recommended[libraryId] = {
                 "shelves": shelves,
                 "at": Date.now()
@@ -569,7 +552,7 @@ Singleton {
                 waiters.forEach(w => w?.(failure));
                 return;
             }
-            const shelf = Hidden.shelves(root.hidden, Catalog.liveShelves([reply], libraryId))[0];
+            const shelf = Blocked.shelves(root.blocked, Catalog.liveShelves([reply], libraryId))[0];
             root._homeShelves[cacheKey] = {
                 "shelf": shelf,
                 "at": Date.now()
@@ -608,7 +591,7 @@ Singleton {
                 });
                 return;
             }
-            const shelf = Hidden.shelves(root.hidden, Catalog.liveShelves([reply], libraryId))[0];
+            const shelf = Blocked.shelves(root.blocked, Catalog.liveShelves([reply], libraryId))[0];
             root._homeShelves[key] = {
                 "shelf": shelf,
                 "at": Date.now()
@@ -624,7 +607,7 @@ Singleton {
             "library": libraryId,
             "id": shelfId,
             "cursor": cursor
-        }, reply => Hidden.shelves(root.hidden, Catalog.liveShelves([reply], libraryId))[0], then);
+        }, reply => Blocked.shelves(root.blocked, Catalog.liveShelves([reply], libraryId))[0], then);
     }
 
     // then({library, charts: [shelf], newReleases: [album], moods: [{id, name, color}], genres: [...]})
@@ -635,7 +618,7 @@ Singleton {
         }, reply => {
             const page = Catalog.liveExplore(reply, libraryId);
             return Object.assign({}, page, {
-                "charts": Hidden.shelves(root.hidden, page.charts ?? [])
+                "charts": Blocked.shelves(root.blocked, page.charts ?? [])
             });
         }, then);
     }
@@ -645,7 +628,7 @@ Singleton {
         _askKept(libraryId + "\ncategory\n" + id, "category\n" + libraryId + "\n" + id, "catalog.category", {
             "library": libraryId,
             "id": id
-        }, reply => Hidden.shelves(root.hidden, Catalog.liveShelves(reply, libraryId)), then);
+        }, reply => Blocked.shelves(root.blocked, Catalog.liveShelves(reply, libraryId)), then);
     }
 
     // Forgets the cached live pages, e.g. after an edit that changes what a page shows.
@@ -664,7 +647,7 @@ Singleton {
         DaemonBridge.call("catalog.radio", {
             "library": track.library,
             "id": track.id
-        }, reply => then(reply.error ? reply : reply.map(t => Catalog.liveTrack(t, track.library))));
+        }, reply => then(reply.error ? reply : Blocked.radio(root.blocked, reply.map(t => Catalog.liveTrack(t, track.library)), track.id)));
     }
 
     // Sign-in with a browser session

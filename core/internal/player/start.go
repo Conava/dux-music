@@ -34,18 +34,19 @@ var errNoneCanPlay = errors.New("none of the remaining tracks can play right now
 
 // canStart says whether a new list would play from start (-1: a random
 // item) with the rule loadCurrent uses, so a refused play leaves the queue
-// alone.
-func (p *Player) canStart(tracks []source.Track, start int) bool {
-	skip := p.queue.skip
-	if skip == nil {
-		return true
-	}
+// alone. chosen says the user asked for that track by name.
+func (p *Player) canStart(tracks []source.Track, start int, chosen bool) bool {
 	from := max(start, 0)
 	if start < 0 || p.queue.repeat == RepeatAll {
 		from = 0
 	}
-	for _, t := range tracks[from:] {
-		if !skip(Item{Track: t}) {
+	for i, t := range tracks[from:] {
+		it := Item{Track: t}
+		if chosen && from+i == start {
+			if p.queue.skip == nil || !p.queue.skip(it) {
+				return true
+			}
+		} else if !p.queue.cantPlay(it) {
 			return true
 		}
 	}
@@ -62,18 +63,26 @@ func (p *Player) PlayFrom(ctx context.Context, tracks []source.Track, start int,
 	if len(tracks) == 0 {
 		return errors.New("nothing to play")
 	}
+	named := start != FromTop
+	if !named {
+		start = 0
+	}
 	if start < 0 || start >= len(tracks) {
 		return fmt.Errorf("index %d is out of range for %d tracks", start, len(tracks))
 	}
 	return p.doPlay(ctx, func(ctx context.Context) error {
-		if !p.canStart(tracks, start) {
+		if !p.canStart(tracks, start, named) {
 			return errNoneCanPlay
 		}
 		// Plain play is in order: only the shuffle entry points turn shuffle on.
 		p.queue.SetShuffle(false)
 		p.newQueue()
 		p.queue.Replace(tracks, start, origin)
-		p.pick()
+		if named {
+			p.choose()
+		} else {
+			p.pick()
+		}
 		return p.loadCurrent(ctx, max(position, 0), true)
 	})
 }
@@ -95,7 +104,7 @@ func (p *Player) PlayShuffled(ctx context.Context, tracks []source.Track, origin
 		return errors.New("nothing to play")
 	}
 	return p.doPlay(ctx, func(ctx context.Context) error {
-		if !p.canStart(tracks, -1) {
+		if !p.canStart(tracks, -1, false) {
 			return errNoneCanPlay
 		}
 		p.queue.SetShuffle(true)
@@ -115,7 +124,7 @@ func (p *Player) PlayFeed(ctx context.Context, feed Feed, origin Origin, mode St
 		return errors.New("nothing to play")
 	}
 	return p.doPlay(ctx, func(ctx context.Context) error {
-		if !p.canStart(first, -1) {
+		if !p.canStart(first, -1, false) {
 			return errNoneCanPlay
 		}
 		p.queue.SetShuffle(false)

@@ -181,15 +181,15 @@ func TestAHiddenArtistStaysHiddenWhenTheKeyOfTheNameChanges(t *testing.T) {
 	old := history.ArtistChoice{Key: "d\u2010block", Artist: "D\u2010Block", HiddenAt: noon.Unix()}
 	require.NoError(t, l.store.ChooseArtist(ctx, old))
 
-	hidden, err := l.svc.Hidden(ctx)
+	hidden, err := l.svc.BlockedArtists(ctx)
 	require.NoError(t, err)
 	require.Len(t, hidden, 1)
 	assert.True(t, l.svc.Autoplay(ctx).Hidden(source.Track{Library: "l", ID: "x", Artist: "D-Block"}))
 
-	require.NoError(t, l.svc.Unhide(ctx, Artist{Artist: "D-Block"}))
+	require.NoError(t, l.svc.UnblockArtist(ctx, Artist{Artist: "D-Block"}))
 	require.NoError(t, l.svc.Undo(ctx, Artist{Artist: "D-Block"}))
 	l.restart(Online{})
-	hidden, err = l.svc.Hidden(ctx)
+	hidden, err = l.svc.BlockedArtists(ctx)
 	require.NoError(t, err)
 	assert.Len(t, hidden, 1, "one row, not one under each key")
 }
@@ -214,16 +214,16 @@ func TestTwoOldKeysThatFallTogetherBecomeOneChoice(t *testing.T) {
 		return all[0]
 	}
 
-	hidden, err := l.svc.Hidden(ctx)
+	hidden, err := l.svc.BlockedArtists(ctx)
 	require.NoError(t, err)
 	require.Len(t, hidden, 1)
 	assert.Equal(t, []int64{at, at}, []int64{stored().LessAt, stored().HiddenAt})
 
-	require.NoError(t, l.svc.Unhide(ctx, Artist{Artist: "D-Block"}))
+	require.NoError(t, l.svc.UnblockArtist(ctx, Artist{Artist: "D-Block"}))
 	assert.Equal(t, []int64{at, 0}, []int64{stored().LessAt, stored().HiddenAt})
 	require.NoError(t, l.svc.Undo(ctx, Artist{Artist: "D-Block"}))
 	l.restart(Online{})
-	hidden, err = l.svc.Hidden(ctx)
+	hidden, err = l.svc.BlockedArtists(ctx)
 	require.NoError(t, err)
 	assert.Len(t, hidden, 1)
 	assert.Equal(t, []int64{at, at}, []int64{stored().LessAt, stored().HiddenAt})
@@ -240,16 +240,16 @@ func TestAHiddenArtistStaysHiddenWhenTheNewKeyCantBeSaved(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.True(t, l.svc.Autoplay(ctx).Hidden(source.Track{Library: "l", ID: "x", Artist: "D-Block"}))
-	hidden, err := l.svc.Hidden(ctx)
+	hidden, err := l.svc.BlockedArtists(ctx)
 	require.NoError(t, err)
 	assert.Len(t, hidden, 1)
 
 	// The row under the old key must not bring the artist back.
 	_, err = db.ExecContext(ctx, "DROP TRIGGER full")
 	require.NoError(t, err)
-	require.NoError(t, l.svc.Unhide(ctx, Artist{Artist: "D-Block"}))
+	require.NoError(t, l.svc.UnblockArtist(ctx, Artist{Artist: "D-Block"}))
 	l.restart(Online{})
-	hidden, err = l.svc.Hidden(ctx)
+	hidden, err = l.svc.BlockedArtists(ctx)
 	require.NoError(t, err)
 	assert.Empty(t, hidden)
 }

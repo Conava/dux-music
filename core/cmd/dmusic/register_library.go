@@ -24,10 +24,13 @@ func init() {
 			}, library.TopicLibraries)
 			// Before the first check, whose end is what starts a sync.
 			d.Libraries.StartCatalogs(d.Ctx, library.CatalogHooks{
-				Sync:        func(id string) { ipc.SyncCatalog(d.Deps, id) },
-				Flush:       func(ctx context.Context) { ipc.FlushMarks(ctx, d.Deps) },
-				Pending:     d.Marks.Has,
-				DropPending: d.Marks.DropLibrary,
+				Sync:    func(id string) { ipc.SyncCatalog(d.Deps, id) },
+				Flush:   func(ctx context.Context) { ipc.FlushMarks(ctx, d.Deps) },
+				Pending: d.Marks.Has,
+				DropPending: func(lib string) {
+					d.Marks.DropLibrary(lib)
+					forgetDislikes(d.Ctx, lib)
+				},
 				TracksMarked: func(ctx context.Context, lib string, ids []string, favorite bool) {
 					if err := d.Player.MarkMany(ctx, lib, ids, favorite); err != nil {
 						log.Warnf("queue marks: %v", err)

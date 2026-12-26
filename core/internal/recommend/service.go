@@ -60,6 +60,7 @@ type Service struct {
 
 	mu      sync.Mutex
 	choices map[string]history.ArtistChoice
+	songs   map[source.Ref]history.BlockedSong
 	// unsaved are the old keys of choices whose new one couldn't be stored,
 	// guarded by choosing.
 	unsaved map[string][]string
@@ -190,7 +191,7 @@ func New(cfg Config) *Service {
 	if cfg.Publish == nil {
 		cfg.Publish = func(string, any) {}
 	}
-	return &Service{cfg: cfg, wake: make(chan struct{}, 1), choices: map[string]history.ArtistChoice{}, before: map[string][]history.Recommended{}, memory: newMemory(), short: map[shelfDay]int{}}
+	return &Service{cfg: cfg, wake: make(chan struct{}, 1), choices: map[string]history.ArtistChoice{}, songs: map[source.Ref]history.BlockedSong{}, before: map[string][]history.Recommended{}, memory: newMemory(), short: map[shelfDay]int{}}
 }
 
 func (s *Service) store() (*history.Store, error) {
@@ -530,6 +531,7 @@ func (s *Service) build(ctx context.Context, h *history.Store, generation int, m
 	barred := s.barred(on, now.Location())
 	mk.barred = barred
 	b := newBoard(m, s.cfg.Rand, barred, m.standing(k, on))
+	b.blocked = s.blockedItem
 	stay := map[string]keptShelf{}
 	// Shelves that follow what was just heard or released are made anew.
 	for _, p := range shelfPlans {
@@ -733,7 +735,7 @@ func (k *maker) stay(ctx context.Context, b *board, items []Item) []keptItem {
 	var out []keptItem
 	for _, it := range items {
 		key := it.key()
-		if !k.on[key.library] || k.m.rejected[key] || slices.ContainsFunc(it.SeedArtists, b.barred) {
+		if !k.on[key.library] || k.m.rejected[key] || b.blocked(it) || slices.ContainsFunc(it.SeedArtists, b.barred) {
 			continue
 		}
 		if it.Track != nil {

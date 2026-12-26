@@ -35,8 +35,9 @@ type shelfPlan struct {
 type board struct {
 	m *Model
 	r *rand.Rand
-	// barred artists aren't suggested at all.
-	barred func(artist string) bool
+	// barred artists and blocked items aren't suggested at all.
+	barred  func(artist string) bool
+	blocked func(Item) bool
 	// resting says an artist stood on the shelf long enough for now.
 	resting func(shelf, artist string) bool
 	artists map[string]int
@@ -50,7 +51,7 @@ func newBoard(m *Model, r *rand.Rand, barred func(string) bool, resting func(she
 
 func (b *board) allowed(p shelfPlan, c candidate, on map[string]int, perArtist int) bool {
 	k := c.item.key()
-	if b.items[k] || b.seeds[k] || b.m.rejected[k] {
+	if b.items[k] || b.seeds[k] || b.m.rejected[k] || b.blocked != nil && b.blocked(c.item) {
 		return false
 	}
 	for _, a := range c.artists {

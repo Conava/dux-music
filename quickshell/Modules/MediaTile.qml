@@ -29,6 +29,7 @@ StyledButton {
     // the queue came from this album or playlist and a track is loaded
     readonly property bool playing: (kind === "album" || kind === "playlist") && PlayerService.current !== null && PlayerService.playContext.type === kind && PlayerService.playContext.id === item?.id
     readonly property bool hasPlay: kind !== "artist" && kind !== "genre"
+    readonly property bool blocked: kind === "track" && BlockService.songBlocked(item)
     readonly property bool active: hovered || visualFocus || (playLoader.item as DIconButton)?.visualFocus === true || (moreLoader.item as DIconButton)?.visualFocus === true || menuOpened
     // the hover buttons exist from the first hover or focus on
     property bool built: false
@@ -66,6 +67,7 @@ StyledButton {
     radius: Theme.cornerRadiusL
     topInset: stackGap
     color: playing ? Theme.primaryContainer : "transparent"
+    Accessible.description: blocked ? I18n.tr("Blocked", "state of a blocked song") : ""
     Accessible.name: playing ? Phrases.named(label, I18n.tr("Playing", "tile state: the queue plays from this album or playlist")) : label
     readonly property string label: Phrases.named(Phrases.named(item?.title ?? item?.name ?? "", Phrases.coverKind(art.coverKind)), Phrases.joinAll([info, reason]))
 
@@ -152,6 +154,7 @@ StyledButton {
             kind: root.kind
             item: root.item
             radius: Theme.cornerRadiusL
+            opacity: root.blocked ? Theme.disabledOpacity : 1
         }
 
         AIBadge {
@@ -231,7 +234,7 @@ StyledButton {
                     if (root.item.live && (root.kind === "album" || root.kind === "playlist"))
                         PlayerService.playLive(root.kind, root.item, false, undefined, undefined, undefined, root.shelfId);
                     else if (root.kind === "album")
-                        PlayerService.playAlbum(root.item.id, false, 0, null, root.shelfId);
+                        PlayerService.playAlbum(root.item.id, false, undefined, null, root.shelfId);
                     else if (root.kind === "playlist")
                         PlayerService.playPlaylist(root.item.id, false, undefined, undefined, undefined, root.shelfId);
                     else
@@ -330,7 +333,7 @@ StyledButton {
         spacing: Theme.spacingXXS
 
         StyledText {
-            width: parent.width
+            width: parent.width - blockMark.room
             text: root.item?.title ?? root.item?.name ?? ""
             font.pixelSize: root.large ? Theme.fontSizeLarge : Theme.fontSizeMedium
             font.weight: Theme.fontWeightMedium
@@ -338,6 +341,14 @@ StyledButton {
             elide: Text.ElideRight
             wrapMode: Text.NoWrap
             horizontalAlignment: root.kind === "artist" ? Text.AlignHCenter : Text.AlignLeft
+
+            BlockMark {
+                id: blockMark
+                anchors.left: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                shown: root.blocked
+                color: Theme.surfaceVariantText
+            }
         }
 
         StyledText {

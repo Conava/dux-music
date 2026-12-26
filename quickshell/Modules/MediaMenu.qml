@@ -205,7 +205,7 @@ ItemMenu {
         case "play":
         case "shuffle":
             if (kind === "album")
-                PlayerService.playAlbum(it.id, id === "shuffle", 0, null, shelfId);
+                PlayerService.playAlbum(it.id, id === "shuffle", undefined, null, shelfId);
             else if (kind === "artist")
                 PlayerService.playArtist(it, id === "shuffle", shelfId);
             else if (kind === "genre")

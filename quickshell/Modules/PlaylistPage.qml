@@ -363,7 +363,7 @@ Item {
                         if ((root.filtering || root.live) && shuffle)
                             PlayerService.shuffleTracks(list, root.context, true);
                         else if (root.filtering || root.live)
-                            PlayerService.playTracks(list, 0, root.context);
+                            PlayerService.playTracks(list, undefined, root.context);
                         else
                             PlayerService.playPlaylist(root.playlist.id, shuffle, undefined, undefined, undefined, root.context.shelf);
                     }

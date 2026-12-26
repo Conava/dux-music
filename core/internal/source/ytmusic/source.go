@@ -146,6 +146,7 @@ var (
 	_ source.PlaylistDeleter   = (*Source)(nil)
 	_ source.PlaylistReorderer = (*Source)(nil)
 	_ source.Favorites         = (*Source)(nil)
+	_ source.Dislikes          = (*Source)(nil)
 	_ source.Links             = (*Source)(nil)
 	_ source.ShareLinks        = (*Source)(nil)
 	_ source.SearchSuggester   = (*Source)(nil)

@@ -3,7 +3,9 @@
 # past the end of a carousel and the shelf below the window are not counted until they come into view. Then: an exact
 # count and the carousel's arrow, a resize, pages covered by the full player, edit mode or the side panel, the wheel over a carousel as the only
 # input, a radio started from a suggestion and a track queued from one, a recommendation feed and Explore, closing the
-# window with its button and quitting from the command line. Saving the queue and Undo record no adds by hand.
+# window with its button and quitting from the command line. Saving the queue and Undo record no adds by hand. A
+# song blocked from a tile's menu leaves the shelf and is disliked in the account, Undo takes both back, and a blocked
+# song shows dimmed in the queue and in Settings.
 failed=0
 fact() { echo "$*" >>"$W/out/facts.txt"; }
 fail() {
@@ -367,6 +369,71 @@ settle 1
 expect "and it records no add" "$(reactions)" 0
 clickrect headerPanel
 wait_until "the panel to close" 10 ask_is "" panel
+
+# blocking a song from its tile
+surface "$(shelf_json s-discover discover)"
+home_filled
+move
+sleep 2
+read -r px py track title < <(ask tilePoint track "")
+read -r wx wy <<<"$(winat)"
+shown() { [ -n "$(ask rect "$1")" ]; }
+blocked_songs() { rpc blocked.list '{}' | jsonq 'len(d["songs"])'; }
+blocked_are() { [ "$(blocked_songs)" = "$1" ]; }
+disliked() { ytstate '" ".join(d.get("disliked", []))'; }
+disliked_is() { [ "$(disliked)" = "$1" ]; }
+tile_there() { ask tiles | grep -qF -- "$title"; }
+tile_gone() { ! tile_there; }
+rclick "$((wx + px))" "$((wy + py))"
+block_offered() { ask menuEntries | grep -q '"Block song"'; }
+wait_until "the menu with Block song" 10 block_offered
+settle 0.6
+shot block-menu
+ui menuTrigger "Block song"
+wait_until "the daemon to block it" 10 blocked_are 1
+wait_until "the tile to leave the suggestion shelf" 10 tile_gone
+wait_until "the dislike in the account" 15 disliked_is "${track##*:}"
+shot block-toast
+clicknamed Undo
+wait_until "Undo to unblock" 10 blocked_are 0
+wait_until "the dislike to be taken back" 15 disliked_is ""
+wait_until "the tile to be back" 10 tile_there
+dp play "$W/music" >/dev/null
+wait_until "music in the queue" 15 is_playing
+dp pause >/dev/null
+second=$(dp ipc queue.list | jsonq 'd["items"][1]["track"]')
+rpc blocked.addSong "$(python3 -I -c 'import ast, json, sys
+t = ast.literal_eval(sys.argv[1])
+print(json.dumps({"library": t["library"], "id": t["id"], "title": t["title"], "artist": t.get("artist", "")}))' "$second")" >/dev/null
+clickrect headerPanel
+wait_until "the queue panel" 10 ask_is queue panel
+settle 1
+shot block-queue
+clickrect headerPanel
+wait_until "the panel to close again" 10 ask_is "" panel
+# inline, so the clicks below reach it
+ui pref settingsWindow '"inline"'
+ui settings online
+wait_until "the settings page" 10 shown allOnlineRow
+read -r wx wy <<<"$(winat)"
+pointer m "$((wx + 800))" "$((wy + 600))"
+for _ in 1 2 3 4 5 6; do pointer w 5; sleep 0.1; done
+settle 1
+shot block-settings
+clicknamed Unblock
+wait_until "Unblock in Settings" 10 blocked_are 0
+clickrect settingsBack
+settings_closed() { ! shown allOnlineRow; }
+wait_until "the settings to close" 10 settings_closed
+ui pref settingsWindow '"window"'
+go home
+
+# songs an earlier version hid are moved to the daemon, and the window's list goes
+# the space keeps the IPC call from unwrapping the list
+ui pref hiddenItems " [{\"library\":\"$library\",\"id\":\"headless-old\",\"name\":\"Old\",\"artist\":\"Gone\"}]"
+moved() { [ "$(blocked_songs)" = 1 ] && [ "$(ask prefValue hiddenItems | tr -d '\n ')" = "[]" ]; }
+wait_until "the old hidden list to move" 15 moved
+rpc blocked.removeSong "{\"library\":\"$library\",\"id\":\"headless-old\"}" >/dev/null
 
 # the window's own button ends the visit before the window goes: what was seen, played and passed over is stored
 surface "$(shelf_json s-discover discover)"

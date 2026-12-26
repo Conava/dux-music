@@ -82,7 +82,7 @@ Singleton {
     // online Home shelves whose last complete answer was empty: {"libraryId\nshelfId": true}; they reserve no room at
     // the next start. Only that fact is kept, no content.
     property alias emptyShelves: stateAdapter.emptyShelves
-    // online songs hidden from recommendations, searches and mixes: [{library, id, name, artist}]
+    // songs hidden by an earlier version, moved to the daemon's blocks once: [{library, id, name, artist}]
     property alias hiddenItems: stateAdapter.hiddenItems
     // what the switches for all online services and for online lyrics turned off, to turn on again: {all, lyrics}
     property alias servicesBefore: stateAdapter.servicesBefore

@@ -95,7 +95,7 @@ Rectangle {
             tooltipText: I18n.tr("Play", "button that starts playback")
             Accessible.name: tooltipText
             onClicked: {
-                PlayerService.playTracks(PlayerService.refsOf(root.tracks), 0, root.context);
+                PlayerService.playTracks(PlayerService.refsOf(root.tracks), undefined, root.context);
                 root.done();
             }
         }

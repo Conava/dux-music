@@ -617,7 +617,7 @@ Singleton {
         case "keepTrack":
             return I18n.tr("Add to cache", "toggle that caches an item's tracks for offline play");
         case "hide":
-            return I18n.tr("Hide", "track menu action that keeps an online song out of recommendations and searches");
+            return I18n.tr("Block song", "track menu action: never play or suggest this song by itself");
         case "rename":
             return I18n.tr("Rename", "menu action that renames an item");
         case "duplicate":
@@ -675,7 +675,7 @@ Singleton {
         case "keepTrack":
             return "download_for_offline";
         case "hide":
-            return "visibility_off";
+            return "block";
         case "rename":
             return "edit";
         case "duplicate":

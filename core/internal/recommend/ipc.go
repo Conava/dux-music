@@ -14,10 +14,7 @@ func Register(r *ipc.Registry, svc func() *Service, finish func(context.Context,
 	r.Group("recs", Handler(svc, finish),
 		ipc.MethodSpec{Name: "recs.home", Desc: "The app's own shelves for Home as they are prepared, at once: because, discover, newReleases, forgotten, keepListening, timeOfDay and weekly, without those that lack data. Each item has a reason and the policy that placed it. preparing says a fuller answer follows, which topic recs tells", Read: true},
 		ipc.MethodSpec{Name: "recs.less", Desc: "Suggest an artist less for half a year, and not at all today", Params: artist},
-		ipc.MethodSpec{Name: "recs.hide", Desc: "Never suggest an artist or pick them in autoplay; libraries, playlists and search still show them", Params: artist},
-		ipc.MethodSpec{Name: "recs.undo", Desc: "Take the last recs.less or recs.hide of an artist back", Params: artist},
-		ipc.MethodSpec{Name: "recs.hidden", Desc: "The hidden artists by name", Read: true},
-		ipc.MethodSpec{Name: "recs.unhide", Desc: "Suggest a hidden artist again", Params: artist},
+		ipc.MethodSpec{Name: "recs.undo", Desc: "Take the last recs.less or block of an artist back", Params: artist},
 	)
 }
 
@@ -42,14 +39,8 @@ func Handler(svc func() *Service, finish func(context.Context, *Home)) ipc.Handl
 			}
 		case "recs.less":
 			err = s.Less(ctx, a)
-		case "recs.hide":
-			err = s.Hide(ctx, a)
-		case "recs.unhide":
-			err = s.Unhide(ctx, a)
 		case "recs.undo":
 			err = s.Undo(ctx, a)
-		case "recs.hidden":
-			v, err = s.Hidden(ctx)
 		}
 		ipc.Reply(w, req.ID)(v, err)
 	}

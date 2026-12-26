@@ -70,6 +70,8 @@ DListItem {
     readonly property string info: Phrases.joinAll([UiConfig.infoText(track ?? {}, infoLines), reason])
     // why it can't play right now; the row stays, greyed, and the queue passes over it
     readonly property string unavailable: PlayerService.unavailableReason(track)
+    // still listed and playable by a click, but nothing plays it by itself
+    readonly property bool blocked: BlockService.songBlocked(track)
     readonly property string subtitle: unavailable !== "" ? unavailable : info
     // the subtitle as artist links plus the other facts
     readonly property bool artistLinks: !compact && !columns && unavailable === "" && infoLines.indexOf("artist") >= 0 && (track?.artists?.length ?? 0) > 0
@@ -114,6 +116,7 @@ DListItem {
     isHovered: hovered || menu.opened
     pressCancelled: dragHandler.active || gripDrag.active
     Accessible.name: Phrases.named(track?.title ?? "", track?.artist ?? "")
+    Accessible.description: blocked ? I18n.tr("Blocked", "state of a blocked song") : ""
     onClicked: {
         if (preview)
             return;
@@ -185,7 +188,7 @@ DListItem {
     RowLayout {
         id: rowLayout
         anchors.fill: parent
-        opacity: root.unavailable !== "" ? Theme.disabledOpacity : 1
+        opacity: root.unavailable !== "" || root.blocked ? Theme.disabledOpacity : 1
         anchors.leftMargin: Theme.spacingL
         anchors.rightMargin: Theme.spacingS
         spacing: Theme.spacingM
@@ -406,7 +409,7 @@ DListItem {
 
             StyledText {
                 id: titleText
-                width: parent.width - aiBadge.room
+                width: parent.width - aiBadge.room - blockMark.room
                 text: root.compact && root.subtitle !== "" ? Phrases.join(root.track?.title ?? "", root.subtitle) : root.track?.title ?? ""
                 font.pixelSize: Theme.fontSizeMedium
                 font.weight: Theme.fontWeightMedium
@@ -424,6 +427,15 @@ DListItem {
                     itemId: root.track?.id ?? ""
                     artistId: root.track?.artistId ?? ""
                     albumId: root.track?.albumId ?? ""
+                }
+
+                BlockMark {
+                    id: blockMark
+                    anchors.left: parent.right
+                    anchors.leftMargin: aiBadge.room
+                    anchors.verticalCenter: parent.verticalCenter
+                    shown: root.blocked
+                    color: root.supportingContentColor
                 }
             }
 

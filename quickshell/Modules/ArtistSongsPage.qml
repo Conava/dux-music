@@ -127,7 +127,7 @@ Item {
         if (shuffle)
             PlayerService.shuffleTracks(tracks, context, true);
         else
-            PlayerService.playTracks(tracks, 0, context);
+            PlayerService.playTracks(tracks, undefined, context);
     }
 
     PageHeader {

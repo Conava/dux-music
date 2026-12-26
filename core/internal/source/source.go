@@ -511,6 +511,11 @@ type Favorites interface {
 	Favorites(ctx context.Context) (SearchResult, error)
 }
 
+// Dislikes tells an account that a track isn't liked, and takes that back.
+type Dislikes interface {
+	SetDislike(ctx context.Context, id string, disliked bool) error
+}
+
 // Ratings sets 1–5 star ratings on tracks, albums and artists; 0 clears.
 type Ratings interface {
 	SetRating(ctx context.Context, kind, id string, rating int) error

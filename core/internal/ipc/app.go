@@ -218,14 +218,27 @@ func handleMarks(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 		Reply(w, req.ID)(r, err)
 		return
 	}
+	event, err := setMark(ctx, deps, req.Method, p)
+	if err != nil {
+		w.RespondError(req.ID, err.Error())
+		return
+	}
+	if deps.Hearted != nil && event["favorite"] == true && event["kind"] == source.ItemTrack {
+		deps.Hearted(ctx, source.Ref{Library: Str(p, "library"), ID: Str(p, "id")})
+	}
+	w.Respond(req.ID, event)
+}
+
+// setMark is marks.setFavorite or marks.setRating: the user's own heart or
+// rating. The event is what changed.
+func setMark(ctx context.Context, deps Deps, method string, p map[string]any) (map[string]any, error) {
 	lib, kind, id := Str(p, "library"), Str(p, "kind"), Str(p, "id")
 	if !source.ValidItemKind(kind) || id == "" {
-		w.RespondError(req.ID, "kind must be track, album or artist, and id is required")
-		return
+		return nil, errors.New("kind must be track, album or artist, and id is required")
 	}
 	event := map[string]any{"library": lib, "kind": kind, "id": id}
 	var err error
-	switch req.Method {
+	switch method {
 	case "marks.setFavorite":
 		var f source.Favorites
 		if f, err = deps.Libraries.FavoritesFor(lib); err == nil {
@@ -254,8 +267,7 @@ func handleMarks(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 		err = nil
 	}
 	if err != nil {
-		w.RespondError(req.ID, err.Error())
-		return
+		return nil, err
 	}
 	var fav *bool
 	var rating *int
@@ -267,7 +279,7 @@ func handleMarks(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 	}
 	applyMark(ctx, deps, event, fav, rating)
 	deps.Bus.Publish(TopicReaction, Reaction{Library: lib, Kind: kind, ID: id, Favorite: fav, Rating: rating, Told: time.Now()})
-	w.Respond(req.ID, event)
+	return event, nil
 }
 
 // queueMark keeps a favorite or rating its server couldn't take because it
@@ -349,6 +361,19 @@ func sendMark(ctx context.Context, deps Deps, c pendingmarks.Change) error {
 			return err
 		}
 		event["rating"] = *c.Rating
+	}
+	// Hearts off means the account isn't told anything.
+	if c.Dislike != nil && deps.Libraries.SyncFavorites(c.Library) {
+		src, err := deps.Libraries.Get(c.Library)
+		if d, ok := src.(source.Dislikes); ok {
+			err = d.SetDislike(ctx, c.ID, *c.Dislike)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if c.Favorite == nil && c.Rating == nil {
+		return nil
 	}
 	// The cache's favorites rule resyncs on it.
 	deps.Bus.Publish(TopicMarks, event)

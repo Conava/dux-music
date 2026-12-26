@@ -48,13 +48,17 @@ type recsRig struct {
 	tracks []source.Track
 }
 
-func newRecsRig(t *testing.T, artists int) *recsRig {
+// newRecsRig serves the library through what wrap makes of its source.
+func newRecsRig(t *testing.T, artists int, wrap ...func(*shelfSource) source.Source) *recsRig {
 	ctx := t.Context()
 	index := openLibrary(t)
 	t.Cleanup(func() { index.Close() })
 	src := &shelfSource{}
 	rig := &recsRig{libs: library.NewManager(index, source.Registry{"fake": func(l source.Library, _ source.Env) (source.Source, error) {
 		src.lib = l
+		for _, w := range wrap {
+			return w(src), nil
+		}
 		return src, nil
 	}}, source.Env{})}
 	t.Cleanup(rig.libs.Close)
@@ -83,7 +87,7 @@ func newRecsRig(t *testing.T, artists int) *recsRig {
 	return rig
 }
 
-func TestAutoplayLeavesOutHiddenArtistsAndWhatWasSkippedLately(t *testing.T) {
+func TestAutoplayLeavesOutBlockedArtistsAndWhatWasSkippedLately(t *testing.T) {
 	s := testenv.NewSteps(t)
 	ctx := t.Context()
 	rig := newRecsRig(t, 4)
@@ -107,10 +111,10 @@ func TestAutoplayLeavesOutHiddenArtistsAndWhatWasSkippedLately(t *testing.T) {
 		}
 		return n, all
 	}
-	hidden := func(t source.Track) bool { return t.Artist == "artist 2" }
+	blocked := func(t source.Track) bool { return t.Artist == "artist 2" }
 
 	s.Step("without any history every artist comes up")
-	n, _ := count(player.ContinueSimilar, hidden)
+	n, _ := count(player.ContinueSimilar, blocked)
 	assert.Positive(s, n)
 
 	s.Step("skipped lately comes up far less")
@@ -124,10 +128,10 @@ func TestAutoplayLeavesOutHiddenArtistsAndWhatWasSkippedLately(t *testing.T) {
 	after, _ := count(player.ContinueSimilar, skipped)
 	assert.Less(s, after, before/2)
 
-	s.Step("hidden never does, also when the queue goes on at random")
-	require.NoError(s, rig.svc.Hide(ctx, recommend.Artist{Artist: "Artist 2"}))
+	s.Step("blocked never does, also when the queue goes on at random")
+	require.NoError(s, rig.svc.BlockArtist(ctx, recommend.Artist{Artist: "Artist 2"}))
 	for _, mode := range []string{player.ContinueSimilar, player.ContinueRandom} {
-		n, all := count(mode, hidden)
+		n, all := count(mode, blocked)
 		assert.Zero(s, n, mode)
 		assert.Positive(s, all)
 	}
@@ -175,18 +179,6 @@ func TestRecsAnswerOverIPC(t *testing.T) {
 	assert.Equal(s, "album", first["kind"])
 	assert.NotEmpty(s, first["title"])
 	assert.Equal(s, map[string]any{"code": "fresh"}, first["reason"])
-
-	s.Step("hide and unhide an artist by name")
-	artist := map[string]any{"library": first["library"], "artistId": first["artistId"], "artist": first["artist"]}
-	require.Empty(s, ask("recs.hide", artist, nil))
-	var hidden []map[string]any
-	require.Empty(s, ask("recs.hidden", nil, &hidden))
-	require.Len(s, hidden, 1)
-	assert.Equal(s, first["artist"], hidden[0]["artist"])
-	require.Empty(s, ask("recs.unhide", map[string]any{"artist": first["artist"]}, nil))
-	require.Empty(s, ask("recs.hidden", nil, &hidden))
-	assert.Empty(s, hidden)
-	assert.NotEmpty(s, ask("recs.hide", nil, nil))
 }
 
 // likeSource is a server with similar tracks, online one with a catalog as well.

@@ -18,6 +18,8 @@ import (
 	duxipc "github.com/duxlabs-dev/dux-go/ipc"
 	"github.com/duxlabs-dev/dux-go/ipc/params"
 	"github.com/duxlabs-dev/dux-go/log"
+
+	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/duxlabs-dev/dux-go/paths"
 
 	"github.com/Conava/dux-music/core/internal/library"
@@ -68,6 +70,8 @@ type Deps struct {
 	Quit func()
 	// Restart stops the daemon like Quit; the new one starts from the binary.
 	Restart func()
+	// Hearted, when set, is told of a track the user just hearted.
+	Hearted func(ctx context.Context, ref source.Ref)
 }
 
 // RegisterCore adds the methods every client needs. ping, subscribe and

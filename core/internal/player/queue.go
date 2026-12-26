@@ -89,6 +89,8 @@ type Queue struct {
 	// held, when set, says which items are out of reach for now: Peek passes
 	// them too as long as another one can play.
 	held func(Item) bool
+	// blocked, when set, says which items never come up by themselves.
+	blocked func(Item) bool
 	// version changes with the queue, stamp with what skip and held answer.
 	version uint64
 	stamp   func() uint64
@@ -605,13 +607,18 @@ func (q *Queue) find(reachable bool) int {
 
 func (q *Queue) passed(j int, reachable bool) bool {
 	it := q.items[j]
-	return q.skip != nil && q.skip(it) || reachable && q.held != nil && q.held(it)
+	return q.cantPlay(it) || reachable && q.held != nil && q.held(it)
+}
+
+// cantPlay says that it doesn't come up by itself.
+func (q *Queue) cantPlay(it Item) bool {
+	return q.skip != nil && q.skip(it) || q.blocked != nil && q.blocked(it)
 }
 
 // PassesOver says whether Peek skips the item with uid on its way from the
 // current one.
 func (q *Queue) PassesOver(uid uint64) bool {
-	if q.cur < 0 || q.skip == nil {
+	if q.cur < 0 || q.skip == nil && q.blocked == nil {
 		return false
 	}
 	to := q.upcoming()

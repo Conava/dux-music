@@ -1225,10 +1225,15 @@ def edit_playlist(body):
 
 def write(endpoint_name, body):
     """Applies a write; returns the reply body, or None when the request is refused."""
-    if endpoint_name in ("like/like", "like/removelike"):
+    if endpoint_name in ("like/like", "like/dislike", "like/removelike"):
         on = endpoint_name == "like/like"
         target = body.get("target", {})
         if "videoId" in target and target["videoId"] in tracks:
+            disliked = state.setdefault("disliked", [])
+            if endpoint_name == "like/dislike" and target["videoId"] not in disliked:
+                disliked.append(target["videoId"])
+            if endpoint_name != "like/dislike" and target["videoId"] in disliked:
+                disliked.remove(target["videoId"])
             like(target["videoId"], on)
             return {}
         if "playlistId" in target and like_album(target["playlistId"], on):
@@ -1408,7 +1413,7 @@ def signed_in(headers):
 
 # pages that only an account's own request may read; /state counts them per page and sign-in
 SIGNED_PAGES = {"FEmusic_explore", "FEmusic_moods_and_genres", "FEmusic_mixed_for_you"}
-WRITES = {"like/like", "like/removelike", "subscription/subscribe", "subscription/unsubscribe", "browse/edit_playlist",
+WRITES = {"like/like", "like/dislike", "like/removelike", "subscription/subscribe", "subscription/unsubscribe", "browse/edit_playlist",
           "playlist/create", "playlist/delete"}
 
 

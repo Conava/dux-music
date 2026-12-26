@@ -1,0 +1,187 @@
+package recommend
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"net"
+	"testing"
+	"time"
+
+	duxipc "github.com/duxlabs-dev/dux-go/ipc"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/Conava/dux-music/core/internal/history"
+	"github.com/Conava/dux-music/core/internal/ipc"
+	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
+)
+
+func blockedSong(t source.Track) history.BlockedSong {
+	return history.BlockedSong{Library: t.Library, ID: t.ID, Title: t.Title, Artist: t.Artist}
+}
+
+func songsOn(h Home) map[source.Ref]bool {
+	out := map[source.Ref]bool{}
+	for _, shelf := range h.Shelves {
+		for _, it := range shelf.Items {
+			if it.Track != nil {
+				out[it.Track.Ref()] = true
+			}
+		}
+	}
+	return out
+}
+
+func TestABlockedSongIsNeverSuggested(t *testing.T) {
+	s := testenv.NewSteps(t)
+	ctx := t.Context()
+	l := newListener(t, 100, Online{})
+	l.imports(l.shop.order[:600], 6, 100)
+	before := l.home()
+	require.NotEmpty(s, before[ShelfForgotten].Items)
+	unwanted := *before[ShelfForgotten].Items[0].Track
+
+	s.Step("off Home at once, and no later day brings it back")
+	require.NoError(s, l.svc.BlockSong(ctx, blockedSong(unwanted)))
+	h, err := l.svc.Home(ctx)
+	require.NoError(s, err)
+	assert.NotContains(s, songsOn(h), unwanted.Ref())
+	l.restart(Online{})
+	for range 10 {
+		l.home()
+		assert.NotContains(s, songsOn(*l.svc.home), unwanted.Ref(), "takes no place")
+		l.pass(day)
+	}
+	play := l.svc.Autoplay(ctx)
+	assert.True(s, play.Hidden(unwanted))
+	assert.True(s, l.svc.SongBlocked(unwanted.Ref()))
+	assert.False(s, play.Hidden(l.shop.order[999]))
+
+	s.Step("deleting the history keeps the block")
+	require.NoError(s, l.store.Clear(ctx))
+	l.svc.Cleared()
+	l.restart(Online{})
+	require.NoError(s, l.svc.Load(ctx))
+	assert.True(s, l.svc.SongBlocked(unwanted.Ref()))
+
+	s.Step("unblocked, it may come up again")
+	require.NoError(s, l.svc.UnblockSong(ctx, unwanted.Ref()))
+	assert.False(s, l.svc.Autoplay(ctx).Hidden(unwanted))
+	list, err := l.svc.Blocks(ctx)
+	require.NoError(s, err)
+	assert.Empty(s, list.Songs)
+}
+
+// effects records what a change of the blocks asks of the rest of the app.
+type effects struct {
+	account bool
+	log     []string
+}
+
+func (e *effects) Dislikes(source.Ref) bool { return e.account }
+func (e *effects) Blocked(_ context.Context, b history.BlockedSong, favorite bool) {
+	e.log = append(e.log, "blocked "+b.ID+flag(b.Disliked, " disliked")+flag(favorite, " favorite"))
+}
+func (e *effects) Unblocked(_ context.Context, b history.BlockedSong) {
+	e.log = append(e.log, "unblocked "+b.ID+flag(b.Disliked, " disliked"))
+}
+func (e *effects) Changed(_ context.Context, added source.Ref) {
+	e.log = append(e.log, "changed "+added.ID)
+}
+
+func flag(on bool, word string) string {
+	if on {
+		return word
+	}
+	return ""
+}
+
+func (e *effects) take() []string {
+	out := e.log
+	e.log = nil
+	return out
+}
+
+func TestBlockedOverIPC(t *testing.T) {
+	s := testenv.NewSteps(t)
+	l := newListener(t, 4, Online{})
+	fx := &effects{account: true}
+	handle := BlocksHandler(func() *Service { return l.svc }, fx)
+	ask := func(method string, params map[string]any, out any) string {
+		server, client := net.Pipe()
+		defer server.Close()
+		defer client.Close()
+		go handle(t.Context(), duxipc.NewConnWriter(server), ipc.Request{ID: 1, Method: method, Params: params})
+		require.NoError(s, client.SetReadDeadline(time.Now().Add(testenv.Wait)))
+		var resp struct {
+			Error  string          `json:"error"`
+			Result json.RawMessage `json:"result"`
+		}
+		require.NoError(s, json.NewDecoder(bufio.NewReader(client)).Decode(&resp))
+		if out != nil && resp.Error == "" {
+			require.NoError(s, json.Unmarshal(resp.Result, out))
+		}
+		return resp.Error
+	}
+	type listed struct {
+		Songs   []history.BlockedSong
+		Artists []HiddenArtist
+	}
+	list := func() (got listed) {
+		require.Empty(s, ask("blocked.list", nil, &got))
+		return got
+	}
+	song := map[string]any{"library": "l", "id": "t1", "title": "One\x1b", "artist": "A", "favorite": true}
+
+	s.Step("a song is stored once, with what it needs to be told apart in a list")
+	require.Empty(s, ask("blocked.addSong", song, nil))
+	assert.Equal(s, []string{"blocked t1 disliked favorite", "changed t1"}, fx.take())
+	require.Empty(s, ask("blocked.addSong", song, nil))
+	assert.Empty(s, fx.take(), "blocking twice changes nothing")
+	require.Len(s, list().Songs, 1)
+	assert.Equal(s, "One", list().Songs[0].Title)
+	assert.Positive(s, list().Songs[0].At)
+
+	s.Step("the dislike is remembered, so unblocking takes back only what blocking did")
+	require.Empty(s, ask("blocked.removeSong", map[string]any{"library": "l", "id": "t1"}, nil))
+	assert.Equal(s, []string{"unblocked t1 disliked", "changed "}, fx.take())
+	require.Empty(s, ask("blocked.removeSong", map[string]any{"library": "l", "id": "t1"}, nil))
+	assert.Empty(s, fx.take())
+
+	s.Step("artists by name")
+	require.Empty(s, ask("blocked.addArtist", map[string]any{"artist": "Artist 1"}, nil))
+	require.Len(s, list().Artists, 1)
+	assert.True(s, l.svc.ArtistBlocked(l.shop.order[10]))
+	require.Empty(s, ask("blocked.removeArtist", map[string]any{"artist": "artist 1"}, nil))
+	assert.Empty(s, list().Artists)
+
+	s.Step("the songs the window had hidden move over once, without touching hearts or accounts")
+	fx.take()
+	old := map[string]any{"songs": []any{
+		map[string]any{"library": "l", "id": "h1", "name": "Old one", "artist": "B"},
+		map[string]any{"library": "l", "id": "h2", "name": "Old two"},
+		map[string]any{"id": "no library"},
+		"nonsense",
+	}}
+	require.Empty(s, ask("blocked.import", old, nil))
+	require.Empty(s, ask("blocked.import", old, nil))
+	assert.Equal(s, []string{"changed "}, fx.take())
+	require.Len(s, list().Songs, 2)
+	assert.Equal(s, "Old one", list().Songs[0].Title)
+	require.Empty(s, ask("blocked.removeSong", map[string]any{"library": "l", "id": "h1"}, nil))
+	assert.Equal(s, []string{"unblocked h1", "changed "}, fx.take())
+
+	s.Step("another account takes over: nothing is left to take back there")
+	require.Empty(s, ask("blocked.addSong", song, nil))
+	require.NoError(s, l.svc.ForgetDislikes(t.Context(), "l"))
+	fx.take()
+	require.Empty(s, ask("blocked.removeSong", map[string]any{"library": "l", "id": "t1"}, nil))
+	assert.Equal(s, []string{"unblocked t1", "changed "}, fx.take())
+
+	s.Step("nothing named is refused")
+	assert.NotEmpty(s, ask("blocked.addSong", map[string]any{"library": "l"}, nil))
+	assert.NotEmpty(s, ask("blocked.addSong", map[string]any{"id": "x"}, nil))
+	assert.NotEmpty(s, ask("blocked.addArtist", nil, nil))
+}

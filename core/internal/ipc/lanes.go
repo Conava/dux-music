@@ -211,8 +211,14 @@ var lanes = map[string]access{
 	"history.clear":     writes(laneHistory, laneSuggestions),
 	"history.suggested": writes(laneSuggestions, laneSettings), "history.suggestedArtists": reads(laneSuggestions),
 
-	"recs.home": reads(laneRecs, laneMarks, laneLibs), "recs.hidden": reads(laneRecs),
-	"recs.less": writes(laneRecs), "recs.hide": writes(laneRecs), "recs.undo": writes(laneRecs), "recs.unhide": writes(laneRecs),
+	"recs.home": reads(laneRecs, laneMarks, laneLibs),
+	"recs.less": writes(laneRecs), "recs.undo": writes(laneRecs),
+	// A block is ordered with the hearts and play commands around it.
+	"blocked.list":       reads(laneRecs),
+	"blocked.addSong":    writes(laneRecs, laneMarks, lanePlay, laneLibs),
+	"blocked.removeSong": writes(laneRecs, laneMarks, lanePlay, laneLibs),
+	"blocked.addArtist":  writes(laneRecs, lanePlay), "blocked.removeArtist": writes(laneRecs, lanePlay),
+	"blocked.import":  writes(laneRecs, lanePlay),
 	"scrobble.status": reads(laneScrobble), "scrobble.connect": writes(laneScrobble),
 	"scrobble.finishAuth": writes(laneScrobble), "scrobble.disconnect": writes(laneScrobble),
 	"scrobble.test": writes(laneScrobble), "scrobble.setEnabled": writes(laneScrobble),

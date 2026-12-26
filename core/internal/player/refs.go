@@ -30,6 +30,10 @@ type ResolveRefs func(ctx context.Context, refs []source.Ref) (tracks []source.T
 // as they arrive, unless a newer queue replaced it. Refs that don't resolve
 // are left out with one notice. shuffle plays the list shuffled instead.
 func (p *Player) PlayRefs(ctx context.Context, refs []source.Ref, index int, origin Origin, shuffle bool, resolve ResolveRefs) error {
+	named := index != FromTop
+	if !named {
+		index = 0
+	}
 	if index < 0 || index >= len(refs) {
 		return fmt.Errorf("index %d is out of range for %d tracks", index, len(refs))
 	}
@@ -52,14 +56,18 @@ func (p *Player) PlayRefs(ctx context.Context, refs []source.Ref, index int, ori
 		if shuffle {
 			start = -1
 		}
-		if !p.canStart(head, start) {
+		if !p.canStart(head, start, named) {
 			return errNoneCanPlay
 		}
 		p.queue.SetShuffle(shuffle)
 		p.newQueue()
 		gen = p.queueGen
 		p.queue.Replace(head, start, origin)
-		if !shuffle {
+		switch {
+		case shuffle:
+		case named:
+			p.choose()
+		default:
 			p.pick()
 		}
 		return p.loadCurrent(ctx, 0, true)

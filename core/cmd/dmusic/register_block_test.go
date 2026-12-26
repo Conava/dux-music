@@ -1,0 +1,293 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/Conava/dux-music/core/internal/ipc"
+	"github.com/Conava/dux-music/core/internal/library"
+	"github.com/Conava/dux-music/core/internal/pendingmarks"
+	"github.com/Conava/dux-music/core/internal/player"
+	"github.com/Conava/dux-music/core/internal/recommend"
+	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
+)
+
+// account is a server with hearts and dislikes that can be out of reach.
+type account struct {
+	*shelfSource
+	mu      sync.Mutex
+	offline bool
+	refuse  bool
+	told    []string
+}
+
+func (a *account) Ping(context.Context) (source.ServerInfo, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.offline {
+		return source.ServerInfo{}, source.ErrNoConnection
+	}
+	return source.ServerInfo{}, nil
+}
+
+func (a *account) tell(what string, id string, on bool) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	switch {
+	case a.offline:
+		return source.ErrNoConnection
+	case a.refuse:
+		return fmt.Errorf("refused")
+	}
+	a.told = append(a.told, fmt.Sprintf("%s %s %t", what, id, on))
+	return nil
+}
+
+func (a *account) SetFavorite(_ context.Context, _, id string, on bool) error {
+	return a.tell("like", id, on)
+}
+func (a *account) SetDislike(_ context.Context, id string, on bool) error {
+	return a.tell("dislike", id, on)
+}
+func (a *account) Favorites(context.Context) (source.SearchResult, error) {
+	return source.SearchResult{}, nil
+}
+
+func (a *account) set(offline, refuse bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.offline, a.refuse = offline, refuse
+}
+
+func (a *account) take() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	out := a.told
+	a.told = nil
+	return out
+}
+
+type blockRig struct {
+	*recsRig
+	acc  *account
+	deps ipc.Deps
+}
+
+// newBlockRig is the daemon's part in blocking over a real socket.
+func newBlockRig(t *testing.T) *blockRig {
+	b := &blockRig{acc: &account{}}
+	b.recsRig = newRecsRig(t, 4, func(s *shelfSource) source.Source {
+		b.acc.shelfSource = s
+		return b.acc
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	bus := ipc.NewBus()
+	pl := player.New(player.Config{Socket: filepath.Join(t.TempDir(), "mpv.sock"), Resolver: b.libs, Blocked: blockedEntry})
+	done := make(chan struct{})
+	go func() { pl.Run(ctx); close(done) }()
+	t.Cleanup(func() { cancel(); <-done })
+	b.deps = ipc.Deps{Bus: bus, Player: pl, Libraries: b.libs, Ctx: ctx, Marks: pendingmarks.Open(filepath.Join(t.TempDir(), "marks.json"))}
+	startBlocking(&b.deps)
+	b.libs.SetBlocked(func(t source.Track) bool { return b.svc.SongBlocked(t.Ref()) || b.svc.ArtistBlocked(t) })
+
+	r := ipc.NewRegistry()
+	ipc.RegisterMarks(r, &b.deps)
+	recommend.RegisterBlocks(r, recommender.Load, blocking{func() ipc.Deps { return b.deps }})
+	srv := ipc.NewServer(r, bus)
+	require.NoError(t, srv.Listen())
+	served := make(chan struct{})
+	go func() { _ = srv.Serve(ctx); close(served) }()
+	t.Cleanup(func() { cancel(); <-served })
+	return b
+}
+
+func (b *blockRig) call(t testing.TB, method string, params map[string]any) {
+	t.Helper()
+	require.NoError(t, call(false, method, params, nil), method)
+}
+
+func (b *blockRig) block(t testing.TB, track source.Track) {
+	b.call(t, "blocked.addSong", map[string]any{"library": track.Library, "id": track.ID, "title": track.Title, "artist": track.Artist})
+}
+
+func (b *blockRig) unblock(t testing.TB, track source.Track) {
+	b.call(t, "blocked.removeSong", map[string]any{"library": track.Library, "id": track.ID})
+}
+
+func (b *blockRig) heart(t testing.TB, track source.Track, on bool) {
+	b.call(t, "marks.setFavorite", map[string]any{"library": track.Library, "kind": "track", "id": track.ID, "favorite": on})
+}
+
+// sent waits for the account to be told exactly want.
+func (b *blockRig) sent(t testing.TB, want ...string) {
+	t.Helper()
+	var got []string
+	require.Eventually(t, func() bool {
+		got = append(got, b.acc.take()...)
+		return len(got) >= len(want) && b.deps.Marks.Len() == 0
+	}, testenv.Wait, 5*time.Millisecond, "told %v", &got)
+	assert.Equal(t, want, got)
+}
+
+func (b *blockRig) quiet(t testing.TB) {
+	t.Helper()
+	ipc.FlushMarks(t.Context(), b.deps)
+	assert.Empty(t, b.acc.take())
+}
+
+func TestBlockingASongDislikesItInTheAccount(t *testing.T) {
+	s := testenv.NewSteps(t)
+	b := newBlockRig(t)
+	one, two := b.tracks[0], b.tracks[1]
+
+	s.Step("blocked, disliked; unblocked, taken back")
+	b.block(s, one)
+	b.sent(s, "dislike "+one.ID+" true")
+	b.unblock(s, one)
+	b.sent(s, "dislike "+one.ID+" false")
+
+	s.Step("blocking takes the heart away, and a heart unblocks")
+	b.heart(s, one, true)
+	b.sent(s, "like "+one.ID+" true")
+	b.call(s, "blocked.addSong", map[string]any{"library": one.Library, "id": one.ID, "favorite": true})
+	b.sent(s, "like "+one.ID+" false", "dislike "+one.ID+" true")
+	b.heart(s, one, true)
+	b.sent(s, "like "+one.ID+" true")
+	assert.False(s, b.svc.SongBlocked(one.Ref()))
+	b.quiet(s)
+
+	s.Step("offline, it waits and goes out later")
+	b.acc.set(true, false)
+	b.block(s, two)
+	require.Eventually(s, func() bool { return b.deps.Marks.Len() == 1 }, testenv.Wait, 5*time.Millisecond)
+	b.acc.set(false, false)
+	_, err := b.libs.Retry(t.Context(), two.Library)
+	require.NoError(s, err)
+	require.Eventually(s, func() bool { ipc.FlushMarks(t.Context(), b.deps); return b.deps.Marks.Len() == 0 }, testenv.Wait, 20*time.Millisecond)
+	b.sent(s, "dislike "+two.ID+" true")
+	b.unblock(s, two)
+	b.sent(s, "dislike "+two.ID+" false")
+
+	s.Step("taken back before it was sent, nothing goes out")
+	b.acc.set(true, false)
+	b.block(s, two)
+	b.quiet(s) // the try that finds it out of reach is over
+	b.unblock(s, two)
+	b.acc.set(false, false)
+	_, err = b.libs.Retry(t.Context(), two.Library)
+	require.NoError(s, err)
+	b.quiet(s)
+	assert.Zero(s, b.deps.Marks.Len())
+
+	s.Step("an old account's dislike is never taken back in the new one")
+	b.block(s, two)
+	b.sent(s, "dislike "+two.ID+" true")
+	forgetDislikes(t.Context(), two.Library)
+	b.unblock(s, two)
+	b.quiet(s)
+
+	s.Step("with Sync favorites off the account hears nothing")
+	_, err = b.libs.SetOptions(t.Context(), two.Library, libraryOptions(false))
+	require.NoError(s, err)
+	b.block(s, two)
+	b.unblock(s, two)
+	b.quiet(s)
+}
+
+func TestARefusedDislikeIsGivenUpAndSaid(t *testing.T) {
+	b := newBlockRig(t)
+	said := make(chan map[string]any, 8)
+	b.deps.Bus.On(b.deps.Ctx, func(_ string, data any) {
+		if ev, _ := data.(map[string]any); ev["type"] == "dislikeFailed" {
+			said <- ev
+		}
+	}, recommend.TopicBlocked)
+	one := b.tracks[0]
+	b.acc.set(false, true)
+	b.block(t, one)
+	require.Eventually(t, func() bool { ipc.FlushMarks(t.Context(), b.deps); return b.deps.Marks.Len() == 0 }, testenv.Wait, 5*time.Millisecond)
+	select {
+	case ev := <-said:
+		assert.Equal(t, one.Library, ev["library"])
+	case <-time.After(testenv.Wait):
+		t.Fatal("nobody was told")
+	}
+	b.acc.set(false, false)
+	b.unblock(t, one)
+	b.quiet(t)
+}
+
+// Where a blocked song or artist is kept out, by where the track comes from.
+func TestWhatIsBlockedNeverComesUpByItself(t *testing.T) {
+	s := testenv.NewSteps(t)
+	b := newBlockRig(t)
+	ctx := t.Context()
+	song, other := b.tracks[0], b.tracks[10]
+	b.block(s, song)
+	b.call(s, "blocked.addArtist", map[string]any{"artist": other.Artist})
+
+	queued := map[string]struct {
+		item         player.Item
+		song, artist bool
+	}{
+		"album or playlist": {player.Item{}, true, false},
+		"added by hand":     {player.Item{Added: true}, true, false},
+		"autoplay":          {player.Item{Auto: true}, true, true},
+	}
+	for name, tc := range queued {
+		of := func(t source.Track) player.Item {
+			it := tc.item
+			it.Track = t
+			return it
+		}
+		assert.Equal(s, tc.song, blockedEntry(of(song)), "%s: song", name)
+		assert.Equal(s, tc.artist, blockedEntry(of(other)), "%s: artist", name)
+		assert.False(s, blockedEntry(of(b.tracks[1])), name)
+	}
+
+	out := func(t source.Track) bool { return t.ID == song.ID || t.Artist == other.Artist }
+
+	s.Step("autoplay, alike or at random")
+	next := continueQueue(b.libs)
+	for _, mode := range []string{player.ContinueSimilar, player.ContinueRandom} {
+		for range 20 {
+			ts, _, err := next(ctx, mode, b.tracks[1:2], map[source.Ref]bool{})
+			require.NoError(s, err)
+			require.NotEmpty(s, ts)
+			assert.False(s, slices.ContainsFunc(ts, out), mode)
+		}
+	}
+
+	s.Step("library shuffle")
+	for _, albums := range []bool{false, true} {
+		sh, err := b.libs.PickSource(ctx, "library", "Music", albums)
+		require.NoError(s, err)
+		// the player tells feeds apart by comparing them
+		assert.NotPanics(s, func() { _ = sh.Feed == sh.Feed }, "albums %t", albums)
+		for range 5 {
+			ts, err := sh.Feed.Next(ctx, 20)
+			require.NoError(s, err)
+			assert.False(s, slices.ContainsFunc(ts, out), "albums %t", albums)
+		}
+	}
+
+	s.Step("unblocked, both come again")
+	b.unblock(s, song)
+	b.call(s, "blocked.removeArtist", map[string]any{"artist": other.Artist})
+	sh, err := b.libs.ShuffleSource(ctx, "tracks", "")
+	require.NoError(s, err)
+	ts, err := sh.Feed.Next(ctx, len(b.tracks))
+	require.NoError(s, err)
+	assert.True(s, slices.ContainsFunc(ts, out))
+}
+
+func libraryOptions(sync bool) library.Options { return library.Options{SyncFavorites: &sync} }

@@ -414,7 +414,7 @@ func TestArtistsTheUserDoesntWant(t *testing.T) {
 	other := Artist{Library: "l", Artist: artistsOn(before[ShelfForgotten])[1]}
 
 	s.Step("hiding takes the artist off Home at once and fills the places")
-	require.NoError(s, l.svc.Hide(ctx, unwanted))
+	require.NoError(s, l.svc.BlockArtist(ctx, unwanted))
 	h, err := l.svc.Home(ctx)
 	require.NoError(s, err)
 	for _, shelf := range h.Shelves {
@@ -429,7 +429,7 @@ func TestArtistsTheUserDoesntWant(t *testing.T) {
 	assert.Equal(s, before, l.home())
 
 	s.Step("a hidden artist stays away for good, in every library and as a guest")
-	require.NoError(s, l.svc.Hide(ctx, Artist{Library: "elsewhere", ArtistID: "x", Artist: "  ARTIST   3 "}))
+	require.NoError(s, l.svc.BlockArtist(ctx, Artist{Library: "elsewhere", ArtistID: "x", Artist: "  ARTIST   3 "}))
 	l.restart(Online{})
 	for range 20 {
 		l.home()
@@ -442,7 +442,7 @@ func TestArtistsTheUserDoesntWant(t *testing.T) {
 	guest := source.Track{Library: "l", ID: "g", Artists: []source.ArtistRef{{Name: "artist 4"}, {Name: "Artist 3"}}}
 	assert.True(s, play.Hidden(guest))
 	assert.False(s, play.Hidden(l.shop.order[0]))
-	hidden, err := l.svc.Hidden(ctx)
+	hidden, err := l.svc.BlockedArtists(ctx)
 	require.NoError(s, err)
 	require.Len(s, hidden, 1)
 	assert.Equal(s, "ARTIST   3", hidden[0].Artist.Artist)
@@ -462,20 +462,20 @@ func TestArtistsTheUserDoesntWant(t *testing.T) {
 	require.NoError(s, l.svc.Undo(ctx, other))
 	l.home()
 	assert.Equal(s, 0.4, l.svc.model.Load().Visibility("l", "", other.Artist), "the first one holds")
-	require.NoError(s, l.svc.Hide(ctx, Artist{Artist: "artist 3"}))
+	require.NoError(s, l.svc.BlockArtist(ctx, Artist{Artist: "artist 3"}))
 	require.NoError(s, l.svc.Undo(ctx, Artist{Artist: "artist 3"}))
-	hidden, err = l.svc.Hidden(ctx)
+	hidden, err = l.svc.BlockedArtists(ctx)
 	require.NoError(s, err)
 	assert.Len(s, hidden, 1, "it was hidden before that")
 
 	s.Step("an artist never heard is found by library and id, also before the first build")
 	l.restart(Online{})
-	require.NoError(s, l.svc.Hide(ctx, Artist{Library: "l", ArtistID: "ar90"}))
+	require.NoError(s, l.svc.BlockArtist(ctx, Artist{Library: "l", ArtistID: "ar90"}))
 	assert.True(s, l.svc.Autoplay(ctx).Hidden(source.Track{Library: "l", ID: "z", Artist: "Artist 90"}))
 
 	s.Step("nobody named, and one nobody knows")
-	assert.Error(s, l.svc.Hide(ctx, Artist{}))
-	assert.ErrorContains(s, l.svc.Hide(ctx, Artist{Library: "l", ArtistID: "?"}), "doesn't know")
+	assert.Error(s, l.svc.BlockArtist(ctx, Artist{}))
+	assert.ErrorContains(s, l.svc.BlockArtist(ctx, Artist{Library: "l", ArtistID: "?"}), "doesn't know")
 }
 
 func TestAnArtistWhoseEveryCardIsIgnoredGoesDownAndComesBack(t *testing.T) {
@@ -564,7 +564,7 @@ func TestServicesFillWhatTheLibraryLacks(t *testing.T) {
 
 	s.Step("what was liked by a hidden artist brings nothing any more")
 	seed := home[ShelfBecause].Seed.Artist
-	require.NoError(s, l.svc.Hide(t.Context(), Artist{Artist: seed}))
+	require.NoError(s, l.svc.BlockArtist(t.Context(), Artist{Artist: seed}))
 	names := func(h Home) {
 		for _, shelf := range h.Shelves {
 			if shelf.Seed != nil {
@@ -714,7 +714,7 @@ func TestNothingSuggestedIsStoredWhileThatIsOffOrDeleted(t *testing.T) {
 	}
 
 	s.Step("hiding an artist is a setting, so it is kept even then")
-	require.NoError(s, l.svc.Hide(ctx, Artist{Artist: "artist 7"}))
+	require.NoError(s, l.svc.BlockArtist(ctx, Artist{Artist: "artist 7"}))
 	assert.Zero(s, stored())
 
 	s.Step("back on it is stored, and deleting the history deletes it and what is remembered of it")
@@ -728,7 +728,7 @@ func TestNothingSuggestedIsStoredWhileThatIsOffOrDeleted(t *testing.T) {
 	require.NoError(s, err)
 	assert.Empty(s, h.Shelves)
 	assert.NotContains(s, l.home(), ShelfForgotten)
-	hidden, err := l.svc.Hidden(ctx)
+	hidden, err := l.svc.BlockedArtists(ctx)
 	require.NoError(s, err)
 	assert.Len(s, hidden, 1)
 }
@@ -863,7 +863,7 @@ func TestTheDaemonPreparesInTheBackgroundAndSaysSo(t *testing.T) {
 
 	s.Step("a choice shows in the next answer")
 	gone := artistsOn(h.Shelves[0])[0]
-	require.NoError(s, l.svc.Hide(ctx, Artist{Artist: gone}))
+	require.NoError(s, l.svc.BlockArtist(ctx, Artist{Artist: gone}))
 	h, err = l.svc.Home(ctx)
 	require.NoError(s, err)
 	for _, shelf := range h.Shelves {
@@ -917,7 +917,7 @@ func TestAChoiceDoesntWaitForABuild(t *testing.T) {
 	l.svc.building.Lock()
 	defer l.svc.building.Unlock()
 	done := make(chan error, 1)
-	go func() { done <- l.svc.Hide(t.Context(), Artist{Artist: gone}) }()
+	go func() { done <- l.svc.BlockArtist(t.Context(), Artist{Artist: gone}) }()
 	select {
 	case err := <-done:
 		require.NoError(t, err)

@@ -221,7 +221,8 @@ func (p *Player) load(ctx context.Context, start float64, play, reload bool) err
 	picked := it.UID == p.picked || start > 0
 	wait := p.passWait
 	p.picked, p.passWait = 0, 0
-	if p.queue.skip != nil && p.queue.skip(it) {
+	blocked := p.queue.blocked != nil && p.queue.blocked(it) && it.UID != p.chosen && start == 0
+	if blocked || p.queue.skip != nil && p.queue.skip(it) {
 		if !p.queue.Advance() {
 			return errNoneCanPlay
 		}

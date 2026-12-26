@@ -37,6 +37,7 @@ ItemMenu {
             "skipped": []
         })
     readonly property bool allFavorite: favorable.ok.length > 0 && favorable.ok.every(t => CatalogService.withMarks(t).favorite)
+    readonly property bool allBlocked: looksUp && tracks.length > 0 && tracks.every(t => BlockService.songBlocked(t))
     readonly property string removeBlocker: looksUp && playlistId !== "" ? PlayerService.whyNot("playlistRemove", PlayerService.playlist(playlistId)) : ""
     readonly property bool stopsHere: looksUp && queueIndexes.length === 1 && (PlayerService.sleepMode === "afterEntry" && PlayerService.queue[queueIndexes[0]]?.qid === PlayerService.sleepEntry || PlayerService.sleepMode === "endOfTrack" && queueIndexes[0] === PlayerService.queueIndex)
     linkedArtists: (first?.artists ?? []).filter(a => a.id !== "")
@@ -153,7 +154,13 @@ ItemMenu {
                 "description": keepState.kept > 0 ? "" : heldText()
             });
         case "hide":
-            return preview || tracks.length > 0 && tracks.every(t => OnlineCatalogService.hideable(t)) ? entry : null;
+            if (!preview && (tracks.length === 0 || !tracks.every(Transfer.hasId)))
+                return null;
+            if (allBlocked)
+                entry.text = I18n.tr("Unblock", "menu action that takes a block back");
+            else if (tracks.length > 1)
+                entry.text = I18n.tr("Block songs", "track menu action for several selected songs");
+            return entry;
         case "removeFromPlaylist":
             if (playlistId === "" && !preview)
                 return null;
@@ -226,6 +233,19 @@ ItemMenu {
             ], about) : source.concat(about)];
     }
 
+    // Undo gives back the hearts blocking took
+    function block(songs) {
+        const hearted = songs.filter(t => CatalogService.withMarks(t).favorite);
+        songs.forEach(t => {
+            SuggestionService.rejected(t, shelfId);
+            BlockService.blockSong(t);
+        });
+        Router.offerUndo(I18n.tr("Blocked", "toast after a song is blocked"), () => {
+            songs.forEach(t => BlockService.unblockSong(t));
+            hearted.forEach(t => PlayerService.setFavorite("track", t, true));
+        });
+    }
+
     function run(id, anchor) {
         if (preview)
             return;
@@ -276,11 +296,10 @@ ItemMenu {
             CacheService.keepTracks(keepable, !allKept);
             break;
         case "hide":
-            tracks.forEach(t => {
-                SuggestionService.rejected(t, shelfId);
-                OnlineCatalogService.hideTrack(t);
-            });
-            DaemonBridge.notice(I18n.tr("Hidden", "toast after an online song is hidden"));
+            if (allBlocked)
+                tracks.forEach(t => BlockService.unblockSong(t));
+            else
+                block(tracks.filter(t => !BlockService.songBlocked(t)));
             break;
         case "removeFromPlaylist":
             Router.removeFromPlaylist(playlistId, playlistIndexes, tracks);

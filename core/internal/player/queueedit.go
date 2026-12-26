@@ -166,7 +166,7 @@ func (p *Player) Jump(ctx context.Context, index int) error {
 		if err := p.queue.Jump(index); err != nil {
 			return err
 		}
-		p.pick()
+		p.choose()
 		p.turn, p.restoredUID = turnPick, 0
 		err := p.loadCurrent(ctx, 0, true)
 		if errors.Is(err, errNoneCanPlay) {

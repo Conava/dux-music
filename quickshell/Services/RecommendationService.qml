@@ -4,9 +4,8 @@ import QtQuick
 import Quickshell
 import qs.Common
 import "Recommend.js" as Recommend
-import "Suggestions.js" as Suggestions
 
-// The app's own suggestions for Home, prepared by the daemon, and the artists the user wants less of or none of.
+// The app's own suggestions for Home, prepared by the daemon, and the artists the user wants less of.
 Singleton {
     id: root
 
@@ -17,9 +16,6 @@ Singleton {
     // an answer that never gets complete must not hold the room of its shelves for good
     readonly property int waitMax: 10000
     property string timeOfDayTitle: _partOfDay()
-    // [{library, artistId, artist}]
-    property var hidden: []
-    readonly property var _hides: Recommend.hiddenIndex(hidden)
     // Home shows one of these shelves; without it nothing is asked for
     property bool active: false
     property real _asked: 0
@@ -98,53 +94,21 @@ Singleton {
         return Recommend.shelfOf(shelves, id);
     }
 
-    function hidesArtist(artist) {
-        return Recommend.hides(_hides, artist);
-    }
-
-    function hides(kind, item) {
-        return hidesArtist(Suggestions.artistOf(kind, item));
-    }
-
     // artist: {library, artistId, artist} of Suggestions.artistOf
     function less(artist) {
         _change("recs.less", artist);
     }
 
-    // gone from the shelves at once; the daemon's list replaces this one
-    function hide(artist) {
-        hidden = hidden.concat([artist]);
-        _change("recs.hide", artist);
-    }
-
-    function unhide(artist) {
-        hidden = _without(artist);
-        _change("recs.unhide", artist);
-    }
-
-    function _without(artist) {
-        return hidden.filter(a => !Recommend.hides(Recommend.hiddenIndex([a]), artist));
-    }
-
-    // takes the last less or hide of this artist back
+    // takes the last less or block of this artist back
     function undo(artist) {
-        hidden = _without(artist);
         _change("recs.undo", artist);
     }
 
     function _change(method, artist) {
-        DaemonBridge.request(method, artist, I18n.tr("Couldn't save the choice", "toast when suggesting less of an artist or hiding one fails"), () => root._loadHidden(), () => root._loadHidden());
-    }
-
-    function _loadHidden() {
-        DaemonBridge.call("recs.hidden", null, reply => {
-            if (Array.isArray(reply))
-                root.hidden = reply;
-        }, undefined, true);
+        DaemonBridge.request(method, artist, I18n.tr("Couldn't save the choice", "toast when suggesting less of an artist or hiding one fails"));
     }
 
     function _start() {
-        _loadHidden();
         if (active || loaded)
             refresh();
     }
@@ -157,7 +121,6 @@ Singleton {
 
     Component.onCompleted: {
         DaemonBridge.subscribeTopic("recs", () => {
-            root._loadHidden();
             if (root.active)
                 root.refresh();
             else

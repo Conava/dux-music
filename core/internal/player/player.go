@@ -142,6 +142,9 @@ type FailureTeller interface {
 }
 
 type Config struct {
+	// Blocked, when set, says which entries never come up by themselves. It
+	// must not block; BlocksChanged tells when it answers differently.
+	Blocked   func(Item) bool
 	Binary    string
 	Socket    string
 	ExtraArgs []string
@@ -468,6 +471,8 @@ type Player struct {
 	// dueNext is the next entry that was named as due.
 	dueNext uint64
 	ahead   dueLookup
+	// chosen is the item the user asked for, which plays also while blocked.
+	chosen uint64
 	// picked is the item the next load is for if the user chose it; toldHeld
 	// are the libraries whose hold was reported.
 	picked   uint64
@@ -535,11 +540,13 @@ func New(cfg Config) *Player {
 	if cfg.Options == (Options{}) {
 		cfg.Options = DefaultOptions()
 	}
+	queue := newQueue(cfg.Resolver)
+	queue.blocked = cfg.Blocked
 	return &Player{
 		cfg:         cfg,
 		ops:         make(chan func()),
 		done:        make(chan struct{}),
-		queue:       newQueue(cfg.Resolver),
+		queue:       queue,
 		volume:      -1,
 		pendingSeek: -1,
 		sentSeek:    -1,

@@ -226,6 +226,30 @@ func (p *Player) RemoteUpdate(ctx context.Context, uid uint64, pos float64, paus
 // current track is reached again, so the queue wraps: current track to the
 // end, then the start up to the entry.
 func (p *Player) remoteQueue() (items []Item, index int, final bool) {
+	items, index, final = p.cutAtStop()
+	return p.unblocked(items, index, final)
+}
+
+// unblocked leaves out what a receiver must not move on to by itself.
+func (p *Player) unblocked(items []Item, index int, final bool) ([]Item, int, bool) {
+	if p.queue.blocked == nil {
+		return items, index, final
+	}
+	out, at := make([]Item, 0, len(items)), index
+	for i, it := range items {
+		switch {
+		case i == index:
+			at = len(out)
+		case p.queue.blocked(it):
+			continue
+		}
+		out = append(out, it)
+	}
+	return out, at, final
+}
+
+// cutAtStop is the queue up to where a stop rule ends it.
+func (p *Player) cutAtStop() (items []Item, index int, final bool) {
 	items, index = p.queue.Items(), p.queue.Index()
 	var stop uint64
 	switch p.sleep.Mode {

@@ -1,0 +1,199 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/duxlabs-dev/dux-go/log"
+	"github.com/spf13/cobra"
+
+	"github.com/Conava/dux-music/core/internal/history"
+	"github.com/Conava/dux-music/core/internal/ipc"
+	"github.com/Conava/dux-music/core/internal/pendingmarks"
+	"github.com/Conava/dux-music/core/internal/player"
+	"github.com/Conava/dux-music/core/internal/recommend"
+	"github.com/Conava/dux-music/core/internal/source"
+)
+
+func init() {
+	addFeature(feature{
+		register: func(r *ipc.Registry, d *daemon) {
+			recommend.RegisterBlocks(r, recommender.Load, blocking{func() ipc.Deps { return d.Deps }})
+		},
+		start: func(d *daemon) error {
+			startBlocking(&d.Deps)
+			return nil
+		},
+	})
+	rootCmd.AddCommand(blockCmd(), unblockCmd())
+}
+
+// startBlocking ties the blocks to hearts and pending changes. It runs before
+// the first flush of those.
+func startBlocking(deps *ipc.Deps) {
+	deps.Hearted = func(ctx context.Context, ref source.Ref) {
+		unblockHearted(context.WithoutCancel(ctx), *deps, ref)
+	}
+	if deps.Marks != nil {
+		deps.Marks.GaveUp = func(c pendingmarks.Change) { dislikeGivenUp(*deps, c) }
+	}
+}
+
+// blockedEntry is what the queue passes over: blocked songs, and what
+// auto-continue added before its artist was blocked.
+func blockedEntry(it player.Item) bool {
+	s := recommender.Load()
+	return s != nil && (s.SongBlocked(it.Track.Ref()) || it.Auto && s.ArtistBlocked(it.Track))
+}
+
+// blocking is what a change of the blocks does to the rest of the daemon.
+type blocking struct{ deps func() ipc.Deps }
+
+func (b blocking) Dislikes(ref source.Ref) bool { return ipc.Dislikes(b.deps(), ref.Library) }
+
+func (b blocking) Blocked(ctx context.Context, s history.BlockedSong, favorite bool) {
+	deps := b.deps()
+	ref := source.Ref{Library: s.Library, ID: s.ID}
+	if err := ipc.Unfavorite(ctx, deps, ref, favorite); err != nil {
+		log.Warnf("block: take the heart away: %v", err)
+	}
+	if s.Disliked {
+		ipc.QueueDislike(deps, s.Library, s.ID, true)
+	}
+}
+
+func (b blocking) Unblocked(_ context.Context, s history.BlockedSong) {
+	if deps := b.deps(); s.Disliked && ipc.Dislikes(deps, s.Library) {
+		ipc.QueueDislike(deps, s.Library, s.ID, false)
+	}
+}
+
+func (b blocking) Changed(ctx context.Context, added source.Ref) {
+	if err := b.deps().Player.BlocksChanged(ctx, added); err != nil {
+		log.Warnf("block: playback: %v", err)
+	}
+}
+
+// unblockHearted lifts the block of a song the user hearted. The heart takes
+// the place of the dislike in the account.
+func unblockHearted(ctx context.Context, deps ipc.Deps, ref source.Ref) {
+	s := recommender.Load()
+	if s == nil || !s.SongBlocked(ref) {
+		return
+	}
+	if err := s.UnblockSong(ctx, ref); err != nil {
+		log.Warnf("unblock a hearted song: %v", err)
+		return
+	}
+	ipc.HeartOverDislike(deps, ref.Library, ref.ID)
+	blocking{func() ipc.Deps { return deps }}.Changed(ctx, source.Ref{})
+}
+
+// dislikeGivenUp says so once, and keeps unblocking from taking back what was
+// never set.
+func dislikeGivenUp(deps ipc.Deps, c pendingmarks.Change) {
+	if c.Dislike == nil {
+		return
+	}
+	if s := recommender.Load(); s != nil && *c.Dislike {
+		if err := s.ForgetDislike(deps.Ctx, source.Ref{Library: c.Library, ID: c.ID}); err != nil {
+			log.Warnf("forget a dislike: %v", err)
+		}
+	}
+	deps.Bus.Publish(recommend.TopicBlocked, map[string]any{"type": "dislikeFailed", "library": c.Library, "disliked": *c.Dislike})
+}
+
+// forgetDislikes is for a library that changed accounts.
+func forgetDislikes(ctx context.Context, library string) {
+	if s := recommender.Load(); s != nil {
+		if err := s.ForgetDislikes(ctx, library); err != nil {
+			log.Warnf("forget the old account's dislikes: %v", err)
+		}
+	}
+}
+
+func blockCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "block",
+		Short: "Block the playing song: it never comes up by itself again",
+		Args:  cobra.NoArgs,
+		RunE: func(*cobra.Command, []string) error {
+			var st player.Status
+			if err := call(true, "player.status", nil, &st); err != nil {
+				return err
+			}
+			t := st.Track
+			if t == nil {
+				return errors.New("nothing is playing")
+			}
+			params := map[string]any{"library": t.Library, "id": t.ID, "title": t.Title, "artist": t.Artist, "favorite": t.Favorite}
+			return report("blocked.addSong", params, "Blocked %s\n", t.Title)
+		},
+	}
+	cmd.AddCommand(artistCmd("Keep an artist out of suggestions, autoplay and library shuffles", "blocked.addArtist", "Blocked %s\n"))
+	cmd.AddCommand(&cobra.Command{
+		Use:   "list",
+		Short: "List the blocked songs and artists",
+		Args:  cobra.NoArgs,
+		RunE: func(*cobra.Command, []string) error {
+			var list recommend.Blocks
+			if err := call(true, "blocked.list", nil, &list); err != nil {
+				return err
+			}
+			if jsonOutput {
+				return printJSON(list)
+			}
+			for _, s := range list.Songs {
+				fmt.Printf("song\t%s\t%s\t%s\t%s\n", s.Library, s.ID, s.Artist, s.Title)
+			}
+			for _, a := range list.Artists {
+				fmt.Printf("artist\t%s\n", a.Artist.Artist)
+			}
+			return nil
+		},
+	})
+	return cmd
+}
+
+func unblockCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "unblock",
+		Short: "Unblock a song or an artist",
+		Args:  cobra.NoArgs,
+		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
+	}
+	cmd.AddCommand(&cobra.Command{
+		Use:   "song <library> <id>",
+		Short: "Unblock a song, by the library and id that block list shows",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(_ *cobra.Command, args []string) error {
+			return report("blocked.removeSong", map[string]any{"library": args[0], "id": args[1]}, "Unblocked %s\n", args[1])
+		},
+	}, artistCmd("Unblock an artist", "blocked.removeArtist", "Unblocked %s\n"))
+	return cmd
+}
+
+func artistCmd(short, method, done string) *cobra.Command {
+	return &cobra.Command{
+		Use:   "artist <name>",
+		Short: short,
+		Args:  cobra.MinimumNArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			name := strings.Join(args, " ")
+			return report(method, map[string]any{"artist": name}, done, name)
+		},
+	}
+}
+
+// report calls a method and says what was done.
+func report(method string, params map[string]any, done, of string) error {
+	if err := call(true, method, params, nil); err != nil {
+		return err
+	}
+	if !jsonOutput {
+		fmt.Printf(done, of)
+	}
+	return nil
+}

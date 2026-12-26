@@ -43,6 +43,11 @@ func init() {
 				Publish: d.Bus.Publish,
 			})
 			recommender.Store(svc)
+			// The queue and library shuffles ask from memory.
+			if err := svc.Load(d.Ctx); err != nil {
+				log.Warnf("recommendations: blocks: %v", err)
+			}
+			d.Libraries.SetBlocked(func(t source.Track) bool { return svc.SongBlocked(t.Ref()) || svc.ArtistBlocked(t) })
 			ctx, cancel := context.WithCancel(d.Ctx)
 			done := make(chan struct{})
 			go func() {
@@ -311,15 +316,13 @@ func autoplayTaste(ctx context.Context) recommend.Autoplay {
 func suggestionsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "suggestions",
-		Short: "Suggest an artist less, or hide them from suggestions and autoplay",
+		Short: "Suggest an artist less",
 		Args:  cobra.NoArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	for _, c := range []struct{ use, short, method, done string }{
 		{"less", "Suggest an artist less for half a year", "recs.less", "Suggesting %s less\n"},
-		{"hide", "Never suggest an artist or pick them in autoplay", "recs.hide", "Hid %s\n"},
-		{"unhide", "Suggest a hidden artist again", "recs.unhide", "Showing %s again\n"},
-		{"undo", "Take the last less or hide of an artist back", "recs.undo", "Took back the last choice about %s\n"},
+		{"undo", "Take the last less or block of an artist back", "recs.undo", "Took back the last choice about %s\n"},
 	} {
 		cmd.AddCommand(&cobra.Command{
 			Use:   c.use + " <artist>",
@@ -337,23 +340,5 @@ func suggestionsCmd() *cobra.Command {
 			},
 		})
 	}
-	cmd.AddCommand(&cobra.Command{
-		Use:   "hidden",
-		Short: "List the hidden artists",
-		Args:  cobra.NoArgs,
-		RunE: func(*cobra.Command, []string) error {
-			var hidden []recommend.HiddenArtist
-			if err := call(true, "recs.hidden", nil, &hidden); err != nil {
-				return err
-			}
-			if jsonOutput {
-				return printJSON(hidden)
-			}
-			for _, a := range hidden {
-				fmt.Println(a.Artist.Artist)
-			}
-			return nil
-		},
-	})
 	return cmd
 }

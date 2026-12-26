@@ -29,7 +29,7 @@ var (
 	ErrUnreachable = errors.New("server unreachable")
 )
 
-// Change is the latest favorite and rating of one item; nil fields are
+// Change is the latest favorite, rating and dislike of one item; nil fields are
 // unchanged.
 type Change struct {
 	Library  string `json:"library"`
@@ -37,7 +37,9 @@ type Change struct {
 	ID       string `json:"id"`
 	Favorite *bool  `json:"favorite,omitempty"`
 	Rating   *int   `json:"rating,omitempty"`
-	Tries    int    `json:"tries,omitempty"`
+	// Dislike sets or takes back the account's dislike of a blocked song.
+	Dislike *bool `json:"dislike,omitempty"`
+	Tries   int   `json:"tries,omitempty"`
 	// seq tells a change made while a flush sent the older one.
 	seq uint64
 }
@@ -53,6 +55,11 @@ type Queue struct {
 	seq   uint64
 	// busy holds one token while a flush runs.
 	busy chan struct{}
+	// sending is the change on its way out.
+	sending key
+	// GaveUp, when set, is told a change dropped after too many refusals. Set
+	// it before the first Flush.
+	GaveUp func(Change)
 }
 
 // Open loads the queue; a file it can't read is set aside, not overwritten.
@@ -98,8 +105,8 @@ func (q *Queue) Has(library, kind, id string) bool {
 	return ok
 }
 
-// Add merges a change into the item's pending one: the latest favorite and
-// the latest rating win.
+// Add merges a change into the item's pending one: the latest favorite, rating
+// and dislike win, and a heart and a dislike exclude each other.
 func (q *Queue) Add(c Change) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -112,6 +119,15 @@ func (q *Queue) Add(c Change) error {
 	}
 	if c.Favorite != nil {
 		cur.Favorite = c.Favorite
+		if *c.Favorite {
+			cur.Dislike = nil
+		}
+	}
+	if c.Dislike != nil {
+		cur.Dislike = c.Dislike
+		if *c.Dislike && cur.Favorite != nil && *cur.Favorite {
+			cur.Favorite = new(false)
+		}
 	}
 	if c.Rating != nil {
 		cur.Rating = c.Rating
@@ -121,6 +137,26 @@ func (q *Queue) Add(c Change) error {
 	q.items[c.key()] = cur
 	q.saveLocked()
 	return nil
+}
+
+// CancelDislike forgets a dislike that hasn't gone out. It is false when none
+// waits or one is being sent, which only a later change can take back.
+func (q *Queue) CancelDislike(library, id string) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	k := key{library, "track", id}
+	cur, ok := q.items[k]
+	if !ok || cur.Dislike == nil || !*cur.Dislike || q.sending == k {
+		return false
+	}
+	cur.Dislike = nil
+	if cur.Favorite == nil && cur.Rating == nil {
+		delete(q.items, k)
+	} else {
+		q.items[k] = cur
+	}
+	q.saveLocked()
+	return true
 }
 
 // DropLibrary forgets a library's changes: they belong to an account it no
@@ -173,13 +209,19 @@ func (q *Queue) Flush(ctx context.Context, online func() map[string]bool, send f
 			continue
 		}
 		q.mu.Lock()
-		_, waiting := q.items[c.key()]
+		// As it is now: a dislike may have been cancelled meanwhile.
+		c, waiting := q.items[c.key()]
+		if waiting {
+			q.sending = c.key()
+		}
 		q.mu.Unlock()
 		if !waiting {
 			continue
 		}
 		err := send(ctx, c)
+		var dropped bool
 		q.mu.Lock()
+		q.sending = key{}
 		cur, ok := q.items[c.key()]
 		switch {
 		case !ok || cur.seq != c.seq:
@@ -190,11 +232,15 @@ func (q *Queue) Flush(ctx context.Context, online func() map[string]bool, send f
 		case cur.Tries+1 >= maxTries:
 			log.Warnf("drop the %s change of %s %s after %d tries: %v", c.Kind, c.Library, c.ID, maxTries, err)
 			delete(q.items, c.key())
+			dropped = true
 		default:
 			cur.Tries++
 			q.items[c.key()] = cur
 		}
 		q.mu.Unlock()
+		if dropped && q.GaveUp != nil {
+			q.GaveUp(c)
+		}
 		if err != nil {
 			failed[c.Library] = true
 			log.Infof("send the %s change of %s %s: %v", c.Kind, c.Library, c.ID, err)

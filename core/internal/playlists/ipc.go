@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/Conava/dux-music/core/internal/ipc"
+	"github.com/Conava/dux-music/core/internal/player"
 )
 
 // Register adds the localPlaylists methods (server playlists stay in the
@@ -106,6 +107,10 @@ func handle(ctx context.Context, w *ipc.ConnWriter, req ipc.Request, svc *Servic
 		if err != nil {
 			w.RespondError(req.ID, err.Error())
 			return
+		}
+		// Without an index the list plays from the top, past a blocked track.
+		if _, named := p["index"]; !named {
+			index = player.FromTop
 		}
 		shuffle, _ := ipc.Bool(p, "shuffle")
 		shelf, err := ipc.OriginShelf(p)

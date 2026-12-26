@@ -46,7 +46,7 @@ func RegisterPlayer(r *Registry, d *Deps) {
 	})
 	r.Group("player", func(ctx context.Context, w *ConnWriter, req Request) { handlePlayer(ctx, w, req, *d) },
 		MethodSpec{Name: "player.status", Desc: "Playback state, position, volume, modes and current track", Read: true},
-		MethodSpec{Name: "player.play", Desc: "Replace the queue and play; with nothing given, resume. Files in paths whose tags can't be read are left out; the reply's skipped counts them", Params: []ParamSpec{Opt("tracks", tracksDesc), Opt("paths", pathsDesc), Opt("album", albumDesc), Opt("playlist", "library:playlistId, a server playlist"), Opt("library", listDesc), Opt("sort", "with library"), Opt("artist", "with library"), Opt("favorites", "true: every favorite track"), Opt("index", "queue index (with library or favorites: list row) to start at"), Opt("shuffle", "true: shuffle these tracks; otherwise they play in order with shuffle off"), Opt("origin", "{kind,library,id,name,albums,shelf}: what the UI is playing (playlist, favorites, …); albums true when it is a list of albums, which shuffle orders by album; shelf the id of the shelf or page it was started from")}},
+		MethodSpec{Name: "player.play", Desc: "Replace the queue and play; with nothing given, resume. Files in paths whose tags can't be read are left out; the reply's skipped counts them", Params: []ParamSpec{Opt("tracks", tracksDesc), Opt("paths", pathsDesc), Opt("album", albumDesc), Opt("playlist", "library:playlistId, a server playlist"), Opt("library", listDesc), Opt("sort", "with library"), Opt("artist", "with library"), Opt("favorites", "true: every favorite track"), Opt("index", "queue index (with library or favorites: list row) to start at; that track plays also while blocked, without it the list starts at its first unblocked one"), Opt("shuffle", "true: shuffle these tracks; otherwise they play in order with shuffle off"), Opt("origin", "{kind,library,id,name,albums,shelf}: what the UI is playing (playlist, favorites, …); albums true when it is a list of albums, which shuffle orders by album; shelf the id of the shelf or page it was started from")}},
 		MethodSpec{Name: "player.resume", Desc: "Play the saved queue from the saved position"},
 		MethodSpec{Name: "player.shuffleFrom", Desc: "Replace the queue with shuffled tracks and play", Params: []ParamSpec{Req("from", "tracks|favorites|library|playlist"), Opt("name", "library or playlist name (or id)"), Opt("play", "false: fill the queue and stay paused"), Opt("stage", "true: fill the queue and load nothing until Play"), Opt("albums", "true: shuffle the order of the albums and keep each album in track order"), Opt("origin", "{kind,shelf}: only the shelf is taken, the id of the shelf or page it was started from")}},
 		MethodSpec{Name: "player.shuffle", Desc: "Shuffle the queue, or restore its order", Params: []ParamSpec{Req("on", "true|false")}},
@@ -278,8 +278,14 @@ func handlePlayer(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 		if index, err = Int(p, "index", 0); err != nil {
 			break
 		}
+		// An index names the track the user chose; without one the list plays
+		// from the top, past a blocked track.
+		_, named := p["index"]
 		if refs, ok, rerr := refsOnly(p); rerr != nil || ok {
 			if err = rerr; err == nil {
+				if !named {
+					index = player.FromTop
+				}
 				err = playRefs(ctx, p, deps, refs, index)
 			}
 			break
@@ -300,7 +306,11 @@ func handlePlayer(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 			err = pl.PlayShuffled(ctx, tracks, origin, player.StartPlaying)
 			break
 		}
-		err = pl.Play(ctx, tracks, index-skip, origin)
+		start := index - skip
+		if !named {
+			start = player.FromTop
+		}
+		err = pl.Play(ctx, tracks, start, origin)
 	case "player.resume":
 		err = pl.Resume(ctx)
 	case "player.shuffleFrom":

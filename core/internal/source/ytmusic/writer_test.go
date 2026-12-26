@@ -454,6 +454,17 @@ func TestWriterSetFavoriteHitsTheRightEndpoint(t *testing.T) {
 		})
 	}
 
+	t.Run("a dislike is set and taken back", func(t *testing.T) {
+		f := &fakeYT{}
+		w := newTestWriter(t, f)
+		require.NoError(t, w.SetDislike(ctx, "vid1", true))
+		require.NoError(t, w.SetDislike(ctx, "vid1", false))
+		got := f.writes()
+		require.Len(t, got, 2)
+		assert.Equal(t, []string{"like/dislike", "like/removelike"}, []string{got[0].endpoint, got[1].endpoint})
+		assert.Equal(t, "vid1", got[0].body["target"].(map[string]any)["videoId"])
+		assert.Error(t, w.SetDislike(ctx, "", true))
+	})
 	t.Run("a refused like is an error", func(t *testing.T) {
 		f := &fakeYT{reply: map[string]string{"like/like": `"status":"STATUS_FAILED"`}}
 		w := newTestWriter(t, f)

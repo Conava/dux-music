@@ -362,7 +362,8 @@ Singleton {
 
     // Queue
 
-    // Plays `list` (tracks or refs) from `index`. context: what it was started from, {type, id?} with type
+    // Plays `list` (tracks or refs) from the row `index` the user chose; without one from the top, which the daemon
+    // starts past a blocked track. context: what it was started from, {type, id?} with type
     // album | playlist | favorites | library | genre | view | artist | tracks | history | search; it labels
     // "Continue listening". A whole album or playlist goes by id; any other list goes whole as refs, and the
     // daemon starts once the entry and the next few resolve.
@@ -372,18 +373,20 @@ Singleton {
         const ctx = context ?? {
             "type": "tracks"
         };
-        const at = Math.max(0, Math.min(index ?? 0, list.length - 1));
+        const chosen = index !== undefined;
+        const at = chosen ? Math.max(0, Math.min(index, list.length - 1)) : Math.max(0, list.findIndex(t => !BlockService.songBlocked(t)));
+        const row = chosen ? at : undefined;
         if (ctx.type === "album" && list.length === (CatalogService.album(ctx.id)?.trackCount ?? -1)) {
-            playAlbum(ctx.id, false, at, CatalogService.track(list[at]), ctx.shelf);
+            playAlbum(ctx.id, false, row, CatalogService.track(list[at]), ctx.shelf);
             return;
         }
         const p = ctx.type === "playlist" ? PlaylistService.playlist(ctx.id) : null;
         // only the playlist in its own order (a sorted or searched view plays as shown)
         if (p?.loaded && list.length === p.items.length && list.every((t, i) => t.position === undefined || t.position === i)) {
             if (p.kind === "local")
-                _playLocalPlaylist(p, at, false, CatalogService.track(list[at]), ctx.shelf);
+                _playLocalPlaylist(p, row, false, CatalogService.track(list[at]), ctx.shelf);
             else
-                _playServerPlaylist(p, at, CatalogService.track(list[at]), ctx.shelf);
+                _playServerPlaylist(p, row, CatalogService.track(list[at]), ctx.shelf);
             return;
         }
         const w = _refsAround(list, at);
@@ -395,7 +398,7 @@ Singleton {
             "method": "player.play",
             "params": {
                 "tracks": w.refs,
-                "index": w.index,
+                "index": chosen ? w.index : undefined,
                 "origin": _originOf(ctx)
             }
         });
@@ -550,7 +553,7 @@ Singleton {
             "params": shelfParams({
                 "shuffle": shuffleFirst === true,
                 "album": albumId,
-                "index": index ?? 0
+                "index": index
             }, context)
         });
     }
@@ -619,12 +622,12 @@ Singleton {
         }
         const plan = view ? PlaylistService.viewPlan(tracks, view) : {
             "tracks": tracks,
-            "at": Catalog.nearestWithId(tracks, startAt ?? 0, startId)
+            "at": startAt === undefined ? undefined : Catalog.nearestWithId(tracks, startAt, startId)
         };
         if (shuffleFirst)
             shuffleTracks(plan.tracks, ctx, true);
         else
-            playTracks(plan.tracks, plan.at, ctx);
+            playTracks(plan.tracks, view && view.position === undefined ? undefined : plan.at, ctx);
         // nothing newer started: playTracks refused it
         _endPick(id, PickGate.isCurrent(_gate, id));
     }
@@ -644,7 +647,7 @@ Singleton {
             return;
         }
         if (p.kind === "local") {
-            _playLocalPlaylist(p, startAt ?? 0, false, null, shelf);
+            _playLocalPlaylist(p, startAt, false, null, shelf);
             return;
         }
         const ctx = {
