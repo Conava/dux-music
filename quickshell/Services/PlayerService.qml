@@ -1290,7 +1290,6 @@ Singleton {
     readonly property var artists: CatalogService.artists
     readonly property var tracks: CatalogService.tracks
     readonly property bool tracksLoading: CatalogService.tracksLoading
-    readonly property var genres: CatalogService.genres
     readonly property var cachedKeys: CatalogService.cachedKeys
     readonly property string searchQuery: CatalogService.searchQuery
     readonly property var searchResults: CatalogService.searchResults

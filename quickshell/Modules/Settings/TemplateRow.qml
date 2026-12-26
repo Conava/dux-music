@@ -12,7 +12,7 @@ SettingsRow {
     property bool nowPlaying: false
     property bool showPreview: true
 
-    readonly property var sample: PlayerService.current ?? CatalogService.visibleTracks()[0] ?? null
+    readonly property var sample: PlayerService.current ?? CatalogService.sampleTrack()
     readonly property var fieldNames: UiConfig.templateFieldNames.filter(f => nowPlaying || f !== "playingfrom")
     readonly property string preview: UiConfig.templateText(template, sample, nowPlaying)
 

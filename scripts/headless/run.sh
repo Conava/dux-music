@@ -644,9 +644,64 @@ cat >>"$W/tree/shell.qml" <<'Q'
         }
     }
 
+    // for large.sh: the longest the interface thread stayed busy, and when a track list being loaded showed. A timer, as
+    // a blocked thread presents no frame to count. Until begin() it times the load the window starts by itself.
+    Timer {
+        id: loadProbe
+        property real started: 0
+        property real last: 0
+        property real longest: 0
+        property int over50: 0
+        property int expected: 0
+        property int rested: 0
+        property real firstMs: -1
+        property real allMs: -1
+        interval: 4
+        repeat: true
+        // from the start only for a scenario that asks, as the ticks would weigh on the others' frames
+        running: Quickshell.env("HEADLESS_LOADPROBE") === "1"
+        function begin(count) {
+            started = last = Date.now();
+            longest = 0;
+            over50 = 0;
+            expected = count;
+            rested = 0;
+            firstMs = allMs = -1;
+            restart();
+        }
+        onTriggered: {
+            const now = Date.now();
+            if (started === 0) {
+                if (!CatalogService.tracksLoading)
+                    return;
+                started = last = now;
+            }
+            longest = Math.max(longest, now - last);
+            if (now - last > 50)
+                over50++;
+            last = now;
+            const count = CatalogService.tracks.length;
+            // more than the Test library holds
+            if (firstMs < 0 && count > 100)
+                firstMs = now - started;
+            // a sort starts a turn after the load ends, so it has to be at rest for a few ticks
+            rested = count >= expected && !CatalogService.tracksLoading && !CatalogService.ordering ? rested + 1 : 0;
+            if (allMs < 0 && rested >= 5) {
+                allMs = now - started;
+            }
+        }
+    }
+
     IpcHandler {
         id: headlessTarget
         target: "headless"
+        function loadStart(count: int): void {
+            loadProbe.begin(count);
+        }
+        // "first all longest over50 count"; -1 for what hasn't happened yet
+        function loadState(): string {
+            return [loadProbe.firstMs, loadProbe.allMs, loadProbe.longest, loadProbe.over50, CatalogService.tracks.length].join(" ");
+        }
         // only the frames from the first to the last one where a moving part moved: the wait for the move to start is
         // input latency, and a stray repaint before or after it would otherwise count that idle time as a gap
         function framesStart(): void {
@@ -2802,7 +2857,7 @@ exec env -i LANG=C.UTF-8 USER="$USER" HOME="$W/home" PATH="$W/bin:$links/$$:/usr
     HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 NO_PROXY=0.0.0.0 ${FLATPAK_ID:+FLATPAK_ID="$FLATPAK_ID"} \
     XDG_DATA_DIRS="${XDG_DATA_DIRS:-/usr/share}" QT_QPA_PLATFORMTHEME=qtengine DMUSIC_WINRULES=off DMUSIC_CAST="$([ -n "${CAST:-}" ] && echo on || echo off)" DMUSIC_BACKEND="${DMUSIC_BACKEND:-}" \
     DMUSIC_DISABLE_HOT_RELOAD=1 HYPRLAND_NO_SD_NOTIFY=1 HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_CRASHREPORTER=1 \
-    W="$W" LIB="$here/lib.sh" HEADLESS_REPO="$repo" SCENARIO="$scenario" HEADLESS_NOLIB="$nolib" SERVER="${SERVER:-}" YTM="${YTM:-}" GAP_MAX="${GAP_MAX:-}" SEEN_MAX="${SEEN_MAX:-}" DELAY="${DELAY:-}" SETTLE="${SETTLE:-}" FEEL_LEGS="${FEEL_LEGS:-}" FEEL_SPEED="${FEEL_SPEED:-}" FEEL_COST="${FEEL_COST:-}" HEADLESS_PROFILE="${HEADLESS_PROFILE:-}" HEADLESS_SCALE="${HEADLESS_SCALE:-}" \
+    W="$W" LIB="$here/lib.sh" HEADLESS_REPO="$repo" SCENARIO="$scenario" HEADLESS_NOLIB="$nolib" SERVER="${SERVER:-}" YTM="${YTM:-}" GAP_MAX="${GAP_MAX:-}" SEEN_MAX="${SEEN_MAX:-}" DELAY="${DELAY:-}" SETTLE="${SETTLE:-}" FEEL_LEGS="${FEEL_LEGS:-}" FEEL_SPEED="${FEEL_SPEED:-}" FEEL_COST="${FEEL_COST:-}" HEADLESS_PROFILE="${HEADLESS_PROFILE:-}" HEADLESS_SCALE="${HEADLESS_SCALE:-}" HEADLESS_LOADPROBE="$(head -n 10 "$scenario" | grep -c '^# headless-loadprobe$')" \
     timeout -k 30 "${HEADLESS_TIMEOUT:-$limit}" dbus-run-session --config-file="$W/dbus.conf" -- bash "$here/session.sh"
 ) &
 session=$!

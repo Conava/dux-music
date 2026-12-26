@@ -65,7 +65,7 @@ func RegisterLibraries(r *Registry, d *Deps) {
 		MethodSpec{Name: "browse.artists", Desc: "Artists of a library", Params: []ParamSpec{Req("library", "")}, Read: true},
 		MethodSpec{Name: "browse.albums", Desc: "Albums of a library or one artist", Params: []ParamSpec{Req("library", ""), Opt("artist", "artist id")}, Read: true},
 		MethodSpec{Name: "browse.album", Desc: "An album with its tracks", Params: []ParamSpec{Req("library", ""), Req("id", "album id")}, Read: true},
-		MethodSpec{Name: "browse.tracks", Desc: "One page of all tracks of a library", Params: []ParamSpec{Req("library", ""), Opt("offset", "default 0"), Opt("limit", "1-500, default 500"), Opt("sort", "title|album|year|added; default album artist, album, track"), Opt("artist", "artist id: only this artist's tracks, album by album")}, Read: true},
+		MethodSpec{Name: "browse.tracks", Desc: "One page of all tracks of a library", Params: []ParamSpec{Req("library", ""), Opt("offset", "default 0"), Opt("limit", "1-1000, default 500"), Opt("sort", "title|album|year|added; default album artist, album, track"), Opt("artist", "artist id: only this artist's tracks, album by album")}, Read: true},
 		MethodSpec{Name: "browse.items", Desc: "Tracks, albums and artists of an indexed library by id, as its lists show them; what is gone is left out. moves is browse.albumMoves", Params: []ParamSpec{Req("library", ""), Opt("tracks", "track ids"), Opt("albums", "album ids"), Opt("artists", "artist ids")}, Read: true},
 		MethodSpec{Name: "browse.search", Desc: "Search one library", Params: []ParamSpec{Req("library", ""), Req("query", ""), Opt("limit", "per kind, default 20")}, Read: true},
 		MethodSpec{Name: "browse.details", Desc: "Everything known about a track or album: its fields plus file, format, tags, ReplayGain, cache", Params: []ParamSpec{Req("library", ""), Req("kind", "track|album"), Req("id", "track id or album id")}, Read: true},
@@ -972,11 +972,15 @@ func annotateStats(deps Deps, v any) {
 	}
 }
 
-const maxTrackPage = 500
+// A page of the whole list is defaultTrackPage rows unless asked for up to maxTrackPage.
+const (
+	defaultTrackPage = 500
+	maxTrackPage     = 1000
+)
 
 func trackPage(ctx context.Context, b source.Browser, p map[string]any) (source.TrackPage, error) {
 	offset, oerr := Int(p, "offset", 0)
-	limit, lerr := Int(p, "limit", maxTrackPage)
+	limit, lerr := Int(p, "limit", defaultTrackPage)
 	if err := errors.Join(oerr, lerr); err != nil {
 		return source.TrackPage{}, err
 	}

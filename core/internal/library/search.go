@@ -4,10 +4,13 @@ import (
 	"cmp"
 	"context"
 	"database/sql/driver"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -74,7 +77,11 @@ const (
 // within a field an exact match beats a prefix, a word start, then any
 // substring of the whole query. Words found apart rank last.
 func (q *searchQuery) rank(title, a, b string, year int) int {
-	title, a, b = fold(title), fold(a), fold(b)
+	return q.rankFolded(fold(title), fold(a), fold(b), year)
+}
+
+// rankFolded is rank for fields that went through fold already.
+func (q *searchQuery) rankFolded(title, a, b string, year int) int {
 	y := ""
 	if year > 0 {
 		y = strconv.Itoa(year)
@@ -120,22 +127,190 @@ func tier(field, q string) int {
 	return found
 }
 
+// A track is ranked from a row in memory: reading and folding every row of a large library for each key typed takes
+// too long. The rows are read on the first search and dropped after searchKeep without one.
+const searchKeep = 2 * time.Minute
+
+type searchRow struct {
+	id, title, artist, album string // title, artist and album folded
+	// order is the title as equal ranks sort it: ASCII letters lower-cased, as SQL's lower() does.
+	order string
+	year  int
+}
+
+type searchIndex struct {
+	mu      sync.Mutex
+	version int64
+	libs    map[string][]searchRow
+	drop    *time.Timer
+}
+
+// check returns the kept rows of the library, after dropping every row read before the last change to the tracks.
+func (x *searchIndex) check(version int64, libID string) ([]searchRow, bool) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if version != x.version {
+		x.version, x.libs = version, nil
+	}
+	if x.drop == nil {
+		x.drop = time.AfterFunc(searchKeep, x.release)
+	} else {
+		x.drop.Reset(searchKeep)
+	}
+	rows, ok := x.libs[libID]
+	return rows, ok
+}
+
+func (x *searchIndex) keep(version int64, libID string, rows []searchRow) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if version != x.version {
+		return
+	}
+	if x.libs == nil {
+		x.libs = map[string][]searchRow{}
+	}
+	x.libs[libID] = rows
+}
+
+func (x *searchIndex) release() {
+	x.mu.Lock()
+	x.libs = nil
+	x.mu.Unlock()
+	debug.FreeOSMemory()
+}
+
+func (x *searchIndex) close() {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	x.libs = nil
+	if x.drop != nil {
+		x.drop.Stop()
+	}
+}
+
+func (s *Store) searchRows(ctx context.Context, libID string) ([]searchRow, error) {
+	var version int64
+	if err := s.db.QueryRowContext(ctx, "SELECT v FROM search_version").Scan(&version); err != nil {
+		return nil, err
+	}
+	if kept, ok := s.index.check(version, libID); ok {
+		return kept, nil
+	}
+	rows, err := s.db.QueryContext(ctx, "SELECT id, title, artist, album, year FROM tracks WHERE library_id = ?", libID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	// An artist's or album's name is held once for all its tracks.
+	folded := map[string]string{}
+	once := func(name string) string {
+		f, ok := folded[name]
+		if !ok {
+			f = fold(name)
+			folded[name] = f
+		}
+		return f
+	}
+	out := []searchRow{}
+	for rows.Next() {
+		var r searchRow
+		var title, artist, album string
+		if err := rows.Scan(&r.id, &title, &artist, &album, &r.year); err != nil {
+			return nil, err
+		}
+		r.title, r.order, r.artist, r.album = fold(title), lowerASCII(title), once(artist), once(album)
+		// Mostly the same text, held once.
+		if r.order == r.title {
+			r.order = r.title
+		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	s.index.keep(version, libID, out)
+	return out, nil
+}
+
+func lowerASCII(s string) string {
+	for i := range len(s) {
+		if 'A' <= s[i] && s[i] <= 'Z' {
+			b := []byte(s)
+			for j := i; j < len(b); j++ {
+				if 'A' <= b[j] && b[j] <= 'Z' {
+					b[j] += 'a' - 'A'
+				}
+			}
+			return string(b)
+		}
+	}
+	return s
+}
+
+// bestTracks ranks every row and returns the ids of the best limit: by rank, then title, then id.
+func bestTracks(q *searchQuery, rows []searchRow, limit int) []string {
+	type hit struct {
+		rank      int
+		order, id string
+	}
+	before := func(a, b hit) int {
+		return cmp.Or(cmp.Compare(b.rank, a.rank), naturalCompare(a.order, b.order), strings.Compare(a.id, b.id))
+	}
+	var best []hit
+	for i := range rows {
+		r := &rows[i]
+		rank := q.rankFolded(r.title, r.artist, r.album, r.year)
+		if rank < 0 {
+			continue
+		}
+		h := hit{rank, r.order, r.id}
+		if len(best) >= limit && (limit <= 0 || before(h, best[limit-1]) >= 0) {
+			continue
+		}
+		at, _ := slices.BinarySearchFunc(best, h, before)
+		best = slices.Insert(best, at, h)
+		best = best[:min(len(best), limit)]
+	}
+	ids := make([]string, len(best))
+	for i, h := range best {
+		ids[i] = h.id
+	}
+	return ids
+}
+
+func (s *Store) searchTracks(ctx context.Context, libID string, q *searchQuery, limit int) ([]source.Track, error) {
+	rows, err := s.searchRows(ctx, libID)
+	if err != nil {
+		return nil, err
+	}
+	ids := bestTracks(q, rows, limit)
+	found, err := s.TracksByID(ctx, libID, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := []source.Track{}
+	for _, id := range ids {
+		if t, ok := found[id]; ok {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+
 // Search ranks every track, album and artist of a library against the
 // query and returns the best limit of each kind, with the usual order of
-// each kind among equals. It scans each kind once.
+// each kind among equals.
 func (s *Store) Search(ctx context.Context, libID, query string, limit int) (source.SearchResult, error) {
 	q := parsedQuery(query)
 	var res source.SearchResult
 	var err error
-	// The LIMIT -1 keeps SQLite from flattening the subquery, which would
-	// rank every row twice.
-	res.Tracks, err = s.queryTracks(ctx, `t.library_id = ?1 AND t.id IN (SELECT id FROM (SELECT id, title,
-		search_rank(?2, title, artist, album, year) AS r FROM tracks WHERE library_id = ?1 LIMIT -1)
-		WHERE r >= 0 ORDER BY r DESC, lower(title) COLLATE natural_order, id LIMIT ?3)
-		ORDER BY search_rank(?2, t.title, t.artist, t.album, t.year) DESC, lower(t.title) COLLATE natural_order, t.id`, libID, query, limit)
+	res.Tracks, err = s.searchTracks(ctx, libID, q, limit)
 	if err != nil {
 		return res, err
 	}
+	// The LIMIT -1 keeps SQLite from flattening the subquery, which would
+	// rank every row twice.
 	res.Albums, err = s.queryAlbums(ctx, libID, `AND al.id IN (SELECT id FROM (SELECT id, name, artist, year,
 		search_rank(?2, name, artist, '', year) AS r FROM albums WHERE library_id = ?1 LIMIT -1)
 		WHERE r >= 0 ORDER BY r DESC, artist COLLATE NOCASE, year, name COLLATE NOCASE, id LIMIT ?3)`,

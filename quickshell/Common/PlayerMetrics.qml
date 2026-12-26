@@ -262,6 +262,14 @@ Singleton {
     // the folder watcher reports changes every few seconds while files move
     readonly property int indexSettleDelay: 3000
     readonly property int trackPage: 500
+    // the pages of the whole list after the first
+    readonly property int trackPageNext: 1000
+    // a track list longer than this is sorted a slice at a time, sortSlice ms each, so the window keeps answering
+    readonly property int sortSlicedAbove: 20000
+    readonly property int sortSlice: 20
+    readonly property int sortStepItems: 1000
+    // the most rows a change may add or take for the list to animate it
+    readonly property int rowEditMax: 500
     // the daemon's bounds for a Played / Most played offline rule (10 MB to 100000 tracks), and the defaults
     readonly property real offlineRuleMinGB: 0.01
     readonly property int offlineRuleMaxTracks: 100000

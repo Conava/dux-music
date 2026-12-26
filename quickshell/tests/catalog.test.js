@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Catalog.js"), "utf8").replace(".pragma library", "");
-const C = new Function(source + "; return { library, otherServer, trackPositions, notHeld, sortBy, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, applyDiff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries };")();
+const C = new Function(source + "; return { library, otherServer, trackPositions, notHeld, sortBy, sortSteps, sortsAnew, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, applyDiff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries };")();
 
 // how a server is reached, for the library page
 {
@@ -740,4 +740,53 @@ assert.strictEqual(C.holdsWhole(null), false, "no copy is not whole");
 
     // "Listen again" is the user's own history, not a suggestion
     assert.deepStrictEqual([["listen-again", "Listen again"], ["FEmusic_listen_again", ""], ["UCabc", "Listen again"], ["quick-picks", "Quick picks"]].map(([id, title]) => C.ownHistoryFeed(id, title)), [true, true, true, false]);
+}
+
+// sortSteps: a long list sorted a few items at a time comes out as sorted at once; what changed while it ran (a mark, a
+// removed library) is moved into the finished order
+{
+    const title = t => t.title;
+    const list = [];
+    for (let i = 0; i < 3000; i++)
+        list.push({ "id": "i" + i, "library": i % 7 ? "a" : "b", "title": "Track " + (i * 941 % 613) + (i % 3 ? "" : " é") });
+    for (const [count, descending] of [[1, false], [7, false], [500, true], [100000, false]]) {
+        const step = C.sortSteps(list, title, title, descending);
+        let out = null;
+        for (let n = 0; !out; n++) {
+            assert(n < 1000000, "the sort ends");
+            out = step(count);
+        }
+        assert.deepStrictEqual(out, C.sortBy(list, title, title, descending), count + " a step");
+    }
+    for (const few of [[], list.slice(0, 1)]) {
+        const step = C.sortSteps(few, title, title, false);
+        let out = null;
+        while (!out)
+            out = step(1);
+        assert.deepStrictEqual(out, few);
+    }
+
+    const memo = {};
+    assert.strictEqual(C.sortsAnew(memo, list), true, "nothing kept yet");
+    const step = C.sortSteps(list, title, title, false);
+    step(1000);
+    const now = list.slice();
+    now[5] = Object.assign({}, now[5], { "favorite": true, "title": "Aaa" });
+    now.splice(40, 2);
+    let out = null;
+    while (!out)
+        out = step(1000);
+    memo.list = list;
+    memo.sorted = out;
+    assert.strictEqual(C.sortsAnew(memo, now), false, "a few changes move within the kept order");
+    assert.deepStrictEqual(C.resort(memo, now, title, title, false), C.sortBy(now, title, title, false));
+    assert.strictEqual(C.sortsAnew(memo, now.filter(t => t.library === "a")), true, "a removed library sorts anew");
+}
+
+// filterText keeps each item's folded names, and a replaced item is read anew
+{
+    const rows = [{ "title": "Émigré" }, { "title": "Other", "artists": [{ "name": "Björk" }] }];
+    assert.deepStrictEqual(C.filterText(rows, "emigre"), [rows[0]]);
+    assert.deepStrictEqual(C.filterText(rows, "bjork"), [rows[1]]);
+    assert.deepStrictEqual(C.filterText([Object.assign({}, rows[0], { "title": "Renamed" })], "emigre"), []);
 }

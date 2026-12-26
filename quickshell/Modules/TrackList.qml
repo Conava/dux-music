@@ -79,11 +79,9 @@ Item {
     readonly property bool reservesMark: {
         if (!columns)
             return false;
-        const held = {};
-        for (const t of tracks)
-            held[t?.library ?? ""] = true;
-        const libs = Object.keys(held).filter(id => PlayerService.isRemote(id));
-        return libs.length > 0 && (TransferService.marksExpected || libs.some(id => PlayerService.library(id)?.available === false));
+        // only the libraries that would get a mark are looked for, as reading every track of a long list takes a while
+        const marked = PlayerService.libraries.map(l => l.id).filter(id => PlayerService.isRemote(id) && (TransferService.marksExpected || PlayerService.library(id)?.available === false));
+        return marked.length > 0 && tracks.some(t => marked.indexOf(t?.library) >= 0);
     }
     // the widest library badge, so the column takes no more than the names need
     readonly property real libraryWidth: badgeSizes.implicitWidth
@@ -211,10 +209,13 @@ Item {
     // A removal, insertion or move within the shown list goes to the rows as that edit, so they slide; anything else,
     // or a list that starts or ends empty, replaces the rows at once.
     function applyTracks() {
-        // the edit the drag is making shows already; the list catches up once it ends
-        if (dragFrom >= 0)
+        // the edit the drag is making shows already; the list catches up once it ends. A binding that answers with the
+        // same list again still signals a change.
+        if (dragFrom >= 0 || tracks === shownTracks)
             return;
-        const edit = rowsReady && shownTracks.length > 0 && tracks.length > 0 ? Catalog.diff(shownTracks.map(t => CatalogService.key(t)), tracks.map(t => CatalogService.key(t))) : null;
+        // comparing keys costs time in a long list, and a change by that many rows has no slide to show
+        const bulk = Math.abs(tracks.length - shownTracks.length) > PlayerMetrics.rowEditMax;
+        const edit = !bulk && rowsReady && shownTracks.length > 0 && tracks.length > 0 ? Catalog.diff(shownTracks.map(t => CatalogService.key(t)), tracks.map(t => CatalogService.key(t))) : null;
         if (!edit || !(edit.move || edit.remove === 0 || edit.insert.length === 0)) {
             shownTracks = tracks;
             return;

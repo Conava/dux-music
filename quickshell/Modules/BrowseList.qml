@@ -316,7 +316,7 @@ Item {
     readonly property bool filtered: context.kind === "mostPlayed" || context.partial === true || narrowed
     readonly property bool noMusic: CatalogService.librariesLoaded && PlayerService.libraries.length === 0 && type !== "playlists"
     // no empty state while the list may still arrive
-    readonly property bool showEmpty: items.length === 0 && !foldersShown && CatalogService.librariesLoaded && !(type === "tracks" && CatalogService.tracksLoading)
+    readonly property bool showEmpty: items.length === 0 && !foldersShown && CatalogService.librariesLoaded && !(type === "tracks" && (CatalogService.tracksLoading || CatalogService.ordering))
     readonly property real tileWidth: options.tileSize === "s" ? PlayerMetrics.tileSizeS : options.tileSize === "l" ? PlayerMetrics.tileSizeL : PlayerMetrics.gridCellWidth
     readonly property bool isPlaylists: type === "playlists" && (root.page === "playlists" || root.page === "collection")
     // Import stands beside the heading of the local playlists, or on a line above the list when there is none

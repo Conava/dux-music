@@ -13,7 +13,7 @@ SettingsPage {
     property bool discordExpanded: false
     readonly property bool discordOn: SettingsService.settings.discordPresence
     readonly property bool discordOpen: discordOn && discordExpanded
-    readonly property var discordSample: PlayerService.current ?? CatalogService.visibleTracks()[0] ?? null
+    readonly property var discordSample: PlayerService.current ?? CatalogService.sampleTrack()
     readonly property bool discordFromServer: SettingsService.settings.discordCoverServer
     // the album and the source the preview shows a cover from, "" when it shows the logo
     readonly property string discordCoverAlbum: discordOpen && SettingsService.settings.discordCover && (discordSample?.album ?? "") !== "" ? [discordFromServer, discordSample.library, discordSample.albumId, discordSample.coverId, discordSample.albumArtist, discordSample.artist, discordSample.album].join("\n") : ""

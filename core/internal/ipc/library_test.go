@@ -327,3 +327,33 @@ func TestOnlyTheUsersOwnMarksAreReactions(t *testing.T) {
 	assert.Equal(t, []string{"artist:x:true", "track:queued:true"}, server.likes())
 	assert.Equal(t, []string{"marks", "reaction artist x favorite=true", "marks"}, told)
 }
+
+// A page of the whole list is 500 rows unless asked for, and 1000 at most.
+func TestTrackPageSize(t *testing.T) {
+	b := &pageSizes{}
+	for name, tc := range map[string]struct {
+		params map[string]any
+		want   int
+	}{
+		"default": {map[string]any{}, 500},
+		"asked":   {map[string]any{"limit": 1000.0}, 1000},
+		"over":    {map[string]any{"limit": 5000.0}, 1000},
+		"under":   {map[string]any{"limit": 0.0}, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := trackPage(t.Context(), b, tc.params)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, b.limit)
+		})
+	}
+}
+
+type pageSizes struct {
+	source.Browser
+	limit int
+}
+
+func (p *pageSizes) TrackPage(_ context.Context, q source.TrackQuery) (source.TrackPage, error) {
+	p.limit = q.Limit
+	return source.TrackPage{}, nil
+}

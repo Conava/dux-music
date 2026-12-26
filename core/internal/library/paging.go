@@ -55,7 +55,9 @@ func afterKey(keys []orderKey, last []any) (string, []any) {
 		return "(" + strings.Join(exprs, ", ") + ") > (?" + strings.Repeat(", ?", len(keys)-1) + ")"
 	}
 	if !keys[0].desc {
-		return row(keys), last
+		// The bound on the first key repeats part of the row value comparison: SQLite seeks an index by it, not by
+		// the row value with its collation.
+		return keys[0].expr + " >= ? AND " + row(keys), append([]any{last[0]}, last...)
 	}
 	first := keys[0].expr
 	return "(" + first + " < ? OR " + first + " = ? AND " + row(keys[1:]) + ")", append([]any{last[0]}, last...)
@@ -143,7 +145,9 @@ func (s *Store) TrackPage(ctx context.Context, libID string, q source.TrackQuery
 	picked += "WHERE " + where + " ORDER BY " + orderBy(keys) + " LIMIT ? OFFSET ?"
 	args = append([]any{libID}, append(args, limit, skip)...)
 	var err error
-	page.Tracks, err = s.queryTracks(ctx, "t.library_id = ? AND t.id IN ("+picked+") ORDER BY "+orderBy(keys), args...)
+	// The unary plus keeps the outer order off tracks_order: walking it to find the picked ids reads every row before
+	// the page.
+	page.Tracks, err = s.queryTracks(ctx, "t.library_id = ? AND t.id IN ("+picked+") ORDER BY +"+orderBy(keys), args...)
 	if err == nil && limit > 0 && len(page.Tracks) == limit {
 		s.keepCursor(ctx, cursorAt{libID, q.Sort, offset + limit}, keys, page.Tracks[limit-1].ID)
 	}

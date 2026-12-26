@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""The music of readme.sh, from the recorded fixture readme/music.json: real tags and cover art, silent audio.
+"""The music of readme.sh, from the recorded fixture readme/music.json: real tags and cover art, silent audio; and
+the generated index of large.sh.
 
 usage: readme_music.py build FIXTURE LIBRARY YTM CACHE
        readme_music.py curation FIXTURE > LIST.md
        readme_music.py prune FIXTURE LIST.md
+       readme_music.py large DB LIBRARY_ID FOLDER COUNT
 
 build writes one silent FLAC per track of the fixture's "library" into LIBRARY (ARTIST/ALBUM/, with cover.jpg), and the
 fixture as YTM/readme.json with every YouTube Music picture as YTM/covers/c<sha1 of its URL>.jpg, which is what the fake
@@ -17,6 +19,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import urllib.parse
@@ -218,6 +221,55 @@ def prune(fixture_path, list_path):
     print(f"library: {len(fixture['library'])} albums, {sum(len(a['tracks']) for a in fixture['library'])} tracks; youtube music: {counts}")
 
 
+WORDS = ("amber river echo velvet northern paper signal glass harbor winter motion silver orbit quiet ember "
+         "lantern meadow static coral neon thunder willow café über señor déjà étoile").split()
+GENRES = ["Rock", "Pop", "Jazz", "Electronic", "Classical", "Hip-Hop", "Folk", "Metal", "Ambient", "Soul"]
+
+
+def phrase(n, words):
+    """words words picked by the number n: the same library on every run."""
+    return " ".join(WORDS[(n * p + i * 7 + n // len(WORDS)) % len(WORDS)] for i, p in enumerate((1, 11, 17)[:words])).title()
+
+
+def large(db_path, library, folder, count):
+    """count tracks of an already added local library, straight into the daemon's index: each row has an empty file with
+    the stamp the index holds, so a scan finds nothing to read."""
+    mtime = 1_600_000_000
+    db = sqlite3.connect(db_path, timeout=30)
+    with db:
+        artists, albums, tracks, items = [], [], [], []
+        for i in range(count):
+            album, number = divmod(i, 12)
+            artist = album // 5
+            artist_id, album_id = f"ar{artist}", f"al{album}"
+            artist_name = f"{phrase(artist, 2)} {artist}"
+            album_name, year, title = f"{phrase(album, 2)} {album}", 1960 + album % 65, f"{phrase(i, 3)} {i}"
+            where = os.path.join(folder, f"{artist:04d}", f"{album:05d}")
+            path = os.path.join(where, f"{number + 1:02d}.flac")
+            if number == 0:
+                os.makedirs(where, exist_ok=True)
+                albums.append((library, album_id, album_name, artist_name, artist_id, year, mtime + album))
+                items.append((library, "album", album_id, 0, artist_id))
+                if album % 5 == 0:
+                    artists.append((library, artist_id, artist_name))
+            open(path, "w").close()
+            os.utime(path, (mtime + album, mtime + album))
+            tracks.append((library, f"t{i:06d}", path, title, artist_name, artist_id, album_name, album_id, artist_name,
+                           number + 1, 1, year, GENRES[album % len(GENRES)], 120 + i % 240, 0, (mtime + album) * 10**9, 0,
+                           "FLAC", 900))
+            items.append((library, "track", f"t{i:06d}", 0, artist_id))
+        db.executemany("INSERT INTO artists (library_id, id, name) VALUES (?, ?, ?)", artists)
+        db.executemany("INSERT INTO albums (library_id, id, name, artist, artist_id, year, added) VALUES (?, ?, ?, ?, ?, ?, ?)", albums)
+        db.executemany("INSERT INTO tracks (library_id, id, path, title, artist, artist_id, album, album_id, album_artist, "
+                       "track_no, disc_no, year, genre, duration, size, mtime, scan_gen, format, bitrate) "
+                       "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", tracks)
+        db.executemany("INSERT INTO item_artists VALUES (?, ?, ?, ?, ?)", items)
+        # measured already: measuring empty files would write all through the run
+        db.execute("UPDATE tracks SET silence_start = 0, silence_end = 0, loudness_state = 'failed' WHERE library_id = ?", (library,))
+        db.execute("UPDATE libraries SET last_scan = unixepoch() WHERE id = ?", (library,))
+    db.close()
+
+
 if __name__ == "__main__":
     args = sys.argv[1:]
     if args[:1] == ["build"] and len(args) == 5:
@@ -226,5 +278,7 @@ if __name__ == "__main__":
         curation(args[1])
     elif args[:1] == ["prune"] and len(args) == 3:
         prune(*args[1:])
+    elif args[:1] == ["large"] and len(args) == 5:
+        large(args[1], args[2], args[3], int(args[4]))
     else:
         sys.exit(__doc__)

@@ -84,7 +84,7 @@ Item {
         switch (kind) {
         case "track":
         case "queue":
-            return CatalogService.tracks.find(t => CatalogService.enabledLibrary(t.library)) ?? null;
+            return CatalogService.sampleTrack();
         case "album":
             return firstAlbum;
         case "artist":
@@ -92,7 +92,7 @@ Item {
         case "playlist":
             return PlayerService.playlists[0] ?? null;
         case "genre":
-            return CatalogService.genres.find(g => g.albumCount > 0) ?? null;
+            return CatalogService.genres().find(g => g.albumCount > 0) ?? null;
         }
         return null;
     }

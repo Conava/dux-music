@@ -104,7 +104,7 @@ Item {
             if (!list)
                 return "";
             const count = list.ruled ? I18n.tr("%1 of %2", "browse page count on a filtered page, %2 is the whole count with its noun: 312 of 1105 tracks").arg(list.items.length).arg(Phrases.count(list.type, list.unruledCount)) : Phrases.count(list.type, list.itemCount);
-            return list.type === "tracks" && CatalogService.tracksLoading ? I18n.tr("%1, loading more…", "browse page item count while tracks still load").arg(count) : count;
+            return list.type === "tracks" && (CatalogService.tracksLoading || CatalogService.ordering) ? I18n.tr("%1, loading more…", "browse page item count while tracks still load").arg(count) : count;
         }
 
         DIconButton {

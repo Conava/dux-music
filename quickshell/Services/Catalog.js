@@ -74,14 +74,35 @@ function albumSample(list, max) {
 // Sorts a copy by one value; ties go by label. Strings sort naturally (naturalCompare). Values are read once per
 // item, not once per comparison.
 function sortBy(list, valueOf, labelOf, descending) {
-    return mergeSort(list.map(i => sortRow(i, valueOf, labelOf)), rowOrder(descending)).map(r => r.i);
+    return sortSteps(list, valueOf, labelOf, descending)(Infinity);
+}
+
+// sortBy in parts, for a list too long to sort in one go: each call of the returned function does about `count` items'
+// work and answers null until the sorted list is done.
+function sortSteps(list, valueOf, labelOf, descending) {
+    const rows = [];
+    let merge = null;
+    return count => {
+        while (rows.length < list.length && count > 0) {
+            rows.push(sortRow(list[rows.length], valueOf, labelOf));
+            count--;
+        }
+        if (rows.length < list.length)
+            return null;
+        merge = merge ?? merging(rows, rowOrder(descending));
+        const done = merge(count);
+        return done ? done.map(r => r.i) : null;
+    };
 }
 
 function sortRow(item, valueOf, labelOf) {
     const v = valueOf(item);
+    const label = labelOf(item);
+    const key = typeof v === "number" ? v : naturalKey(String(v ?? ""));
     return {
-        "v": typeof v === "number" ? v : naturalKey(String(v ?? "")),
-        "l": naturalKey(labelOf(item)),
+        "v": key,
+        // a sort by name has the name twice
+        "l": label === v ? key : naturalKey(label),
         "i": item
     };
 }
@@ -96,31 +117,57 @@ function rowOrder(descending) {
 
 // Stable. Qt's Array.sort needs n² comparisons for a sorted list with an item added at its end.
 function mergeSort(list, compare) {
+    return merging(list, compare)(Infinity);
+}
+
+// The merge sort in parts: each call of the returned function places about `count` items and answers null until done.
+function merging(list, compare) {
     let from = list;
-    for (let width = 1; width < list.length; width *= 2) {
-        const to = [];
-        for (let start = 0; start < from.length; start += 2 * width) {
-            const mid = Math.min(start + width, from.length);
-            const end = Math.min(mid + width, from.length);
-            let i = start;
-            let j = mid;
-            // halves already in order are copied without another comparison
-            if (mid < end && compare(from[mid - 1], from[mid]) > 0) {
-                while (i < mid && j < end)
-                    to.push(compare(from[i], from[j]) <= 0 ? from[i++] : from[j++]);
+    let to = [];
+    let width = 1;
+    // the two runs being merged, from[i..mid] and from[j..end]
+    let i = 0;
+    let mid = 0;
+    let j = 0;
+    let end = 0;
+    let ordered = false;
+    return count => {
+        while (width < list.length) {
+            while (i < mid || j < end) {
+                if (count <= 0)
+                    return null;
+                if (j >= end || i < mid && (ordered || compare(from[i], from[j]) <= 0))
+                    to.push(from[i++]);
+                else
+                    to.push(from[j++]);
+                count--;
             }
-            while (i < mid)
-                to.push(from[i++]);
-            while (j < end)
-                to.push(from[j++]);
+            if (end >= list.length) {
+                from = to;
+                to = [];
+                width *= 2;
+                end = 0;
+                if (width >= list.length)
+                    break;
+            }
+            i = end;
+            mid = Math.min(i + width, list.length);
+            j = mid;
+            end = Math.min(mid + width, list.length);
+            // runs already in order are copied without another comparison
+            ordered = mid >= end || compare(from[mid - 1], from[mid]) <= 0;
         }
-        from = to;
-    }
-    return from === list ? list.slice() : from;
+        return from === list ? list.slice() : from;
+    };
 }
 
 // past this many changes sorting anew is about as fast
 const resortMax = 64;
+
+// whether resort would have to sort `list` anew
+function sortsAnew(memo, list) {
+    return !memo.list || changedItems(memo.list, list, resortMax) === null;
+}
 
 // sortBy for a list that is asked for again after small changes. `memo` ({} at first) holds the last list and its
 // order; items that came or went since move in that order, told by identity. An unchanged list gets the same array
@@ -1144,17 +1191,36 @@ function shape(list, options, seed, group) {
     return mergeSort(rows, (a, b) => (a.g === "") - (b.g === "") || (a.g !== "" ? a.g.localeCompare(b.g) : 0)).map(r => r.item);
 }
 
+// The folded names of the list that was searched last, so the next key only looks through them. Dropped with the
+// text: kept, they would hold a large library's names a second time. On the items themselves they would cost more
+// memory still, and Qt's WeakMap searches its entries one by one.
+var _searched = null;
+var _names = null;
+
+function namesOf(item) {
+    let names = [item.title, item.name, item.artist, item.album, item.genre].filter(v => typeof v === "string").join("\n");
+    for (const a of item.artists ?? []) {
+        if (a.name !== item.artist)
+            names += "\n" + a.name;
+    }
+    return fold(names);
+}
+
 // the items holding every word of `text` in their names (title, name, artists, album, genre), accents and case
 // ignored
 function filterText(list, text) {
     const words = fold(text).split(/\s+/).filter(w => w !== "");
-    if (words.length === 0)
+    if (words.length === 0) {
+        if (list === _searched)
+            _searched = _names = null;
         return list;
-    return list.filter(item => {
-        const names = [item.title, item.name, item.artist, item.album, item.genre].concat((item.artists ?? []).map(a => a.name));
-        const hay = fold(names.filter(v => typeof v === "string").join("\n"));
-        return words.every(w => hay.indexOf(w) >= 0);
-    });
+    }
+    if (list !== _searched) {
+        _searched = list;
+        _names = list.map(namesOf);
+    }
+    const names = _names;
+    return list.filter((item, i) => words.every(w => names[i].indexOf(w) >= 0));
 }
 
 // the items a marks event names: a heart sends "id", a sync's batch "ids"

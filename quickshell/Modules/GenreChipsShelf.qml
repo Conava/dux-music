@@ -12,7 +12,8 @@ Column {
     required property string title
 
     readonly property var genres: PlayerService.query("genres", {
-        "sort": ""
+        "sort": "",
+        "albumsOnly": true
     }).slice().sort((a, b) => b.albumCount - a.albumCount || a.name.localeCompare(b.name))
     readonly property bool hasContent: genres.length > 0
     // about three chips, so an arrow press moves the row a few at a time

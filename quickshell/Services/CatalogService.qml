@@ -45,6 +45,10 @@ Singleton {
     // tracks seen so far: album pages, playlists, and every page once a full track list is shown
     property var tracks: []
     property bool tracksLoading: false
+    // a long list is being sorted a part at a time; query() answers with what it had until then
+    property bool ordering: false
+    // moves when such a sort is done
+    property int orderRevision: 0
     // moves when tracks or favorites/ratings change; track() and withMarks() depend on it
     property int revision: 0
     property var favoriteTrackList: []
@@ -92,12 +96,34 @@ Singleton {
         return out;
     }, {})
 
-    readonly property var genres: {
-        const on = _enabledSet();
-        return Catalog.genreList(albums, tracks, lib => on[lib] === true);
-    }
     readonly property var albumsByArtist: Catalog.groupBy(albums, a => a.artistId)
-    readonly property var tracksByAlbum: Catalog.groupBy(tracks, t => t.albumId)
+
+    // What reads every track is computed when asked for and kept until the lists change: a binding would redo it on each
+    // publish, whether anything shows it or not.
+    readonly property var _derived: ({})
+
+    function genres() {
+        const t = tracks;
+        const a = albums;
+        const f = _facts;
+        if (_derived.genreTracks !== t || _derived.genreAlbums !== a || _derived.genreFacts !== f) {
+            const on = _enabledSet();
+            _derived.genres = Catalog.genreList(a, t, lib => on[lib] === true);
+            _derived.genreTracks = t;
+            _derived.genreAlbums = a;
+            _derived.genreFacts = f;
+        }
+        return _derived.genres;
+    }
+
+    function _tracksByAlbum() {
+        const t = tracks;
+        if (_derived.albumTracks !== t) {
+            _derived.byAlbum = Catalog.groupBy(t, i => i.albumId);
+            _derived.albumTracks = t;
+        }
+        return _derived.byAlbum;
+    }
 
     signal serverTestFinished(bool ok, string message, int ticket, string code, string detail)
 
@@ -162,7 +188,7 @@ Singleton {
     // ids are folded genre names; a stored "Rock" finds "rock"
     function genre(id) {
         const k = Catalog.fold(id);
-        return genres.find(g => g.id === k) ?? null;
+        return genres().find(g => g.id === k) ?? null;
     }
 
     function album(id) {
@@ -337,7 +363,7 @@ Singleton {
     }
 
     function albumTracks(albumId) {
-        return (tracksByAlbum[albumMoves[albumId] ?? albumId] ?? []).slice().sort((a, b) => a.disc - b.disc || a.number - b.number || Catalog.naturalCompare(a.title, b.title));
+        return (_tracksByAlbum()[albumMoves[albumId] ?? albumId] ?? []).slice().sort((a, b) => a.disc - b.disc || a.number - b.number || Catalog.naturalCompare(a.title, b.title));
     }
 
     function artistAlbums(artistId) {
@@ -353,6 +379,30 @@ Singleton {
     function visibleTracks() {
         const on = _enabledSet();
         return tracks.filter(t => on[t.library]);
+    }
+
+    // a track for the settings' previews; with none loaded, the first of a library is asked for
+    function sampleTrack() {
+        const on = _enabledSet();
+        const found = tracks.find(t => on[t.library]);
+        if (!found)
+            Qt.callLater(root._loadSample);
+        return found ?? null;
+    }
+
+    function _loadSample() {
+        const first = libraries.find(l => Catalog.browsable(l));
+        if (!first || _paging[first.id] !== undefined)
+            return;
+        DaemonBridge.call("browse.tracks", {
+            "library": first.id,
+            "limit": 1
+        }, r => {
+            if (r.error || !(r.tracks?.length > 0))
+                return;
+            root._ingest(r.tracks.map(t => Catalog.track(t)));
+            root._publishTracks();
+        }, 0, true);
     }
 
     function favoriteTracks() {
@@ -415,8 +465,14 @@ Singleton {
             }
             break;
         case "genres":
-            Qt.callLater(root._wantAllTracks);
-            list = genres.filter(g => g.albumCount > 0);
+            // albumsOnly: the genres some album has, without reading every library's tracks
+            if (options.albumsOnly) {
+                const on = _enabledSet();
+                list = Catalog.genreList(albums, [], l => on[l] === true);
+            } else {
+                Qt.callLater(root._wantAllTracks);
+                list = genres().filter(g => g.albumCount > 0);
+            }
             if (lib !== "")
                 list = list.filter(g => g.libraries.indexOf(lib) >= 0);
             break;
@@ -435,6 +491,61 @@ Singleton {
         return refine(list, "tracks", Object.assign({}, options, {
             "rules": null
         })).filter(passes);
+    }
+
+    // {memo, list, step} of the long sorts under way, the oldest first
+    readonly property var _sorts: []
+
+    // One sort per kept order at a time; a list that changed meanwhile is asked for again once it is done.
+    function _sortLater(memo, list, step) {
+        if (memo.sorting)
+            return;
+        memo.sorting = true;
+        _sorts.push({
+            "memo": memo,
+            "list": list,
+            "step": step
+        });
+        // later, as this runs inside bindings
+        Qt.callLater(root._startSorting);
+    }
+
+    function _startSorting() {
+        if (_sorts.length === 0)
+            return;
+        ordering = true;
+        sortSlices.start();
+    }
+
+    function _sortSlice() {
+        const until = Date.now() + PlayerMetrics.sortSlice;
+        while (_sorts.length > 0 && Date.now() < until) {
+            const job = _sorts[0];
+            // dropped with its library, or pushed out by newer orders
+            if (!_orders.kept.some(e => e.value === job.memo)) {
+                _sorts.shift();
+                continue;
+            }
+            const sorted = job.step(PlayerMetrics.sortStepItems);
+            if (!sorted)
+                continue;
+            _sorts.shift();
+            job.memo.list = job.list;
+            job.memo.sorted = sorted;
+            job.memo.sorting = false;
+            orderRevision++;
+        }
+        if (_sorts.length === 0) {
+            sortSlices.stop();
+            ordering = false;
+        }
+    }
+
+    Timer {
+        id: sortSlices
+        interval: 1
+        repeat: true
+        onTriggered: root._sortSlice()
     }
 
     // The filters, rules and sort of query() over a list from elsewhere (playlists, most played). An empty
@@ -462,7 +573,12 @@ Singleton {
         const key = Catalog.sortSignature(type, options, sortKey, _facts);
         const memo = Catalog.lruGet(_orders.kept, key) ?? {};
         _orders.kept = Catalog.lruPut(_orders.kept, key, memo, ordersMax);
-        return Catalog.resort(memo, list, value, i => String(i.title ?? i.name ?? ""), options.descending === true);
+        const label = i => String(i.title ?? i.name ?? "");
+        if (type === "tracks" && list.length > PlayerMetrics.sortSlicedAbove && Catalog.sortsAnew(memo, list) && orderRevision >= 0) {
+            _sortLater(memo, list, Catalog.sortSteps(list, value, label, options.descending === true));
+            return memo.sorted ?? [];
+        }
+        return Catalog.resort(memo, list, value, label, options.descending === true);
     }
 
     // A file URL for an item's cover (album, track, artist, playlist entry), fetched on first use.
@@ -930,7 +1046,7 @@ Singleton {
         const a = album(id);
         if (!a)
             return;
-        if ((tracksByAlbum[a.id] ?? []).length >= a.trackCount) {
+        if ((_tracksByAlbum()[a.id] ?? []).length >= a.trackCount) {
             then(albumTracks(a.id));
             return;
         }
@@ -1551,7 +1667,7 @@ Singleton {
             _forget(t => drop[key(t)] === true);
         }
         // before the full list is wanted, only the tracks of albums that were opened are here
-        const mine = _paging[id] !== undefined ? rows : rows.filter(t => _trackIndex[key(t)] !== undefined || tracksByAlbum[t.albumId] !== undefined);
+        const mine = _paging[id] !== undefined ? rows : rows.filter(t => _trackIndex[key(t)] !== undefined || _tracksByAlbum()[t.albumId] !== undefined);
         _ingest(mine);
         if (gone.length + mine.length > 0)
             publishDelay.restart();
@@ -1604,7 +1720,7 @@ Singleton {
                     const artistList = list(artistReply);
                     const libAlbums = list(albumReply).map(a => Catalog.album(a));
                     const own = Catalog.groupBy(libAlbums, a => a.artistId);
-                    root._orders.kept = []; // they hold the lists this load replaces
+                    root._releaseOrders();
                     root.albumMoves = root._withMoves(id, moves);
                     root.artists = root.artists.filter(a => a.library !== id).concat(artistList.map(a => Catalog.artist(a, own[a.library + ":" + a.id])));
                     root.albums = root.albums.filter(a => a.library !== id).concat(libAlbums);
@@ -1662,7 +1778,8 @@ Singleton {
             DaemonBridge.call("browse.tracks", {
                 "library": id,
                 "offset": state.offset,
-                "limit": PlayerMetrics.trackPage
+                // the first page is small, so the list shows at once
+                "limit": state.offset === 0 ? PlayerMetrics.trackPage : PlayerMetrics.trackPageNext
             }, result => {
                 if (root._paging[id] !== state)
                     return;
@@ -1689,7 +1806,7 @@ Singleton {
                     // a full pass drops tracks the library no longer has
                     root._forget(t => t.library === id && !state.seen[t.id]);
                 state.done = true;
-                root._orders.kept = [];
+                root._releaseOrders();
                 root._publishTracks();
                 root._updateTracksLoading();
             }, 0, true);
@@ -1710,6 +1827,12 @@ Singleton {
             if (list.error || list.some(l => l.id === id))
                 report();
         });
+    }
+
+    // Kept orders hold the lists a load replaces. Long ones stay: the page showing one has something to show while the
+    // new list is sorted.
+    function _releaseOrders() {
+        _orders.kept = _orders.kept.filter(e => (e.value.list?.length ?? 0) > PlayerMetrics.sortSlicedAbove || e.value.sorting);
     }
 
     function _updateTracksLoading() {

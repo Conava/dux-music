@@ -177,6 +177,17 @@ var migrations = []string{
 	// to fill it.
 	`ALTER TABLE tracks ADD COLUMN video INTEGER NOT NULL DEFAULT 0;
 	UPDATE libraries SET last_scan = 1 WHERE kind = 'ytmusic' AND last_scan > 0;`,
+
+	// v moves with every change to what a track search reads, so rows it holds in memory are known to be old. Other
+	// writes to tracks, such as loudness, leave it.
+	`CREATE TABLE search_version (v INTEGER NOT NULL);
+	INSERT INTO search_version VALUES (0);
+	CREATE TRIGGER search_added AFTER INSERT ON tracks BEGIN UPDATE search_version SET v = v + 1; END;
+	CREATE TRIGGER search_removed AFTER DELETE ON tracks BEGIN UPDATE search_version SET v = v + 1; END;
+	CREATE TRIGGER search_changed AFTER UPDATE OF library_id, id, title, artist, album, year ON tracks
+		WHEN old.title IS NOT new.title OR old.artist IS NOT new.artist OR old.album IS NOT new.album
+			OR old.year IS NOT new.year OR old.id IS NOT new.id OR old.library_id IS NOT new.library_id
+		BEGIN UPDATE search_version SET v = v + 1; END;`,
 }
 
 // natural_order is a collation for file names: digit runs compare as numbers, so
@@ -238,6 +249,7 @@ type Store struct {
 	// playable is the file extensions the player plays; nil plays all.
 	playable atomic.Pointer[[]string]
 	cursors  cursors
+	index    searchIndex
 }
 
 // SetPlayable limits the file extensions that can play; nil allows all.
@@ -420,4 +432,7 @@ func migrate(ctx context.Context, db *sql.DB, migrations []string) error {
 	return nil
 }
 
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error {
+	s.index.close()
+	return s.db.Close()
+}
