@@ -1,5 +1,8 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import qs.Common
+import qs.Services
 import qs.DCommon.Widgets
 
 // A page's search field in the launcher's look, header-sized unless the page says otherwise. Escape clears it,
@@ -27,18 +30,67 @@ DSearchField {
             Router.pageSearch = null;
     }
 
+    // a field that searches everything, with recent searches, suggestions and pasted links under it
+    property bool global: false
+    readonly property SearchPopup popup: popupLoader.item as SearchPopup
+    readonly property bool popupShown: popup?.shown ?? false
+
+    Loader {
+        id: popupLoader
+        active: root.global
+
+        sourceComponent: SearchPopup {
+            field: root
+        }
+    }
+
     Keys.onDownPressed: event => {
+        if (popupShown) {
+            popup.move(1);
+            return;
+        }
         event.accepted = onSearchPage && Router.searchResults.enterResults();
     }
 
+    Keys.onUpPressed: event => {
+        if (popupShown)
+            popup.move(-1);
+        else
+            event.accepted = false;
+    }
+
+    // ahead of the text input, which would take both keys
+    keyForwardTargets: [removeKeys]
+
+    Item {
+        id: removeKeys
+        Keys.onPressed: event => {
+            if ((event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace) && root.popupShown)
+                event.accepted = root.popup.removeHighlighted();
+        }
+    }
+
     onAccepted: {
+        if (global)
+            SearchService.settle(text);
+        if (popupShown && popup.index >= 0) {
+            popup.pick(popup.index);
+            return;
+        }
+        // a link waiting for its answer keeps the popup, which shows it
+        if (popup && !popup.linked) {
+            popup.dismissed = true;
+            SearchService.remember(text);
+        }
         if (onSearchPage)
             Router.searchResults.enterResults();
     }
 
     // a click elsewhere drops a move into the results still waiting for them
     onInputFocusedChanged: {
-        if (!inputFocused && onSearchPage)
+        if (inputFocused)
+            return;
+        if (onSearchPage)
             Router.searchResults.cancelMove();
     }
 
@@ -48,9 +100,12 @@ DSearchField {
         onEscaped: {
             if (root.onSearchPage)
                 Router.searchResults.cancelMove();
-            if (root.text !== "")
+            if (root.text !== "") {
                 root.text = "";
-            else
+                // cleared by Escape: the next one leaves the field rather than closing the recent searches
+                if (root.popup)
+                    root.popup.dismissed = true;
+            } else
                 root.setFocus(false);
         }
     }
@@ -73,8 +128,18 @@ DSearchField {
         cursorShape: undefined
         enabled: root.inputFocused
         acceptedButtons: Qt.AllButtons
+        // a scroll would move the field from under its list
+        onWheel: wheel => {
+            wheel.accepted = false;
+            const card = root.popupShown ? root.popup.popupCard : null;
+            if (card && !card.contains(mapToItem(card, wheel.x, wheel.y)))
+                root.popup.dismissed = true;
+        }
         onPressed: mouse => {
             mouse.accepted = false;
+            const card = root.popupShown ? root.popup.popupCard : null;
+            if (card && card.contains(mapToItem(card, mouse.x, mouse.y)))
+                return;
             const p = mapToItem(root, mouse.x, mouse.y);
             if (p.x < 0 || p.y < 0 || p.x > root.width || p.y > root.height)
                 root.setFocus(false);

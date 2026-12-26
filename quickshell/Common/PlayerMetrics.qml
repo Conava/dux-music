@@ -246,6 +246,8 @@ Singleton {
     readonly property int coverFlushDelay: 50
     readonly property int searchLimit: 50
     readonly property int searchDelay: 250
+    // the pause in typing after which the services are asked for suggestions
+    readonly property int suggestPause: 400
     readonly property int searchMinLength: 2
     // the pause after typing before an online search starts
     readonly property int catalogSearchDelay: 400

@@ -189,6 +189,12 @@ ItemMenu {
         const out = [];
         if (preview)
             return out;
+        if (tracks.length === 1 && first.id && CatalogService.hasCapability(first.library, "shareLinks"))
+            out.push({
+                "id": "copyLink",
+                "text": I18n.tr("Copy link", "menu action that copies the web link of an item"),
+                "icon": "link"
+            });
         if (tracks.length === 1 && OnlineCatalogService.radioCapable(first.library))
             out.push({
                 "id": "startRadio",
@@ -218,6 +224,9 @@ ItemMenu {
         if (Suggestions.takesUp(id))
             tracks.forEach(t => SuggestionService.act("played", shelfId, "track", t));
         switch (id) {
+        case "copyLink":
+            SearchService.copyLink("track", first.library, first.id);
+            break;
         case "playNext":
             PlayerService.enqueue(tracks, true, Catalog.queuedFrom(tracks, shelfId));
             break;

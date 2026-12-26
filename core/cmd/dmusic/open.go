@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -19,9 +20,23 @@ import (
 // folders and playlist files, as paths or file:// URIs. With none it only
 // shows the window.
 var openCmd = &cobra.Command{
-	Use:   "open [path or file:// URI...]",
-	Short: "Play audio files, folders and playlist files, and show the window",
+	Use:   "open [path or file:// URI... | web link]",
+	Short: "Play audio files, folders and playlist files or open a YouTube Music link, and show the window",
 	RunE: func(_ *cobra.Command, args []string) error {
+		action, err := linkAction(args, openPlay, openQueue)
+		if err != nil {
+			return err
+		}
+		if action != "" {
+			if err := call(true, "links.open", map[string]any{"link": args[0], "action": action}, nil); err != nil {
+				return err
+			}
+			// Playing and queueing leave the window alone, for keybinds and scripts.
+			if action != "open" {
+				return nil
+			}
+			return showWindow()
+		}
 		if len(args) == 0 {
 			return showWindow()
 		}
@@ -43,7 +58,38 @@ var openCmd = &cobra.Command{
 	},
 }
 
-func init() { rootCmd.AddCommand(openCmd) }
+var openPlay, openQueue bool
+
+func init() {
+	openCmd.Flags().BoolVar(&openPlay, "play", false, "play a web link without showing the window")
+	openCmd.Flags().BoolVar(&openQueue, "queue", false, "add a web link to the queue")
+	rootCmd.AddCommand(openCmd)
+}
+
+func isWebLink(arg string) bool {
+	lower := strings.ToLower(arg)
+	return strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "http://")
+}
+
+// linkAction is what `open` does with a web link; "" when the arguments are files.
+func linkAction(args []string, play, queue bool) (string, error) {
+	links := slices.ContainsFunc(args, isWebLink)
+	switch {
+	case play && queue:
+		return "", errors.New("give --play or --queue, not both")
+	case !links && (play || queue):
+		return "", errors.New("--play and --queue need a link")
+	case !links:
+		return "", nil
+	case len(args) != 1:
+		return "", errors.New("give one link and nothing else")
+	case play:
+		return "play", nil
+	case queue:
+		return "queue", nil
+	}
+	return "open", nil
+}
 
 // maxPlaylistFile matches what playlist import reads.
 const maxPlaylistFile = 8 << 20
