@@ -229,9 +229,11 @@ Item {
                 item: row.item
                 controller: root.controller
                 accents: row.past ? root.colors.past : root.colors.sung
-                togetherColor: row.past ? root.colors.pastTogether : root.colors.together
-                unsungColor: row.lit ? root.colors.ready : root.colors.waiting
+                togetherColor: row.past ? root.colors.pastTogether : root.duet ? root.colors.together : root.colors.sung[0]
+                unsungColor: row.lit ? root.colors.ready : row.past ? root.colors.gone : root.colors.waiting
                 dimColor: root.colors.track
+                sweepLead: PlayerMetrics.karaokeSweepLead
+                markerWidth: PlayerMetrics.karaokeMarkerWidth
                 mirrored: I18n.isRtl
                 interactive: false
                 // the next line too: without word timing its fade begins before it starts

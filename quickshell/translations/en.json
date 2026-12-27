@@ -1988,7 +1988,7 @@
   {
     "term": "Close karaoke",
     "context": "Close karaoke",
-    "reference": "Modules/KaraokeStage.qml:275",
+    "reference": "Modules/KaraokeStage.qml:274",
     "comment": "karaoke view close button"
   },
   {
@@ -4526,7 +4526,7 @@
   {
     "term": "Instrumental",
     "context": "Instrumental",
-    "reference": "Modules/LyricsLine.qml:121, Services/PlayerService.qml:1067",
+    "reference": "Modules/LyricsLine.qml:125, Services/PlayerService.qml:1067",
     "comment": "track has no lyrics because it is instrumental"
   },
   {
@@ -4874,7 +4874,7 @@
   {
     "term": "Loading lyrics",
     "context": "Loading lyrics",
-    "reference": "Modules/KaraokeStage.qml:303, Modules/LyricsView.qml:708, Modules/NowPlayingView.qml:38",
+    "reference": "Modules/KaraokeStage.qml:302, Modules/LyricsView.qml:708, Modules/NowPlayingView.qml:38",
     "comment": "lyrics loading indicator"
   },
   {
@@ -5372,7 +5372,7 @@
   {
     "term": "Next",
     "context": "Next",
-    "reference": "Common/UiLabels.qml:419, Modules/KaraokeStage.qml:381, Modules/MiniWindow.qml:416, Modules/Setup/SetupView.qml:273, Modules/ShelfHeader.qml:214",
+    "reference": "Common/UiLabels.qml:419, Modules/KaraokeStage.qml:380, Modules/MiniWindow.qml:416, Modules/Setup/SetupView.qml:273, Modules/ShelfHeader.qml:214",
     "comment": "Next | home shelf arrow | karaoke view: label over the title of the track that plays next | setup button that opens the next step | transport button"
   },
   {
@@ -9368,7 +9368,7 @@
   {
     "term": "Voice %1",
     "context": "Voice %1",
-    "reference": "Modules/KaraokeStage.qml:255",
+    "reference": "Modules/KaraokeStage.qml:254",
     "comment": "karaoke view: a singer without a name, %1 is a number"
   },
   {

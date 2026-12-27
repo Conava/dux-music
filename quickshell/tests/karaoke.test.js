@@ -10,7 +10,7 @@ const Hct = new Function("Qt", read("../DCommon/Common/Hct.js") + "; return { fr
 const Contrast = new Function("Qt", read("../DCommon/Common/Contrast.js") + "; return { ratio, mix, worstRatio };")(Qt);
 const Scheme = new Function("Qt", "Hct", read("../Common/Scheme.js") + "; return { fromSeed };")(Qt, Hct);
 const LyricsModel = new Function(read("../Common/LyricsModel.js") + "; return { sungUntil };")();
-const K = new Function("Contrast", "Hct", "LyricsModel", "\"use strict\";" + read("../Common/Karaoke.js") + "; return { secondAccent, voices, laneOf, isSung, cursors, windowOf, keepsLanes, place, litSides, palette };")(Contrast, Hct, LyricsModel);
+const K = new Function("Contrast", "Hct", "LyricsModel", "\"use strict\";" + read("../Common/Karaoke.js") + "; return { voices, laneOf, isSung, cursors, windowOf, keepsLanes, place, litSides, palette };")(Contrast, Hct, LyricsModel);
 
 const part = (side, t, e, extra = {}) => ({ side, t, e, voiceIndex: side > 0 ? 1 : 0, voiceName: "", chorus: false, background: false, x: "x", ...extra });
 const line = (...parts) => ({ kind: "line", t: parts[0].t, e: parts[0].e, parts });
@@ -196,50 +196,73 @@ const alone = [line(part(0, 0, 2)), line(part(0, 5, 7))];
 assert.deepStrictEqual([-1, 1, 3, 6, 9].map(at => K.litSides(alone, at, false).start), [0, 0, 0, 0, 0], "one voice never changes");
 assert.deepStrictEqual(K.litSides([line(part(1, 0, 2)), line(part(1, 5, 7))], 3, false), { start: 0, end: -1 }, "one voice on the end side still lights the start");
 
-// secondAccent: two voices, two hues
-const violet = hex("#d0bcff");
-assert.strictEqual(K.secondAccent(violet, hex("#ffb4a8")).toString(), hex("#ffb4a8").toString(), "a theme's own second hue stays");
-for (const weak of ["#ccc2dc", "#cfcfcf", "#c0b0ff"]) {
-    const other = Hct.toHct(K.secondAccent(violet, hex(weak)));
-    assert.ok(other.chroma > 15 && Hct.differenceDegrees(other.hue, Hct.toHct(violet).hue) >= 30, `${weak} is no second color beside violet`);
-}
-const grey = hex("#cccccc");
-assert.strictEqual(K.secondAccent(grey, grey), grey, "a grey cover stays grey");
-
-// palette: every kind of text reads on every part of the background, and each kind stands apart from the next
-const seeds = ["#d03a2c", "#ffd400", "#00c853", "#0047ff", "#7a1fa2", "#00bcd4", "#ff6f00", "#808080", "#000000", "#ffffff", "#5b4636"];
-for (const duet of [false, true]) for (const isLight of [false, true]) {
-    const least = {};
-    const note = (name, value) => least[name] = Math.min(least[name] ?? 99, value);
+// palette: what is to be sung, what has been and what comes next are told apart over any cover
+const lab = c => {
+    const linear = v => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    const [r, g, b] = [c.r, c.g, c.b].map(linear);
+    const f = t => t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116;
+    const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047), y = f(0.2126 * r + 0.7152 * g + 0.0722 * b), z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+    return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+};
+const distance = (a, b) => Math.hypot(...lab(a).map((v, i) => v - lab(b)[i]));
+const seeds = ["#d03a2c", "#ffd400", "#00c853", "#0047ff", "#7a1fa2", "#00bcd4", "#ff6f00", "#e91e63", "#808080", "#000000", "#101418", "#ffffff", "#f4f1ea", "#5b4636"];
+const themeAccent = isLight => hex(Scheme.fromSeed("#6750a4", isLight).primary.toString());
+const covers = isLight => {
+    const found = [];
     for (const seed of seeds) {
-        for (const grey of [false, true]) {
-            const s = Scheme.fromSeed(seed, isLight);
+        const s = Scheme.fromSeed(seed, isLight);
+        for (const greyed of [false, true]) {
             const of = role => {
                 const c = Hct.toHct(hex(s[role].toString()));
-                return hex(Hct.fromHct(c.hue, grey ? 0 : c.chroma, c.tone).toString());
+                return hex(Hct.fromHct(c.hue, greyed ? 0 : c.chroma, c.tone).toString());
             };
-            const p = K.palette(of("surface"), of("surfaceText"), [of("primary"), of("tertiary"), of("secondary")], duet);
-            const on = color => Contrast.worstRatio(color, p.grounds);
-            note("waiting", on(p.waiting));
-            note("ready", on(p.ready));
-            note("ready to waiting", Contrast.ratio(p.ready, p.waiting));
-            const voices = duet ? 3 : 1;
-            for (const color of p.sung.slice(0, voices).concat([p.together])) {
-                note("sung", on(color));
-                note("sung to ready", Contrast.ratio(color, p.ready));
-                note("sung to waiting", Contrast.ratio(color, p.waiting));
-            }
-            for (const color of p.past.slice(0, voices).concat([p.pastTogether])) {
-                note("past", on(color));
-                note("waiting to past", Contrast.ratio(p.waiting, color));
-            }
+            found.push({ name: `${seed}${greyed ? " greyed" : ""}`, surface: of("surface"), text: of("surfaceText"), accents: [of("primary"), of("tertiary"), of("secondary")] });
+        }
+        // a cover's own color as every accent, not toned by a scheme
+        found.push({ name: `${seed} raw`, surface: hex(s.surface.toString()), text: hex(s.surfaceText.toString()), accents: [hex(seed), hex(seed), hex(seed)] });
+    }
+    return found;
+};
+for (const duet of [false, true]) for (const isLight of [false, true]) {
+    const least = {}, most = {};
+    const note = (name, value) => {
+        least[name] = Math.min(least[name] ?? 999, value);
+        most[name] = Math.max(most[name] ?? 0, value);
+    };
+    for (const cover of covers(isLight)) {
+        const p = K.palette(cover.surface, cover.text, cover.accents, duet, themeAccent(isLight));
+        const on = color => Contrast.worstRatio(color, p.grounds);
+        const voices = duet ? 3 : 1;
+        const sung = p.sung.slice(0, voices).concat(duet ? [p.together] : []);
+        note("ready", on(p.ready));
+        note("waiting", on(p.waiting));
+        note("ready to waiting", Contrast.ratio(p.ready, p.waiting));
+        note("ready chroma", Math.hypot(...lab(p.ready).slice(1)));
+        note("text", on(p.text));
+        for (const [i, color] of sung.entries()) {
+            note("sung", on(color));
+            note("sung from ready", distance(color, p.ready));
+            note("sung from waiting", distance(color, p.waiting));
+            for (const other of sung.slice(i + 1))
+                note("voices apart", distance(color, other));
+        }
+        for (const color of p.past.slice(0, voices).concat([p.gone])) {
+            note("past", on(color));
+            note("waiting to past", Contrast.ratio(p.waiting, color));
         }
     }
     const mode = `${duet ? "duet" : "one voice"}, ${isLight ? "light" : "dark"}`;
     console.log(`${mode}: ${Object.entries(least).map(([name, value]) => `${name} ${value.toFixed(2)}`).join(", ")}`);
-    const wanted = duet ? { "sung to ready": 1.8, "sung to waiting": 2.3, "ready to waiting": 1.2 } : { "sung to ready": 2, "sung to waiting": 2.8, "ready to waiting": 1.3 };
-    for (const [name, value] of Object.entries({ ...wanted, waiting: 4.5, past: 3, "waiting to past": 1.4 }))
-        assert.ok(least[name] >= value, `${mode} ${name}`);
+    for (const [name, value] of Object.entries({ ready: 10, waiting: 7, "ready to waiting": 1.3, text: 10, sung: 4.5, "sung from ready": 40, "sung from waiting": 25, past: 3, "waiting to past": 2, ...(duet ? { "voices apart": 25 } : {}) }))
+        assert.ok(least[name] >= value, `${mode} ${name}: ${least[name]}`);
+    assert.ok(most.past <= 3.4, `${mode} past lines stay dim: ${most.past}`);
+    assert.ok(most["ready chroma"] <= 20, `${mode} unsung text is neutral: ${most["ready chroma"]}`);
 }
+// a cover without a usable color takes the theme's accent
+const flat = covers(false).find(cover => cover.name === "#808080 greyed");
+const hueOf = color => Hct.toHct(color).hue;
+assert.ok(Hct.differenceDegrees(hueOf(K.palette(flat.surface, flat.text, flat.accents, false, themeAccent(false)).sung[0]), hueOf(themeAccent(false))) < 8, "a grey cover takes the theme's hue");
+const red = hex("#ffb4a8");
+assert.ok(Hct.differenceDegrees(hueOf(K.palette(flat.surface, flat.text, [red, red, red], false, themeAccent(false)).sung[0]), hueOf(red)) < 8, "a cover's color is kept");
 
 console.log("karaoke ok");

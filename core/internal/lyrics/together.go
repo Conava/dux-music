@@ -46,6 +46,15 @@ const (
 	nearSure, nearMargin = 1.0, 1.0
 	nearAgainst          = 2.5
 	nearStay, nearGain   = -0.5, 1.5
+	// introSlack in seconds: a part without music at the start explains a
+	// recording that is longer than the sources' version by this much more or
+	// less than the part lasts.
+	introSlack = 3.0
+	// introReach in frames: how far from the part's end the shift is looked
+	// for. Further off, another beat can win.
+	introReach = 25
+	// longestReach in frames bounds the search of a longer recording, 2 min.
+	longestReach = 6000
 	// halfReach in frames: how far each half of the song looks for a place of
 	// its own that fits it better, 45 s.
 	halfReach = 2250
@@ -99,18 +108,21 @@ type fitResult struct {
 	Backed float64 `json:"backed"`
 	// Gain is how much better this place scores than the source's own.
 	Gain float64 `json:"gain"`
+	// Hinted says a part of the recording without music placed it, not the
+	// margin.
+	Hinted bool `json:"hinted,omitempty"`
 	// Group is the same for answers that were measured together.
 	Group int `json:"group"`
 }
 
 // whole says both halves of the song fit this place best.
-func (f fitResult) whole() bool { return f.Measured && f.Against <= 0 }
+func (f fitResult) whole() bool { return f.Measured && (f.Against <= 0 || f.Hinted) }
 
 func (f fitResult) sure() bool {
 	if !f.Measured {
 		return false
 	}
-	return f.Against <= fitAgainst && f.Margin >= fitMargin+fitDoubt*max(0, f.Against) ||
+	return f.Hinted || f.Against <= fitAgainst && f.Margin >= fitMargin+fitDoubt*max(0, f.Against) ||
 		f.Near && f.Backed >= nearSure && f.Margin >= nearMargin && f.Against <= nearAgainst
 }
 
@@ -137,8 +149,9 @@ type span struct{ from, to float64 }
 
 // fitTogether fits the answers to a recording, one result per
 // answer. Answers that share too few words with the others are fitted apart.
-// It is nil when ctx ends first.
-func fitTogether(ctx context.Context, answers []*duxlyrics.Result, rec heard) []fitResult {
+// intro is where a part of the recording without music at its start ends, 0
+// when none is known. It is nil when ctx ends first.
+func fitTogether(ctx context.Context, answers []*duxlyrics.Result, rec heard, intro float64) []fitResult {
 	out := make([]fitResult, len(answers))
 	// Sources that copy each other count once.
 	var starts [][]float64
@@ -169,7 +182,18 @@ func fitTogether(ctx context.Context, answers []*duxlyrics.Result, rec heard) []
 		if count < fitMinStarts {
 			continue
 		}
-		found, gain := fitGroup(ctx, members, rec)
+		found, gain := fitGroup(ctx, members, rec, fitReach)
+		if !(found.sure() && found.whole()) && ctx.Err() == nil {
+			timed := 0 // answers of the group, copies too, that report a length
+			for i, j := range copyOf {
+				if answers[i].DurationMS > 0 && slices.Contains(g.members, j) {
+					timed++
+				}
+			}
+			if longer, ok := fitLonger(ctx, members, rec, intro, timed); ok {
+				found = longer
+			}
+		}
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -191,6 +215,57 @@ func fitTogether(ctx context.Context, answers []*duxlyrics.Result, rec heard) []
 		return nil
 	}
 	return out
+}
+
+// fitLonger places a group on a recording that is longer than the version its
+// answers were timed for, so the shift can be further than usual.
+func fitLonger(ctx context.Context, members []member, rec heard, intro float64, timed int) (fitResult, bool) {
+	const seconds = float64(fitHop) / FitRate
+	var by []float64
+	for _, m := range members {
+		if m.length > 0 {
+			by = append(by, float64(len(rec.attacks))*seconds-m.length)
+		}
+	}
+	if len(by) == 0 {
+		return fitResult{}, false
+	}
+	longer := median(by)
+	if longer <= maxLengthGap {
+		return fitResult{}, false
+	}
+	if reach := min(longestReach, int((longer+introSlack)/seconds)); reach > fitReach {
+		if found, _ := fitGroup(ctx, members, rec, reach); found.sure() && found.whole() {
+			return found, true
+		}
+	}
+	// one source alone could report the length of something else
+	if intro <= 0 || math.Abs(longer-intro) > introSlack || timed < 2 {
+		return fitResult{}, false
+	}
+	return fitIntro(members, rec, intro), true
+}
+
+// fitIntro places a group where the part without music ends. Its answers
+// share the recording's length up to that part, which says more than the
+// vocals can under loud drums: those only pick the frame close by.
+func fitIntro(members []member, rec heard, intro float64) fitResult {
+	const seconds = float64(fitHop) / FitRate
+	middle := float64(len(rec.attacks)) * seconds / 2
+	offs := make([]float64, len(members))
+	for i, m := range members {
+		offs[i] = m.from.offAt(middle)
+	}
+	place := timing{Shift: median(offs) + intro}
+	scores := matchAttacks(members, rec.attacks, place, 0, math.Inf(1), introReach)
+	best := introReach
+	for i, v := range scores {
+		if v > scores[best] {
+			best = i
+		}
+	}
+	place.Shift += float64(best-introReach)*seconds + fitEarly
+	return fitResult{timing: place, Measured: true, Hinted: true}
 }
 
 func startsOf(r *duxlyrics.Result) []float64 {
@@ -228,8 +303,9 @@ func (t timing) inverse() timing {
 // fitGroup finds where a group sits on the recording, on the group's clock,
 // and by how much that beats every other place. The function it returns tells
 // how much better it scores than the group shifted by the given seconds. It
+// looks reach frames to each side and
 // stops short when ctx ends, and what it returns then means nothing.
-func fitGroup(ctx context.Context, members []member, rec heard) (fitResult, func(shift float64) float64) {
+func fitGroup(ctx context.Context, members []member, rec heard, reach int) (fitResult, func(shift float64) float64) {
 	const seconds = float64(fitHop) / FitRate
 	middle := float64(len(rec.attacks)) * seconds / 2
 	// Where the group is likely to sit, and where the search goes from, is up
@@ -252,8 +328,8 @@ func fitGroup(ctx context.Context, members []member, rec heard) (fitResult, func
 		shifts[i] = l.by
 	}
 	around := median(shifts)
-	likely := likelyShifts(near, around)
-	for i, v := range matchLevel(members, rec.level, timing{Shift: around}, 0, math.Inf(1), fitReach) {
+	likely := likelyShifts(near, around, reach)
+	for i, v := range matchLevel(members, rec.level, timing{Shift: around}, 0, math.Inf(1), reach) {
 		likely[i] += levelWeight * v
 	}
 	matches := make([][]float64, 0, 2*fitStretches+1)
@@ -262,11 +338,11 @@ func fitGroup(ctx context.Context, members []member, rec heard) (fitResult, func
 			return fitResult{}, nil
 		}
 		by := stretchedBy(float64(s)*fitStretchStep, middle, around)
-		matches = append(matches, matchAttacks(members, rec.attacks, by, 0, math.Inf(1), fitReach))
+		matches = append(matches, matchAttacks(members, rec.attacks, by, 0, math.Inf(1), reach))
 	}
 	centre, spread := spreadOf(matches[fitStretches])
 	best, bestAt, stretch := math.Inf(-1), 0, 0.0
-	tops := make([]float64, 2*fitReach+1) // the best score at each shift
+	tops := make([]float64, 2*reach+1) // the best score at each shift
 	for i := range tops {
 		tops[i] = math.Inf(-1)
 	}
@@ -282,12 +358,12 @@ func fitGroup(ctx context.Context, members []member, rec heard) (fitResult, func
 		}
 	}
 	place := stretchedBy(stretch, middle, around)
-	place.Shift += float64(bestAt-fitReach) * seconds
+	place.Shift += float64(bestAt-reach) * seconds
 	out := fitResult{timing: place, Measured: true, Margin: best - bestAway(tops, bestAt), Against: halvesAgainst(members, rec, place)}
 	out.Shift += fitEarly
 	const slack = 8 // frames
 	return out, func(shift float64) float64 {
-		at := int(math.Round((shift-around-fitEarly)/seconds)) + fitReach
+		at := int(math.Round((shift-around-fitEarly)/seconds)) + reach
 		own := math.Inf(-1)
 		for i := max(0, at-slack); i <= min(len(tops)-1, at+slack); i++ {
 			own = max(own, tops[i])
@@ -496,9 +572,9 @@ func spreadOf(values []float64) (centre, spread float64) {
 
 // likelyShifts scores each shift from around by how far off it says every
 // member is.
-func likelyShifts(members []late, around float64) []float64 {
+func likelyShifts(members []late, around float64, reach int) []float64 {
 	const seconds = float64(fitHop) / FitRate
-	out := make([]float64, 2*fitReach+1)
+	out := make([]float64, 2*reach+1)
 	most := offMost
 	for _, m := range members {
 		strays := offStrays
@@ -506,7 +582,7 @@ func likelyShifts(members []late, around float64) []float64 {
 			strays, most = offStraysSame, offMostSame
 		}
 		for i := range out {
-			off := around + float64(i-fitReach)*seconds + fitEarly - m.by
+			off := around + float64(i-reach)*seconds + fitEarly - m.by
 			out[i] += offWeight * math.Log((1-strays)*math.Exp(-off*off/(2*offSpread*offSpread))+strays*math.Exp(-math.Abs(off)/offFar))
 		}
 	}

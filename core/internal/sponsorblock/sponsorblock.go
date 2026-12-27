@@ -104,11 +104,25 @@ func (c *Client) Segments(ctx context.Context, id string) ([]Segment, error) {
 	}
 }
 
-func (c *Client) cached(path string) (answer, bool) {
+// Known returns the parts from an answer already on this device, however old,
+// and asks nobody.
+func (c *Client) Known(id string) []Segment {
+	if !videoID.MatchString(id) {
+		return nil
+	}
+	a, _ := c.read(filepath.Join(c.dir, prefix(id)+".json"))
+	return a.Videos[id]
+}
+
+func (c *Client) read(path string) (answer, bool) {
 	var a answer
 	data, err := os.ReadFile(path)
-	ok := err == nil && json.Unmarshal(data, &a) == nil && c.now().Sub(a.At) < keep
-	return a, ok
+	return a, err == nil && json.Unmarshal(data, &a) == nil
+}
+
+func (c *Client) cached(path string) (answer, bool) {
+	a, ok := c.read(path)
+	return a, ok && c.now().Sub(a.At) < keep
 }
 
 func (c *Client) fetch(ctx context.Context, p, path string) (map[string][]Segment, error) {

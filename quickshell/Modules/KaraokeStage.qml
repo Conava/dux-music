@@ -24,9 +24,8 @@ Item {
     readonly property var colors: {
         const surface = Theme.withAlpha(scheme?.surface ?? Theme.surface, 1);
         const accents = [scheme?.primary ?? Theme.primary, scheme?.tertiary ?? Theme.tertiary, scheme?.secondary ?? Theme.secondary].map(c => Theme.withAlpha(c, 1));
-        accents[1] = Karaoke.secondAccent(accents[0], accents[1]);
-        const colors = Karaoke.palette(surface, Theme.withAlpha(scheme?.surfaceText ?? Theme.surfaceText, 1), accents, duet);
-        colors.track = Theme.blend(surface, accents[0], PlayerMetrics.lyricsRestAlpha);
+        const colors = Karaoke.palette(surface, Theme.withAlpha(scheme?.surfaceText ?? Theme.surfaceText, 1), accents, duet, Theme.withAlpha(Theme.primary, 1));
+        colors.track = Theme.blend(surface, colors.sung[0], PlayerMetrics.lyricsRestAlpha);
         return colors;
     }
     readonly property bool ready: message === "" && controller.synced
@@ -116,7 +115,7 @@ Item {
         required property bool atStart
         property real fontSize: Theme.fontSizeMedium
 
-        color: root.colors.together
+        color: root.colors.text
         font.pixelSize: fontSize
         font.weight: Theme.fontWeightMedium
         horizontalAlignment: atStart !== I18n.isRtl ? Text.AlignLeft : Text.AlignRight
@@ -253,7 +252,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         width: Math.min(implicitWidth, (root.width * PlayerMetrics.karaokeLegendShare - (names.count - 1) * legend.spacing) / Math.max(1, names.count) - Theme.spacingM - Theme.spacingS)
                         text: voice.modelData.name !== "" ? voice.modelData.name : I18n.tr("Voice %1", "karaoke view: a singer without a name, %1 is a number").arg(voice.modelData.index + 1)
-                        color: root.colors.together
+                        color: root.colors.text
                         font.pixelSize: Theme.fontSizeMedium
                         font.weight: Theme.fontWeightMedium
                         wrapMode: Text.NoWrap
@@ -309,7 +308,7 @@ Item {
         width: lines.width
         visible: !root.ready && !root.controller.pending
         text: root.message
-        color: root.colors.together
+        color: root.colors.text
         font.pixelSize: Theme.fontSizeXLarge
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap

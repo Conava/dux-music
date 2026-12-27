@@ -1,11 +1,14 @@
 package main
 
 import (
+	"context"
+
 	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/keyring"
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/loudness"
 	"github.com/Conava/dux-music/core/internal/searches"
+	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/sysvol"
 )
 
@@ -20,6 +23,8 @@ type daemon struct {
 	Mixer *sysvol.Mixer
 	// Meter reads audio through ffmpeg; unavailable without it.
 	Meter *loudness.Meter
+	// Intro is where a music video's part without music at the start ends.
+	Intro func(context.Context, source.Track) float64
 	// Metered watches whether the connection is metered.
 	Metered *library.MeteredWatch
 	// PipeWire says whether the PipeWire tools were found at startup.

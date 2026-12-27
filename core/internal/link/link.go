@@ -49,8 +49,9 @@ const (
 )
 
 var (
-	errMoved = fmt.Errorf("%w: the network changed", source.ErrNoConnection)
-	errQuiet = fmt.Errorf("%w: the connection went silent", source.ErrNoConnection)
+	errMoved  = fmt.Errorf("%w: the network changed", source.ErrNoConnection)
+	errQuiet  = fmt.Errorf("%w: the connection went silent", source.ErrNoConnection)
+	errClosed = fmt.Errorf("%w: the connection was closed", source.ErrNoConnection)
 )
 
 // HeldError is a request not sent because the service asked to wait.
@@ -119,6 +120,7 @@ type Link struct {
 	seen    Address
 	gen     *generation
 	moves   atomic.Uint64
+	closed  atomic.Bool
 	holds   map[string]hold
 	changed []func()
 }
@@ -181,7 +183,24 @@ func (l *Link) newPool() *http.Transport {
 		l.tune(tr)
 	}
 	Tune(tr)
+	// Go finishes a dial nobody waits for any more and pools the connection.
+	dial := tr.DialContext
+	tr.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		c, err := dial(ctx, network, address)
+		if err == nil && l.closed.Load() {
+			_ = c.Close()
+			return nil, errClosed
+		}
+		return c, err
+	}
 	return tr
+}
+
+// Close ends the Link: it sends nothing more, and no connection of it stays
+// once its request is over.
+func (l *Link) Close() {
+	l.closed.Store(true)
+	l.CloseIdleConnections()
 }
 
 // CloseIdleConnections drops the pooled connections nothing uses.
@@ -355,6 +374,12 @@ func (l *Link) repeatable(req *http.Request) bool {
 // is sent once more on a new connection. One the player needs now passes a
 // hold; its caller limits how often that happens.
 func (l *Link) RoundTrip(req *http.Request) (*http.Response, error) {
+	if l.closed.Load() {
+		if req.Body != nil {
+			req.Body.Close()
+		}
+		return nil, errClosed
+	}
 	l.Check()
 	key := holdKey(req.URL.Hostname())
 	if wait := l.held(key); l.holding && wait > 0 && source.UrgencyOf(req.Context()) < source.Due {
@@ -412,7 +437,7 @@ func (l *Link) send(req *http.Request, impatient bool) (*http.Response, error) {
 		}
 		return nil, err
 	}
-	x.body = resp.Body
+	x.body, x.pool = resp.Body, g.tr
 	resp.Body = x
 	return resp, nil
 }
@@ -423,6 +448,7 @@ type exchange struct {
 	ctx  context.Context
 	end  func()
 	body io.ReadCloser
+	pool *http.Transport
 	// deadline is when the wait for bytes turns into silence; nil while
 	// nothing is awaited, as when a reader is slow.
 	deadline atomic.Pointer[time.Time]
@@ -467,5 +493,9 @@ func (x *exchange) Read(p []byte) (int, error) {
 func (x *exchange) Close() error {
 	err := x.body.Close()
 	x.end()
+	// A request under way at Close has just handed its connection back.
+	if x.link.closed.Load() {
+		x.pool.CloseIdleConnections()
+	}
 	return err
 }

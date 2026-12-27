@@ -161,6 +161,8 @@ func runDaemon() (*relaunch, error) {
 	// What the other requests of the daemon go over.
 	if tr, ok := http.DefaultTransport.(*http.Transport); ok {
 		link.Tune(tr)
+		// Deferred early, so that everything that sends has ended by then.
+		defer tr.CloseIdleConnections()
 	}
 	defer netproxy.Default.Close()
 	store, err := library.Open(ctx, filepath.Join(dataDir, "library.db"))
@@ -200,6 +202,7 @@ func runDaemon() (*relaunch, error) {
 	if mixer != nil {
 		system = mixer
 	}
+	segments := sponsorblock.New(sponsorblock.Service, filepath.Join(cacheDir, "sponsorblock"), "dmusic/"+Version)
 	pl := player.New(player.Config{
 		Socket:    filepath.Join(mpvDir, fmt.Sprintf("mpv-%d.sock", os.Getpid())),
 		ExtraArgs: strings.Fields(os.Getenv("DMUSIC_MPV_ARGS")),
@@ -223,7 +226,7 @@ func runDaemon() (*relaunch, error) {
 			return sh.Feed, err
 		},
 		StatePath: filepath.Join(stateDir, "player-state.json"),
-		Offtopic:  offtopicSpans(libs.MusicVideo, sponsorblock.New(sponsorblock.Service, filepath.Join(cacheDir, "sponsorblock"), "dmusic/"+Version)),
+		Offtopic:  offtopicSpans(libs.MusicVideo, segments),
 		Options:   proxies.playerOptions(prefs.Get()),
 		System:    system,
 	})
@@ -266,6 +269,7 @@ func runDaemon() (*relaunch, error) {
 			Marks: pendingmarks.Open(filepath.Join(stateDir, pendingmarks.FileName))},
 		ConfigDir: configDir, DataDir: dataDir, StateDir: stateDir, Secrets: secrets, Mixer: mixer, Meter: meter,
 		PipeWire: devices.PipeWireAvailable(),
+		Intro:    introEnd(func() bool { return prefs.Get().SkipNonMusic }, libs.MusicVideo, segments),
 		Metered:  library.NewMeteredWatch(ctx, library.WatchMetered),
 		proxies:  proxies,
 		ready:    ready,

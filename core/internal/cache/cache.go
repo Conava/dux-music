@@ -328,6 +328,9 @@ func (c *Cache) Close() error {
 	}
 	c.notify.Close()
 	c.status.Close()
+	if lk, ok := c.client.Transport.(*link.Link); ok {
+		lk.Close()
+	}
 	return c.db.Close()
 }
 

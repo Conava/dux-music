@@ -35,6 +35,10 @@ Item {
     property color togetherColor: accents[0]
     // one colour for all text still to be sung, null for the lyrics view's own
     property var unsungColor: null
+    // how far the fill fades out ahead of the sung position, -1 for a share of the line height
+    property real sweepLead: -1
+    // a bar with a glow where the fill has got to, 0 for none
+    property real markerWidth: 0
     // a click seeks to the line
     property bool interactive: true
     // a line that playback moves on from keeps its highlight a moment before it dims
@@ -315,7 +319,7 @@ Item {
                 required property var modelData
                 required property int index
                 // smoothstep is undefined for an edge with no width, so reduced motion keeps one pixel of it
-                readonly property real lead: root.animationsEnabled ? lyricsPart.layout.rowHeight * PlayerMetrics.lyricsSweepLead : 1
+                readonly property real lead: !root.animationsEnabled ? 1 : root.sweepLead >= 0 ? root.sweepLead : lyricsPart.layout.rowHeight * PlayerMetrics.lyricsSweepLead
                 readonly property real feather: width > 0 ? lead / width : 0
                 // held at both ends of the row's own cues, so the fill is worked out only for the row it runs through
                 readonly property var ends: LyricsModel.sweepRange(modelData.segments, PlayerMetrics.lyricsSweepWindow)
@@ -378,6 +382,49 @@ Item {
                     sourceItem: glyphs
                     hideSource: true
                     smooth: true
+                }
+
+                // the current position, on the row the fill runs through
+                Loader {
+                    readonly property real reached: row.edge + row.feather / 2
+
+                    active: root.markerWidth > 0 && lyricsPart.lit && lyricsPart.timed && reached > 0 && reached < 1
+                    x: Math.round((lyricsPart.rtl ? 1 - reached : reached) * row.width - width / 2)
+                    width: row.height * PlayerMetrics.karaokeGlowShare
+                    height: row.height
+
+                    sourceComponent: Item {
+                        objectName: "lyricsMarker"
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: Theme.fullRadius(width, height)
+                            opacity: PlayerMetrics.karaokeGlowOpacity
+                            gradient: Gradient {
+                                orientation: Gradient.Horizontal
+                                GradientStop {
+                                    position: 0
+                                    color: Theme.withAlpha(lyricsPart.fillColor, 0)
+                                }
+                                GradientStop {
+                                    position: 0.5
+                                    color: lyricsPart.fillColor
+                                }
+                                GradientStop {
+                                    position: 1
+                                    color: Theme.withAlpha(lyricsPart.fillColor, 0)
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: root.markerWidth
+                            height: parent.height
+                            radius: Theme.fullRadius(width, height)
+                            color: lyricsPart.fillColor
+                        }
+                    }
                 }
 
                 ShaderEffect {

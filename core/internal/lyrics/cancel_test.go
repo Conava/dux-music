@@ -57,5 +57,5 @@ func TestATrackChangeCancelsTheFit(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	rec := heard{attacks: make([]float64, 2000), level: make([]float64, 400)}
-	assert.Nil(t, fitTogether(ctx, []*duxlyrics.Result{byWords(duxlyrics.KuGou, starts)}, rec))
+	assert.Nil(t, fitTogether(ctx, []*duxlyrics.Result{byWords(duxlyrics.KuGou, starts)}, rec, 0))
 }

@@ -78,6 +78,7 @@ func init() {
 					Enabled:     func() bool { return d.Settings.Get().Lyrics },
 					AudioTiming: func() bool { return d.Settings.Get().LyricsAudioTiming },
 					HasCopy:     d.Libraries.HasCopy,
+					Intro:       d.Intro,
 					AudioFile:   d.Libraries.AudioFile,
 					Decode: func(ctx context.Context, path string, read func(io.Reader) error) error {
 						return d.Meter.Decode(ctx, path, lyrics.FitRate, read)

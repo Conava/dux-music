@@ -5,44 +5,36 @@
 
 // What the karaoke view shows of LyricsModel's items, where, and in which colors.
 
-// The least contrast of each kind of text with every part of the background: sung words, the words the current line still
-// has to go, lines to come and lines gone by. The steps between them tell the kinds apart from across a room, also over a
-// grey cover, whose voices have no hue. A duet's sung text stops short of white and black, where the voices' colors would
-// look the same.
+// The least contrast of each kind of text with every part of the background: the words still to be sung, the lines to
+// come, and the lines gone by. Sung words are told by their color: at least `sung`, and `apart` from the unsung ones in
+// CIE Lab.
+var LEVELS = {
+    ready: 13.5,
+    waiting: 7.3,
+    past: 3.05,
+    sung: {
+        dark: 6,
+        light: 5
+    },
+    sungLeast: 4.6,
+    apart: 45
+};
+// how much of a voice's color its side takes, and how much more while the voice sings; more of either leaves the text
+// less room above the background
 var ONE_VOICE = {
-    dark: {
-        sung: 13.5,
-        ready: 6.2,
-        waiting: 4.6,
-        past: 3.05
-    },
-    light: {
-        sung: 14,
-        ready: 6.6,
-        waiting: 4.6,
-        past: 3.05
-    },
     tint: 0.04,
     singing: 0.02
 };
 var DUET = {
-    dark: {
-        sung: 11,
-        ready: 5.9,
-        waiting: 4.6,
-        past: 3.05
-    },
-    light: {
-        sung: 13,
-        ready: 6.6,
-        waiting: 4.6,
-        past: 3.05
-    },
-    // how much of a voice's color its side takes, and how much more while the voice sings; more of either leaves the
-    // text less room above the background
     tint: 0.07,
     singing: 0.05
 };
+// below this HCT chroma a color is a grey and its hue means nothing
+var USABLE_CHROMA = 16;
+var SIDE_CHROMA = 48;
+var PAST_CHROMA = 24;
+// voices this close in hue are taken for one another
+var VOICE_HUES_APART = 60;
 
 // the singers of a duet in the order of their colors, none when one voice sings alone
 function voices(items) {
@@ -323,16 +315,6 @@ function litSides(items, at, duet) {
     return sides;
 }
 
-// The second voice's accent: the theme's own, unless that is a grey or the first voice's hue, as some themes have it.
-// Then it takes the first voice's strength on a hue a sixth of the way round. A grey first voice stays grey.
-function secondAccent(first, second) {
-    const a = Hct.toHct(first);
-    const b = Hct.toHct(second);
-    if (a.chroma < 16 || b.chroma >= a.chroma / 2 && Hct.differenceDegrees(a.hue, b.hue) >= 30)
-        return second;
-    return Hct.fromHct((a.hue + 60) % 360, a.chroma, b.tone);
-}
-
 function towards(from, to, grounds, target) {
     for (let percent = 0; percent < 100; percent += 0.5) {
         const color = Contrast.mix(from, to, percent / 100);
@@ -342,23 +324,71 @@ function towards(from, to, grounds, target) {
     return Contrast.mix(from, to, 1);
 }
 
-// A voice's color, lighter or darker until it reaches the target. The tone changes alone, so it keeps the most of its hue.
-function strengthen(accent, pole, grounds, target) {
-    const { hue, chroma, tone } = Hct.toHct(accent);
-    for (let step = tone; step > 0 && step < 100; step += pole.r > 0 ? 1 : -1) {
-        const color = Hct.fromHct(hue, chroma, step);
-        if (Contrast.worstRatio(color, grounds) >= target)
-            return color;
-    }
-    return pole;
+function lab(c) {
+    const linear = v => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    const r = linear(c.r);
+    const g = linear(c.g);
+    const b = linear(c.b);
+    const f = t => t > 216 / 24389 ? Math.pow(t, 1 / 3) : (24389 / 27 * t + 16) / 116;
+    const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047);
+    const y = f(0.2126 * r + 0.7152 * g + 0.0722 * b);
+    const z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+    return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
 }
 
-// Every color of the view from an opaque surface, its text color and the voices' accents. Any line can sit on any
-// part of the background, so each text color is measured against all of it.
-function palette(surface, text, accents, duet) {
+// The hues of the three voices and of "together": the cover's own where they stand apart, else spread round the circle.
+function voiceHues(accents, fallback) {
+    const usable = color => Hct.toHct(color).chroma >= USABLE_CHROMA;
+    const hues = [Hct.toHct(usable(accents[0]) ? accents[0] : fallback).hue];
+    const room = hue => Math.min(...hues.map(other => Hct.differenceDegrees(hue, other)));
+    const widest = () => {
+        let best = hues[0];
+        for (let step = 15; step < 360; step += 15) {
+            const hue = (hues[0] + step) % 360;
+            if (room(hue) > room(best))
+                best = hue;
+        }
+        return best;
+    };
+    for (const accent of accents.slice(1, 3)) {
+        const own = Hct.toHct(accent).hue;
+        const spread = [120, 240].map(step => (hues[0] + step) % 360).find(hue => room(hue) >= VOICE_HUES_APART);
+        hues.push(usable(accent) && room(own) >= VOICE_HUES_APART ? own : spread ?? widest());
+    }
+    hues.push(widest());
+    return hues;
+}
+
+// The strongest color of a hue that reads on the background and stands apart from the unsung words.
+function vivid(hue, grounds, unsung, least, apart) {
+    const reference = lab(unsung);
+    let best = null;
+    let strength = -1;
+    for (let tone = 1; tone < 100; tone++) {
+        const color = Hct.fromHct(hue, 120, tone);
+        if (Contrast.worstRatio(color, grounds) < least)
+            continue;
+        const [l, a, b] = lab(color);
+        const chroma = Math.hypot(a, b);
+        if (chroma > strength && Math.hypot(l - reference[0], a - reference[1], b - reference[2]) >= apart) {
+            best = color;
+            strength = chroma;
+        }
+    }
+    return best;
+}
+
+// Every color of the view from an opaque surface, its text color, the cover's accents and the theme's accent for a
+// cover without a color. Any line can sit on any part of the background, so each text color is measured against all of it.
+function palette(surface, text, accents, duet, fallback) {
     const levels = duet ? DUET : ONE_VOICE;
-    const sides = accents.map(accent => Contrast.mix(surface, accent, levels.tint));
-    const singing = accents.map((accent, i) => Contrast.mix(sides[i], accent, levels.singing));
+    const hues = voiceHues(accents, fallback);
+    const grounded = accents.map((accent, i) => {
+        const own = Hct.toHct(accent);
+        return own.chroma >= USABLE_CHROMA && Hct.differenceDegrees(own.hue, hues[i]) < 1 ? accent : Hct.fromHct(hues[i], SIDE_CHROMA, own.tone);
+    });
+    const sides = grounded.map(accent => Contrast.mix(surface, accent, levels.tint));
+    const singing = grounded.map((accent, i) => Contrast.mix(sides[i], accent, levels.singing));
     const grounds = duet ? [surface].concat(sides, singing) : [surface, sides[0], singing[0]];
     const white = {
         r: 1,
@@ -372,19 +402,26 @@ function palette(surface, text, accents, duet) {
         b: 0,
         a: 1
     };
-    const pole = Contrast.worstRatio(white, grounds) >= Contrast.worstRatio(black, grounds) ? white : black;
-    const least = pole === white ? levels.dark : levels.light;
-    const sung = accents.map(accent => strengthen(accent, pole, grounds, least.sung));
-    const bright = towards(text, pole, grounds, least.sung);
+    const dark = Contrast.worstRatio(white, grounds) >= Contrast.worstRatio(black, grounds);
+    const pole = dark ? white : black;
+    const ready = towards(text, pole, grounds, LEVELS.ready);
+    const colors = hues.map(hue => vivid(hue, grounds, ready, dark ? LEVELS.sung.dark : LEVELS.sung.light, LEVELS.apart) ?? vivid(hue, grounds, ready, LEVELS.sungLeast, 0) ?? pole);
+    const dimmed = color => towards(surface, color, grounds, LEVELS.past);
+    const muted = color => {
+        const own = Hct.toHct(color);
+        return dimmed(Hct.fromHct(own.hue, PAST_CHROMA, own.tone));
+    };
     return {
         grounds,
         sides,
         singing,
-        sung,
-        past: sung.map(color => towards(surface, color, grounds, least.past)),
-        together: bright,
-        pastTogether: towards(surface, bright, grounds, least.past),
-        ready: towards(surface, bright, grounds, least.ready),
-        waiting: towards(surface, bright, grounds, least.waiting)
+        sung: colors.slice(0, 3),
+        together: colors[3],
+        past: colors.slice(0, 3).map(muted),
+        pastTogether: muted(colors[3]),
+        text: ready,
+        ready,
+        waiting: towards(surface, ready, grounds, LEVELS.waiting),
+        gone: dimmed(ready)
     };
 }

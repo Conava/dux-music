@@ -309,6 +309,9 @@ func (c *Conn) Close() {
 	}
 	c.unrelay()
 	c.NetworkChanged()
+	for _, a := range c.addrs {
+		a.tr.Close()
+	}
 }
 
 // PendingCertificate is one an address presented and wasn't accepted.

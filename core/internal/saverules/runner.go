@@ -277,6 +277,9 @@ func (r *Runner) Close() {
 		log.Warnf("save: a folder doesn't answer, not waiting for it")
 	}
 	r.notify.Close()
+	if lk, ok := r.client.Transport.(*link.Link); ok {
+		lk.Close()
+	}
 	r.db.Close()
 }
 

@@ -75,6 +75,9 @@ type Config struct {
 	Enabled func() bool
 	// AudioTiming says whether word timing is fitted to the audio; nil is off.
 	AudioTiming func() bool
+	// Intro is where a part without music at the start of the track ends, in
+	// seconds, as far as that is known already; 0 or nil when none is.
+	Intro func(ctx context.Context, t source.Track) float64
 	// HasCopy says whether a server track still has a copy on this device;
 	// known is false when that can't be told.
 	HasCopy func(ctx context.Context, ref source.Ref) (has, known bool)
@@ -1028,7 +1031,11 @@ func (f trackFits) fit(answers []*duxlyrics.Result) []fitResult {
 	if !slices.ContainsFunc(answers, func(r *duxlyrics.Result) bool { return len(startsOf(r)) >= minRelated }) {
 		return nil
 	}
-	name := fitName(f.t, answers)
+	intro := 0.0
+	if f.s.cfg.Intro != nil {
+		intro = f.s.cfg.Intro(f.ctx, f.t)
+	}
+	name := fitName(f.t, answers, intro)
 	var known []fitResult
 	if f.s.readFit(name, &known) && len(known) == len(answers) {
 		return known
@@ -1051,7 +1058,7 @@ func (f trackFits) fit(answers []*duxlyrics.Result) []fitResult {
 		}
 		return nil
 	}
-	fits := fitTogether(f.ctx, answers, found)
+	fits := fitTogether(f.ctx, answers, found, intro)
 	if fits == nil {
 		return nil
 	}
@@ -1068,12 +1075,16 @@ const unheardAge = 24 * time.Hour
 
 // fitVersion changes with every change to how a fit is measured, so fits
 // stored by an older version are measured again instead of read.
-const fitVersion = 8
+const fitVersion = 9
 
 // fitName names the fits of a track's answers in the cache. Every start is
-// part of it, as a source that changes its timing can move the others' fits.
-func fitName(t source.Track, answers []*duxlyrics.Result) string {
+// part of it, as a source that changes its timing can move the others' fits,
+// and so is the intro, which can become known after a first measurement.
+func fitName(t source.Track, answers []*duxlyrics.Result, intro float64) string {
 	name := fmt.Sprintf("v%d/%s", fitVersion, key(&t))
+	if intro > 0 {
+		name += fmt.Sprintf("/intro:%.2f", intro)
+	}
 	for _, r := range answers {
 		name += fmt.Sprintf("/%s:%.2f", r.Source, startsOf(r))
 	}

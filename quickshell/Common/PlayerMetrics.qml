@@ -227,6 +227,11 @@ Singleton {
     readonly property real karaokeBlendStart: 0.38
     readonly property real karaokeMarkWidth: Theme.spacingXL * 4
     readonly property real karaokeSeekWidth: 560
+    // karaoke's fill ends sharp, with a bar and a glow at the current position
+    readonly property real karaokeSweepLead: 2
+    readonly property real karaokeMarkerWidth: Theme.spacingXS
+    readonly property real karaokeGlowShare: 0.6
+    readonly property real karaokeGlowOpacity: 0.35
     // the most of the view's width the voices' names take
     readonly property real karaokeLegendShare: 0.45
     readonly property int positionTick: 250

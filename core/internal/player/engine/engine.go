@@ -101,6 +101,7 @@ func Serve(conn net.Conn, out Output, env []string) error {
 	defer func() {
 		conn.Close()
 		out.Close()
+		defer httpClient.CloseIdleConnections()
 		e.mu.Lock()
 		e.dropAll()
 		e.mu.Unlock()

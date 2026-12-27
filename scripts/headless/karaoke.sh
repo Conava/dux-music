@@ -164,6 +164,7 @@ at 2
 expect "voice 1 sings on the left, voice 2's first line is next on the right" "$(kar 'r(0)["t"], side(0), d["singing"], r(1, 1)["text"], side(1, 1)')" "(1, 'left', {'start': 0, 'end': -1}, 'Second answers', 'right')"
 expect "the first line has none before it" "$(kar 'sorted(rows)')" "[0, 1, 2]"
 expect "unsung words wait" "$(kar '0.05 < r(0)["fill"] < 0.6')" True
+expect "a marker stands at the current position" "$(kar 'abs(r(0)["markers"][0] - r(0)["fill"]) < 0.02, r(1)["markers"]')" "(True, [])"
 cap duet-start
 at 7.5
 expect "both lanes hold their line while the other voice sings" "$(kar 'r(0, -1)["t"], r(0, 1)["t"], d["singing"]')" "(1, 5, {'start': -1, 'end': 1})"
@@ -264,15 +265,15 @@ sings overlap-sings 0.8 15.5 1:5 4:8 7:10 10:12 12:14 14:16
 song 3
 wait_until "the duet" 15 karaoke_lines
 
-# 3. Contrast in both themes; one voice further apart than a duet
-contrast() { # NAME SUNG READY: the least of both, lines to come and gone by stay readable
+# 3. Contrast in both themes
+contrast() { # NAME: sung words, words to be sung, lines to come and lines gone by
     kar '"%.2f %.2f %.2f %.2f" % tuple(d["contrast"].values())' | sed "s/^/$1 sung, ready, waiting, past: /" >>"$W/out/contrast.txt"
-    expect "$1: each kind of text reaches its contrast" "$(kar "d['contrast']['sung'] >= $2 and d['contrast']['ready'] >= $3 and d['contrast']['waiting'] >= 4.5 and d['contrast']['past'] >= 3")" True
+    expect "$1: each kind of text reaches its contrast" "$(kar "d['contrast']['sung'] >= 4.5 and d['contrast']['ready'] >= 10 and d['contrast']['waiting'] >= 7 and d['contrast']['past'] >= 3")" True
 }
 for mode in dark light; do
     look "$mode"
     at 8
-    contrast "duet, $mode" 10.9 5.8
+    contrast "duet, $mode"
     cap "duet-$mode"
 done
 look dark
@@ -312,9 +313,9 @@ cap intro
 at 8.1
 expect "one voice: centred, no legend" "$(kar 'side(0), side(1), d["voices"]') $(shown karaokeLegend)" "('centre', 'centre', []) no"
 cap one-voice
-contrast "one voice, dark" 13.4 6.1
+contrast "one voice, dark"
 look light
-contrast "one voice, light" 13.9 6.5
+contrast "one voice, light"
 cap one-voice-light
 look dark
 at 15.2
@@ -330,6 +331,7 @@ settle
 faded=$(ask karaokeFadedAt | tr -d '\n')
 expect "its fade begins before it starts ($faded)" "$(python3 -I -c 'import sys; print(14.9 < float(sys.argv[1]) < 15)' "$faded")" True
 at 19
+expect "right to left, the marker runs from the right" "$(kar 'len(r(0)["markers"]) == 1 and abs(1 - r(0)["markers"][0] - r(0)["fill"]) < 0.02')" True
 cap rtl-line
 at 25
 expect "a long break shows the next line" "$(kar 'r(0)["kind"], r(1)["t"]')" "('break', 29)"

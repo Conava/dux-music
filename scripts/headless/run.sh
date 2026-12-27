@@ -1459,7 +1459,10 @@ cat >>"$W/tree/shell.qml" <<'Q'
                     return [Math.min(a.x, b.x), a.y, Math.max(a.x, b.x), b.y];
                 });
                 const box = boxes.length === 0 ? null : [Math.min(...boxes.map(b => b[0])), Math.min(...boxes.map(b => b[1])), Math.max(...boxes.map(b => b[2])), Math.max(...boxes.map(b => b[3]))];
+                // where each marker stands, as a share of its row of glyphs from the left
+                const markers = drawn.map(i => [i, under(i).find(c => c.objectName === "lyricsMarker")]).filter(m => m[1]).map(m => Math.round(m[1].mapToItem(m[0], m[1].width / 2, 0).x / m[0].width * 1000) / 1000);
                 return {
+                    "markers": markers,
                     "role": row.role,
                     "side": row.side,
                     "lit": row.lit,
