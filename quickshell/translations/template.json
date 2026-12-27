@@ -364,6 +364,13 @@
     "comment": ""
   },
   {
+    "term": "%1 refused some favorites (%2). They stay in Dux Music.",
+    "translation": "",
+    "context": "toast, %1 is a library, %2 how many favorites",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "%1 scrobbles pending",
     "translation": "",
     "context": "scrobbling queue state, plural",
@@ -1330,6 +1337,20 @@
     "comment": ""
   },
   {
+    "term": "Another account replaces ratings and synced favorites, and removes cached tracks.",
+    "translation": "",
+    "context": "note in the dialog that changes a server's sign-in",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Another account replaces ratings and synced favorites.",
+    "translation": "",
+    "context": "note in the dialog that changes a server's sign-in",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Another app is already casting",
     "translation": "",
     "context": "cast error",
@@ -1347,6 +1368,13 @@
     "term": "Another server answers at this address",
     "translation": "",
     "context": "why a server library can't be used",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Another server answers at this address. Its cached tracks were removed.",
+    "translation": "",
+    "context": "library notice after a changed address led to a different server",
     "reference": "",
     "comment": ""
   },
@@ -2145,6 +2173,13 @@
     "term": "Checking account playlists: %1.",
     "translation": "",
     "context": "snackbar after a backup import, %1 is a count",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Checking the new address. Favorites and ratings are sent afterward.",
+    "translation": "",
+    "context": "library notice while a changed server address is verified",
     "reference": "",
     "comment": ""
   },
@@ -6659,7 +6694,7 @@
   {
     "term": "Not enough free space",
     "translation": "",
-    "context": "why tracks can't be downloaded to a folder",
+    "context": "why ratings weren't written to a file | why tracks can't be downloaded to a folder",
     "reference": "",
     "comment": ""
   },
@@ -8214,6 +8249,13 @@
     "term": "Removes the folders and the favorites and ratings of their tracks. No files are deleted.",
     "translation": "",
     "context": "remove local library confirmation",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Removes the source, its saved password and the favorites kept only in Dux Music. Nothing is deleted on the server.",
+    "translation": "",
+    "context": "remove server library confirmation when favorites aren't synced",
     "reference": "",
     "comment": ""
   },

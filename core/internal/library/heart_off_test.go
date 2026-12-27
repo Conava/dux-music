@@ -67,8 +67,8 @@ func TestOnlyAHeartTakenOffIsUnfavorited(t *testing.T) {
 		"taken off by a sync":                {steps{walk(false, true, 0), walk(false, false, 0)}, true},
 		"taken off by a sync that rates it":  {steps{walk(false, true, 0), walk(false, false, 4)}, true},
 		"kept by a sync that leaves hearts":  {steps{walk(false, true, 0), walk(true, false, 4)}, false},
-		"taken off by a believed list":       {steps{set(track, &on, nil), set(track, nil, &four), listed()}, true},
-		"cleared":                            {steps{set(track, &on, &four), clearAll}, true},
+		"taken off by a believed list":       {steps{set(track, &on, nil), set(track, nil, &four), walk(false, true, 4), listed()}, true},
+		"cleared":                            {steps{set(track, &on, &four), walk(false, true, 4), clearAll}, true},
 		"rated, then every favorite cleared": {steps{set(track, nil, &four), clearAll}, false},
 		"rated in a database an older one made": {steps{func(t *testing.T, s *Store) {
 			_, err := s.db.ExecContext(ctx, "INSERT INTO marks (library_id, kind, id, favorite, rating, changed_at) VALUES ('srv', 'track', 't1', 0, 4, 1)")

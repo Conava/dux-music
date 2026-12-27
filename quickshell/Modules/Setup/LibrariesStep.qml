@@ -18,8 +18,7 @@ SetupStep {
     }
 
     function remove(library): void {
-        const text = library.kind !== "local" ? I18n.tr("The server and its saved password are removed from Dux Music. Nothing is deleted on the server.", "remove server library confirmation") : I18n.tr("Removes the folders and the favorites and ratings of their tracks. No files are deleted.", "remove local library confirmation");
-        Router.confirm(I18n.tr("Remove \"%1\"?", "remove library confirmation title").arg(library.name), text, I18n.tr("Remove", "button that removes an item"), () => PlayerService.removeLibrary(library.id));
+        Router.confirm(I18n.tr("Remove \"%1\"?", "remove library confirmation title").arg(library.name), Phrases.removeLibrary(library), I18n.tr("Remove", "button that removes an item"), () => PlayerService.removeLibrary(library.id));
     }
 
     LibraryKindCards {

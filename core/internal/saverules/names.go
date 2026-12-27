@@ -70,20 +70,27 @@ func targetParts(t source.Track, ext string) []string {
 	}
 }
 
-// freeName joins parts below root and, when a file is already there, adds
-// " (2)", " (3)" and so on before the extension.
-func freeName(root string, parts []string) (string, error) {
+// numbered is the nth name a file of parts can have below root: itself, then
+// with " (2)", " (3)" and so on before the extension.
+func numbered(root string, parts []string, n int) string {
 	last := parts[len(parts)-1]
 	ext := filepath.Ext(last)
 	stem := strings.TrimSuffix(last, ext)
-	dir := filepath.Join(append([]string{root}, parts[:len(parts)-1]...)...)
-	for n := 1; n <= 1000; n++ {
-		name := stem + ext
-		if n > 1 {
-			suffix := " (" + strconv.Itoa(n) + ")"
-			name = component(stem, "Track", maxComponent-len(ext)-len(suffix)) + suffix + ext
-		}
-		p := filepath.Join(dir, name)
+	name := stem + ext
+	if n > 1 {
+		suffix := " (" + strconv.Itoa(n) + ")"
+		name = component(stem, "Track", maxComponent-len(ext)-len(suffix)) + suffix + ext
+	}
+	return filepath.Join(filepath.Join(append([]string{root}, parts[:len(parts)-1]...)...), name)
+}
+
+// maxNumbered bounds the files that share a name.
+const maxNumbered = 1000
+
+// freeName is the first numbered name no file has.
+func freeName(root string, parts []string) (string, error) {
+	for n := 1; n <= maxNumbered; n++ {
+		p := numbered(root, parts, n)
 		if _, err := os.Lstat(p); errors.Is(err, os.ErrNotExist) {
 			return p, nil
 		} else if err != nil {

@@ -6,6 +6,7 @@ package tagwrite
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -21,6 +22,8 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 	"go.senan.xyz/taglib"
 	"golang.org/x/sys/unix"
+
+	"github.com/Conava/dux-music/core/internal/atomicfile"
 )
 
 const (
@@ -46,12 +49,17 @@ type Mark struct {
 
 // Fields says which marks of a Mark to write; the file's tags for the others
 // stay as they are, so marks set by other players survive.
-type Fields struct{ Favorite, Rating bool }
+type Fields struct {
+	Favorite bool `json:"favorite,omitempty"`
+	Rating   bool `json:"rating,omitempty"`
+}
 
 type Item struct {
-	Path string
+	// Library is set for marks made by hand.
+	Library string `json:"library,omitempty"`
+	Path    string `json:"path"`
 	Mark
-	Fields Fields
+	Fields Fields `json:"fields"`
 }
 
 // Files is what a library implements to have its marks written to its files.
@@ -67,11 +75,25 @@ const (
 	CodeHardLinks      = "hardLinks"
 	CodeReadOnlyFile   = "readOnlyFile"
 	CodeReadOnlyFolder = "readOnlyFolder"
+	CodeNoSpace        = "noSpace"
 	CodeWriteFailed    = "writeFailed"
 	CodeListFailed     = "listFailed"
 )
 
 const writeFailed = "Couldn't write the file"
+
+// headroom is what is left free beside the copy and its rewrite.
+const headroom = 1 << 20
+
+// Replaced by tests: TagLib and the free space it can't be told to check.
+var (
+	writeTags = taglib.WriteTags
+	freeBytes = func(dir string) (uint64, error) {
+		var st unix.Statfs_t
+		err := unix.Statfs(dir, &st)
+		return st.Bavail * uint64(st.Bsize), err
+	}
+)
 
 // SkipError is a file that is left alone on purpose (read-only, another
 // user's); other errors are failures.
@@ -110,7 +132,7 @@ func wanted(old map[string][]string, m Mark, f Fields) map[string][]string {
 }
 
 // Write puts the fields f of m into the file's tags: on a copy next to it,
-// renamed over the file once written, keeping its other tags, its mode and
+// renamed over the file once written and compared with it, keeping its other tags, its mode and
 // the extended attributes (ACLs among them) the filesystem lets it copy. The
 // mtime moves, so backup and sync tools see the change. It reports whether
 // the file changed.
@@ -136,6 +158,11 @@ func Write(path string, m Mark, f Fields) (bool, error) {
 	}
 	dir, name := filepath.Split(real)
 	sweepTemps(dir, name)
+	// Room for the copy and for TagLib to rewrite all of it, which a
+	// copy-on-write filesystem needs anew. A filesystem that won't say is tried.
+	if free, err := freeBytes(dir); err == nil && free < 2*uint64(info.Size())+headroom {
+		return false, skip(CodeNoSpace, "Not enough free space")
+	}
 	// The copy keeps the extension: TagLib picks the format by it.
 	tmp, err := os.CreateTemp(dir, "."+name+".*"+filepath.Ext(name))
 	if err != nil {
@@ -147,14 +174,19 @@ func Write(path string, m Mark, f Fields) (bool, error) {
 			os.Remove(tmp.Name())
 		}
 	}()
-	if err := copyInto(tmp, real); err != nil {
+	if n, err := copyInto(tmp, real); err != nil {
 		return false, err
+	} else if n != info.Size() {
+		return false, errors.New("the file changed while it was copied")
 	}
-	if err := taglib.WriteTags(tmp.Name(), tags, 0); err != nil {
+	if err := writeTags(tmp.Name(), tags, 0); err != nil {
 		return false, fmt.Errorf("write the tags: %w", err)
 	}
 	copyXattrs(tmp.Name(), real)
 	if err := syncFile(tmp.Name(), info.Mode().Perm()); err != nil {
+		return false, err
+	}
+	if err := verify(tmp.Name(), real, tags); err != nil {
 		return false, err
 	}
 	if now, err := os.Lstat(real); err != nil || now.Size() != info.Size() || !now.ModTime().Equal(info.ModTime()) {
@@ -209,17 +241,17 @@ func writable(path string, info os.FileInfo) error {
 	return nil
 }
 
-func copyInto(dst *os.File, src string) error {
+func copyInto(dst *os.File, src string) (int64, error) {
 	in, err := os.Open(src)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer in.Close()
-	_, err = io.Copy(dst, in)
+	n, err := io.Copy(dst, in)
 	if cerr := dst.Close(); err == nil {
 		err = cerr
 	}
-	return err
+	return n, err
 }
 
 // copyXattrs gives dst the extended attributes of src; ones dst's
@@ -293,7 +325,9 @@ type Status struct {
 
 type entry struct {
 	Item
-	job bool
+	// job marks a file of a pass, hand one the user marked, which is kept
+	// until it is written.
+	job, hand bool
 }
 
 type Writer struct {
@@ -307,6 +341,12 @@ type Writer struct {
 	last     *Last
 	problems []Problem
 	wake     chan struct{}
+	// keep is the file the waiting marks are kept in, writing the one that
+	// left the queue but isn't written yet.
+	keep    string
+	writing *entry
+	// held are kept marks whose folder is missing, for the next start.
+	held []Item
 }
 
 func New(publish func(topic string, data any)) *Writer {
@@ -320,16 +360,69 @@ func (w *Writer) poke() {
 	}
 }
 
+// Keep holds the marks set by hand in the file at path until they are written,
+// and queues those an earlier run left there for libraries wanted still writes
+// to. Call it before Run.
+func (w *Writer) Keep(path string, wanted func(library string) bool) {
+	var saved []Item
+	data, err := os.ReadFile(path)
+	if err == nil {
+		err = json.Unmarshal(data, &saved)
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Warnf("read the marks waiting for their files: %v", err)
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.keep = path
+	for _, it := range saved {
+		if filepath.IsAbs(it.Path) && wanted(it.Library) {
+			w.add(entry{Item: it, hand: true})
+		}
+	}
+	w.saveLocked()
+}
+
+func (w *Writer) saveLocked() {
+	if w.keep == "" {
+		return
+	}
+	items := slices.Clone(w.held)
+	if w.writing != nil && w.writing.hand {
+		items = append(items, w.writing.Item)
+	}
+	for _, e := range w.queue {
+		if e.hand {
+			items = append(items, e.Item)
+		}
+	}
+	var err error
+	if len(items) == 0 {
+		if err = os.Remove(w.keep); errors.Is(err, os.ErrNotExist) {
+			err = nil
+		}
+	} else if data, merr := json.Marshal(items); merr != nil {
+		err = merr
+	} else {
+		err = atomicfile.WriteFile(w.keep, data, 0o600)
+	}
+	if err != nil {
+		log.Warnf("keep the marks waiting for their files: %v", err)
+	}
+}
+
 // Enqueue queues a file's marks; a newer mark replaces a queued one and adds
 // its fields to it.
 func (w *Writer) Enqueue(it Item) {
 	w.mu.Lock()
-	w.add(entry{Item: it})
+	w.add(entry{Item: it, hand: true})
+	w.saveLocked()
 	w.mu.Unlock()
 	w.poke()
 }
 
 func (w *Writer) add(e entry) {
+	w.held = slices.DeleteFunc(w.held, func(it Item) bool { return it.Path == e.Path })
 	if i := slices.IndexFunc(w.queue, func(x entry) bool { return x.Path == e.Path }); i >= 0 {
 		old := w.queue[i]
 		if e.job && !old.job {
@@ -338,6 +431,7 @@ func (w *Writer) add(e entry) {
 			e.Mark = old.Mark
 		}
 		e.job = e.job || old.job
+		e.hand = e.hand || old.hand
 		e.Fields.Favorite = e.Fields.Favorite || old.Fields.Favorite
 		e.Fields.Rating = e.Fields.Rating || old.Fields.Rating
 		w.queue[i] = e
@@ -420,6 +514,7 @@ func (w *Writer) next() (entry, bool) {
 	}
 	e := w.queue[i]
 	w.queue = slices.Delete(w.queue, i, i+1)
+	w.writing = &e
 	return e, true
 }
 
@@ -459,6 +554,14 @@ func (w *Writer) Fail(lib, code, reason string) {
 
 func (w *Writer) finish(e entry, changed bool, err error) {
 	w.mu.Lock()
+	w.writing = nil
+	if e.hand {
+		// A drive that isn't mounted yet takes its mark at a later start.
+		if _, serr := os.Stat(filepath.Dir(e.Path)); err != nil && errors.Is(serr, os.ErrNotExist) {
+			w.held = append(w.held, e.Item)
+		}
+		w.saveLocked()
+	}
 	var pr Problem
 	if err != nil {
 		pr = Problem{Path: e.Path, Code: CodeWriteFailed, Reason: writeFailed}

@@ -1,6 +1,7 @@
 package library
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -38,7 +39,12 @@ type catalogServer struct {
 	live    atomic.Int32
 	hearts  atomic.Int32 // favorites sent to the server
 	pingErr error
-	onPage  func()
+	// named has Track answer with the listed title instead of "live".
+	named bool
+	// trackErr fails Track alone; trackHold keeps it waiting until it closes.
+	trackErr  error
+	trackHold chan struct{}
+	onPage    func()
 	// onBusy runs once a walk has read its last page.
 	onBusy    func()
 	pageCtx   context.Context
@@ -81,11 +87,23 @@ func (s *catalogServer) Library() source.Library {
 func (s *catalogServer) Track(_ context.Context, id string) (source.Track, error) {
 	s.live.Add(1)
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.pingErr != nil {
-		return source.Track{}, s.pingErr
+	hold := s.trackHold
+	s.mu.Unlock()
+	if hold != nil {
+		<-hold
 	}
-	return source.Track{Library: s.lib.ID, ID: id, Title: "live"}, nil
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := cmp.Or(s.pingErr, s.trackErr); err != nil {
+		return source.Track{}, err
+	}
+	title, artist := "live", ""
+	for _, t := range s.tracks {
+		if s.named && t.ID == id {
+			title, artist = t.Title, t.Artist
+		}
+	}
+	return source.Track{Library: s.lib.ID, ID: id, Title: title, Artist: artist}, nil
 }
 func (s *catalogServer) StreamURL(context.Context, string) (string, error) {
 	return "http://srv/x", nil
@@ -1032,27 +1050,29 @@ func TestAnAccountChange(t *testing.T) {
 				name   string
 				config map[string]any
 				same   bool
-				// downloads belong to the server's ids, not to the account
-				cleared bool
+				// what was queued and cached goes with another account only
+				dropped, cleared bool
 				// the stored library's own config keys, replacing the username
 				stored map[string]any
 				// the session holds several accounts
 				picker bool
 			}{
-				{"a trailing slash", map[string]any{"url": "http://a/"}, true, false, nil, false},
-				{"https on the same host", map[string]any{"url": "https://a"}, true, false, nil, false},
-				{"the username in other case", map[string]any{"username": "Dani"}, true, false, nil, false},
-				{"another path on the host", map[string]any{"url": "http://a/b"}, false, true, nil, false},
-				{"another host", map[string]any{"url": "http://b"}, false, true, nil, false},
-				{"another user", map[string]any{"username": "robin"}, false, false, nil, false},
-				{"an account where none was stored", map[string]any{"username": "robin"}, false, false, map[string]any{"url": "http://a"}, false},
-				{"an account for a library without one", map[string]any{"username": "robin"}, true, false, map[string]any{"url": "http://a", "anonymous": true}, false},
-				{"another account of the session with the same name", map[string]any{"accountIndex": 1}, false, false, nil, true},
-				{"the session's account chosen again", map[string]any{"accountIndex": nil}, true, false, nil, true},
+				{"a trailing slash", map[string]any{"url": "http://a/"}, true, false, false, nil, false},
+				{"https on the same host", map[string]any{"url": "https://a"}, true, false, false, nil, false},
+				{"the username in other case", map[string]any{"username": "Dani"}, true, false, false, nil, false},
+				{"another path on the host", map[string]any{"url": "http://a/b"}, true, false, false, nil, false},
+				{"another host", map[string]any{"url": "http://b"}, true, false, false, nil, false},
+				{"another user", map[string]any{"username": "robin"}, false, true, false, nil, false},
+				{"another user on another host", map[string]any{"url": "http://b", "username": "robin"}, false, true, true, nil, false},
+				{"an account where none was stored", map[string]any{"username": "robin"}, false, true, false, map[string]any{"url": "http://a"}, false},
+				{"an account for a library without one", map[string]any{"username": "robin"}, true, false, false, map[string]any{"url": "http://a", "anonymous": true}, false},
+				{"another account of the session with the same name", map[string]any{"accountIndex": 1}, false, true, false, nil, true},
+				{"the session's account chosen again", map[string]any{"accountIndex": nil}, true, false, false, nil, true},
 			} {
 				t.Run(tt.name, func(t *testing.T) {
 					ctx := context.Background()
 					server := newCatalogServer(2)
+					server.named = true
 					var src source.Source = server
 					if tt.picker {
 						src = pickerServer{server}
@@ -1079,7 +1099,7 @@ func TestAnAccountChange(t *testing.T) {
 					} else {
 						assert.Empty(t, off.cleared)
 					}
-					if tt.same {
+					if !tt.dropped {
 						assert.Empty(t, dropped)
 					} else {
 						assert.Equal(t, []string{"srv"}, dropped)

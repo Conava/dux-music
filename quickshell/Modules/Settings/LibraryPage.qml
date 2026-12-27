@@ -35,7 +35,7 @@ Column {
         ConfirmDialog {
             host: root
             title: I18n.tr("Remove \"%1\"?", "remove library confirmation title").arg(root.library?.name ?? "")
-            supportingText: root.server ? I18n.tr("The server and its saved password are removed from Dux Music. Nothing is deleted on the server.", "remove server library confirmation") : I18n.tr("Removes the folders and the favorites and ratings of their tracks. No files are deleted.", "remove local library confirmation")
+            supportingText: Phrases.removeLibrary(root.library)
             confirmText: I18n.tr("Remove", "button that removes an item")
             onConfirmed: PlayerService.removeLibrary(root.libraryId)
         }

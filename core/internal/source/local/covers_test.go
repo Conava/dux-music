@@ -196,8 +196,8 @@ func TestAnExistingIndexGetsTheSongsPictures(t *testing.T) {
 	require.NoError(t, err)
 	var version int
 	require.NoError(t, db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version))
-	for _, q := range []string{"DROP INDEX tracks_picture", "ALTER TABLE tracks DROP COLUMN cover", "DROP TABLE old_pictures",
-		"UPDATE tracks SET cover_id = ''", "UPDATE albums SET cover_id = ''", fmt.Sprintf("PRAGMA user_version = %d", version-2)} {
+	for _, q := range []string{"DROP INDEX tracks_picture", "ALTER TABLE tracks DROP COLUMN cover", "DROP TABLE old_pictures", "DROP TABLE older_marks",
+		"UPDATE tracks SET cover_id = ''", "UPDATE albums SET cover_id = ''", fmt.Sprintf("PRAGMA user_version = %d", version-3)} {
 		_, err := db.ExecContext(ctx, q)
 		require.NoError(t, err, q)
 	}
@@ -262,6 +262,49 @@ func TestAPictureThatIsGoneGivesWayToTheSongsCover(t *testing.T) {
 			data, err := os.ReadFile(file)
 			require.NoError(t, err)
 			assert.Equal(t, c.want, string(data[4:]))
+		})
+	}
+}
+
+// A cache cleaner takes the pictures copied out of the files; a full disk
+// keeps them from being written. A rescan brings them back.
+func TestARescanBringsBackLostPictures(t *testing.T) {
+	for name, lose := range map[string]struct {
+		before, after func(t *testing.T, coverDir string)
+	}{
+		"the cache folder was emptied": {after: func(t *testing.T, dir string) { require.NoError(t, os.RemoveAll(dir)) }},
+		"the picture couldn't be written": {
+			before: func(t *testing.T, dir string) {
+				require.NoError(t, os.MkdirAll(filepath.Dir(dir), 0o700))
+				require.NoError(t, os.WriteFile(dir, nil, 0o600))
+			},
+			after: func(t *testing.T, dir string) { require.NoError(t, os.Remove(dir)) },
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			root := t.TempDir()
+			path := filepath.Join(root, "1.wav")
+			writeWAV(t, path, tags("One", "Ann", "Ex", "1"))
+			require.NoError(t, taglib.WriteImage(path, pic("own")))
+			s, _ := newLibrary(t, root, nil)
+			if lose.before != nil {
+				lose.before(t, s.coverDir)
+			}
+			_, err := s.Scan(ctx, nil)
+			require.NoError(t, err)
+			lose.after(t, s.coverDir)
+			_, err = s.Scan(ctx, nil)
+			require.NoError(t, err)
+
+			page, err := s.TrackPage(ctx, source.TrackQuery{})
+			require.NoError(t, err)
+			require.Len(t, page.Tracks, 1)
+			file, err := s.Cover(ctx, page.Tracks[0].CoverID, 0)
+			require.NoError(t, err)
+			data, err := os.ReadFile(file)
+			require.NoError(t, err)
+			assert.Equal(t, "own", string(data[4:]))
 		})
 	}
 }

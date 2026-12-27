@@ -307,3 +307,85 @@ func TestWriteOfAFileThatIsGoneOrNoAudioChangesNothing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "junk", string(got))
 }
+
+// A heart on the playing song, and the app quits before the song ends.
+func TestAMarkOfThePlayingFileIsWrittenAtTheNextStart(t *testing.T) {
+	path := fixture(t, "eg.flac")
+	kept := filepath.Join(t.TempDir(), "pending-tags.json")
+	first := New(nil)
+	first.Keep(kept, always)
+	first.SetCurrent(path)
+	first.Enqueue(Item{Path: path, Mark: Mark{Favorite: true}, Fields: Fields{Favorite: true}})
+
+	next := New(nil)
+	next.Keep(kept, always)
+	require.Equal(t, 1, next.Status().Pending)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	go next.Run(ctx)
+	require.Eventually(t, func() bool { _, err := os.Stat(kept); return os.IsNotExist(err) }, testenv.Wait, 5*time.Millisecond,
+		"written, so no longer kept")
+	tags, err := taglib.ReadTags(path)
+	require.NoError(t, err)
+	assert.Equal(t, []string{loved}, tags[keyLove])
+}
+
+// A drive that isn't there at start doesn't lose the mark, and a source that
+// no longer writes its files takes it along.
+func TestAKeptMarkWaitsForItsDriveAndItsSwitch(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	drive := filepath.Join(t.TempDir(), "drive")
+	kept := filepath.Join(t.TempDir(), "pending-tags.json")
+	item := Item{Library: "l", Path: filepath.Join(drive, "eg.flac"), Mark: Mark{Favorite: true}, Fields: Fields{Favorite: true}}
+	start := func(on bool) *Writer {
+		w := New(nil)
+		w.Keep(kept, func(string) bool { return on })
+		return w
+	}
+	first := start(true)
+	first.Enqueue(item)
+
+	away := start(true)
+	go away.Run(ctx)
+	require.Eventually(t, func() bool { return len(away.Status().Problems) == 1 }, testenv.Wait, 5*time.Millisecond)
+	require.Equal(t, 1, start(true).Status().Pending, "still kept")
+
+	require.NoError(t, os.MkdirAll(drive, 0o700))
+	require.NoError(t, os.Rename(fixture(t, "eg.flac"), item.Path))
+	back := start(true)
+	require.Equal(t, 1, back.Status().Pending)
+
+	assert.Zero(t, start(false).Status().Pending)
+	assert.Zero(t, start(true).Status().Pending, "dropped for good")
+}
+
+func always(string) bool { return true }
+
+// The mark stays on disk while its file is being written.
+func TestTheMarkBeingWrittenIsStillKept(t *testing.T) {
+	kept := filepath.Join(t.TempDir(), "pending-tags.json")
+	w := New(nil)
+	w.Keep(kept, always)
+	writing, release := make(chan struct{}), make(chan struct{})
+	w.write = func(string, Mark, Fields) (bool, error) {
+		close(writing)
+		<-release
+		return true, nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	t.Cleanup(func() { cancel(); <-done })
+	w.Enqueue(Item{Path: "/music/first.flac"})
+	go func() { defer close(done); w.Run(ctx) }()
+	<-writing
+	w.SetCurrent("/music/second.flac")
+
+	w.Enqueue(Item{Path: "/music/second.flac"})
+
+	data, err := os.ReadFile(kept)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), "first.flac")
+	cancel()
+	close(release)
+}

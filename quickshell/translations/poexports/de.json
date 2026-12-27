@@ -155,6 +155,9 @@
   "%1 plays": {
     "%1 plays": "%1 Wiedergaben"
   },
+  "%1 refused some favorites (%2). They stay in Dux Music.": {
+    "%1 refused some favorites (%2). They stay in Dux Music.": "%1 hat einige Favoriten abgelehnt (%2). Sie bleiben in Dux Music."
+  },
   "%1 scrobbles pending": {
     "%1 scrobbles pending": "%1 Scrobbles ausstehend"
   },
@@ -569,6 +572,12 @@
   "An invite link lets others add tracks.": {
     "An invite link lets others add tracks.": "Über einen Einladungslink können andere Titel hinzufügen."
   },
+  "Another account replaces ratings and synced favorites, and removes cached tracks.": {
+    "Another account replaces ratings and synced favorites, and removes cached tracks.": "Ein anderes Konto ersetzt Bewertungen und synchronisierte Favoriten und entfernt zwischengespeicherte Titel."
+  },
+  "Another account replaces ratings and synced favorites.": {
+    "Another account replaces ratings and synced favorites.": "Ein anderes Konto ersetzt Bewertungen und synchronisierte Favoriten."
+  },
   "Another app is already casting": {
     "Another app is already casting": "Eine andere App überträgt bereits"
   },
@@ -577,6 +586,9 @@
   },
   "Another server answers at this address": {
     "Another server answers at this address": "Unter dieser Adresse antwortet ein anderer Server"
+  },
+  "Another server answers at this address. Its cached tracks were removed.": {
+    "Another server answers at this address. Its cached tracks were removed.": "Unter dieser Adresse antwortet ein anderer Server. Zwischengespeicherte Titel wurden entfernt."
   },
   "App name": {
     "App name": "Name der App"
@@ -919,6 +931,9 @@
   },
   "Checking account playlists: %1.": {
     "Checking account playlists: %1.": "Playlists des Kontos werden geprüft: %1."
+  },
+  "Checking the new address. Favorites and ratings are sent afterward.": {
+    "Checking the new address. Favorites and ratings are sent afterward.": "Neue Adresse wird geprüft. Favoriten und Bewertungen werden danach gesendet."
   },
   "Choose a folder first.": {
     "Choose a folder first.": "Zuerst einen Ordner wählen."
@@ -3520,6 +3535,9 @@
   },
   "Removes the folders and the favorites and ratings of their tracks. No files are deleted.": {
     "Removes the folders and the favorites and ratings of their tracks. No files are deleted.": "Entfernt die Ordner sowie Favoriten und Bewertungen ihrer Titel. Es werden keine Dateien gelöscht."
+  },
+  "Removes the source, its saved password and the favorites kept only in Dux Music. Nothing is deleted on the server.": {
+    "Removes the source, its saved password and the favorites kept only in Dux Music. Nothing is deleted on the server.": "Entfernt die Quelle, das gespeicherte Passwort und die nur in Dux Music gespeicherten Favoriten. Auf dem Server wird nichts gelöscht."
   },
   "Rename": {
     "Rename": "Umbenennen"

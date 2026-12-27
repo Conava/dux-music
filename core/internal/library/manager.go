@@ -115,6 +115,9 @@ type Manager struct {
 	refused map[string]bool
 	// queueOff holds the libraries that turned Sync play queue off.
 	queueOff map[string]bool
+	// uncompared holds the libraries whose new address wasn't compared yet.
+	uncompared map[string]bool
+	compareMu  sync.Mutex
 	// suspect holds servers being pinged after a track of theirs failed to
 	// load; the queue passes over their tracks until the ping answers.
 	suspect map[string]bool
@@ -220,6 +223,7 @@ func NewManager(store *Store, registry source.Registry, env source.Env, builtin 
 		why:               make(map[string]Reason),
 		refused:           make(map[string]bool),
 		queueOff:          make(map[string]bool),
+		uncompared:        make(map[string]bool),
 		suspect:           make(map[string]bool),
 		held:              make(map[string]*streamHold),
 		badCopy:           make(map[source.Ref]bool),
@@ -461,6 +465,10 @@ func (m *Manager) List(ctx context.Context) ([]Info, error) {
 			info.Capabilities = offlineCaps
 		case !lib.Enabled:
 			info.Capabilities = off[lib.ID]
+		}
+		for _, x := range addressNotices(lib.Config) {
+			info.Notices = append(info.Notices, x.Message)
+			info.NoticeCodes = append(info.NoticeCodes, x)
 		}
 		info.Synced = synced[lib.ID]
 		info.TrackCount = counts[lib.ID]

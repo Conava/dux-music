@@ -410,19 +410,23 @@ func setOptions(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 // applyOptions stores a library's options. Sync favorites switched on sends
 // the hearts set while it was off and reads the service's likes.
 func applyOptions(ctx context.Context, deps Deps, lib string, o library.Options) error {
-	send, err := deps.Libraries.SetOptions(ctx, lib, o)
-	if err != nil {
-		return err
+	// One a second, however many there are: a burst of likes is what an account
+	// gets blocked for.
+	if deps.Marks != nil {
+		o.Owe = func(send []library.MarkRef) error {
+			fav := true
+			owed := make([]pendingmarks.Change, len(send))
+			for i, m := range send {
+				owed[i] = pendingmarks.Change{Library: lib, Kind: m.Kind, ID: m.ID, Favorite: &fav}
+			}
+			if len(owed) == 0 {
+				return nil
+			}
+			return deps.Marks.AddPaced(owed)
+		}
 	}
-	fav := true
-	for _, m := range send {
-		if deps.Marks == nil {
-			break
-		}
-		if err := deps.Marks.Add(pendingmarks.Change{Library: lib, Kind: m.Kind, ID: m.ID, Favorite: &fav}); err != nil {
-			log.Warnf("queue a heart of %s: %v", lib, err)
-			break
-		}
+	if _, err := deps.Libraries.SetOptions(ctx, lib, o); err != nil {
+		return err
 	}
 	if o.SyncFavorites != nil && *o.SyncFavorites {
 		queueOwedDislikes(deps, lib)

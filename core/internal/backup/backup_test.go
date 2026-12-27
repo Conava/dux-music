@@ -241,8 +241,9 @@ func TestRoundTripOfEverything(t *testing.T) {
 	}
 }
 
-// The marks of a server that syncs favorites are its account's: restored into
-// a source with the sync off, none of them counts as made in the app.
+// A backup keeps which marks the account was seen to have. An earlier
+// version's kept the change time of those too: there all of a syncing server
+// count as the account's, but the queued ones.
 func TestSyncedMarksAreTheAccounts(t *testing.T) {
 	a := newDirs(t)
 	setLibrary(t, a, server("https://music.example"), "heart")
@@ -250,7 +251,10 @@ func TestSyncedMarksAreTheAccounts(t *testing.T) {
 	require.NoError(t, err)
 	on := true
 	require.NoError(t, s.SetMark(ctx, libID, "artist", "queued", &on, nil))
+	// The server refused this one: it is the app's alone.
+	require.NoError(t, s.SetMark(ctx, libID, "artist", "refused", &on, nil))
 	require.NoError(t, s.Close())
+	exec(t, filepath.Join(a.Data, "library.db"), "UPDATE marks SET changed_at = 0 WHERE id = 'heart'")
 	write(t, filepath.Join(a.State, "pending-marks.json"),
 		`{"version":1,"items":[{"library":"`+libID+`","kind":"artist","id":"queued","favorite":true}]}`)
 	file := create(t, a)
@@ -259,11 +263,12 @@ func TestSyncedMarksAreTheAccounts(t *testing.T) {
 		var marks []library.Mark
 		require.NoError(t, json.Unmarshal(files["favorites/marks.json"], &marks))
 		for _, m := range marks {
-			assert.Equal(t, m.ID == "queued", m.ChangedAt > 0, "%s in the file", m.ID)
+			assert.Equal(t, m.ID != "heart", m.ChangedAt > 0, "%s in the file", m.ID)
 		}
 	})
 	// as an earlier version wrote it, with the time of the change in the app
-	older := rewrite(t, file, true, func(files map[string][]byte, _ *Manifest) {
+	older := rewrite(t, file, true, func(files map[string][]byte, m *Manifest) {
+		m.KnownMarks = false
 		var marks []library.Mark
 		require.NoError(t, json.Unmarshal(files["favorites/marks.json"], &marks))
 		for i := range marks {
@@ -278,10 +283,11 @@ func TestSyncedMarksAreTheAccounts(t *testing.T) {
 	for _, tt := range []struct {
 		name, file string
 		parts      []string
+		refused    bool
 	}{
-		{"a backup", file, []string{"libraries", "favorites"}},
-		{"an earlier version's", older, []string{"libraries", "favorites"}},
-		{"an earlier version's favorites into a source with the sync off", older, []string{"favorites"}},
+		{"a backup", file, []string{"libraries", "favorites"}, true},
+		{"an earlier version's", older, []string{"libraries", "favorites"}, false},
+		{"an earlier version's favorites into a source with the sync off", older, []string{"favorites"}, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			b := newDirs(t)
@@ -297,7 +303,7 @@ func TestSyncedMarksAreTheAccounts(t *testing.T) {
 				changed[m.ID] = m.ChangedAt > 0
 				assert.True(t, m.Favorite, m.ID)
 			}
-			assert.Equal(t, map[string]bool{"heart": false, "queued": true}, changed)
+			assert.Equal(t, map[string]bool{"heart": false, "queued": true, "refused": tt.refused}, changed)
 		})
 	}
 }
@@ -526,4 +532,27 @@ func TestDamagedAndHostileFilesChangeNothing(t *testing.T) {
 		write(t, b.commitPath(), "{}")
 		require.ErrorContains(t, Stage(ctx, b, good, map[string]string{"playlists": Replace}), "unfinished")
 	})
+}
+
+// A backup, which may be somebody else's, answers no question for the user and
+// sets no proxy.
+func TestARestoreKeepsTheDevicesConsentAndProxy(t *testing.T) {
+	theirs := newDirs(t)
+	write(t, filepath.Join(theirs.Config, "settings.json"), `{"speed":2,"servicesSeen":true,"proxyUrl":"http://theirs:8080","proxyBypassLocal":false}`)
+	file := create(t, theirs)
+	for name, c := range map[string]struct{ mine, want string }{
+		"a new device":        {"", `{"speed":2}`},
+		"the notice not seen": {`{"speed":1}`, `{"speed":2}`},
+		"answered, with a proxy": {`{"servicesSeen":true,"proxyUrl":"http://mine:3128"}`,
+			`{"speed":2,"servicesSeen":true,"proxyUrl":"http://mine:3128"}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mine := newDirs(t)
+			if c.mine != "" {
+				write(t, filepath.Join(mine.Config, "settings.json"), c.mine)
+			}
+			restore(t, mine, file, map[string]string{"settings": Replace})
+			assert.JSONEq(t, c.want, read(t, filepath.Join(mine.Config, "settings.json")))
+		})
+	}
 }

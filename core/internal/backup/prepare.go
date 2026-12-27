@@ -38,6 +38,8 @@ type builder struct {
 	modes    map[string]string
 	undo     bool
 	ops      []operation
+	// knownMarks says the backup's marks need no conversion.
+	knownMarks bool
 	// leftOut is what the backup couldn't read and copied what the copy for
 	// Undo holds.
 	leftOut []string
@@ -49,6 +51,17 @@ type builder struct {
 	// the latter without the removed ones. had are the libraries here before,
 	// restored those there will be.
 	forget, stale, moved, had, restored []string
+	// renamed holds the backup's files with this device's source ids, and
+	// folders what its sources get from the backup's.
+	renamed string
+	folders []folder
+	// adopted are the sources here that take the backup's own of the same
+	// account, whose waiting changes therefore still belong to them.
+	adopted []string
+	// marked are the items the sources here have a mark for, and owed the
+	// hearts of the backup to send to their accounts.
+	marked map[[3]string]bool
+	owed   []pendingmarks.Change
 }
 
 // dbsOf are the databases a part is read from.
@@ -79,7 +92,7 @@ func prepare(ctx context.Context, d Dirs, req request, secrets Secrets, version 
 	}
 	defer os.RemoveAll(work)
 	b := &builder{ctx: ctx, d: d, in: d.unpacked(), work: work, modes: req.Modes, undo: req.Undo,
-		leftOut: req.Manifest.LeftOut, aside: map[string]bool{}}
+		leftOut: req.Manifest.LeftOut, knownMarks: req.Manifest.KnownMarks, aside: map[string]bool{}}
 
 	before := slices.Clone(c.Parts)
 	// Replacing the libraries takes the favorites of the removed ones along,
@@ -126,6 +139,9 @@ func prepare(ctx context.Context, d Dirs, req request, secrets Secrets, version 
 	}
 	step()
 
+	if err := b.takeIDs(req.Manifest); err != nil {
+		return c, err
+	}
 	for _, build := range []func() error{b.settings, b.rules, b.library, b.pending, b.playlists, b.history, b.scrobbles, b.hidden, b.lyrics} {
 		if err := build(); err != nil {
 			return c, err
@@ -379,6 +395,9 @@ func (b *builder) remove(name string) {
 
 // from is the path of a file of the backup, "" when it has none.
 func (b *builder) from(name string) string {
+	if b.renamed != "" && exists(filepath.Join(b.renamed, name)) {
+		return filepath.Join(b.renamed, name)
+	}
 	path := filepath.Join(b.in, name)
 	if !exists(path) {
 		return ""
@@ -413,9 +432,10 @@ func (b *builder) settings() error {
 	return b.accounts()
 }
 
-// deviceKeys are the settings about this machine, its login entry and its
-// backup folder, which a restore keeps.
-var deviceKeys = []string{"startAtLogin", "backupFolder", "backupInterval"}
+// deviceKeys are the settings about this machine, which a restore keeps: its
+// login entry, its backup folder, its proxy, and whether its user has answered
+// the notice about online services.
+var deviceKeys = []string{"startAtLogin", "backupFolder", "backupInterval", "proxyUrl", "proxyBypassLocal", "servicesSeen"}
 
 func (b *builder) playback() error {
 	const name = "settings/settings.json"
@@ -540,9 +560,10 @@ func (b *builder) library() error {
 		if err := b.read("favorites/marks.json", &marks); err != nil {
 			return err
 		}
-		// Earlier versions kept the change time of synced marks too.
-		if err := b.asAccounts(marks); err != nil {
-			return err
+		if !b.knownMarks {
+			if err := b.asAccounts(marks); err != nil {
+				return err
+			}
 		}
 	}
 	current := b.d.libraryDB()
@@ -559,6 +580,26 @@ func (b *builder) library() error {
 		return err
 	}
 	defer s.Close()
+	here, err := s.Libraries(b.ctx)
+	if err != nil {
+		return err
+	}
+	mine, err := s.Marks(b.ctx)
+	if err != nil {
+		return err
+	}
+	b.marked = map[[3]string]bool{}
+	// Replacing the favorites leaves none of the marks here.
+	if favMode != Replace {
+		for _, m := range mine {
+			b.marked[[3]string{m.Library, m.Kind, m.ID}] = true
+		}
+	}
+	if favMode != "" {
+		if marks, err = b.keepAccounts(here, marks, b.marked); err != nil {
+			return err
+		}
+	}
 	if libMode != "" {
 		if err := b.changedServers(s, libs); err != nil {
 			return err
@@ -567,6 +608,9 @@ func (b *builder) library() error {
 			return err
 		}
 		if err := s.RestorePicks(b.ctx, picks, libMode == Replace); err != nil {
+			return err
+		}
+		if err := b.addFolders(s); err != nil {
 			return err
 		}
 	}
@@ -592,7 +636,7 @@ func (b *builder) library() error {
 	return b.putDB("data/library.db", path)
 }
 
-// asAccounts is asAccounts by the libraries and queue the backup holds.
+// asAccounts converts by the libraries and queue the backup holds.
 func (b *builder) asAccounts(marks []library.Mark) error {
 	src := b.from("libraries/libraries.json")
 	if src == "" {
@@ -735,13 +779,21 @@ func (b *builder) pending() error {
 			return err
 		}
 	}
-	if len(theirs.Items) > 0 {
-		for _, c := range theirs.Items {
-			same := func(x pendingmarks.Change) bool { return x.Library == c.Library && x.Kind == c.Kind && x.ID == c.ID }
-			if slices.Contains(b.restored, c.Library) && (b.undo || !slices.Contains(b.had, c.Library)) && !slices.ContainsFunc(items, same) {
-				items = append(items, c)
-			}
+	add := func(c pendingmarks.Change) {
+		same := func(x pendingmarks.Change) bool { return x.Library == c.Library && x.Kind == c.Kind && x.ID == c.ID }
+		if !slices.ContainsFunc(items, same) {
+			items = append(items, c)
 		}
+	}
+	for _, c := range theirs.Items {
+		// Where the item has a mark here, the change may have gone out before.
+		adopted := slices.Contains(b.adopted, c.Library) && !b.marked[[3]string{c.Library, c.Kind, c.ID}]
+		if slices.Contains(b.restored, c.Library) && (b.undo || !slices.Contains(b.had, c.Library) || adopted) {
+			add(c)
+		}
+	}
+	for _, c := range b.owed {
+		add(c)
 	}
 	if len(items) == 0 {
 		if exists(path) {

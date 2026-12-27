@@ -660,3 +660,22 @@ func TestStoreQueries(t *testing.T) {
 		})
 	}
 }
+
+// Loose files without album tags are one album, however many there are.
+func TestAFolderOfManyLooseFilesGroups(t *testing.T) {
+	ctx := t.Context()
+	s, err := Open(ctx, dbPath(t))
+	require.NoError(t, err)
+	t.Cleanup(func() { s.Close() })
+	require.NoError(t, s.AddLibrary(ctx, source.Library{ID: "l", Kind: "local", Name: "L", Enabled: true}))
+	b, err := s.Begin(ctx, "l", 1)
+	require.NoError(t, err)
+	tracks := make([]FolderTrack, 40_000)
+	for i := range tracks {
+		tracks[i] = FolderTrack{ID: fmt.Sprint(i), AlbumID: "a", From: "old"}
+	}
+	artists := []source.ArtistRef{{ID: "ar", Name: "Ar"}}
+	_, err = b.RegroupFolder(ctx, "/m", []AlbumGroup{{ID: "al", Name: "Al", Artist: "Ar", Artists: artists, Tracks: tracks}})
+	require.NoError(t, err)
+	b.Abort()
+}

@@ -373,9 +373,10 @@ type pending struct {
 	Items   []pendingmarks.Change `json:"items"`
 }
 
-// asAccounts takes the marks of a server that syncs favorites as its account's,
-// those still queued for it aside: restored with the sync off, they must not
-// count as made in the app and be sent when it goes on again.
+// asAccounts takes the marks an earlier version backed up of a server that
+// syncs favorites as its account's, those still queued for it aside: restored
+// with the sync off, they must not count as made in the app and be sent when it
+// goes on again.
 func asAccounts(marks []library.Mark, libs []source.Library, queued []pendingmarks.Change) {
 	synced := map[string]bool{}
 	for _, l := range libs {

@@ -513,14 +513,12 @@ func TestWithSyncOffHeartsStayTheApps(t *testing.T) {
 			require.NoError(s, err)
 			assert.ElementsMatch(s, []MarkRef{{source.ItemAlbum, "here"}, {source.ItemTrack, "here-too"}}, local)
 
-			s.Step("a clear takes every heart and keeps ratings")
+			s.Step("a clear takes the account's hearts and keeps ratings and what it never had")
 			cleared, err := store.ClearFavorites(ctx, "srv", false)
 			require.NoError(s, err)
-			assert.ElementsMatch(s, []MarkChange{{source.ItemArtist, "ar", false}, {source.ItemTrack, "server", false},
-				{source.ItemAlbum, "here", false}, {source.ItemTrack, "here-too", false}}, cleared)
+			assert.ElementsMatch(s, []MarkChange{{source.ItemArtist, "ar", false}, {source.ItemTrack, "server", false}}, cleared)
 			favs, err = store.Favorites(ctx, "srv")
 			require.NoError(s, err)
-			assert.Empty(s, favs.Tracks)
 			assert.Empty(s, favs.Artists)
 			_, rating = markOf(s.T, store, source.ItemTrack, "server")
 			assert.Equal(s, 3, rating)
@@ -528,7 +526,7 @@ func TestWithSyncOffHeartsStayTheApps(t *testing.T) {
 			assert.Equal(s, 5, rating)
 			local, err = store.LocalFavorites(ctx, "srv")
 			require.NoError(s, err)
-			assert.Empty(s, local)
+			assert.ElementsMatch(s, []MarkRef{{source.ItemAlbum, "here"}, {source.ItemTrack, "here-too"}}, local)
 		}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -563,8 +561,9 @@ func TestSwitchingFavoritesSync(t *testing.T) {
 		}},
 		{"what is followed in the app stays and isn't sent", func(t *testing.T, ctx context.Context) {
 			m, store, server := syncedFollows(t)
-			// a follow made while syncing belongs to the account from then on
+			// a follow made while syncing belongs to the account once it lists it
 			require.NoError(t, store.SetMark(ctx, "srv", source.ItemArtist, "cy", boolPtr(true), nil))
+			accountHasIt(t, store)
 			syncOff(t, m, "srv")
 			f, err := m.FavoritesFor("srv")
 			require.NoError(t, err)
@@ -685,6 +684,7 @@ func TestSwitchingFavoritesSync(t *testing.T) {
 			m, store, server, _ := syncedFavorites(t)
 			require.NoError(t, store.SetMark(ctx, "srv", source.ItemArtist, "ar", boolPtr(true), nil))
 			require.Equal(t, []string{"ar"}, followedIDs(t, m))
+			accountHasIt(t, store)
 			syncOff(t, m, "srv")
 			assert.Empty(t, followedIDs(t, m))
 			likes := server.favCalls
@@ -697,6 +697,7 @@ func TestSwitchingFavoritesSync(t *testing.T) {
 			s := testenv.NewSteps(t)
 			m, store, server, marks := syncedFavorites(s.T)
 			require.NoError(s, store.SetMark(ctx, "srv", source.ItemTrack, "t0", boolPtr(true), nil))
+			accountHasIt(s.T, store)
 			require.ElementsMatch(s, []string{"t0", "t1", "al"}, favoriteIDs(s, m))
 			var mu sync.Mutex
 			var queued [][]string
@@ -1159,4 +1160,36 @@ func TestLibraryOptions(t *testing.T) {
 			tt.run(t)
 		})
 	}
+}
+
+// A home server that gets another address keeps what only the app holds.
+func TestANewServerAddressKeepsTheAppsHearts(t *testing.T) {
+	ctx := t.Context()
+	m, store, server, _ := syncedFavorites(t)
+	server.named = true
+	_, err := m.SetOptions(ctx, "srv", Options{SyncFavorites: boolPtr(false)})
+	require.NoError(t, err)
+	require.NoError(t, store.SetMark(ctx, "srv", source.ItemTrack, "t1", boolPtr(true), nil))
+	off := &clearRecorder{}
+	m.SetOffline(off)
+
+	_, err = m.Update(ctx, "srv", "", map[string]any{"url": "http://elsewhere:4533"}, map[string]string{"password": "pw"})
+	require.NoError(t, err)
+	refs, err := store.LocalFavorites(ctx, "srv")
+	require.NoError(t, err)
+	assert.Equal(t, []MarkRef{{source.ItemTrack, "t1"}}, refs)
+	var rating int
+	require.NoError(t, store.db.QueryRowContext(ctx, "SELECT rating FROM marks WHERE id = 't2'").Scan(&rating))
+	assert.Equal(t, 3, rating)
+	assert.Empty(t, off.cleared)
+	_, err = m.Scan(ctx, "srv", nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"t1"}, favoriteIDs(t, m))
+}
+
+// accountHasIt leaves the marks as a list of the account's that held them does.
+func accountHasIt(t testing.TB, store *Store) {
+	t.Helper()
+	_, err := store.db.ExecContext(t.Context(), "UPDATE marks SET changed_at = 0")
+	require.NoError(t, err)
 }

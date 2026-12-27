@@ -22,6 +22,9 @@ const (
 	// maxTries drops a change its server keeps refusing, so one bad item
 	// can't hold up the rest of its library forever.
 	maxTries = 5
+	// refusalsInARow end a paced run for a library: it is likelier the server
+	// than the items.
+	refusalsInARow = 4
 	// maxResends bounds how often one item is sent again because it changed
 	// while it was on its way.
 	maxResends = 5
@@ -57,6 +60,13 @@ type key struct{ library, kind, id string }
 
 func (c Change) key() key { return key{c.Library, c.Kind, c.ID} }
 
+// stall is how many paced runs in a row a library's server refused, and until
+// when it is left alone.
+type stall struct {
+	runs  int
+	until time.Time
+}
+
 type Queue struct {
 	path  string
 	mu    sync.Mutex
@@ -73,14 +83,20 @@ type Queue struct {
 	// again the timer that does.
 	Again time.Duration
 	again *time.Timer
+	// stalls holds back libraries whose paced runs only met refusals. Only the
+	// running FlushPaced touches it.
+	stalls map[string]stall
 	// GaveUp, when set, is told a change dropped after too many refusals. Set
 	// it before the first Flush.
 	GaveUp func(Change)
+	// Refused, when set, is told after a paced run how many favorites of a
+	// library were dropped that way. Set it before the first Flush.
+	Refused func(library string, n int)
 }
 
 // Open loads the queue; a file it can't read is set aside, not overwritten.
 func Open(path string) *Queue {
-	q := &Queue{path: path, items: map[key]Change{}, taken: map[key]bool{}, busy: make(chan struct{}, 1), pacing: make(chan struct{}, 1), Every: time.Second, Again: 5 * time.Minute}
+	q := &Queue{path: path, items: map[key]Change{}, stalls: map[string]stall{}, taken: map[key]bool{}, busy: make(chan struct{}, 1), pacing: make(chan struct{}, 1), Every: time.Second, Again: 5 * time.Minute}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return q
@@ -182,7 +198,7 @@ func (q *Queue) Sent(library, kind, id string, favorite, rating bool, since uint
 	} else {
 		q.items[k] = cur
 	}
-	q.saveLocked()
+	_ = q.saveLocked()
 }
 
 // Add merges a change into the item's pending one: the latest favorite and
@@ -193,19 +209,20 @@ func (q *Queue) Add(c Change) error {
 	if err := q.addLocked(c); err != nil {
 		return err
 	}
-	q.saveLocked()
+	_ = q.saveLocked()
 	return nil
 }
 
-// AddPaced queues what catches up. It is never full.
-func (q *Queue) AddPaced(changes []Change) {
+// AddPaced queues what catches up. It is never full. An error says the changes
+// wouldn't survive a restart.
+func (q *Queue) AddPaced(changes []Change) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	for _, c := range changes {
 		c.Paced = true
 		_ = q.addLocked(c)
 	}
-	q.saveLocked()
+	return q.saveLocked()
 }
 
 func (q *Queue) fullLocked() bool {
@@ -254,7 +271,7 @@ func (q *Queue) DropLibrary(library string) {
 			delete(q.items, k)
 		}
 	}
-	q.saveLocked()
+	_ = q.saveLocked()
 }
 
 // Flush sends the changes of the libraries online says are available and
@@ -283,14 +300,16 @@ func (q *Queue) Flush(ctx context.Context, online func() map[string]bool, send f
 		}
 	}
 	q.mu.Lock()
-	q.saveLocked()
+	_ = q.saveLocked()
 	q.mu.Unlock()
 }
 
-// FlushPaced sends the paced changes one by one, Every apart, and leaves a
-// library alone after a failure, for Again at most: while anything paced is
-// left, it then runs again by itself. It returns at once while another one
-// runs.
+// FlushPaced sends the paced changes one by one, Every apart, each once a run,
+// and leaves a library alone once it is unreachable or limiting requests, or
+// has refused several in a row. One that only refuses is left alone longer
+// each time.
+// While anything paced is left, it runs again by itself after Again. It returns
+// at once while another one runs.
 func (q *Queue) FlushPaced(ctx context.Context, online func() map[string]bool, send func(context.Context, Change) error) {
 	select {
 	case q.pacing <- struct{}{}:
@@ -299,7 +318,29 @@ func (q *Queue) FlushPaced(ctx context.Context, online func() map[string]bool, s
 	}
 	defer func() { <-q.pacing }()
 	defer q.later(ctx, online, send)
-	failed := map[string]bool{}
+	failed, tried := map[string]bool{}, map[key]bool{}
+	refused := map[string]int{}
+	inARow, sent := map[string]int{}, map[string]bool{}
+	defer func() {
+		for library, n := range inARow {
+			if n >= refusalsInARow || n > 0 && !sent[library] {
+				st := q.stalls[library]
+				// The first time, the run that comes by itself is pause enough.
+				if st.runs > 0 {
+					st.until = time.Now().Add(q.Again << min(st.runs, 8))
+				}
+				st.runs++
+				q.stalls[library] = st
+			}
+		}
+	}()
+	defer func() {
+		for library, n := range refused {
+			if q.Refused != nil {
+				q.Refused(library, n)
+			}
+		}
+	}()
 	for ctx.Err() == nil {
 		libs := online()
 		if libs == nil {
@@ -307,7 +348,7 @@ func (q *Queue) FlushPaced(ctx context.Context, online func() map[string]bool, s
 		}
 		var next *Change
 		for _, c := range q.due(libs, true) {
-			if !failed[c.Library] {
+			if !failed[c.Library] && !tried[c.key()] && !time.Now().Before(q.stalls[c.Library].until) {
 				next = &c
 				break
 			}
@@ -315,7 +356,20 @@ func (q *Queue) FlushPaced(ctx context.Context, online func() map[string]bool, s
 		if next == nil {
 			return
 		}
-		failed[next.Library] = q.sendOne(ctx, *next, send) != nil
+		tried[next.key()] = true
+		err := q.sendOne(ctx, *next, send)
+		failed[next.Library] = errors.Is(err, ErrUnreachable)
+		switch {
+		case err == nil:
+			inARow[next.Library], sent[next.Library] = 0, true
+			delete(q.stalls, next.Library)
+		case !failed[next.Library]:
+			inARow[next.Library]++
+			failed[next.Library] = inARow[next.Library] >= refusalsInARow
+		}
+		if err != nil && !errors.Is(err, ErrUnreachable) && next.Favorite != nil && !q.Has(next.Library, next.Kind, next.ID) {
+			refused[next.Library]++
+		}
 		select {
 		case <-ctx.Done():
 		case <-time.After(q.Every):
@@ -410,7 +464,7 @@ func (q *Queue) sendOne(ctx context.Context, c Change, send func(context.Context
 			q.items[c.key()] = cur
 		}
 		if now.Paced {
-			q.saveLocked()
+			_ = q.saveLocked()
 		}
 		again := changed && sends < maxResends && !errors.Is(err, ErrUnreachable) && ctx.Err() == nil
 		if !again {
@@ -431,12 +485,17 @@ func (q *Queue) sendOne(ctx context.Context, c Change, send func(context.Context
 	}
 }
 
-func (q *Queue) saveLocked() {
+// saveLocked writes the queue and logs a failure.
+func (q *Queue) saveLocked() error {
 	if len(q.items) == 0 {
-		if err := os.Remove(q.path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		err := os.Remove(q.path)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
 			log.Warnf("remove the pending marks: %v", err)
 		}
-		return
+		return err
 	}
 	items := make([]Change, 0, len(q.items))
 	for _, c := range q.items {
@@ -449,4 +508,5 @@ func (q *Queue) saveLocked() {
 	if err != nil {
 		log.Warnf("save the pending marks: %v", err)
 	}
+	return err
 }

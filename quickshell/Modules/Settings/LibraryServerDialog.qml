@@ -14,6 +14,12 @@ WindowDialog {
     readonly property string quickState: signIn.quickState
     readonly property bool session: OnlineCatalogService.sessionKinds.some(k => k.kind === (PlayerService.library(libraryId)?.kind ?? ""))
 
+    // signing in as somebody else is the one edit that takes something away
+    readonly property bool otherAccount: {
+        const before = (PlayerService.library(libraryId)?.user ?? "").toLowerCase();
+        return !session && !signIn.quickMode && before !== "" && signIn.user !== "" && signIn.user.toLowerCase() !== before;
+    }
+
     function open(id) {
         const library = PlayerService.library(id);
         libraryId = id;
@@ -89,6 +95,16 @@ WindowDialog {
         active: root.opened && root.session
         onEdited: root.touched = true
         onSignedIn: saveButton.forceActiveFocus()
+    }
+
+    StyledText {
+        objectName: "otherAccountNote"
+        width: parent.width
+        visible: root.otherAccount
+        text: signIn.moving ? I18n.tr("Another account replaces ratings and synced favorites, and removes cached tracks.", "note in the dialog that changes a server's sign-in") : I18n.tr("Another account replaces ratings and synced favorites.", "note in the dialog that changes a server's sign-in")
+        font.pixelSize: Theme.fontSizeSmall
+        color: Theme.surfaceVariantText
+        wrapMode: Text.WordWrap
     }
 
     StyledText {

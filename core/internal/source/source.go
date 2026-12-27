@@ -555,6 +555,10 @@ const (
 	NoticeFolderPolled   = "folderPolled"
 	NoticePlainHTTP      = "plainHttp"
 	NoticePasswordSignIn = "passwordSignIn"
+	// A new address still being compared, or one that turned out to be
+	// another server.
+	NoticeAddressUnchecked = "addressUnchecked"
+	NoticeOtherServer      = "otherServer"
 )
 
 // Kinds of items that take favorites and ratings.

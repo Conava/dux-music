@@ -121,6 +121,18 @@ Singleton {
         return n === 1 ? I18n.tr("1 favorite", "favorite count, singular") : I18n.tr("%1 favorites", "favorite count, plural").arg(n);
     }
 
+    // what removing a library takes with it
+    function removeLibrary(library) {
+        if (!library)
+            return "";
+        if (library.kind === "local")
+            return I18n.tr("Removes the folders and the favorites and ratings of their tracks. No files are deleted.", "remove local library confirmation");
+        // without an account or with the sync off, the hearts exist nowhere else
+        if (library.anonymous === true || library.syncFavorites === false)
+            return I18n.tr("Removes the source, its saved password and the favorites kept only in Dux Music. Nothing is deleted on the server.", "remove server library confirmation when favorites aren't synced");
+        return I18n.tr("The server and its saved password are removed from Dux Music. Nothing is deleted on the server.", "remove server library confirmation");
+    }
+
     // what a confirmed sync would clear, {tracks, favorites}
     function clearWhat(ask) {
         if (ask.tracks > 0 && ask.favorites > 0)
@@ -380,6 +392,10 @@ Singleton {
     // why downloads and saved files wait; they go on by themselves
     function waiting(code) {
         switch (code) {
+        case "addressUnchecked":
+            return I18n.tr("Checking the new address. Favorites and ratings are sent afterward.", "library notice while a changed server address is verified");
+        case "otherServer":
+            return I18n.tr("Another server answers at this address. Its cached tracks were removed.", "library notice after a changed address led to a different server");
         case "botCheck":
         case "tooManyRequests":
         case "streamRefused":
@@ -502,6 +518,8 @@ Singleton {
             return I18n.tr("Read-only folder", "why ratings weren't written to a file");
         case "writeFailed":
             return I18n.tr("Couldn't write the file", "why ratings weren't written to a file");
+        case "noSpace":
+            return I18n.tr("Not enough free space", "why ratings weren't written to a file");
         case "listFailed":
             return I18n.tr("Couldn't read the source's marked tracks", "why writing ratings to files couldn't start");
         case "scanFailed":

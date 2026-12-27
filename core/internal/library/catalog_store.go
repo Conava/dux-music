@@ -62,27 +62,34 @@ const (
 		SELECT library_id, 'off:' || kind, id, 0 FROM marks WHERE library_id = ? AND favorite = 1`
 )
 
+// A heart or rating leaves the app only when the account's own list says so
+// after it knew it. changed_at 0 marks what the account is known to have, set
+// by every list that agrees; anything else was set here and isn't taken off.
+//
 // putMark stores the server's favorite and rating of an item. No row is kept
-// for an item without either; changed_at 0 says it came from the server.
+// for an item without either.
 func (b *Batch) putMark(ctx context.Context, kind, id string, favorite bool, rating int) error {
 	if b.leaveFavorites {
 		return b.putRating(ctx, kind, id, rating)
 	}
 	var err error
 	if !favorite {
-		if _, err = b.exec(ctx, noteHeartsOff+` AND kind = ? AND id = ? AND changed_at < ?`,
-			b.libID, kind, id, b.since); err != nil {
+		if _, err = b.exec(ctx, noteHeartsOff+` AND kind = ? AND id = ? AND changed_at = 0`,
+			b.libID, kind, id); err != nil {
 			return err
 		}
 	}
 	if favorite || rating != 0 {
 		_, err = b.exec(ctx, `INSERT INTO marks (library_id, kind, id, favorite, rating, changed_at) VALUES (?1, ?2, ?3, ?4, ?5, 0)
-			ON CONFLICT (library_id, kind, id) DO UPDATE SET favorite = ?4, rating = ?5 WHERE marks.changed_at < ?6`,
+			ON CONFLICT (library_id, kind, id) DO UPDATE SET favorite = ?4 OR (favorite AND changed_at > 0),
+				rating = iif(?5 <> 0, ?5, iif(changed_at > 0, rating, 0)),
+				changed_at = iif((?4 OR NOT favorite OR changed_at = 0) AND (?5 <> 0 OR rating = 0 OR changed_at = 0), 0, changed_at)
+			WHERE marks.changed_at < ?6`,
 			b.libID, kind, id, favorite, rating, b.since)
 		return err
 	}
 	_, err = b.exec(ctx, `UPDATE marks SET favorite = 0, rating = 0 WHERE library_id = ? AND kind = ? AND id = ?
-		AND changed_at < ? AND (favorite <> 0 OR rating <> 0)`, b.libID, kind, id, b.since)
+		AND changed_at = 0 AND (favorite <> 0 OR rating <> 0)`, b.libID, kind, id)
 	return err
 }
 
@@ -91,12 +98,13 @@ func (b *Batch) putRating(ctx context.Context, kind, id string, rating int) erro
 	var err error
 	if rating != 0 {
 		_, err = b.exec(ctx, `INSERT INTO marks (library_id, kind, id, favorite, rating, changed_at) VALUES (?1, ?2, ?3, 0, ?4, 0)
-			ON CONFLICT (library_id, kind, id) DO UPDATE SET rating = ?4 WHERE marks.changed_at < ?5`,
+			ON CONFLICT (library_id, kind, id) DO UPDATE SET rating = ?4, changed_at = iif(favorite, changed_at, 0)
+			WHERE marks.changed_at < ?5`,
 			b.libID, kind, id, rating, b.since)
 		return err
 	}
 	_, err = b.exec(ctx, `UPDATE marks SET rating = 0 WHERE library_id = ? AND kind = ? AND id = ?
-		AND changed_at < ? AND rating <> 0`, b.libID, kind, id, b.since)
+		AND changed_at = 0 AND rating <> 0`, b.libID, kind, id)
 	return err
 }
 
@@ -424,7 +432,7 @@ func (s *Store) ClearCatalog(ctx context.Context, libID string, keepHearts bool)
 			`DELETE FROM artists WHERE library_id = ?1 AND id NOT IN (SELECT artist_id FROM tracks WHERE library_id = ?1)
 				AND id NOT IN (SELECT artist_id FROM albums WHERE library_id = ?1)
 				AND id NOT IN (SELECT artist_id FROM item_artists WHERE library_id = ?1)` + hearted(source.ItemArtist, "id"),
-			"DELETE FROM marks WHERE library_id = ?1 AND favorite = 0",
+			"DELETE FROM marks WHERE library_id = ?1 AND favorite = 0 AND rating = 0",
 		}
 	}
 	for _, q := range clear {
@@ -465,8 +473,10 @@ type queryer interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
+// storedFavorites maps each favorite to whether the account is known to have
+// it.
 func storedFavorites(ctx context.Context, q queryer, libID string) (map[favoriteItem]bool, error) {
-	rows, err := q.QueryContext(ctx, "SELECT kind, id FROM marks WHERE library_id = ? AND favorite = 1", libID)
+	rows, err := q.QueryContext(ctx, "SELECT kind, id, changed_at = 0 FROM marks WHERE library_id = ? AND favorite = 1", libID)
 	if err != nil {
 		return nil, err
 	}
@@ -474,23 +484,29 @@ func storedFavorites(ctx context.Context, q queryer, libID string) (map[favorite
 	have := map[favoriteItem]bool{}
 	for rows.Next() {
 		var it favoriteItem
-		if err := rows.Scan(&it.kind, &it.id); err != nil {
+		var known bool
+		if err := rows.Scan(&it.kind, &it.id, &known); err != nil {
 			return nil, err
 		}
-		have[it] = true
+		have[it] = known
 	}
 	return have, rows.Err()
 }
 
 // shortFavorites says how many stored favorites a listing would take off, and
-// whether that is a list too short to believe: under half of what is stored.
+// whether that is a list too short to believe: under half of what the account
+// is known to have.
 func shortFavorites(want, have map[favoriteItem]bool) (dropped int, short bool) {
-	for it := range have {
-		if !want[it] {
-			dropped++
+	known := 0
+	for it, ok := range have {
+		if ok {
+			known++
+			if !want[it] {
+				dropped++
+			}
 		}
 	}
-	return dropped, len(want)*2 < len(have)
+	return dropped, len(want)*2 < known
 }
 
 // FavoritesShort is shortFavorites for what the index holds: how many
@@ -505,8 +521,78 @@ func (s *Store) FavoritesShort(ctx context.Context, libID string, listed source.
 	return dropped, short, nil
 }
 
-// ApplyFavorites makes the index's favorites what the server listed, except
-// for items keep names and marks changed on this device at or after since.
+// knowOlderMarks marks the hearts, ratings and follows that earlier versions
+// left on a syncing server as the account's, except those still waiting to be
+// sent. It does its work once.
+func (s *Store) knowOlderMarks(ctx context.Context, waiting func(lib, kind, id string) bool) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	rows, err := tx.QueryContext(ctx, `SELECT o.library_id, o.kind, o.id FROM older_marks o JOIN libraries l ON l.id = o.library_id
+		WHERE l.kind <> 'local' AND COALESCE(json_extract(l.config, '$.syncFavorites'), 1)`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var known [][3]string
+	for rows.Next() {
+		var m [3]string
+		if err := rows.Scan(&m[0], &m[1], &m[2]); err != nil {
+			return err
+		}
+		if !waiting(m[0], m[1], m[2]) {
+			known = append(known, m)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, m := range known {
+		if _, err := tx.ExecContext(ctx, "UPDATE marks SET changed_at = 0 WHERE library_id = ? AND kind = ? AND id = ?", m[0], m[1], m[2]); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM older_marks"); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// An unfollow in the app has nothing left to override once the account's list
+// lacks the artist too: a later follow from elsewhere shows.
+func endUnfollows(ctx context.Context, tx *sql.Tx, libID string, listed map[favoriteItem]bool, since int64, keep func(kind, id string) bool) error {
+	rows, err := tx.QueryContext(ctx, "SELECT id FROM marks WHERE library_id = ? AND kind = ? AND favorite = 0 AND hearted_at = 0 AND changed_at > 0 AND changed_at < ?",
+		libID, source.ItemArtist, since)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		if !listed[favoriteItem{source.ItemArtist, id}] && (keep == nil || !keep(source.ItemArtist, id)) {
+			ids = append(ids, id)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if _, err := tx.ExecContext(ctx, "UPDATE marks SET changed_at = 0 WHERE library_id = ? AND kind = ? AND id = ?", libID, source.ItemArtist, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ApplyFavorites adds the hearts the server listed and takes off those it had
+// and no longer lists, except for items keep names and marks changed on this
+// device at or after since.
 // A list too short to believe is an error unless force is set.
 func (s *Store) ApplyFavorites(ctx context.Context, libID string, listed source.SearchResult, since int64, keep func(kind, id string) bool, force bool) ([]MarkChange, error) {
 	want := listedItems(listed)
@@ -530,7 +616,8 @@ func (s *Store) ApplyFavorites(ctx context.Context, libID string, listed source.
 			return nil
 		}
 		res, err := tx.ExecContext(ctx, `INSERT INTO marks (library_id, kind, id, favorite, changed_at) VALUES (?1, ?2, ?3, ?4, 0)
-			ON CONFLICT (library_id, kind, id) DO UPDATE SET favorite = ?4 WHERE marks.changed_at < ?5`, libID, it.kind, it.id, on, since)
+			ON CONFLICT (library_id, kind, id) DO UPDATE SET favorite = ?4, changed_at = iif(?4, 0, changed_at)
+			WHERE marks.changed_at < ?5 AND (?4 OR marks.changed_at = 0)`, libID, it.kind, it.id, on, since)
 		if err != nil {
 			return err
 		}
@@ -545,8 +632,14 @@ func (s *Store) ApplyFavorites(ctx context.Context, libID string, listed source.
 		return nil
 	}
 	for it := range want {
-		if !have[it] {
+		known, stored := have[it]
+		if !stored {
 			if err := apply(it, true); err != nil {
+				return nil, err
+			}
+		} else if !known && (keep == nil || !keep(it.kind, it.id)) {
+			if _, err := tx.ExecContext(ctx, "UPDATE marks SET changed_at = 0 WHERE library_id = ? AND kind = ? AND id = ? AND changed_at < ?",
+				libID, it.kind, it.id, since); err != nil {
 				return nil, err
 			}
 		}
@@ -558,6 +651,9 @@ func (s *Store) ApplyFavorites(ctx context.Context, libID string, listed source.
 			}
 		}
 	}
+	if err := endUnfollows(ctx, tx, libID, want, since, keep); err != nil {
+		return nil, err
+	}
 	return changes, tx.Commit()
 }
 
@@ -566,18 +662,18 @@ type MarkRef struct {
 	Kind, ID string
 }
 
-// ClearFavorites takes every favorite of a library off, except the followed
-// artists with keepFollows, and keeps the ratings. It returns the items it
-// took off.
+// ClearFavorites takes the account's favorites of a library off, except the
+// followed artists with keepFollows. Hearts the account was never seen to have
+// stay, and so do the ratings. It returns the items it took off.
 func (s *Store) ClearFavorites(ctx context.Context, libID string, keepFollows bool) ([]MarkChange, error) {
 	spared := ""
 	if keepFollows {
 		spared = source.ItemArtist
 	}
-	if _, err := s.db.ExecContext(ctx, noteHeartsOff+" AND kind <> ?", libID, spared); err != nil {
+	if _, err := s.db.ExecContext(ctx, noteHeartsOff+" AND changed_at = 0 AND kind <> ?", libID, spared); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, "UPDATE marks SET favorite = 0 WHERE library_id = ? AND favorite <> 0 AND kind <> ? RETURNING kind, id", libID, spared)
+	rows, err := s.db.QueryContext(ctx, "UPDATE marks SET favorite = 0 WHERE library_id = ? AND favorite <> 0 AND changed_at = 0 AND kind <> ? RETURNING kind, id", libID, spared)
 	if err != nil {
 		return nil, err
 	}

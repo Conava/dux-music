@@ -81,6 +81,9 @@ type Manifest struct {
 	// "lyrics" when there are more than a backup holds. A restore keeps those
 	// of the device.
 	LeftOut []string `json:"leftOut,omitempty"`
+	// KnownMarks says the marks' changed_at is 0 exactly for those the account
+	// has. Earlier versions kept the click's time of those too.
+	KnownMarks bool `json:"knownMarks,omitempty"`
 }
 
 // File is the checksum of one entry.

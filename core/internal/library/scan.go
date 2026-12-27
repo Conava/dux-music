@@ -116,6 +116,9 @@ func (m *Manager) scan(ctx context.Context, id string, mode scanMode, told Clear
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	defer context.AfterFunc(m.ctx, cancel)()
+	if err := m.settle(ctx, id); err != nil {
+		return source.ScanStats{}, err
+	}
 	m.mu.Lock()
 	if m.scanning[id] {
 		m.mu.Unlock()

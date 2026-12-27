@@ -22,6 +22,9 @@ type Options struct {
 	SyncQueue *bool
 	// PreferSongs plays the song in place of a music video in radios.
 	PreferSongs *bool
+	// Owe takes the hearts to send as SyncFavorites is switched on, before the
+	// switch is stored. It must have them on disk; its error leaves it off.
+	Owe func([]MarkRef) error
 }
 
 var (
@@ -60,6 +63,11 @@ func (m *Manager) noteOptions(lib source.Library) {
 }
 
 func (m *Manager) noteOptionsLocked(lib source.Library) {
+	if _, moved := lib.Config[source.ConfigUncompared]; moved {
+		m.uncompared[lib.ID] = true
+	} else {
+		delete(m.uncompared, lib.ID)
+	}
 	if configSyncQueue(lib.Config) {
 		delete(m.queueOff, lib.ID)
 	} else {
@@ -138,7 +146,7 @@ func (m *Manager) SetOptions(ctx context.Context, id string, o Options) (send []
 	if o.SyncFavorites == nil {
 		return nil, nil
 	}
-	return m.setSyncFavorites(ctx, id, *o.SyncFavorites)
+	return m.setSyncFavorites(ctx, id, *o.SyncFavorites, o.Owe)
 }
 
 func (m *Manager) setSyncQueue(ctx context.Context, id string, on bool) error {
@@ -174,7 +182,7 @@ func (m *Manager) setSwitch(ctx context.Context, id, key string, on bool, tell f
 	return nil
 }
 
-func (m *Manager) setSyncFavorites(ctx context.Context, id string, on bool) (send []MarkRef, err error) {
+func (m *Manager) setSyncFavorites(ctx context.Context, id string, on bool, owe func([]MarkRef) error) (send []MarkRef, err error) {
 	if on != m.SyncFavorites(id) {
 		defer m.endWrites(id)()
 	}
@@ -197,11 +205,29 @@ func (m *Manager) setSyncFavorites(ctx context.Context, id string, on bool) (sen
 		return nil, nil
 	}
 	defer m.PublishChanges(ctx)
-	if lib, err = m.editConfig(ctx, id, map[string]any{source.ConfigSyncFavorites: true}); err != nil {
+	// In memory first: a heart set from here on goes to the server itself, one
+	// set before is in the list, and what is queued doesn't come back into the
+	// app.
+	before := lib.Config
+	lib.Config = withSyncFavorites(before, true)
+	m.noteOptions(lib)
+	send, err = m.store.LocalFavorites(ctx, id)
+	// Queued before the switch is stored: a restart between the two must not
+	// leave the sync on with hearts the account never hears of.
+	if err == nil && owe != nil {
+		err = owe(send)
+	}
+	var stored source.Library
+	if err == nil {
+		stored, err = m.editConfig(ctx, id, map[string]any{source.ConfigSyncFavorites: true})
+	}
+	if err != nil {
+		lib.Config = before
+		m.noteOptions(lib)
 		return nil, err
 	}
-	m.noteOptions(lib)
-	return m.store.LocalFavorites(ctx, id)
+	m.noteOptions(stored)
+	return send, nil
 }
 
 func withSyncFavorites(config map[string]any, on bool) map[string]any {
@@ -229,9 +255,6 @@ func (m *Manager) syncOffFavorites(ctx context.Context, lib source.Library, was,
 		}
 		m.stopWalk(ctx, lib.ID)
 		err := ctx.Err()
-		if err == nil && follows {
-			err = m.store.AdoptFollows(ctx, lib.ID, m.waitingMarks(ctx, lib.ID))
-		}
 		if err == nil {
 			err = m.SetConfig(ctx, lib.ID, source.ConfigSyncFavorites, false)
 		}

@@ -145,9 +145,12 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 	if p, ok := probe.(source.AccountPicker); ok && !wasAnonymous && !p.SameAccount(before, lib.Config) {
 		otherAccount = true
 	}
-	forget := catalog && (otherServer(oldURL, newURL) || otherAccount)
-	// Before the secrets, which a write under way would pick up.
 	anonymous, _ := lib.Config[source.ConfigAnonymous].(bool)
+	// The same user at another address may be the same server moved: nothing is
+	// forgotten unless settle finds another one there.
+	unsure := catalog && !otherAccount && !anonymous && otherServer(oldURL, newURL)
+	forget := catalog && !unsure && (otherServer(oldURL, newURL) || otherAccount)
+	// Before the secrets, which a write under way would pick up.
 	if otherServer(oldURL, newURL) || otherAccount || anonymous != wasAnonymous {
 		defer m.endWrites(id)()
 	}
@@ -156,7 +159,9 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 			return lib, fmt.Errorf("store %s: %w", k, err)
 		}
 	}
-	keepHearts := !otherServer(oldURL, newURL) && !m.SyncFavorites(id)
+	// A moved server is still the user's: the hearts the app holds for it stay.
+	// Another account's likes are its own.
+	keepHearts := !otherAccount || !m.SyncFavorites(id) && !otherServer(oldURL, newURL)
 	// The mark goes with the new config, so a restart before the clear still
 	// clears, and a config that isn't stored leaves no mark.
 	var markForget *bool
@@ -194,6 +199,13 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 		}
 		applyConfig(fresh.Config, added)
 		accept(fresh.Config, accepted)
+		delete(fresh.Config, source.ConfigOtherServer)
+		if forget {
+			delete(fresh.Config, source.ConfigUncompared)
+		}
+		if unsure {
+			fresh.Config[source.ConfigUncompared] = float64(time.Now().Unix())
+		}
 		lib = fresh
 		if reindex && markForget == nil {
 			err = m.store.UpdateLibraryIndexed(ctx, lib)
@@ -205,9 +217,9 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 	if err != nil {
 		return lib, err
 	}
-	// Cached copies are named by the old server's ids; a new account on the
-	// same server keeps them.
-	if off := m.offline.Load(); off != nil && otherServer(oldURL, newURL) {
+	// Cached copies are named by a server's ids. They stay with the user's own
+	// server at a new address, and with another account on the same one.
+	if off := m.offline.Load(); off != nil && otherServer(oldURL, newURL) && otherAccount {
 		if err := (*off).Clear(ctx, id); err != nil {
 			log.Warnf("library %s: can't forget the old server's downloads: %v", lib.Name, err)
 		}
@@ -229,17 +241,19 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 	if forget {
 		// Before the build, so nothing queued for the old account goes out
 		// through the new one's source, and no walk starts until the clear.
-		m.mu.Lock()
-		m.accounts[id]++
-		m.forgetting[id] = keepHearts
-		delete(m.checked, id)
-		delete(m.nextWalk, id)
-		m.mu.Unlock()
-		if run := m.catalog.Load(); run != nil && run.hooks.DropPending != nil {
+		m.beginForget(id, keepHearts)
+		if run := m.catalog.Load(); otherAccount && run != nil && run.hooks.DropPending != nil {
 			run.hooks.DropPending(id)
 		}
 	}
+	m.noteOptions(lib)
 	m.build(lib)
+	if unsure {
+		// The check after the ping compares, however recent the last one was.
+		m.mu.Lock()
+		delete(m.checked, id)
+		m.mu.Unlock()
+	}
 	if _, signedIn := secrets[source.SecretCookies]; signedIn {
 		m.emit(TopicLibraries, map[string]any{"type": "signedIn", "library": id})
 	}

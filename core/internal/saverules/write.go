@@ -1,8 +1,10 @@
 package saverules
 
 import (
+	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -116,6 +118,16 @@ func (r *Runner) fetch(ctx context.Context, src source.Source, t source.Track, j
 	default:
 		return err
 	}
+	// The record of what was saved can be lost while the files stay, and what is
+	// there already is not written a second time. A stream is known by its tags
+	// before it is asked for, a server's own file only by its bytes.
+	if !w.original() {
+		same := func(path string, _ os.FileInfo) bool { return sameRecording(path, t) }
+		parts := targetParts(t, extension(w.format))
+		if found, err := r.adopt(ctx, j.folder, parts, w.format, t.Ref(), same); err != nil || found {
+			return err
+		}
+	}
 	ready, ext, err := r.prepare(ctx, src, w, t)
 	if folderCode(err) == codeFolderFull {
 		return &folderError{codeFolderFull, folderWait, err} // the app's own disk is
@@ -128,7 +140,86 @@ func (r *Runner) fetch(ctx context.Context, src source.Source, t source.Track, j
 	if !within(j.folder, filepath.Join(append([]string{j.folder}, parts...)...)) {
 		return errors.New("the track's name points outside the folder")
 	}
-	return r.place(ctx, ready, j.folder, cmp.Or(w.format, strings.TrimPrefix(ext, ".")), parts, t.Ref())
+	format = cmp.Or(w.format, strings.TrimPrefix(ext, "."))
+	if w.original() {
+		same := func(path string, info os.FileInfo) bool { return sameBytes(ready, path, info.Size()) }
+		if found, err := r.adopt(ctx, j.folder, parts, format, t.Ref(), same); err != nil || found {
+			return err
+		}
+	}
+	return r.place(ctx, ready, j.folder, format, parts, t.Ref())
+}
+
+// adopt records a file that has one of the track's names and that same says is
+// this track.
+func (r *Runner) adopt(ctx context.Context, folder string, parts []string, format string, ref source.Ref,
+	same func(path string, info os.FileInfo) bool) (bool, error) {
+	for n := 1; n <= maxNumbered; n++ {
+		path := numbered(folder, parts, n)
+		if !within(folder, path) {
+			return false, nil
+		}
+		info, err := os.Lstat(path)
+		if errors.Is(err, os.ErrNotExist) {
+			return false, nil
+		}
+		if err != nil {
+			return false, writeFailed(folder, err)
+		}
+		if !info.Mode().IsRegular() || !same(path, info) {
+			continue
+		}
+		var taken bool
+		if err := r.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM saved WHERE path = ? AND NOT (library = ? AND track = ?))",
+			path, ref.Library, ref.ID).Scan(&taken); err != nil {
+			return false, err
+		}
+		if taken {
+			continue
+		}
+		_, err = r.db.ExecContext(ctx, insertSaved, folder, ref.Library, ref.ID, path, format, time.Now().Unix())
+		return err == nil, err
+	}
+	return false, nil
+}
+
+// lengthSlack is how far a saved stream's length can be from the track's.
+const lengthSlack = 2 * time.Second
+
+// sameRecording says whether the file has the track's title and length.
+func sameRecording(path string, t source.Track) bool {
+	if t.Duration <= 0 {
+		return false
+	}
+	tags, err := taglib.ReadTags(path)
+	if err != nil || len(tags[taglib.Title]) == 0 || tags[taglib.Title][0] != t.Title {
+		return false
+	}
+	props, err := taglib.ReadProperties(path)
+	return err == nil && (props.Length-time.Duration(t.Duration*float64(time.Second))).Abs() <= lengthSlack
+}
+
+// sameBytes says whether the file at path, of size bytes, is the one at ready.
+func sameBytes(ready, path string, size int64) bool {
+	info, err := os.Stat(ready)
+	if err != nil || info.Size() != size {
+		return false
+	}
+	a, b := fileSum(ready), fileSum(path)
+	return a != nil && bytes.Equal(a, b)
+}
+
+func fileSum(path string) []byte {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return nil
+	}
+	return h.Sum(nil)
 }
 
 // prepare downloads, converts and tags the track in the work folder, and gives

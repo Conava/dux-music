@@ -1407,6 +1407,10 @@ Singleton {
             _resetMarks(m.library);
             return;
         }
+        if (m.refused > 0) {
+            DaemonBridge.notice(I18n.tr("%1 refused some favorites (%2). They stay in Dux Music.", "toast, %1 is a library, %2 how many favorites").arg(libraryName(m.library)).arg(m.refused));
+            return;
+        }
         const patch = {};
         if (m.favorite !== undefined)
             patch.favorite = m.favorite;

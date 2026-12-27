@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -173,6 +174,10 @@ func (s *Store) ApplyFollows(ctx context.Context, libID string, followed []sourc
 		}
 		changes = append(changes, MarkChange{it.kind, it.id, false})
 	}
+	// Nothing is on its way with the sync off.
+	if err := endUnfollows(ctx, tx, libID, followedItems(followed), math.MaxInt64, nil); err != nil {
+		return nil, err
+	}
 	return changes, tx.Commit()
 }
 
@@ -212,25 +217,6 @@ func (s *Store) LocalFollows(ctx context.Context, libID string) (followed, unfol
 	}
 	unfollowed, err = artistMarks(ctx, s.db, libID, "favorite = 0 AND changed_at > 0 AND hearted_at = 0")
 	return followed, unfollowed, err
-}
-
-// AdoptFollows takes the artist marks as the account's, which they are while
-// Sync favorites is on; those keep names still wait to be sent.
-func (s *Store) AdoptFollows(ctx context.Context, libID string, keep map[MarkRef]bool) error {
-	ids, err := artistMarks(ctx, s.db, libID, "changed_at > 0")
-	if err != nil {
-		return err
-	}
-	for _, id := range ids {
-		if keep[MarkRef{source.ItemArtist, id}] {
-			continue
-		}
-		if _, err := s.db.ExecContext(ctx, "UPDATE marks SET changed_at = 0 WHERE library_id = ? AND kind = ? AND id = ?",
-			libID, source.ItemArtist, id); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func artistMarks(ctx context.Context, q queryer, libID, where string) ([]string, error) {

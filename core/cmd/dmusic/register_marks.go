@@ -27,6 +27,9 @@ func init() {
 			start: func(d *daemon) error {
 				libs = d.Libraries
 				w = tagwrite.New(d.Bus.Publish)
+				// A heart on the playing song outlives the app: its file is written
+				// when the song ends, or at the next start.
+				w.Keep(filepath.Join(d.StateDir, "pending-tags.json"), func(lib string) bool { return tagwrite.Enabled(d.Ctx, d.Libraries, lib) })
 				go w.Run(d.Ctx)
 				file := func(ref source.Ref) (tagwrite.Item, bool) {
 					src, err := d.Libraries.Get(ref.Library)
@@ -64,7 +67,7 @@ func init() {
 								return
 							}
 							if it, ok := file(ref); ok {
-								it.Fields.Favorite, it.Fields.Rating = fav, rating
+								it.Library, it.Fields.Favorite, it.Fields.Rating = ref.Library, fav, rating
 								w.Enqueue(it)
 							} else {
 								log.Warnf("write marks: no file for track %s", ref.ID)

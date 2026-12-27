@@ -343,7 +343,12 @@ func takeTurn(deps Deps, lib, kind, id string, toAccount bool) markTurn {
 	if deps.Marks == nil {
 		return t
 	}
-	if toAccount && deps.Libraries.Server(lib) {
+	switch {
+	case !toAccount || !deps.Libraries.Server(lib):
+	case deps.Libraries.Uncompared(lib):
+		// Nothing goes to a new address before its server was compared.
+		t.busy = true
+	default:
 		release, ok := deps.Marks.Take(lib, kind, id)
 		t.release, t.busy = release, !ok
 	}
@@ -453,7 +458,7 @@ func marksSender(ctx context.Context, deps Deps) (func() map[string]bool, func(c
 		}
 		libs := make(map[string]bool, len(infos))
 		for _, info := range infos {
-			libs[info.ID] = info.Available
+			libs[info.ID] = info.Available && !deps.Libraries.Uncompared(info.ID)
 		}
 		return libs
 	}

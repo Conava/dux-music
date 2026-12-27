@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -173,23 +172,11 @@ func (b *Batch) putGroupAlbum(ctx context.Context, g AlbumGroup, from, fresh []s
 	if err != nil {
 		return err
 	}
-	args := []any{b.libID, g.ID, g.Name, g.Artist, g.Artists[0].ID}
-	for _, id := range slices.Concat(from, fresh) {
-		args = append(args, id)
-	}
-	// Numbered, as pick names the same ids twice.
-	marks := func(first, n int) string {
-		var list strings.Builder
-		for i := range n {
-			fmt.Fprintf(&list, ", ?%d", first+i)
-		}
-		return list.String()
-	}
-	inFrom, inFresh := marks(6, len(from)), marks(6+len(from), len(fresh))
 	// The cover and the id of its picture come from the same row.
 	pick := func(col string) string {
-		return `coalesce((SELECT ` + col + ` FROM albums WHERE library_id = ?1 AND id IN (?2` + inFrom + `) AND cover <> ''
-				ORDER BY id IN (''` + inFresh + `) DESC, id = ?2 DESC, id LIMIT 1), '')`
+		return `coalesce((SELECT ` + col + ` FROM albums WHERE library_id = ?1
+				AND (id = ?2 OR id IN (SELECT value FROM json_each(?6))) AND cover <> ''
+				ORDER BY id IN (SELECT value FROM json_each(?7)) DESC, id = ?2 DESC, id LIMIT 1), '')`
 	}
 	_, err = b.exec(ctx, `INSERT INTO albums (library_id, id, name, artist, artist_id, year, cover, cover_id, added)
 		SELECT ?1, ?2, ?3, ?4, ?5, coalesce(max(year), 0), `+pick("cover")+`, `+pick("cover_id")+`,
@@ -199,7 +186,8 @@ func (b *Batch) putGroupAlbum(ctx context.Context, g AlbumGroup, from, fresh []s
 			artist_id = excluded.artist_id, year = excluded.year,
 			cover = CASE WHEN excluded.cover <> '' THEN excluded.cover ELSE albums.cover END,
 			cover_id = CASE WHEN excluded.cover <> '' THEN excluded.cover_id ELSE albums.cover_id END,
-			added = CASE WHEN albums.added = 0 THEN excluded.added ELSE min(albums.added, excluded.added) END`, args...)
+			added = CASE WHEN albums.added = 0 THEN excluded.added ELSE min(albums.added, excluded.added) END`,
+		b.libID, g.ID, g.Name, g.Artist, g.Artists[0].ID, jsonIDs(from), jsonIDs(fresh))
 	if err != nil {
 		return err
 	}

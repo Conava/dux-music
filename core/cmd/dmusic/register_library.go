@@ -22,6 +22,10 @@ func init() {
 					ipc.FlushMarks(d.Ctx, d.Deps)
 				}
 			}, library.TopicLibraries)
+			// The refused ones stay in the app; the window says how many.
+			d.Marks.Refused = func(lib string, n int) {
+				d.Bus.Publish(ipc.TopicMarks, map[string]any{"library": lib, "refused": n})
+			}
 			// Before the first check, whose end is what starts a sync.
 			d.Libraries.StartCatalogs(d.Ctx, library.CatalogHooks{
 				Sync:    func(id string) { ipc.SyncCatalog(d.Deps, id) },

@@ -105,7 +105,7 @@ func TestClearingACatalog(t *testing.T) {
 	assert.Zero(s, n)
 	assert.Zero(s, marks(store), "another account's hearts must not come back with the same ids")
 
-	s.Step("keeping the hearts keeps only them and their rows")
+	s.Step("keeping the hearts keeps them, their rows and the ratings")
 	store = serverStore(s.T)
 	put(s.T, store, 1, []source.Artist{{ID: "ar", Name: "Artist"}, {ID: "other", Name: "Other"}},
 		[]source.Album{{ID: "al", Name: "Album", ArtistID: "ar"}, {ID: "gone", Name: "Gone", ArtistID: "other"}},
@@ -126,7 +126,7 @@ func TestClearingACatalog(t *testing.T) {
 	albums, err := store.Albums(ctx, "srv", "")
 	require.NoError(s, err)
 	assert.Equal(s, []string{"al"}, ids(albums))
-	assert.Equal(s, 1, marks(store), "only the heart stays")
+	assert.Equal(s, 2, marks(store), "the heart and the rating stay")
 
 	s.Step("the account's follows go with it, a follow made in the app stays")
 	store = serverStore(s.T)

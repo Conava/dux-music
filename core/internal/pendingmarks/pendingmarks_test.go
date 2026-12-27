@@ -302,3 +302,67 @@ func TestAnUnreadableQueueIsSetAsideNotOverwritten(t *testing.T) {
 		})
 	}
 }
+
+// Hearts the server refuses don't hold up the others, and how many it never
+// took is said once.
+func TestRefusedHeartsDontStopTheRest(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		q := Open(filepath.Join(t.TempDir(), FileName))
+		var owed []Change
+		for i := range 10 {
+			owed = append(owed, Change{Library: "l", Kind: "track", ID: strconv.Itoa(i), Favorite: fav(true)})
+		}
+		require.NoError(t, q.AddPaced(owed))
+		var refused []int
+		q.Refused = func(_ string, n int) { refused = append(refused, n) }
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		sent := 0
+
+		start := time.Now()
+		q.FlushPaced(ctx, func() map[string]bool { return map[string]bool{"l": true} }, func(_ context.Context, c Change) error {
+			if c.ID < "3" {
+				return errors.New("refused")
+			}
+			sent++
+			return nil
+		})
+
+		assert.Equal(t, 7, sent, "all others went out in the first run")
+		assert.Equal(t, 10*q.Every, time.Since(start), "each tried once a run")
+		time.Sleep(32 * q.Again)
+		synctest.Wait()
+		assert.Zero(t, q.Len())
+		assert.Equal(t, []int{3}, refused)
+	})
+}
+
+// A server that refuses everything, though it answers, doesn't get the queue
+// given up: a run ends after a few, and the pauses grow.
+func TestAServerRefusingEverythingKeepsTheQueue(t *testing.T) {
+	for name, waiting := range map[string]int{"a long queue": 20, "a short one": 2} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				q := Open(filepath.Join(t.TempDir(), FileName))
+				var owed []Change
+				for i := range waiting {
+					owed = append(owed, Change{Library: "l", Kind: "track", ID: strconv.Itoa(i), Favorite: fav(true)})
+				}
+				require.NoError(t, q.AddPaced(owed))
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				sends := 0
+
+				q.FlushPaced(ctx, func() map[string]bool { return map[string]bool{"l": true} }, func(context.Context, Change) error {
+					sends++
+					return errors.New("HTTP 500")
+				})
+				time.Sleep(30 * time.Minute)
+				synctest.Wait()
+
+				assert.Equal(t, waiting, q.Len())
+				assert.Equal(t, 3*min(waiting, refusalsInARow), sends, "runs after 0, 5 and 15 minutes")
+			})
+		})
+	}
+}

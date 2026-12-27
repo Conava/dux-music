@@ -249,6 +249,10 @@ var migrations = []string{
 		album_id   TEXT NOT NULL,
 		PRIMARY KEY (library_id, id)
 	);`,
+
+	// Marks whose changed_at may be the click's time although the account has
+	// them; knowOlderMarks settles them once the waiting changes are known.
+	`CREATE TABLE older_marks AS SELECT library_id, kind, id FROM marks WHERE (favorite = 1 OR rating > 0) AND changed_at > 0;`,
 }
 
 // natural_order is a collation for file names: digit runs compare as numbers, so

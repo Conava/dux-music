@@ -58,7 +58,9 @@ func queueOwedDislikes(deps Deps, lib string) {
 	for _, ref := range deps.Dislikes.OwedDislikes(lib) {
 		owed = append(owed, pendingmarks.Change{Library: lib, Kind: source.ItemTrack, ID: ref.ID, Dislike: true})
 	}
-	deps.Marks.AddPaced(owed)
+	if err := deps.Marks.AddPaced(owed); err != nil {
+		log.Warnf("queue the owed dislikes of %s: %v", lib, err)
+	}
 }
 
 func queueDislike(deps Deps, ref source.Ref) bool {

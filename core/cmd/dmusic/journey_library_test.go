@@ -2,6 +2,7 @@ package main
 
 import (
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -10,8 +11,10 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.senan.xyz/taglib"
 
 	"github.com/Conava/dux-music/core/internal/player"
+	"github.com/Conava/dux-music/core/internal/tagwrite"
 )
 
 func (j *journey) addServer(s *server, songs int) string {
@@ -189,4 +192,35 @@ func TestJourneyServerPlaylistsAreEditedOnTheServer(t *testing.T) {
 	_, err := j.run("ipc", "playlists.delete", "library="+lib, "id="+made.ID)
 	assert.ErrorContains(t, err, "the server doesn't support this")
 	assert.Contains(t, j.cmd("ipc", "playlists.list", "library="+lib), "Ours")
+}
+
+// A heart on the playing song is owed to its file across a quit.
+func TestJourneyAHeartOnThePlayingSongSurvivesAQuit(t *testing.T) {
+	j := newJourney(t)
+	lib := j.addFolder("Home", album("Ada", "Dawn", 1)...)
+	j.do("marks.setWriteToFiles", params{"library": lib, "enabled": true})
+	j.do("player.play", params{"library": lib})
+	j.playing("Dawn 1")
+	pending := func() int { return request[tagwrite.Status](j, "marks.fileStatus", nil).Pending }
+	track := j.tracks(lib)[0]
+	var path string
+	require.NoError(t, filepath.WalkDir(filepath.Join(j.home, "music", "Home"), func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			path = p
+		}
+		return err
+	}))
+
+	j.do("marks.setFavorite", params{"library": lib, "kind": "track", "id": track.ID, "favorite": true})
+	j.until("the write waits for the song", func() bool { return pending() == 1 })
+	j.stop()
+	loved := func() bool {
+		tags, err := taglib.ReadTags(path)
+		return err == nil && len(tags["LOVE RATING"]) > 0
+	}
+	require.False(t, loved(), "not while the song plays")
+
+	j.start()
+
+	j.until("the file is written", loved)
 }

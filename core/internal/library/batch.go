@@ -69,6 +69,24 @@ func (s *Store) fileStamps(ctx context.Context, where, dir, libID string) (map[s
 	return out, rows.Err()
 }
 
+// PictureFiles returns path → picture file for the tracks that have one.
+func (s *Store) PictureFiles(ctx context.Context, libID string) (map[string]string, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT path, cover FROM tracks WHERE library_id = ? AND cover <> ''", libID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var path, file string
+		if err := rows.Scan(&path, &file); err != nil {
+			return nil, err
+		}
+		out[path] = file
+	}
+	return out, rows.Err()
+}
+
 // under matches a path that is dir itself or lies below it. The range, up to
 // the byte after '/', lets the (library_id, path) index find them.
 const under = "(path >= ?1 AND path < ?1 || '0' AND (path = ?1 OR path >= ?1 || '/'))"

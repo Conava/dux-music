@@ -63,7 +63,7 @@ func Create(ctx context.Context, d Dirs, out, version string) (Manifest, error) 
 // file that can't be understood is left out and named. A part that fails ends
 // the collection, unless tolerate takes its error.
 func collect(ctx context.Context, d Dirs, dir, version string, parts []string, tolerate func(part string, err error) bool) (Manifest, error) {
-	m := Manifest{Format: Format, App: "dmusic", Version: version, Created: time.Now().UTC().Format(time.RFC3339),
+	m := Manifest{Format: Format, KnownMarks: true, App: "dmusic", Version: version, Created: time.Now().UTC().Format(time.RFC3339),
 		Parts: map[string]int{}, Files: map[string]File{}}
 	work := filepath.Join(dir, ".work")
 	if err := os.MkdirAll(work, 0o700); err != nil {
@@ -244,7 +244,6 @@ func collectPart(ctx context.Context, d Dirs, dir, work, part string, leftOut *[
 				return 0, err
 			}
 		}
-		asAccounts(marks, libs, p.Items)
 		if len(marks) == 0 {
 			return len(p.Items), nil
 		}

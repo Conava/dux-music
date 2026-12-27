@@ -147,6 +147,31 @@ func OtherData(a, b source.Library) bool {
 	return index(a) != index(b) || text(a, "accountPage") != text(b, "accountPage")
 }
 
+// SameAccount says whether b is known to read the same account's data as a.
+// An account that has no name yet could be anyone's.
+func SameAccount(a, b source.Library) bool {
+	if OtherData(a, b) {
+		return false
+	}
+	if a.Kind == "local" {
+		return true
+	}
+	named := func(l source.Library) bool {
+		anonymous, _ := l.Config[source.ConfigAnonymous].(bool)
+		key, _ := l.Config["accountKey"].(string)
+		user, _ := l.Config["username"].(string)
+		return !anonymous && key+user != ""
+	}
+	return named(a) && named(b)
+}
+
+// SyncsFavorites says whether a library sends its hearts to an account: it
+// signs in to a server or service and Sync favorites is on.
+func SyncsFavorites(l source.Library) bool {
+	anonymous, _ := l.Config[source.ConfigAnonymous].(bool)
+	return l.Kind != "local" && !anonymous && configSyncFavorites(l.Config)
+}
+
 // RestoreLibraries writes the libraries of a backup: with replace, those it
 // doesn't name are removed with their index; else libraries already here stay
 // as they are. A changed or new library is scanned again. A library that
@@ -226,3 +251,22 @@ func forgetData(ctx context.Context, tx *sql.Tx, was, now source.Library) error 
 // OtherServer says whether two server addresses are different servers, so a
 // stored password must not follow from one to the other.
 func OtherServer(a, b string) bool { return otherHost(a, b) }
+
+// SameSource says whether two libraries with different ids are one source, as
+// after a source was set up again: a shared folder, the same server and user,
+// or YouTube Music, of which there is one.
+func SameSource(a, b source.Library) bool {
+	if a.Kind != b.Kind {
+		return false
+	}
+	if a.Kind == "ytmusic" {
+		return true
+	}
+	folders := source.ConfigFolders(b.Config)
+	if slices.ContainsFunc(source.ConfigFolders(a.Config), func(f string) bool { return slices.Contains(folders, f) }) {
+		return true
+	}
+	key, user := serverAccount(a.Config)
+	other, otherUser := serverAccount(b.Config)
+	return key != "" && user != "" && key == other && strings.EqualFold(user, otherUser)
+}

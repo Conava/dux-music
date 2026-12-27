@@ -23,6 +23,7 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 	"go.senan.xyz/taglib"
 
+	"github.com/Conava/dux-music/core/internal/atomicfile"
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/lifecycle"
 	"github.com/Conava/dux-music/core/internal/loudness"
@@ -375,6 +376,10 @@ func (s *Source) index(ctx context.Context, files, gone, scope []string, progres
 	if err != nil {
 		return stats, err
 	}
+	lost, err := s.lostPictures(ctx)
+	if err != nil {
+		return stats, err
+	}
 	batch, err := s.store.Begin(ctx, s.lib.ID, time.Now().UnixNano())
 	if err != nil {
 		return stats, err
@@ -444,7 +449,7 @@ func (s *Source) index(ctx context.Context, files, gone, scope []string, progres
 			continue
 		}
 		stamp := [2]int64{info.Size(), info.ModTime().UnixNano()}
-		if old, ok := stamps[path]; ok && old == stamp {
+		if old, ok := stamps[path]; ok && old == stamp && !lost[path] {
 			read = append(read, readFile{path: path})
 			kept[path] = true
 			continue
@@ -511,6 +516,30 @@ func (s *Source) index(ctx context.Context, files, gone, scope []string, progres
 		s.startMeasuring()
 	}
 	return stats, err
+}
+
+// lostPictures are the files whose cached picture is gone, as after the cache
+// folder was emptied: they are read again although they didn't change.
+func (s *Source) lostPictures(ctx context.Context) (map[string]bool, error) {
+	files, err := s.store.PictureFiles(ctx, s.lib.ID)
+	if err != nil || len(files) == 0 {
+		return nil, err
+	}
+	entries, err := os.ReadDir(s.coverDir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	have := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		have[filepath.Join(s.coverDir, e.Name())] = true
+	}
+	lost := map[string]bool{}
+	for path, file := range files {
+		if filepath.Dir(file) == s.coverDir && !have[file] {
+			lost[path] = true
+		}
+	}
+	return lost, nil
 }
 
 // stamps are the indexed files of scope, or of the whole library without one.
@@ -705,11 +734,10 @@ func (s *Source) savePicture(path string, no int) (file, id string) {
 	if info, err := os.Stat(file); err == nil && info.Size() == int64(len(img)) {
 		return file, id
 	}
-	if err := os.MkdirAll(s.coverDir, 0o700); err != nil {
-		return "", ""
-	}
-	if err := os.WriteFile(file, img, 0o600); err != nil {
-		return "", ""
+	// A picture that can't be written keeps its name, so the next scan finds it
+	// missing and tries again.
+	if err := atomicfile.WriteFile(file, img, 0o600); err != nil {
+		log.Warnf("library %s: cache a picture: %v", s.lib.Name, err)
 	}
 	return file, id
 }
