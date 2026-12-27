@@ -310,7 +310,7 @@ Singleton {
         case "favorite":
             return hasCapability(lib, "favorites") ? "" : I18n.tr("%1 doesn't support favorites", "why the heart is disabled, %1 is the library").arg(name);
         case "subscribe":
-            return hasCapability(lib, "subscribe") ? whyNot("favorite", item) : I18n.tr("Log in to subscribe.", "why Subscribe to an artist is disabled in a library without an account");
+            return hasCapability(lib, "subscribe") ? whyNot("favorite", item) : I18n.tr("Sign in to subscribe.", "why Subscribe to an artist is disabled in a library without an account");
         case "rate":
             return hasCapability(lib, "ratings") ? "" : I18n.tr("%1 doesn't support star ratings", "why the stars are disabled, %1 is the library").arg(name);
         case "playlistAdd":

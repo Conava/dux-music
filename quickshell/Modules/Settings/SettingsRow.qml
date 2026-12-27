@@ -225,7 +225,6 @@ T.Control {
                 anchors.rightMargin: trailingArea.visible ? SettingsMetrics.rowContentSpacing : 0
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Theme.spacingXXS
-                opacity: root.enabled ? 1 : Theme.disabledOpacity
                 visible: root.hasText
 
                 StyledText {
@@ -234,6 +233,8 @@ T.Control {
                     font.pixelSize: root.titleSize
                     font.weight: Theme.fontWeightMedium
                     color: root.titleColor
+                    // the title alone fades: the line below says why the row is disabled
+                    opacity: root.enabled ? 1 : Theme.disabledOpacity
                     wrapMode: Text.WordWrap
                     visible: root.titleShown && root.title !== ""
                     horizontalAlignment: Text.AlignLeft

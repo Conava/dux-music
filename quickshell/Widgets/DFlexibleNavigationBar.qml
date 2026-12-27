@@ -31,6 +31,7 @@ FocusScope {
     // what stands on the surface behind the bar; the owner sets them when that surface asks for more contrast
     property color mutedColor: Style.onSurfaceVariant
     property color selectedLabelColor: Style.secondary
+    property color pillColor: Style.selectedContainer
 
     signal activated(int index)
 
@@ -228,7 +229,7 @@ FocusScope {
                         width: root.stacked ? Math.min(parent.width, root.indicatorWidth) : parent.width
                         height: root.stacked ? root.indicatorHeight : root.pillHeight
                         radius: Style.fullRadius(width, height)
-                        color: entry.selected ? Style.selectedContainer : "transparent"
+                        color: entry.selected ? root.pillColor : "transparent"
 
                         Behavior on color {
                             enabled: !Style.reduceMotion

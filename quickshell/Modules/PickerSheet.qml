@@ -22,12 +22,41 @@ DBottomSheet {
 
     readonly property var hostWindow: Window.window
 
+    // like the dialogs: over the whole window in the window's tone, so the rows stand as cards on it
+    property Item host: null
+    surfaceColor: Theme.hostSurface
     z: Theme.zSheet
-    scrimRadius: PlayerMetrics.paneRadius
     topMargin: Math.round(height * 0.3)
     onDismissRequested: opened = false
     onActiveChanged: Router.showSheet(root, active)
-    Component.onDestruction: Router.showSheet(root, false)
+    Component.onCompleted: host = parent
+    // a page that goes leaves no sheet behind
+    readonly property bool hostShown: host?.visible ?? true
+    onHostShownChanged: {
+        if (!hostShown)
+            opened = false;
+    }
+    // out of the window before the page's context goes, as in WindowDialog
+    Component.onDestruction: {
+        Router.showSheet(root, false);
+        if (host !== null)
+            parent = null;
+    }
+
+    // the window's own content, not its content item: the sheet covers the pages and stays under the toasts
+    readonly property Item overWindow: {
+        const top = host?.Window.window?.contentItem ?? null;
+        let item = host;
+        while (top && item?.parent && item.parent !== top)
+            item = item.parent;
+        return top ? item : null;
+    }
+    readonly property Binding _hostParent: Binding {
+        target: root
+        property: "parent"
+        when: root.overWindow !== null && root.overWindow !== root
+        value: root.overWindow
+    }
 
     readonly property EscapeLayer _escapeLayer: EscapeLayer {
         owner: root

@@ -26,6 +26,16 @@ Rectangle {
         }
         return inset;
     }
+    // room for the page's button at the bottom
+    readonly property real fabInset: {
+        let inset = 0;
+        for (const fab of Router.fabs) {
+            if (!parent || fab.hostWindow !== Window.window)
+                continue;
+            inset = Math.max(inset, parent.height - fab.parent.mapToItem(parent, 0, fab.y).y);
+        }
+        return inset;
+    }
 
     // keeps the text while it fades out
     onNoticeChanged: {
@@ -47,7 +57,7 @@ Rectangle {
 
     anchors.horizontalCenter: parent.horizontalCenter
     anchors.bottom: parent.bottom
-    anchors.bottomMargin: Math.min(Math.max(bottomInset, sheetInset) + Theme.spacingL + rise, parent.height - height - Theme.spacingL)
+    anchors.bottomMargin: Math.min(Math.max(bottomInset, sheetInset, fabInset) + Theme.spacingL + rise, parent.height - height - Theme.spacingL)
     width: Math.min(parent.width - Theme.spacingL * 2, label.implicitWidth + Theme.spacingL * 2 + (undoButton.visible ? undoButton.width + Theme.spacingS : 0))
     height: Theme.fieldHeightLarge
     radius: Theme.cornerRadiusXS

@@ -345,6 +345,7 @@ DFloatingWindow {
             height: header.height
             form: fit.labels ? "inline" : "inlineIcons"
             mutedColor: Theme.hostTextVariant
+            pillColor: Theme.hostSelectedContainer
             model: window.navModel
             currentIndex: Router.navIndex
             onActivated: index => Router.openEntry(Router.navEntries[index])
@@ -610,6 +611,7 @@ DFloatingWindow {
                         })
                         form: fit.form
                         mutedColor: Theme.hostTextVariant
+                        pillColor: Theme.hostSelectedContainer
                         selectedLabelColor: Theme.hostSelectedText
                         spacing: Theme.spacingS
                         tooltipSide: "top"

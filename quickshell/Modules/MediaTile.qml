@@ -314,14 +314,24 @@ StyledButton {
         Loader {
             anchors.left: parent.left
             anchors.top: parent.top
-            anchors.margins: PlayerMetrics.tileInset
+            // on a round picture, inside the circle
+            anchors.margins: root.kind === "artist" ? Math.round(root.artSize * PlayerMetrics.circleCornerShare) : PlayerMetrics.tileInset
             active: root.item?.favorite === true
 
-            sourceComponent: DIcon {
-                name: "favorite"
-                filled: true
-                size: Theme.iconSizeSmall
-                color: Theme.primary
+            // a plate, as under the source's badge: a cover alone can have any color
+            sourceComponent: Rectangle {
+                implicitWidth: Theme.iconSizeSmall + Theme.spacingXS * 2
+                implicitHeight: implicitWidth
+                radius: width / 2
+                color: Theme.surfaceContainerHighest
+
+                DIcon {
+                    anchors.centerIn: parent
+                    name: "favorite"
+                    filled: true
+                    size: Theme.iconSizeSmall
+                    color: Theme.primary
+                }
             }
         }
     }

@@ -49,6 +49,10 @@ DSearchField {
             popup.move(1);
             return;
         }
+        if (popup?.reopen()) {
+            popup.move(1);
+            return;
+        }
         event.accepted = onSearchPage && Router.searchResults.enterResults();
     }
 

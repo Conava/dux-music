@@ -173,6 +173,7 @@ Item {
         width: implicitWidth
         mutedColor: Theme.hostTextVariant
         selectedLabelColor: Theme.hostSelectedText
+        pillColor: Theme.hostSelectedContainer
         expansion: rail.mix
         expanded: rail.labelsChosen
         model: rail.railModel
@@ -199,6 +200,7 @@ Item {
         collapsedLabels: labelRail.fit.labels
         mutedColor: Theme.hostTextVariant
         selectedLabelColor: Theme.hostSelectedText
+        pillColor: Theme.hostSelectedContainer
         expansion: rail.mix
         expanded: rail.labelsChosen
         model: rail.searchModel
@@ -228,6 +230,7 @@ Item {
         collapsedLabels: false
         mutedColor: Theme.hostTextVariant
         selectedLabelColor: Theme.hostSelectedText
+        pillColor: Theme.hostSelectedContainer
         expansion: rail.mix
         expanded: rail.labelsChosen
         model: rail.settingsModel

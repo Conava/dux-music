@@ -215,6 +215,8 @@ Singleton {
     // muted and accent text are too weak on the light window tone, more so when a dark backdrop shows through
     readonly property color hostTextVariant: lightSurfaces ? surfaceText : surfaceVariantText
     readonly property color hostSelectedText: lightSurfaces ? surfaceText : secondary
+    // the selected entry's pill on the window: the selected tone is as bright as the light window itself
+    readonly property color hostSelectedContainer: lightSurfaces ? Tonal.standApart(selectedContainer, [hostRecessSurface], 1.25) : selectedContainer
     property color inverseSurface: currentThemeData.inverseSurface || surfaceText
     property color inverseOnSurface: currentThemeData.inverseOnSurface || surface
     // presets without it get the closest tone they have

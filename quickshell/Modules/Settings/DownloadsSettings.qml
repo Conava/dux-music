@@ -383,11 +383,10 @@ Item {
                 keywords: "save change"
                 subtitle: fixed ? FilesService.label(SaveService.location.folder) : I18n.tr("Turn on Always the same folder first.", "why the Folder setting is disabled")
                 iconName: "folder"
-                opacity: fixed ? 1 : Theme.disabledOpacity
+                enabled: fixed
 
                 DActionButton {
                     anchors.verticalCenter: parent.verticalCenter
-                    enabled: folderRow.fixed
                     iconName: "folder_open"
                     tooltipText: I18n.tr("Open folder", "button that shows a folder in the file manager")
                     Accessible.name: tooltipText
@@ -396,7 +395,6 @@ Item {
 
                 DButton {
                     anchors.verticalCenter: parent.verticalCenter
-                    enabled: folderRow.fixed
                     text: I18n.tr("Change", "button that changes a setting's folder")
                     backgroundColor: Theme.secondaryContainer
                     textColor: Theme.onSecondaryContainer

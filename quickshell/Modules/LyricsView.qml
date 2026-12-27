@@ -447,7 +447,8 @@ FocusScope {
             leadMetrics: leadFontMetrics
             backgroundMetrics: backgroundFontMetrics
             breakSize: root.breakSize
-            dimColor: root.artScheme?.surfaceVariantText ?? Theme.onSurfaceVariant
+            // muted text thins out too far on a light surface
+            dimColor: ArtColors.lightSurfaces ? root.artScheme?.surfaceText ?? Theme.surfaceText : root.artScheme?.surfaceVariantText ?? Theme.onSurfaceVariant
             onActivated: {
                 root.following = true;
                 root.forceActiveFocus(Qt.MouseFocusReason);

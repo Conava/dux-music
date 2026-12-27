@@ -82,7 +82,7 @@ Rectangle {
         anchors.rightMargin: root.removable ? Theme.spacingXS : Theme.spacingM
         anchors.verticalCenter: parent.verticalCenter
         variant: "tonal"
-        text: I18n.tr("Log in", "button that starts adding an online library by signing in")
+        text: I18n.tr("Sign in", "button that starts adding an online library by signing in")
         onClicked: Router.addLibrary(root.sessionKind?.kind ?? "")
     }
 

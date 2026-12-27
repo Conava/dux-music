@@ -378,9 +378,10 @@ for c in T e s t; do
 done
 settle 1.5
 popup() { [ -n "$(ask rect searchPopup | tr -d '\n')" ] && echo shown || echo none; }
-expect "suggestions show under the field" "$(popup)" shown
+expect "the results take the suggestions' place" "$(popup)" none
 key -k Down
-expect "down moves into the suggestions, the focus stays in the field" "$(inField)" yes
+expect "down opens the suggestions again" "$(popup)" shown
+expect "and moves into them, the focus stays in the field" "$(inField)" yes
 key -k Escape
 expect "escape closes the suggestions" "$(popup)" none
 expect "and keeps the text" "$(ask searchText | tr -d '\n')" Test

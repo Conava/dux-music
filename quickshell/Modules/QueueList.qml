@@ -20,6 +20,10 @@ Item {
     property real cornerCentre: 0
     // the rows' fill, a step from whatever the list stands on
     property color rowColor: PlayerMetrics.listRowColor
+    // what marks the playing and the selected rows
+    property color accent: Theme.primary
+    property color currentTitleColor: accent
+    property color selectedColor: Theme.selectedContainer
     // the options sheet is this list's own: Router.editing belongs to the page beside it
     property bool editing: false
     readonly property string route: Router.route
@@ -461,6 +465,7 @@ Item {
                 implicitHeight: info !== "" ? PlayerMetrics.listRowTwoLineHeight : PlayerMetrics.listRowHeight
                 listView: queueList
                 surfaceColor: root.rowColor
+                color: isSelected || visualFocus ? root.selectedColor : root.rowColor
                 isSelected: root.selecting ? selected : current
                 isHovered: hovered || menu.opened
                 firstInGroup: index === 0 || root.stopsBefore(index)
@@ -553,7 +558,7 @@ Item {
                         name: entry.selected ? "check_box" : "check_box_outline_blank"
                         filled: entry.selected
                         size: Theme.iconSize
-                        color: entry.selected ? Theme.primary : entry.supportingContentColor
+                        color: entry.selected ? root.accent : entry.supportingContentColor
                         Accessible.role: Accessible.CheckBox
                         Accessible.name: I18n.tr("Select", "track row checkbox")
                         Accessible.checked: entry.selected
@@ -575,7 +580,7 @@ Item {
                         text: entry.track?.title ?? ""
                         font.pixelSize: Theme.fontSizeMedium
                         font.weight: Theme.fontWeightMedium
-                        color: entry.current ? Theme.primary : entry.contentColor
+                        color: entry.current ? root.currentTitleColor : entry.contentColor
                         elide: Text.ElideRight
                         wrapMode: Text.NoWrap
                         horizontalAlignment: Text.AlignLeft
@@ -642,7 +647,7 @@ Item {
                     anchors.rightMargin: Theme.spacingS
                     anchors.verticalCenter: parent.verticalCenter
                     height: Theme.dividerWidth
-                    color: Theme.primary
+                    color: root.accent
                 }
 
                 StyledText {
@@ -650,7 +655,7 @@ Item {
                     anchors.centerIn: parent
                     text: I18n.tr("Stops here", "queue divider after the track playback stops at")
                     font.pixelSize: Theme.fontSizeSmall
-                    color: Theme.primary
+                    color: root.accent
                     wrapMode: Text.NoWrap
                 }
 
@@ -661,7 +666,7 @@ Item {
                     anchors.rightMargin: Theme.spacingXS
                     anchors.verticalCenter: parent.verticalCenter
                     height: Theme.dividerWidth
-                    color: Theme.primary
+                    color: root.accent
                 }
 
                 DActionButton {

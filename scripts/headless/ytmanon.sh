@@ -148,8 +148,8 @@ settle 1.5
 shot anon-artist
 subscriptions=$(ytstate 'sorted(d["subscriptions"])')
 clicknamed Subscribe
-wait_until "the reason" 10 notice_shown "Log in to subscribe."
-fact "Subscribe says why it can't" "$(notices "Log in to subscribe.")" 1
+wait_until "the reason" 10 notice_shown "Sign in to subscribe."
+fact "Subscribe says why it can't" "$(notices "Sign in to subscribe.")" 1
 fact "no subscription reaches the service" "$(ytstate 'sorted(d["subscriptions"])') $(ytstate '"subscription/subscribe" in d["calls"]')" "$subscriptions False"
 
 # an artist hearted in the app is no subscription: the Artists page has no Subscriptions section
@@ -307,7 +307,7 @@ ui open artist "$lib:$aurora"
 wait_until "the artist page" 15 ask_is "artist/$lib:$aurora" route
 wait_until "the live artist answer" 30 live_done
 settle 1
-fact "Subscribe no longer asks to log in" "$(notices "Log in to subscribe.")" 1
+fact "Subscribe no longer asks to log in" "$(notices "Sign in to subscribe.")" 1
 subscribed() { [ "$(ytstate "'$aurora' in d['subscriptions']")" = "$1" ]; }
 # the account follows the artist already: Subscribed undoes it at the service, Subscribe does it again
 wait_until "the Subscribed button" 15 named Subscribed

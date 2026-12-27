@@ -16,7 +16,6 @@ SettingsRow {
         "id": modelData.id,
         "status": "ok"
     } : modelData)
-    subtitleColor: ok || neutral ? Theme.surfaceVariantText : stateColor
     iconName: ok ? "check_circle" : neutral ? "do_not_disturb_on" : "warning"
     iconColor: stateColor
     trailingBadge: ok ? modelData.version || I18n.tr("Installed", "about page: a component is installed") : neutral ? I18n.tr("Not installed", "about page: a component is missing") : ""

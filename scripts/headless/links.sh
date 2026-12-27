@@ -68,13 +68,15 @@ key -M ctrl -k a -m ctrl
 key -k BackSpace
 before=$(ytstate 'd["calls"].get("music/get_search_suggestions", 0)')
 wtype -d 40 "night"
+# the Search page's results take the list's place, Down opens it
+wait_until "the results in the list's place" 10 no_popup
+key -k Down
 wait_until "the service's suggestions" 10 named "night online"
 settle 1
 fact "one online request for one pause" "$(($(ytstate 'd["calls"].get("music/get_search_suggestions", 0)') - before))" 1
 fact "without the session" "$(ytstate 'd["calls"].get("suggestionsSigned", 0)')" 0
 fact "a library's own suggestion" "$(named "Night Signals" && echo yes || echo no)" yes
 shot links-suggestions
-key -k Down
 key -k Down
 key -k Up
 shot links-suggestions-keys
@@ -158,6 +160,8 @@ shot links-light-offer
 key -M ctrl -k a -m ctrl
 key -k BackSpace
 wtype -d 40 "night"
+wait_until "the results in the list's place" 10 no_popup
+key -k Down
 wait_until "suggestions in light" 10 named "night online"
 shot links-light-suggestions
 # narrow: the page's own field, resized before typing
@@ -167,6 +171,8 @@ focus_search
 key -M ctrl -k a -m ctrl
 key -k BackSpace
 wtype -d 40 "night"
+wait_until "the results in the list's place" 10 no_popup
+key -k Down
 wait_until "suggestions in a narrow window" 10 named "night online"
 settle 1
 shot links-narrow

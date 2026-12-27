@@ -21,8 +21,10 @@ Item {
     readonly property var seekHandles: ["bar", "dot"]
     readonly property string playerTitle: I18n.tr("Player", "now playing surface: the player at the bottom or side")
     readonly property string viewTitle: I18n.tr("Full view", "now playing settings: name of the full view's preview")
+    // room around the floating player for its shadow
+    readonly property real previewPadding: UiConfig.floatingLook ? Theme.spacingL : 0
     // the width the player has in the window; height 0 = its own
-    readonly property size previewSize: Qt.size(UiConfig.floatingLook ? PlayerMetrics.floatingMaxWidth : PlayerMetrics.compactBreakpoint, 0)
+    readonly property size previewSize: Qt.size(UiConfig.floatingLook ? PlayerMetrics.floatingMaxWidth + previewPadding * 2 : PlayerMetrics.compactBreakpoint, 0)
     readonly property size viewPreviewSize: Qt.size(PlayerMetrics.fullPreviewWidth, PlayerMetrics.fullPreviewHeight)
     // the floating player has none of these buttons
     readonly property string cardOnly: UiConfig.floatingLook ? I18n.tr("Choose the Card look first.", "why a player option is greyed out") : ""
@@ -276,8 +278,16 @@ Item {
 
     Component {
         id: barPreview
-        NowPlayingBar {
-            floating: UiConfig.floatingLook
+        Item {
+            implicitHeight: previewBar.implicitHeight + root.previewPadding * 2
+
+            NowPlayingBar {
+                id: previewBar
+                x: root.previewPadding
+                y: root.previewPadding
+                width: parent.width - root.previewPadding * 2
+                floating: UiConfig.floatingLook
+            }
         }
     }
 

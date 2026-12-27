@@ -5,7 +5,6 @@
 
 var entries = [
     {"page": "libraries", "title": ["Preferred source", "libraries setting: which library a song in several libraries plays from"], "text": [["For songs in several sources.", "preferred library description"], ["Best quality", "preferred library option"]], "keywords": "duplicate copies quality library libraries"},
-    {"page": "libraries", "title": ["Add source", "libraries settings primary action"]},
     {"page": "libraries", "title": ["Enabled", "library row switch"], "text": [["Off. Its tracks are hidden and skipped in playlists.", "disabled library status"]]},
     {"page": "libraries", "title": ["Name", "a name: field label, sort key"]},
     {"page": "libraries", "title": ["Server", "details field: the server address"], "text": [["Signed in as %1", "scrobbling account state, %1 is the user name"]]},

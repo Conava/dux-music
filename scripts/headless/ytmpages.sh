@@ -493,7 +493,7 @@ fact "the page's title" "$(propq PageHeader title '[t for t in d if "YouTube Mus
 settle 2
 curated="['library', 'mixes', 'new-from-artists', 'new-releases', 'trending', 'discover', 'moods']"
 fact "the fixed sections" "$(sections)" "$curated"
-fact "the shelves have their titles" "$(propq ShelfHeader title '[t for t in ["Your library", "Mixed for you", "New from followed artists", "New releases", "Trending", "Discover mix", "Moods and genres"] if t in d]')" "['Your library', 'Mixed for you', 'New from followed artists', 'New releases', 'Trending', 'Discover mix', 'Moods and genres']"
+fact "the shelves have their titles" "$(propq ShelfHeader title '[t for t in ["Your library", "Mixes for you", "New from followed artists", "New releases", "Trending", "Discover mix", "Moods and genres"] if t in d]')" "['Your library', 'Mixes for you', 'New from followed artists', 'New releases', 'Trending', 'Discover mix', 'Moods and genres']"
 fact "the library row's buttons" "$(propq LibraryRow tiles '[t["kind"] for t in d[0]]')" "['favorites', 'albums', 'playlists', 'artists']"
 fact "the library row's buttons say their counts" "$(propq LibraryRow tiles 'all(t["count"] > 0 for t in d[0])')" True
 fact "Artists counts the followed artists" "$(propq LibraryRow tiles '[t["count"] for t in d[0] if t["kind"] == "artists"]')" "[$(ytstate 'len(d["subscriptions"])')]"

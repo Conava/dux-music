@@ -4,6 +4,7 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
+import qs.DCommon.Common as DC
 import qs.Modules.Settings
 import "../Common/Layouts.js" as Layouts
 
@@ -124,6 +125,20 @@ Item {
     }
 
     // built the first time the options open, then kept: it takes about as long to build as the page itself
+    // without a scrim only its shadow sets the sheet off the list behind it
+    DC.ElevationShadow {
+        readonly property DBottomSheet sheet: sheetLoader.item as DBottomSheet
+        x: sheet ? (sheet.width - width) / 2 : 0
+        y: sheet?.surfaceTop ?? 0
+        width: sheet ? Math.min(sheet.maximumWidth, sheet.width) : 0
+        height: sheet ? Math.max(0, sheet.height - y) : 0
+        visible: sheet?.active ?? false
+        level: Theme.elevationLevel2
+        targetRadius: Theme.cornerRadiusXL
+        targetColor: Theme.hostSurface
+        shadowEnabled: Theme.elevationEnabled
+    }
+
     KeptLoader {
         id: sheetLoader
         anchors.fill: parent
@@ -133,6 +148,7 @@ Item {
             title: I18n.tr("Page options", "title of the sheet the pen button opens")
             // the list stays as it is behind the sheet; a scrim would also square off the window's corners
             scrimVisible: false
+            surfaceColor: Theme.hostSurface
             topMargin: Math.round(root.height * 0.3)
             scrimRadius: PlayerMetrics.paneRadius
             readonly property var hostWindow: Window.window

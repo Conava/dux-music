@@ -362,13 +362,10 @@ Item {
         color: Theme.surfaceContainer
     }
 
-    DFab {
+    PageFab {
         id: finishButton
         visible: root.checking
         enabled: (root.job.toImport ?? 0) > 0
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: Theme.spacingL + Router.pageEndInset
         iconName: "check"
         text: root.job.toImport === 1 ? I18n.tr("Import 1 song", "button that makes the playlists of an import") : I18n.tr("Import %1 songs", "button that makes the playlists of an import").arg(root.job.toImport ?? 0)
         onClicked: root.finish()

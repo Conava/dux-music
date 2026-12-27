@@ -31,6 +31,7 @@ FocusScope {
     // what stands on the surface behind the rail; the owner sets them when that surface asks for more contrast
     property color mutedColor: Style.onSurfaceVariant
     property color selectedLabelColor: Style.secondary
+    property color pillColor: Style.selectedContainer
     // An entry keeps its height and its icon's place while the rail widens. The icon is centred in the first
     // navigationHeight of it, which the expanded pill fills; a label under the icon makes the entry higher.
     readonly property real plainHeight: Style.navigationHeight
@@ -168,7 +169,7 @@ FocusScope {
                         Rectangle {
                             anchors.fill: parent
                             radius: Style.fullRadius(width, height)
-                            color: destination.selected ? Style.selectedContainer : "transparent"
+                            color: destination.selected ? root.pillColor : "transparent"
 
                             StateLayer {
                                 control: destination

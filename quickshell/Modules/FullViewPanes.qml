@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import qs.Common
+import "../DCommon/Common/Contrast.js" as Contrast
 
 // The full view's lyrics or queue, whichever `current` names, fading with `open`. Built while it shows; the last one
 // stays while it fades out, and an open one keeps its place under the karaoke view.
@@ -54,7 +55,11 @@ Item {
     Component {
         id: queuePane
         QueueList {
-            rowColor: root.onCard && ArtColors.lightSurfaces ? ArtColors.chipColor : PlayerMetrics.listRowColor
+            // the cover's tones in both modes, where the cover colors the view
+            rowColor: root.onCard && (ArtColors.nowPlaying || ArtColors.lightSurfaces) ? ArtColors.chipColor : ArtColors.nowPlaying ? ArtColors.cardColor : PlayerMetrics.listRowColor
+            accent: ArtColors.accent
+            currentTitleColor: ArtColors.nowPlaying && Contrast.ratio(ArtColors.accent, ArtColors.accentSecondaryContainer) < 4.5 ? ArtColors.onAccentSecondaryContainer : ArtColors.accent
+            selectedColor: ArtColors.nowPlaying ? ArtColors.accentSecondaryContainer : Theme.selectedContainer
         }
     }
 }

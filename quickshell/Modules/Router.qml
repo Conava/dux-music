@@ -184,6 +184,8 @@ Singleton {
     property string noticeActionLabel: ""
     // bottom sheets on screen, so the snackbar of their window shows above them
     property var sheets: []
+    // the pages' primary buttons that show, which a toast stands above
+    property var fabs: []
     property var _pendingCommit: null
     // {kind: "track"|"album", item} for the details dialog, null when closed
     property var details: null
@@ -843,6 +845,11 @@ Singleton {
     function showSheet(sheet, shown) {
         const rest = sheets.filter(s => s !== sheet);
         sheets = shown ? rest.concat([sheet]) : rest;
+    }
+
+    function showFab(fab, shown) {
+        const rest = fabs.filter(f => f !== fab);
+        fabs = shown ? rest.concat([fab]) : rest;
     }
 
     function undo() {

@@ -2450,18 +2450,6 @@
   "Local playlist": {
     "Local playlist": "Lokale Playlist"
   },
-  "Log in": {
-    "Log in": "Anmelden"
-  },
-  "Log in to %1": {
-    "Log in to %1": "Bei %1 anmelden"
-  },
-  "Log in to %1 first.": {
-    "Log in to %1 first.": "Zuerst bei %1 anmelden."
-  },
-  "Log in to subscribe.": {
-    "Log in to subscribe.": "Zum Abonnieren anmelden."
-  },
   "Logging out there also signs out here.": {
     "Logging out there also signs out here.": "Eine Abmeldung dort meldet auch hier ab."
   },
@@ -2548,9 +2536,6 @@
   },
   "Mini player": {
     "Mini player": "Mini-Player"
-  },
-  "Mixed for you": {
-    "Mixed for you": "Persönliche Mixe"
   },
   "Mixes for you": {
     "Mixes for you": "Persönliche Mixe"
@@ -4006,6 +3991,12 @@
   },
   "Sign in to %1": {
     "Sign in to %1": "Bei %1 anmelden"
+  },
+  "Sign in to %1 first.": {
+    "Sign in to %1 first.": "Zuerst bei %1 anmelden."
+  },
+  "Sign in to subscribe.": {
+    "Sign in to subscribe.": "Zum Abonnieren anmelden."
   },
   "Sign in with a password instead.": {
     "Sign in with a password instead.": "Stattdessen mit Passwort anmelden."

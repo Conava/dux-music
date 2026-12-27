@@ -1052,7 +1052,7 @@
   {
     "term": "Adds your library and mixes.",
     "translation": "",
-    "context": "library page card that offers to log in to an online library",
+    "context": "library page card that offers to sign in to an online library",
     "reference": "",
     "comment": ""
   },
@@ -5719,34 +5719,6 @@
     "comment": ""
   },
   {
-    "term": "Log in",
-    "translation": "",
-    "context": "button that starts adding an online library by signing in | title of the sign-in step for an account library",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Log in to %1",
-    "translation": "",
-    "context": "library page card that offers to log in to an online library, %1 is the service",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Log in to %1 first.",
-    "translation": "",
-    "context": "why an online service's setting is disabled, %1 is the service",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Log in to subscribe.",
-    "translation": "",
-    "context": "why Subscribe to an artist is disabled in a library without an account",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Logging out there also signs out here.",
     "translation": "",
     "context": "sign-in option that shares a browser's login, what follows from it",
@@ -5950,16 +5922,9 @@
     "comment": ""
   },
   {
-    "term": "Mixed for you",
-    "translation": "",
-    "context": "library page shelf of an online library: personal mixes",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Mixes for you",
     "translation": "",
-    "context": "home shelf of an online library: personal mixes",
+    "context": "home shelf of an online library: personal mixes | library page shelf of an online library: personal mixes",
     "reference": "",
     "comment": ""
   },
@@ -7457,7 +7422,7 @@
   {
     "term": "Player",
     "translation": "",
-    "context": "about page hero: the app's short name | now playing surface: the player at the bottom or side",
+    "context": "now playing surface: the player at the bottom or side",
     "reference": "",
     "comment": ""
   },
@@ -9312,7 +9277,7 @@
   {
     "term": "Sign in",
     "translation": "",
-    "context": "scrobbling account action",
+    "context": "button that starts adding an online library by signing in | scrobbling account action | title of the sign-in step for an account library",
     "reference": "",
     "comment": ""
   },
@@ -9347,7 +9312,21 @@
   {
     "term": "Sign in to %1",
     "translation": "",
-    "context": "highlighted sign-in option and its step, %1 is the service",
+    "context": "highlighted sign-in option and its step, %1 is the service | library page card that offers to sign in to an online library, %1 is the service",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Sign in to %1 first.",
+    "translation": "",
+    "context": "why an online service's setting is disabled, %1 is the service",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Sign in to subscribe.",
+    "translation": "",
+    "context": "why Subscribe to an artist is disabled in a library without an account",
     "reference": "",
     "comment": ""
   },

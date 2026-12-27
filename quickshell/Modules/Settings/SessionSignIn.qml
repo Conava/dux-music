@@ -100,7 +100,7 @@ Column {
         case "paste":
             return I18n.tr("Paste cookies", "add library dialog action that shows a field for pasted cookies");
         }
-        return I18n.tr("Log in", "title of the sign-in step for an account library");
+        return I18n.tr("Sign in", "title of the sign-in step for an account library");
     }
 
     // the field was typed in or an import changed the ticket

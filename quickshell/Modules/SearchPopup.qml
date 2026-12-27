@@ -16,6 +16,8 @@ Item {
     required property DSearchField field
     // closed by Escape or a pick, until the text changes or the empty field is entered again
     property bool dismissed: false
+    // closed because the Search page's answer to the text came, which the list would cover; Down opens it again
+    property bool covering: false
     // -1: the field itself
     property int index: -1
 
@@ -33,13 +35,31 @@ Item {
             });
         return list;
     }
-    readonly property bool shown: field.inputFocused && field.visible && field.enabled && !dismissed && rows.length > 0
+    readonly property bool shown: field.inputFocused && field.visible && field.enabled && !dismissed && !covering && rows.length > 0
 
     readonly property real rowHeight: Theme.buttonHeightS
     readonly property real padding: Theme.spacingS
 
+    // the results, or that nothing matches
+    readonly property bool answered: !linked && text !== "" && Router.page === "search" && PlayerService.searchDone && PlayerService.searchQuery.trim() === text
+    onAnsweredChanged: {
+        // not from under a row the arrows or the pointer are on
+        if (answered && index < 0 && !popupHovered.hovered)
+            covering = true;
+    }
+
+    function reopen() {
+        if (!covering || dismissed || rows.length === 0)
+            return false;
+        covering = false;
+        return shown;
+    }
+
     onTextChanged: {
         dismissed = false;
+        // elsewhere the list opens with the typing; on the Search page it stays away once the results took over
+        if (Router.page !== "search" || text === "" || linked)
+            covering = false;
         // `linked` may not have followed the text yet
         index = SearchPopupLogic.isLink(text) ? 0 : -1;
         if (field.inputFocused)
@@ -61,6 +81,7 @@ Item {
             if (root.field.inputFocused) {
                 // back in a field with a search, Down goes to its results again
                 root.dismissed = root.text !== "" && !root.linked;
+                root.covering = false;
                 root.index = root.linked ? 0 : -1;
                 if (root.text === "")
                     SearchService.loadRecent();
@@ -216,6 +237,10 @@ Item {
         LayoutMirroring.childrenInherit: true
         Accessible.role: Accessible.List
         Accessible.name: I18n.tr("Search", "header button")
+
+        HoverHandler {
+            id: popupHovered
+        }
 
         // presses between the rows stay here
         MouseArea {

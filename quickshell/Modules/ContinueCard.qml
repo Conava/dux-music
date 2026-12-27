@@ -37,7 +37,7 @@ Rectangle {
         if (broken)
             return broken.error;
         if (signedOut)
-            return I18n.tr("Log in to %1 first.", "why an online service's setting is disabled, %1 is the service").arg(signedOut.name);
+            return I18n.tr("Sign in to %1 first.", "why an online service's setting is disabled, %1 is the service").arg(signedOut.name);
         return libraries.length > 0 ? I18n.tr("No tracks", "browse page empty state") : I18n.tr("Add a music folder or server.", "home empty state when no library is set up");
     }
     // nothing was ever queued: the first track of a shuffle over every library is staged, paused and not loaded
@@ -254,7 +254,8 @@ Rectangle {
                         visible: root.resuming
                         interactive: false
                         fillColor: Theme.onPrimaryContainer
-                        trackColor: Theme.withAlpha(Theme.onPrimaryContainer, Theme.stateLayerDrag)
+                        // opaque: the wave's shader applies a see-through color's alpha twice
+                        trackColor: Theme.blend(Theme.primaryContainer, Theme.onPrimaryContainer, 0.4)
                     }
                 }
 

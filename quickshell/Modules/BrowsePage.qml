@@ -221,13 +221,10 @@ Item {
         }
     }
 
-    DFab {
+    PageFab {
         id: fab
         objectName: "newPlaylist"
         visible: root.list?.isPlaylists ?? false
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: Theme.spacingL + Router.pageEndInset
         text: I18n.tr("New playlist", "action and dialog that create a playlist")
         iconName: "add"
         onClicked: newPlaylist.show()

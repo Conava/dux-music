@@ -236,7 +236,7 @@ Column {
             title: I18n.tr("Account", "library page: the signed-in account of a session library")
             subtitle: root.anonymous ? I18n.tr("Without account", "state of an online library that isn't signed in") : root.signInExpired ? Phrases.reason("signInExpired") : accountChoices.current ? I18n.tr("Signed in as %1", "scrobbling account state, %1 is the user name").arg(accountChoices.label(accountChoices.current)) : root.library?.user ? I18n.tr("Signed in as %1", "scrobbling account state, %1 is the user name").arg(root.library.user) : ""
             subtitleColor: root.signInExpired ? Theme.error : Theme.surfaceVariantText
-            trailingBadge: root.anonymous ? I18n.tr("Log in", "button that starts adding an online library by signing in") : root.signInExpired ? I18n.tr("Sign in again", "library action that signs in to an expired library") : ""
+            trailingBadge: root.anonymous ? I18n.tr("Sign in", "button that starts adding an online library by signing in") : root.signInExpired ? I18n.tr("Sign in again", "library action that signs in to an expired library") : ""
             searchable: false
             showChevron: true
             clickable: true

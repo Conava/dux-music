@@ -23,7 +23,7 @@ SettingsPage {
     Component.onCompleted: SettingsService.checkComponents()
 
     DHeroCard {
-        brand: I18n.tr("Player", "about page hero: the app's short name")
+        brand: I18n.tr("Dux Music", "app name")
         caption: root.version !== "" ? "dmusic " + root.version : "dmusic"
     }
 

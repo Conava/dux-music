@@ -101,7 +101,8 @@ DListItem {
 
         implicitHeight: width * previewLoader.height / previewLoader.width
         radius: Theme.cornerRadiusS
-        color: Theme.surface
+        // the window's tone: a light card has the surface's own color
+        color: Theme.hostRecessSurface
         clip: true
         Accessible.ignored: true
 

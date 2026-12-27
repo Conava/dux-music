@@ -98,7 +98,7 @@ Item {
     function curatedTitle(type) {
         switch (type) {
         case "mixes":
-            return I18n.tr("Mixed for you", "library page shelf of an online library: personal mixes");
+            return I18n.tr("Mixes for you", "library page shelf of an online library: personal mixes");
         case "new-from-artists":
             return I18n.tr("New from followed artists", "home shelf of an online library: new releases of followed artists");
         case "new-releases":
@@ -267,8 +267,8 @@ Item {
                             sessionKind: root.sessionKind
                             removable: false
                             cardName: "librarySignInCard"
-                            heading: I18n.tr("Log in to %1", "library page card that offers to log in to an online library, %1 is the service").arg(root.name)
-                            blurb: I18n.tr("Adds your library and mixes.", "library page card that offers to log in to an online library")
+                            heading: I18n.tr("Sign in to %1", "library page card that offers to sign in to an online library, %1 is the service").arg(root.name)
+                            blurb: I18n.tr("Adds your library and mixes.", "library page card that offers to sign in to an online library")
                         }
                     }
 

@@ -532,7 +532,8 @@ DListItem {
             actions: menu
             item: root.track
             hovering: root.hovering
-            overlayHover: root.shelfRow || root.columns
+            // a two-line row keeps no room for them: they draw over the end of its text
+            overlayHover: root.shelfRow || root.columns || !root.compact
             overlayColor: root.hovering ? Qt.tint(restColor, Theme.withAlpha(Theme.onSurface, Theme.stateLayerHover)) : restColor
             readonly property color restColor: root.selected ? root.color : PlayerMetrics.listRowColor
             dropped: root.droppedSlots

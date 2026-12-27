@@ -12,6 +12,8 @@ Singleton {
     readonly property real screenMargin: 100
     readonly property real compactBreakpoint: 760
     readonly property real paneRadius: Theme.cornerRadiusL
+    // how far into a circle's square its rim is at the corners
+    readonly property real circleCornerShare: 0.146
     // M3 fade through: the incoming page grows from this scale
     readonly property real pageEnterScale: 0.92
     // the scale a page settles from when entered by Back or Forward
@@ -166,8 +168,9 @@ Singleton {
     readonly property real lyricsLeadHeightDivisor: 12
     readonly property real lyricsLeadWidthDivisor: 11
     readonly property real lyricsLineInactiveScale: 0.8
-    readonly property real lyricsLineInactiveAlpha: 0.4
-    readonly property real lyricsRestAlpha: 0.35
+    // lines and words not being sung: large text, so 3:1 at least, which a light surface needs more ink for
+    readonly property real lyricsRestAlpha: ArtColors.lightSurfaces ? 0.55 : 0.45
+    readonly property real lyricsLineInactiveAlpha: lyricsRestAlpha
     // seconds of cue time the fill is averaged over, so a word sung in a few frames still glides
     readonly property real lyricsSweepWindow: 0.24
     // width of the soft edge ahead of the fill, in row heights

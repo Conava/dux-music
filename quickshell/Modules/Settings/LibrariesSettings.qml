@@ -165,10 +165,8 @@ Item {
         }
     }
 
-    DFab {
+    PageFab {
         id: fab
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom
         anchors.bottomMargin: Theme.spacingL
         visible: !root.showingLibrary
         text: I18n.tr("Add source", "libraries settings primary action")
