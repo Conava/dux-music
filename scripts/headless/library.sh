@@ -1,4 +1,4 @@
-# A library's page: its local and server rows, a rename through the Name dialog (also drawn on the window's first page), a scrobbling switch, the Include subfolders switch of a local library, the Server dialog, Downloads opened with that library's card open, and leaving the page by the header's Back, Alt+Left, Backspace and the mouse back button.
+# A library's page: its local and server rows, a rename through the Name dialog (also drawn on the window's first page), a scrobbling switch, the Include subfolders switch of a local library, the Server dialog, Downloads opened with that library's card open, and leaving the page by the header's Back, Alt+Left, Backspace and the mouse back button. The notices after a changed server address, unverified and another server.
 # The folder step starts with the XDG music folder or ~/Music, never home or a folder of a library. Needs SERVER=1.
 failed=0
 fact() { # fact NAME ACTUAL WANTED
@@ -475,5 +475,34 @@ settle 1
 fact "Down reaches the last card" "$(focused)" "$(card -1)"
 fact "and it is in view" "$(ask focusInView)" true
 shot sources-narrow
+
+# a changed server address: one nothing answers at waits to be compared, and another server there is named
+hyprctl dispatch 'hl.dsp.window.resize({x=1100,y=800})' >/dev/null
+moveto() { rpc libraries.update "{\"library\":\"$lib\",\"url\":\"http://127.0.0.1:$1\",\"password\":\"headless\"}" >/dev/null; }
+noticed() { [ "$(rpc libraries.list '{}' | jsonq "[n['code'] for l in d if l['id'] == '$lib' for n in l.get('noticeCodes') or []].count('$1')")" = 1 ]; }
+moveto 1
+wait_until "the unverified address is noted" 20 noticed addressUnchecked
+ui settings "libraries/$lib"
+settle 2
+shot library-address-unchecked
+fact "the unverified address is explained" "$([ "$(ask shown "Checking the new address. Favorites and ratings are sent afterward.")" -ge 1 ] && echo 1)" 1
+
+# the same ids, other songs
+python3 -I -c 'import json, sys
+m = json.load(open(sys.argv[1]))
+for a in m["artists"]:
+    a["name"] = "Other " + a["name"]
+    for al in a["albums"]:
+        for t in al["tracks"]:
+            t["title"] = "Other " + t["title"]
+json.dump(m, open(sys.argv[2], "w"))' "$W/server/manifest.json" "$W/server/other.json"
+python3 -I "$(dirname "$LIB")/fakesubsonic.py" "$W/server/other.json" "$W/server/port-other" 2>"$W/out/fakesubsonic-other.log" &
+SERVER_PIDS="$SERVER_PIDS $!"
+wait_for "the other server's port" 30 test -s "$W/server/port-other"
+moveto "$(cat "$W/server/port-other")"
+wait_until "the replaced server is noted" 40 noticed serverReplaced
+settle 2
+shot library-server-replaced
+fact "the replaced server is explained" "$([ "$(ask shown "Another server answers at this address. Its cached tracks were removed.")" -ge 1 ] && echo 1)" 1
 
 [ "$failed" = 0 ]

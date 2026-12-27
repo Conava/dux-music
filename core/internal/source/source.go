@@ -558,7 +558,7 @@ const (
 	// A new address still being compared, or one that turned out to be
 	// another server.
 	NoticeAddressUnchecked = "addressUnchecked"
-	NoticeOtherServer      = "otherServer"
+	NoticeServerReplaced   = "serverReplaced"
 )
 
 // Kinds of items that take favorites and ratings.

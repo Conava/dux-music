@@ -90,7 +90,7 @@ func TestANewAddressIsComparedBeforeItIsTrusted(t *testing.T) {
 		assert.Equal(t, []string{"t2"}, hearts(t, r), "the app's heart on the same song stays")
 		assert.Equal(t, []string{"srv"}, r.off.cleared)
 		assert.Equal(t, 1, *r.dropped)
-		assert.Contains(t, notices(t, r), source.NoticeOtherServer)
+		assert.Contains(t, notices(t, r), source.NoticeServerReplaced)
 	})
 
 	for name, tt := range map[string]struct {
@@ -122,7 +122,7 @@ func TestANewAddressIsComparedBeforeItIsTrusted(t *testing.T) {
 			assert.Equal(t, []string{"t0", "t1", "t2"}, hearts(t, r))
 			assert.Empty(t, r.off.cleared)
 			assert.Zero(t, *r.dropped)
-			assert.NotContains(t, notices(t, r), source.NoticeOtherServer)
+			assert.NotContains(t, notices(t, r), source.NoticeServerReplaced)
 		})
 	}
 

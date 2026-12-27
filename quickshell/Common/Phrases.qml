@@ -392,10 +392,6 @@ Singleton {
     // why downloads and saved files wait; they go on by themselves
     function waiting(code) {
         switch (code) {
-        case "addressUnchecked":
-            return I18n.tr("Checking the new address. Favorites and ratings are sent afterward.", "library notice while a changed server address is verified");
-        case "otherServer":
-            return I18n.tr("Another server answers at this address. Its cached tracks were removed.", "library notice after a changed address led to a different server");
         case "botCheck":
         case "tooManyRequests":
         case "streamRefused":
@@ -532,6 +528,10 @@ Singleton {
             return I18n.tr("Too many folders to watch (fs.inotify.max_user_watches); some changes show only after a rescan", "library notice");
         case "folderPolled":
             return I18n.tr("Checked for changes every 10 minutes.", "library notice for folders shared from outside the Flatpak sandbox");
+        case "addressUnchecked":
+            return I18n.tr("Checking the new address. Favorites and ratings are sent afterward.", "library notice while a changed server address is verified");
+        case "serverReplaced":
+            return I18n.tr("Another server answers at this address. Its cached tracks were removed.", "library notice after a changed address led to a different server");
         case "plainHttp":
             return I18n.tr("The connection isn't encrypted. Sign-in tokens and playback can be read on the network. Use an https address.", "library notice");
         case "passwordSignIn":

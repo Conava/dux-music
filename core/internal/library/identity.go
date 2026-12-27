@@ -40,7 +40,7 @@ func addressNotices(config map[string]any) []source.Notice {
 		return []source.Notice{{Code: source.NoticeAddressUnchecked, Message: "New address not verified yet, hearts and ratings are waiting"}}
 	}
 	if config[source.ConfigOtherServer] == true {
-		return []source.Notice{{Code: source.NoticeOtherServer, Message: "Another server is at this address, waiting changes and downloads were removed"}}
+		return []source.Notice{{Code: source.NoticeServerReplaced, Message: "Another server is at this address, waiting changes and downloads were removed"}}
 	}
 	return nil
 }
