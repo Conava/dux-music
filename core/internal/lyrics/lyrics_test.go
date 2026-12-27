@@ -28,7 +28,7 @@ import (
 
 // No provider is on in these tests, so nothing reaches the network; offline
 // they'd skip the fake servers too.
-func init() { online = func() bool { return true } }
+func init() { Online = func() bool { return true } }
 
 func TestMain(m *testing.M) { testenv.Main(m) }
 
@@ -116,9 +116,9 @@ func TestLookupUsesSidecarsAndTheServer(t *testing.T) {
 	nothing(source.Ref{Library: "srv", ID: "song"})
 
 	s.Step("offline, on a machine with only a loopback interface, the track's server is still asked")
-	was := online
-	online = func() bool { return false }
-	s.Cleanup(func() { online = was })
+	was := Online
+	Online = func() bool { return false }
+	s.Cleanup(func() { Online = was })
 	var asked atomic.Int32
 	quiet := quietService(s.T, s.TempDir(), func(string, any) {}, nil)
 	quiet.cfg.Libraries = libs{"srv": countingLib{asked: &asked}}

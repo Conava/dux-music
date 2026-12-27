@@ -38,9 +38,9 @@ func TestEmbeddedLyricsStandAfterSidecarFiles(t *testing.T) {
 	ctx := context.Background()
 	s, track, music := taggedService(t)
 	// no provider is asked over the network, whatever the outcome
-	was := online
-	online = func() bool { return false }
-	t.Cleanup(func() { online = was })
+	was := Online
+	Online = func() bool { return false }
+	t.Cleanup(func() { Online = was })
 
 	ts.Step("with no provider on they are the one choice")
 	var list []Provider
@@ -83,9 +83,9 @@ func TestEmbeddedLyricsStandAfterSidecarFiles(t *testing.T) {
 
 func TestAnEarlierOnlineMatchIsNotShownBeforeTheFilesLyrics(t *testing.T) {
 	ctx := context.Background()
-	was := online
-	online = func() bool { return false }
-	t.Cleanup(func() { online = was })
+	was := Online
+	Online = func() bool { return false }
+	t.Cleanup(func() { Online = was })
 	var mu sync.Mutex
 	var shown []string
 	s := newService(t, Config{CacheDir: t.TempDir(), ConfigDir: t.TempDir(), DataDir: t.TempDir(),

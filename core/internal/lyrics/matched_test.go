@@ -213,8 +213,8 @@ func TestSecondPlayShowsTheMatchAtOnce(t *testing.T) {
 	}{
 		{"no audio", func(*testing.T, *player) {}},
 		{"offline, the answers gone", func(t *testing.T, p *player) {
-			online = func() bool { return false }
-			t.Cleanup(func() { online = func() bool { return true } })
+			Online = func() bool { return false }
+			t.Cleanup(func() { Online = func() bool { return true } })
 			require.NoError(t, os.RemoveAll(p.cacheDir()))
 			p.lyrics = func() *duxlyrics.Lyrics { return &duxlyrics.Lyrics{} }
 		}},

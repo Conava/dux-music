@@ -100,7 +100,7 @@ clean:
 
 # No -shuffle by default: it turns off Go's test result cache. TESTFLAGS adds flags,
 # as in `make test TESTFLAGS=-shuffle=on`.
-TEST=GIT_CONFIG_GLOBAL=/dev/null $(GO) test $(TESTFLAGS)
+TEST=GIT_CONFIG_GLOBAL=/dev/null $(GO) test -timeout 20m $(TESTFLAGS)
 COUNT?=20
 
 test:

@@ -975,7 +975,7 @@ func (s *Service) request(ctx context.Context, t source.Track, order []duxlyrics
 		Title: t.Title, Artist: t.Artist,
 		Duration:  time.Duration(t.Duration * float64(time.Second)),
 		Providers: slices.DeleteFunc(slices.Clone(order), func(p duxlyrics.Provider) bool { return p == ServerSource }),
-		CacheOnly: !online(),
+		CacheOnly: !Online(),
 	}
 	src, err := s.cfg.Libraries.Get(t.Library)
 	if err != nil {
@@ -1359,10 +1359,10 @@ func (s *Service) resolve(id duxlyrics.Provider) (duxlyrics.Source, bool) {
 	}, true
 }
 
-// online is a cheap guess: some interface is up with a routable address.
+// Online is a cheap guess: some interface is up with a routable address.
 // Offline, lookups use the cache only instead of waiting out timeouts. A
 // variable so tests don't depend on the machine's network.
-var online = func() bool {
+var Online = func() bool {
 	ifaces, err := net.Interfaces()
 	if err != nil {
 		return true

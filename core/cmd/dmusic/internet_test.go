@@ -12,6 +12,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/Conava/dux-music/core/internal/lyrics"
 	"github.com/Conava/dux-music/core/internal/netproxy"
 	"github.com/Conava/dux-music/core/internal/testenv"
 )
@@ -37,6 +38,8 @@ type fakeHost struct {
 // installWeb makes the fake internet the proxy of the process. Call it once,
 // before the tests.
 func installWeb() {
+	// The fake internet is up whatever the machine's interfaces say.
+	lyrics.Online = func() bool { return true }
 	proxy := httptest.NewServer(web)
 	web.safe = httptest.NewTLSServer(web)
 	for _, name := range []string{"ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy", "http_proxy", "https_proxy"} {
