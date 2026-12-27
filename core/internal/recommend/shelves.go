@@ -49,7 +49,7 @@ var shelfPlans = []shelfPlan{
 	{id: ShelfDiscover, size: discoverSize, least: 6, tryOuts: 5, perArtist: 1},
 	{id: ShelfNewReleases, size: 12, least: 1, perArtist: 1, ordered: true},
 	{id: ShelfForgotten, size: 12, least: 6, perArtist: 2},
-	{id: ShelfKeepListening, size: 10, least: 3, perArtist: 1, ordered: true},
+	{id: ShelfKeepListening, size: 10, least: 1, perArtist: 1, ordered: true},
 	{id: ShelfTimeOfDay, size: 12, least: 6, perArtist: 2},
 	{id: ShelfWeekly, size: 30, least: 6, tryOuts: 5, perArtist: 1, fixed: true},
 }

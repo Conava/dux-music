@@ -124,6 +124,7 @@ FullViewLayout {
                     animated: root.animated
                     open: root.areaOpen
                     current: root.openPane
+                    samples: root.samplePanes
                 }
             }
         }
@@ -136,6 +137,7 @@ FullViewLayout {
         anchors.bottom: parent.bottom
         height: implicitHeight
         card: UiConfig.cardControls
+        cardOutline: root.cardOutline
         narrow: !root.wide
         shown: root.shown
         viewPanes: root.openPanes

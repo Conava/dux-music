@@ -257,10 +257,11 @@ func (b *Batch) moveAlbum(ctx context.Context, old, new string) error {
 	for _, q := range []string{
 		`INSERT INTO album_moves (library_id, old_id, new_id) VALUES (?1, ?2, ?3)
 			ON CONFLICT (library_id, old_id) DO UPDATE SET new_id = excluded.new_id`,
-		`INSERT INTO marks (library_id, kind, id, favorite, rating, changed_at)
-			SELECT library_id, kind, ?3, favorite, rating, changed_at FROM marks WHERE library_id = ?1 AND kind = 'album' AND id = ?2
+		`INSERT INTO marks (library_id, kind, id, favorite, rating, changed_at, hearted_at)
+			SELECT library_id, kind, ?3, favorite, rating, changed_at, hearted_at FROM marks WHERE library_id = ?1 AND kind = 'album' AND id = ?2
 			ON CONFLICT (library_id, kind, id) DO UPDATE SET favorite = max(marks.favorite, excluded.favorite),
-				rating = max(marks.rating, excluded.rating), changed_at = max(marks.changed_at, excluded.changed_at)`,
+				rating = max(marks.rating, excluded.rating), changed_at = max(marks.changed_at, excluded.changed_at),
+				hearted_at = max(marks.hearted_at, excluded.hearted_at)`,
 		"DELETE FROM marks WHERE library_id = ?1 AND kind = 'album' AND id = ?2",
 	} {
 		if _, err := b.exec(ctx, q, b.libID, old, new); err != nil {

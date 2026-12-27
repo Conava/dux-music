@@ -237,7 +237,7 @@ SettingsPage {
         SettingsRow {
             title: I18n.tr("Layout", "general setting: every customization as one file")
             keywords: "export import backup"
-            subtitle: I18n.tr("Now playing, pages, rows and menus, home and navigation in one file.", "general setting description")
+            subtitle: I18n.tr("Now playing, pages, home and navigation in one file.", "general setting description")
 
             body: Column {
                 width: parent.width
@@ -538,7 +538,7 @@ SettingsPage {
         ConfirmDialog {
             host: root
             title: I18n.tr("Reset all customization?", "reset all customization confirmation title")
-            supportingText: I18n.tr("Resets now playing, pages, rows and menus, home and navigation. Custom pages are kept.", "reset all customization confirmation")
+            supportingText: I18n.tr("Resets now playing, pages, home and navigation. Custom pages are kept.", "reset all customization confirmation")
             confirmText: I18n.tr("Reset", "button that restores the defaults")
             onConfirmed: {
                 UiConfig.resetAll();

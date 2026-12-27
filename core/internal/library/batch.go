@@ -150,6 +150,10 @@ type Batch struct {
 	// to the next Commit.
 	hold    bool
 	listing bool
+	// dateNew dates the albums a sync sees for the first time and whose
+	// source gives no date; albumAt counts the listed ones.
+	dateNew int64
+	albumAt int
 	// discTitles are those of the albums a sync put, by album id.
 	discTitles map[string]map[int]string
 	// catalog is a server sync (BeginCatalog), leaveFavorites one that

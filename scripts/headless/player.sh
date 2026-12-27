@@ -1,6 +1,5 @@
 # headless-timeout: 900
-# The player's looks and options end to end: the floating player (size, place, page ends, fill, open area), the seekbar across
-# the bar, the seekbar's styles in the docked bar and the full view, the labelled play button, the queue's ⋮ with Clear and
+# The player's looks and options end to end: the floating player (size, place, page ends, fill, open area), the seekbar's styles in the docked bar and the full view, the queue's ⋮ with Clear and
 # Undo, and the full view's bottom bar layout: the lyrics and queue toggles and the area, Ambient mode and Card or Integrated
 # controls from Settings and from ⋮ > Customize, the narrow layout, lyrics with nothing to show, right to left, and long
 # title and artist lines that run round.
@@ -418,10 +417,6 @@ holds "floating: the lyrics ⋮ is below the switcher" "$([ "$(num lyricsSource 
 ui playerLook card
 settle 1.5
 expect "card, panel open: both are gone again" "$(panel_controls)" "0 0 1"
-ui surface bar "{\"zones\":{\"right\":[{\"type\":\"queue\",\"hidden\":false,\"placement\":\"auto\",\"options\":{}}]}}"
-settle 1.5
-expect "card without a lyrics button: the header button and the switcher stay" "$(panel_controls)" "1 1 1"
-ui resetSurface bar
 narrow() { hyprctl dispatch "hl.dsp.window.resize({x=700,y=$tall})" >/dev/null && settle 1.5; }
 widen() { hyprctl dispatch "hl.dsp.window.resize({x=1600,y=$tall})" >/dev/null && settle 1.5; }
 before=$(ask focused)
@@ -463,21 +458,8 @@ expect "card, playing again: both are gone" "$(panel_controls)" "0 0 1"
 ui act pane ""
 settle 1
 
-# 2. Seekbar across: the zone spans the bar and a click in it seeks
 dp pause >/dev/null
 rpc player.seek '{"position":0}' >/dev/null
-elem() { printf '{"type":"%s","hidden":false,"placement":"auto","options":{}}' "$1"; }
-ui surface bar "{\"zones\":{\"seek\":[],\"across\":[$(elem elapsed),$(elem seekbar),$(elem duration)]}}"
-settle 1.5
-read -r ax ay aw ah _ < <(ask rect barAcross)
-read -r bx by bw bh < <(ask barRect)
-holds "across: the line spans the bar's width" "$([ -n "$ax" ] && [ "$aw" -ge $((bw - 80)) ] && echo 1)" "line $aw, bar $bw"
-cap across
-wclick "$((ax + aw * 3 / 4))" "$((ay + ah / 2))"
-settle 1
-fraction=$(python3 -I -c 'import sys; print(1 if 0.6 <= float(sys.argv[1]) / float(sys.argv[2]) <= 0.85 else 0)' "$(status position)" "$(status duration)")
-holds "across: a click at 75% seeks" "$fraction" "position $(status position) of $(status duration)"
-ui resetSurface bar
 
 # 2b. The seekbar's styles, in the docked bar and the full view: a click and a drag seek in each, the size is the same in
 # each, and only the wavy slider moves, while playing and without reduce motion. The floating player keeps its look.
@@ -567,21 +549,6 @@ if cmp -s "$W/out/seek-pill-slider.png" "$W/out/seek-pill-bar.png"; then fact "o
 ui nowPlayingPatch '{"seekbar":"slider"}'
 ui playerLook card
 settle 1.5
-
-# 3. Labelled play: its width holds across play and pause
-ui surface bar "{\"zones\":{\"controls\":[$(elem previous),{\"type\":\"playPause\",\"hidden\":false,\"placement\":\"auto\",\"options\":{\"label\":true}},$(elem next)]}}"
-settle 1.5
-dp pause >/dev/null
-sleep 1
-paused=$(num playPause 3)
-cap label-paused
-dp resume >/dev/null
-sleep 1
-playing=$(num playPause 3)
-cap label-playing
-holds "label: the play button has a width" "$([ -n "$paused" ] && [ "$paused" -gt 0 ] && echo 1)" "$paused"
-expect "label: width is the same playing and paused" "$playing" "$paused"
-ui resetSurface bar
 
 # 4. Queue: the header holds the count and its ⋮, whose menu offers Clear queue after a divider while there are two or
 # more entries; Clear keeps the playing entry and offers Undo

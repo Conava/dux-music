@@ -58,7 +58,7 @@ settle 1.5
 fact "German right after picking it" "$(ask shown "Im Hintergrund weiterlaufen")" 1
 fact "nothing English stays" "$(ask shown "Keep running in the background")" 0
 
-pages="general general/shortcuts appearance pages pages/track nowplaying nowplaying/bar playback lyrics scrobble devices integrations online libraries downloads about"
+pages="general general/shortcuts appearance pages nowplaying nowplaying/bar nowplaying/view playback lyrics scrobble devices integrations online libraries downloads about"
 for width in narrow wide; do
     if [ "$width" = narrow ]; then sw=520 mw=640; else sw=1100 mw=1400; fi
     for page in $pages; do
@@ -89,9 +89,6 @@ size main 640 900
 go albums
 ui customize bar
 snap main narrow-dialog-customize
-ui elementOptions title
-snap main narrow-dialog-element
-ui elementOptions ""
 wtype -k Escape
 settle 1
 for kind in local subsonic; do

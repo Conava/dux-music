@@ -27,6 +27,13 @@ Column {
             required property var modelData
             required property int index
             readonly property bool linked: modelData.id !== "" && CatalogService.enabledLibrary(modelData.library)
+            // the catalog's own artist once it is loaded, else what the statistics know of it
+            readonly property var artist: CatalogService.artist(modelData.library + ":" + modelData.id) ?? ({
+                    "id": modelData.library + ":" + modelData.id,
+                    "rawId": modelData.id,
+                    "library": modelData.library,
+                    "name": modelData.name
+                })
 
             objectName: "statsArtist"
             width: root.width
@@ -64,8 +71,21 @@ Column {
                     strokeWidth: Theme.spacingXXS
                     animated: false
 
+                    AlbumArt {
+                        id: portrait
+                        objectName: "statsArtistImage"
+                        anchors.fill: parent
+                        anchors.margins: Theme.spacingXS
+                        visible: imageUrl !== "" && !bare
+                        radius: Theme.fullRadius(width, height)
+                        item: artistRow.artist
+                        imageUrl: CatalogService.artistImageUrl(artistRow.artist)
+                        placeholderIcon: "person"
+                    }
+
                     StyledText {
                         anchors.centerIn: parent
+                        visible: !portrait.visible
                         text: (Array.from(artistRow.modelData.name)[0] ?? "").toUpperCase()
                         font.pixelSize: Theme.fontSizeSmall
                         font.weight: Theme.fontWeightMedium

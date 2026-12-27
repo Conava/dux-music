@@ -87,7 +87,7 @@ DFloatingWindow {
     // the bottom bar is the floating pill over the content pane, which then reaches the window's bottom
     readonly property bool floatingBar: UiConfig.floatingLook
     // the card bar opens the side panel itself, but has no such buttons compact and isn't there with nothing playing
-    readonly property bool barOpensPanes: !floatingBar && !compact && bottomBar.placed && UiConfig.sideViews.length === UiConfig.panes.length
+    readonly property bool barOpensPanes: !floatingBar && !compact && bottomBar.placed
     // a bottom sheet of this window covers the floating player's place; the player steps aside for it
     readonly property bool sheetOpen: Router.sheets.some(sheet => sheet.hostWindow === window.contentItem.Window.window)
     readonly property var navModel: UiConfig.entriesModel(Router.navEntries)
@@ -419,7 +419,7 @@ DFloatingWindow {
 
                     DIconButton {
                         objectName: "headerPanel"
-                        visible: window.appShown && UiConfig.sideViews.length > 0 && !window.barOpensPanes
+                        visible: window.appShown && !window.barOpensPanes
                         buttonSize: Theme.buttonHeightXS
                         iconSize: Theme.iconSizeSmall
                         iconName: I18n.isRtl ? "left_panel_open" : "right_panel_open"

@@ -52,8 +52,8 @@ func (s *Store) RestoreMarks(ctx context.Context, marks []Mark, replace bool) er
 		}
 	}
 	for _, m := range marks {
-		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO marks (library_id, kind, id, favorite, rating, changed_at)
-			SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE EXISTS (SELECT 1 FROM libraries WHERE id = ?1)`,
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO marks (library_id, kind, id, favorite, rating, changed_at, hearted_at)
+			SELECT ?1, ?2, ?3, ?4, ?5, ?6, iif(?4, ?6, 0) WHERE EXISTS (SELECT 1 FROM libraries WHERE id = ?1)`,
 			m.Library, m.Kind, m.ID, m.Favorite, m.Rating, m.ChangedAt); err != nil {
 			return err
 		}

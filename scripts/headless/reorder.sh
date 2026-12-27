@@ -2,8 +2,8 @@
 # follows, and Explore, left out of the list while no library offers it, keeps its place. Remove takes every entry
 # but Home off the list, the last one stays. The three navigation style cards,
 # the Bar position and Labels rows and the cover color picture change their setting by click and by arrow key, and
-# Bar position waits for the Bar style. Each type under Buttons and menus opens its
-# editor, which Back leaves. The style cards stay equally high at a wide and a narrow window. The settings search finds the settings by their earlier names. Shots go to out/.
+# Bar position waits for the Bar style. The style cards stay equally high at a wide and a narrow window. The settings
+# search finds settings by their earlier names and opens a sub-page on its row. Shots go to out/.
 failed=0
 fact() { echo "$*" >>"$W/out/facts.txt"; }
 fail() {
@@ -175,116 +175,8 @@ settle 0.6
 expect "removing it leaves Home" "$(ask navEntries)" "page:home"
 settings_shot pages-last-pinned 960 1400
 
-# Buttons and menus: a type opens its editor, Back leaves it
-bring itemType-queue
-settings_shot pages-end 960 1400
-clickset itemType-track
-settle 1.5
-expect "Tracks opens its editor" "$(ask settingsSub)" "Track buttons and menus"
-expect "with a real track as the sample" "$(ask rect sampleRow | awk '{print ($4 > 0) ? "yes" : "no"}')" yes
-settings_shot editor-track 960 1400
-
-# The sample only looks like a list row: clicks on it, its artist, its heart and a hover button, Enter, and every entry
-# of its menu leave the queue, favorites, layout, offline rules and main window as they were.
-state() {
-    rpc queue.list '{}' | python3 -I -c 'import json, sys
-d = json.load(sys.stdin)["result"]
-print([i.get("id") or i.get("track", {}).get("id") for i in d["items"]], d.get("index"))'
-    rpc marks.favorites '{}'
-    rpc cache.rules '{}'
-    pref layout
-    ask route
-    ask mainShown Cancel
-}
-pointon() { # X Y: the pointer on that point of the settings window, as a hover
-    pointer m "$((wx + $1 - 2))" "$((wy + $2))"
-    sleep 0.1
-    pointer m "$((wx + $1))" "$((wy + $2))"
-    settle 0.6
-}
-inert() { # WHAT: the state is the one kept in $untouched
-    local now
-    now=$(state)
-    if [ "$now" = "$untouched" ]; then fact "ok   $1 changes nothing"; else
-        fail "$1 changed something: $(diff <(echo "$untouched") <(echo "$now") | cut -c1-200 | tr '\n' ' ')"
-        untouched=$now
-    fi
-}
-# the menu under the point opens with the entries of the picture below the row, and choosing one only closes it
-menu_inert() { # NAME OPEN...
-    local name=$1 ids labels label n=0
-    shift
-    "$@"
-    wait_until "the sample's menu ($name)" 5 menu_open
-    settle 0.5
-    ids=$(ask menuEntries | python3 -I -c 'import json, sys; print("\n".join(e["id"] for e in json.load(sys.stdin)))')
-    labels=$(ask menuEntries | python3 -I -c 'import json, sys; print("\n".join(e["text"] for e in json.load(sys.stdin)))')
-    expect "the $name shows what the picture shows" "$ids" "$(pictured)"
-    [ "$name" = "⋮ menu of track" ] && grim "$W/out/editor-menu.png"
-    wtype -k Escape
-    settle 0.5
-    while read -r label; do
-        "$@"
-        wait_until "the sample's menu ($name)" 5 menu_open
-        ask menuTrigger "$label" >/dev/null
-        settle 0.6
-        [ "$(ask menuEntries)" = "[]" ] || fail "$label leaves the menu open"
-        n=$((n + 1))
-        inert "$label in the $name"
-        ui settings "pages/$type"
-    done <<<"$labels"
-    fact "$name: $n entries chosen"
-}
-menu_open() { [ "$(ask menuEntries)" != "[]" ]; }
-pictured() { # the actions of the configured ⋮ menu, as drawn
-    ask props MenuEntryPicture action | python3 -I -c 'import json, sys; print("\n".join(a for a in json.load(sys.stdin) if a != "divider"))'
-}
-right_click() { rclick "$((wx + sx + 150))" "$((wy + sy + sh / 2))"; }
-more_click() { click "$((wx + sx + sw_ - 25))" "$((wy + sy + sh / 2))"; }
-dp play "$W/music" >/dev/null 2>&1
-wait_until "a queue" 10 bash -c '[ -n "$(dmusic-dev status 2>/dev/null)" ]'
-dp pause >/dev/null 2>&1
-settle 2
-for type in track album artist; do
-    ui settings "pages/$type"
-    settle 1.5
-    read -r wx wy < <(winat "$S")
-    read -r sx sy sw_ sh _ < <(ask rect sampleRow)
-    untouched=$(state)
-    click "$((wx + sx + 300))" "$((wy + sy + sh / 2))"
-    settle 1
-    inert "a click on the $type"
-    click "$((wx + sx + 85))" "$((wy + sy + sh / 2 + 10))"
-    settle 1
-    inert "a click on the line under the $type's name"
-    wtype -k Return
-    settle 1
-    inert "Enter on the $type"
-    if [ "$type" = track ]; then
-        pointon "$((sx + 300))" "$((sy + sh / 2))"
-        for label in "Play next" "Add to queue" "Add to favorites"; do
-            read -r hx hy < <(ask settingsPoint "$label" 0)
-            [ "$hy" -lt $((sy + sh)) ] || fail "no $label button on the hovered row"
-            click "$((wx + hx))" "$((wy + hy))"
-            settle 1
-            inert "the $label button"
-        done
-        menu_inert "right-click menu of $type" right_click
-    fi
-    menu_inert "⋮ menu of $type" more_click
-done
-ui settings pages/track
-settle 1
-ui settings pages
-settle 1
-clickset itemType-track
-settle 1.5
-wtype -M alt -k Left -m alt
-settle 1
-expect "Back returns to the page" "$(ask settingsSub)" ""
-
 # the settings under their earlier names, each result opens on its row
-for query in "page header|Cover color on pages" "rows and menus|Buttons and menus"; do
+for query in "page header|Cover color on pages"; do
     ui settingsFocusSearch
     settle 0.5
     wtype -M ctrl -k a -m ctrl
@@ -300,47 +192,21 @@ settle 0.5
 ui settingsFocusSearch
 settle 0.5
 wtype -M ctrl -k a -m ctrl
-wtype "right-click shows"
+wtype "volume control"
 settle 2.5
 read -r wx wy < <(winat "$S")
-read -r hx hy < <(ask settingsPoint "Right-click shows the ⋮ menu" 0)
+read -r hx hy < <(ask settingsPoint "Volume control" 0)
 click "$((wx + ${hx:-0}))" "$((wy + ${hy:-0}))"
 settle 2
-expect "the result opens a type's editor" "$(ask settingsSub)" "Track buttons and menus"
-expect "with its row pointed out" "$(ask settingsHighlight)" "Right-click shows the ⋮ menu"
+expect "the result opens the player's page" "$(ask settingsSub)" "Player"
+expect "with its row pointed out" "$(ask settingsHighlight)" "Volume control"
 settings_shot search-subpage 960 1400
+wtype -M alt -k Left -m alt
+settle 1
+expect "Back returns to the page" "$(ask settingsSub)" ""
 ui settingsFocusSearch
 wtype -k Escape
 settle 0.5
-
-# the Bottom bar's zone editor: Cover's handle dropped between Title and Artists
-ui settings nowplaying/bar
-settle 3
-size_settings 960 760
-read -r wx wy < <(winat "$S")
-zone() { ask zoneOrder bar left; }
-zbefore=$(zone)
-zx=$((wx + 312))
-zy=$((wy + 410))
-grim -g "$((wx + 280)),$((wy + 384)) 600x200" "$W/out/zone-rest.png"
-pointer m "$((zx - 3))" "$zy"
-sleep 0.2
-pointer m "$zx" "$zy"
-sleep 0.3
-pointer d
-sleep 0.2
-for dy in 10 25 45 70 80; do
-    pointer m "$zx" "$((zy + dy))"
-    sleep 0.08
-done
-sleep 0.5
-grim -g "$((wx + 280)),$((wy + 384)) 600x200" "$W/out/zone-held.png"
-pointer u
-settle 1
-grim -g "$((wx + 280)),$((wy + 384)) 600x200" "$W/out/zone-dropped.png"
-fact "zone before: $zbefore"
-fact "zone after:  $(zone)"
-[ "$(zone)" = "$(echo "$zbefore" | python3 -I -c 'import sys; a = sys.stdin.read().split(); a.insert(1, a.pop(0)); print(" ".join(a))')" ] || fail "zone drop landed wrong: $(zone)"
 
 # --- the navigation style cards: as high as the tallest one, wide and narrow, with a focus ring from the keyboard
 ui closeSettings

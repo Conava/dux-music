@@ -2,9 +2,12 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import qs.Common
+import qs.Modules.Settings
+import qs.Services
 import qs.DCommon.Widgets
 
-// A bottom sheet of grouped choices. sections: [{title, items: [{label, icon, value, done}]}]; "done" items
+// A bottom sheet of grouped choices. sections: [{title, items: [{label, icon, value, done, badge}]}]; badge names
+// the online service an item comes from. "done" items
 // are already in place and say so through doneFormat (%1 is the label). With multiple set, rows are checkboxes
 // over `chosen` and the sheet stays open.
 DBottomSheet {
@@ -67,7 +70,7 @@ DBottomSheet {
                     surfaceColor: SettingsMetrics.rowColor
                     firstInGroup: index === 0
                     lastInGroup: index === section.modelData.items.length - 1
-                    Accessible.name: modelData.label
+                    Accessible.name: modelData.badge ? Phrases.join(modelData.label, modelData.badge) : modelData.label
                     Accessible.role: root.multiple ? Accessible.CheckBox : Accessible.ListItem
                     Accessible.checkable: root.multiple
                     Accessible.checked: ticked
@@ -105,10 +108,20 @@ DBottomSheet {
                         }
                     }
 
+                    ServiceTag {
+                        id: badge
+                        anchors.right: parent.right
+                        anchors.rightMargin: Theme.spacingL
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: (row.modelData.badge ?? "") !== ""
+                        text: row.modelData.badge ?? ""
+                        iconName: OnlineCatalogService.serviceIcon
+                    }
+
                     StyledText {
                         anchors.left: icon.right
                         anchors.leftMargin: Theme.spacingL
-                        anchors.right: parent.right
+                        anchors.right: badge.visible ? badge.left : parent.right
                         anchors.rightMargin: Theme.spacingL
                         anchors.verticalCenter: parent.verticalCenter
                         text: row.modelData.done ? root.doneFormat.arg(row.modelData.label) : row.modelData.label

@@ -115,6 +115,60 @@ function rowOrder(descending) {
     };
 }
 
+// Whether everything a Home shelf holds comes from the online service; online(library) says a library is its own.
+// New from followed artists does: only that service lists releases.
+function onlyFromService(shelf, online) {
+    const source = shelf.options?.source ?? "";
+    switch (shelf.type) {
+    case "serviceShelf":
+    case "recommendation":
+        return true;
+    case "suggested":
+        return shelf.options?.shelf === "newReleases";
+    case "library":
+        return online(source);
+    case "playlist":
+    case "artist":
+        return online(source.split(":")[0]);
+    }
+    return false;
+}
+
+// Items of several sources in one list, newest first where there is a date. Those without one keep their source's
+// order (a lower position is newer) and the sources take turns, so none leads for having or lacking dates.
+function mixDated(items, sourceOf, dateOf, positionOf) {
+    const bySource = new Map();
+    for (const item of items) {
+        const source = sourceOf(item);
+        if (!bySource.has(source))
+            bySource.set(source, []);
+        bySource.get(source).push(item);
+    }
+    const newer = (a, b) => dateOf(b) - dateOf(a) || (positionOf(a) || Infinity) - (positionOf(b) || Infinity) || 0;
+    const queues = [...bySource.values()].map(list => ({
+                "list": mergeSort(list, newer),
+                "next": 0
+            }));
+    const head = q => q.list[q.next];
+    const out = [];
+    while (out.length < items.length) {
+        const open = queues.filter(q => q.next < q.list.length);
+        let newest = null;
+        for (const q of open) {
+            if (dateOf(head(q)) > 0 && (newest === null || dateOf(head(q)) > dateOf(head(newest))))
+                newest = q;
+        }
+        let pick = null;
+        for (const q of open) {
+            if ((q === newest || !(dateOf(head(q)) > 0)) && (pick === null || q.next < pick.next))
+                pick = q;
+        }
+        out.push(head(pick));
+        pick.next++;
+    }
+    return out;
+}
+
 // Stable. Qt's Array.sort needs n² comparisons for a sorted list with an item added at its end.
 function mergeSort(list, compare) {
     return merging(list, compare)(Infinity);
@@ -612,6 +666,8 @@ function track(t) {
         "format": t.format ?? "",
         "bitrate": t.bitrate ?? 0,
         "added": t.added ?? 0,
+        "favoritedAt": t.favoritedAt ?? 0,
+        "favoritePosition": t.favoritePosition ?? 0,
         "unavailable": t.unavailable ?? "",
         "unavailableCode": t.unavailableCode ?? ""
     };
@@ -649,6 +705,7 @@ function album(a) {
         "duration": a.duration ?? 0,
         "coverId": a.coverId ?? "",
         "added": a.added ?? 0,
+        "addedPosition": a.addedPosition ?? 0,
         "favorite": a.favorite === true,
         "rating": a.rating ?? 0,
         "playCount": a.playCount ?? 0,
@@ -1400,7 +1457,8 @@ function _stamp(item, library) {
 
 function liveTrack(t, library) {
     return Object.assign(track(_stamp(t, library)), {
-        "live": true
+        "live": true,
+        "video": t.video === true
     });
 }
 
@@ -1464,11 +1522,13 @@ function liveShelves(shelves, library) {
 }
 
 // Whether a recommendation shelf is worth offering as a Home shelf: not one named after an artist (its id is an
-// artist channel, those change with the listening) and not a row of other people's playlists
+// artist channel, those change with the listening), not a row of videos and not a row of other people's playlists
 function suggestedFeed(shelf) {
     if (/^UC/.test(shelf.id ?? "") || (shelf.title ?? "") === "")
         return false;
     const items = shelf.items ?? [];
+    if (items.length > 0 && items.every(i => i.type === "track" && i.track.video === true))
+        return false;
     return !(items.length > 0 && items.every(i => i.type === "playlist" && (i.playlist.owner ?? "") !== "" && i.playlist.owner !== "YouTube Music"));
 }
 

@@ -1,11 +1,11 @@
 # YouTube Music set up from Home against the fake server (fakeytmusic.py): the default Home shows one setup card for
-# the three service shelves, its X removes them all with Undo, its Log in opens Add library at Log in, a cookie on the
+# the service shelf, its X removes it with Undo, its Log in opens Add library at Log in, a cookie on the
 # clipboard signs in at once, Change and an empty clipboard open the paste step with its cookie guide collapsed,
 # expanding and collapsing on a click. Sign in to YouTube Music opens the sign-in window (fakebrowser.py): the row waits
 # and says extensions are missing there, Cancel closes the window and deletes its profile, a window closed without a
 # sign-in offers Try again, a sign-in there finishes on its own and asks to close the window until it is closed. A
 # signed-in Firefox profile in the sandbox HOME signs in at once through Share a browser's login, the Flatpak guide to
-# browser access stays hidden while the daemon names its folders, the shelves fill behind the Add pages step, Discover
+# browser access stays hidden while the daemon names its folders, the shelf fills behind the Add pages step, Mixes for you
 # switched off there stays off Home while the library is pinned and Search shows the YouTube Music group, the kind card
 # then says Already added, the one account of the session shows as a row of its own, and no log holds the cookie.
 # Needs YTM=1; run it with both backends (DMUSIC_BACKEND=builtin).
@@ -37,12 +37,8 @@ yes_no() { "$@" && echo yes || echo no; }
 services() { ask shelves | grep -c "^serviceShelf${1:+ $1}"; }
 cards() { ask countObjects serviceSetupCard; }
 undo_shown() { [ -n "$(ask namedAll Undo)" ]; }
-filled() { [ "$(ask shelves | grep -c '^serviceShelf shown [1-9]')" = 3 ]; }
+filled() { [ "$(ask shelves | grep -c '^serviceShelf shown [1-9]')" = 1 ]; }
 online_found() { ask props .searchGroup online | grep -q '"[^"]'; }
-# titles of the shelves that carry the service's tag, in Home's order
-tagged_titles() { python3 -I -c 'import json, sys
-t, g = (json.loads(a) for a in sys.argv[1:])
-print([x for x, y in zip(t, g) if y])' "$(ask props ShelfHeader title)" "$(ask props ShelfHeader tagText)"; }
 # where the first service shelf sits in Home's layout, 1-based
 layout_first_service() { ask homeShelves | tr ' ' '\n' | grep -n -m1 '^serviceShelf:' | cut -d: -f1; }
 # a Python expression over the JSON list of `ask props TYPE PROP` as `d`
@@ -53,8 +49,8 @@ hyprctl dispatch "hl.dsp.window.resize({x=1600,y=1000})" >/dev/null
 settle 2
 go home
 
-# 1. one card for the three service shelves; its X removes all three, Undo brings them back
-fact "Home holds the three service shelves" "$(services)" 3
+# 1. the service shelf shows as one setup card; its X removes it, Undo brings it back
+fact "Home holds the service shelf" "$(services)" 1
 fact "one of them draws, as the setup card" "$(services shown)" 1
 fact "the setup card stands where the service shelves are" "$(ask shelves | sed -n "$(layout_first_service)p" | cut -d' ' -f1-3)" "serviceShelf shown 0"
 fact "the service shelves follow continue and favorites" "$(ask homeShelves | tr ' ' '\n' | head -n "$(layout_first_service)" | grep -c '^\(continue\|favoriteTracks\)$')" 2
@@ -63,11 +59,11 @@ fact "no service shelf header shows" "$(propq ShelfHeader tagText '[t for t in d
 shot setup-card
 clickrect serviceSetupRemove
 wait_until "the Undo toast" 5 undo_shown
-fact "the X removes the three service shelves" "$(services)" 0
+fact "the X removes the service shelf" "$(services)" 0
 fact "no card after the X" "$(cards)" 0
 clicknamed Undo
 services_are() { [ "$(services)" = "$1" ]; }
-wait_until "Undo to bring the shelves back" 5 services_are 3
+wait_until "Undo to bring the shelf back" 5 services_are 1
 fact "Undo brings one card back" "$(cards)" 1
 
 # 2. Log in opens Add library at its Log in step
@@ -171,24 +167,22 @@ fact "the profile path shows no field" "$(yes_no in_settings "Cookie header from
 fact "and no window to close" "$(yes_no in_settings "Close the sign-in window")" no
 shot signed-profile
 
-# 7. Add: the shelves fill behind the Add pages step; Discover off leaves it off Home
+# 7. Add: the shelf fills behind the Add pages step; Mixes for you off leaves it off Home
 ask press Add -1 >/dev/null
 wait_until "the library to be added" 30 has_library
 wait_until "the Add pages step" 15 in_settings "Home shelves"
-wait_until "three filled service shelves before Done" 120 filled
+wait_until "the filled service shelf before Done" 120 filled
 fact "no setup card once the library exists" "$(cards)" 0
 shot shelves-behind-offer
-ask press Discover 0 >/dev/null
-wait_until "Discover switched off" 5 ask_is 0 toggleOn Discover
+ask press "Mixes for you" 0 >/dev/null
+wait_until "Mixes for you switched off" 5 ask_is 0 toggleOn "Mixes for you"
 ask press Done -1 >/dev/null
 wait_until "the dialog to close" 10 ask_is 0 shown "Home shelves"
 fact "the library is pinned and shown" "$(ask navEntries | tr ' ' '\n' | grep -c "^library:$(library)\$")" 1
 fact "the library shows in the navigation" "$([ "$(ask namedAll "YT Music" | grep -c .)" -ge 1 ] && echo yes)" yes
 settle 2
-fact "Home's service shelves" "$(services)" 2
-fact "Home's service shelves by title" "$(tagged_titles)" "['New from followed artists', 'Mixes for you']"
-fact "no Discover shelf" "$(propq ShelfHeader title '"Discover" in d')" False
-fact "the service shelves carry the service's tag" "$(propq ShelfHeader tagText '[t for t in d if t]')" "['YouTube Music', 'YouTube Music']"
+fact "Home's service shelves" "$(services)" 0
+fact "no Mixes for you shelf" "$(propq ShelfHeader title '"Mixes for you" in d')" False
 shot home-done
 ui closeSettings
 settle 1

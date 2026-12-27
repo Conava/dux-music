@@ -230,7 +230,7 @@ func (s *Source) track(x Song) source.Track {
 		ArtistID: string(x.ArtistID), Album: source.Clean(x.Album), AlbumID: string(x.AlbumID),
 		AlbumArtist: source.Clean(albumArtist), TrackNo: x.Track.int(), DiscNo: x.DiscNumber.int(), Year: x.Year.int(),
 		Genre: source.Clean(x.Genre), Duration: max(float64(x.Duration), 0), CoverID: string(x.CoverArt),
-		Favorite: x.Starred != "", Rating: clampRating(x.UserRating.int()), ReplayGain: x.ReplayGain.values(),
+		Favorite: x.Starred != "", FavoritedAt: unixTime(x.Starred), Rating: clampRating(x.UserRating.int()), ReplayGain: x.ReplayGain.values(),
 		PlayCount: x.PlayCount.int(), LastPlayed: unixTime(x.Played), Artists: artistRefs(x.Artists, x.Artist, string(x.ArtistID)),
 		Composer: source.Clean(x.DisplayComposer), Format: strings.ToUpper(source.Clean(x.Suffix)), Bitrate: x.BitRate.int(),
 		Added: unixTime(x.Created),

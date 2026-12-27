@@ -1,5 +1,7 @@
 import QtQuick
 import qs.Common
+import qs.Modules.Settings
+import qs.Services
 import qs.DCommon.Widgets
 
 // A Home shelf in edit mode: an outlined frame with a bar of its own (drag handle, name, Type, Style, hide, remove)
@@ -11,6 +13,8 @@ Item {
     property bool editing: false
     property string title: ""
     property string subtitle: ""
+    // the online service all of the shelf comes from, ""
+    property string badge: ""
     property string iconName: ""
     property bool known: true
     property bool hidden: false
@@ -111,7 +115,7 @@ Item {
         }
 
         Column {
-            width: Math.max(0, parent.width - handle.width - actions.width - parent.spacing * 2)
+            width: Math.max(0, parent.width - handle.width - actions.width - (tag.visible ? tag.width + parent.spacing : 0) - parent.spacing * 2)
             anchors.verticalCenter: parent.verticalCenter
 
             StyledText {
@@ -133,6 +137,15 @@ Item {
                 elide: Text.ElideRight
                 wrapMode: Text.NoWrap
             }
+        }
+
+        ServiceTag {
+            id: tag
+            objectName: "shelfBadge"
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.badge !== ""
+            text: root.badge
+            iconName: OnlineCatalogService.serviceIcon
         }
 
         Row {

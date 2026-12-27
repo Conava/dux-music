@@ -10,38 +10,25 @@ import "../Common/FloatingFit.js" as Fit
 import "../Common/PlayerFill.js" as Fill
 
 // The floating player's content: the player is its own progress bar. Its filled part (FloatingFill) runs from the
-// circle around the cover to the full width. The row is fixed: the cover and title the player's layout holds, then
-// ⋮, the heart, shuffle, previous, play and next. It only shows the progress: a click outside its buttons opens the full
+// circle around the cover to the full width. The row is fixed: the cover and title, then ⋮, the heart, shuffle,
+// previous, play and next. It only shows the progress: a click outside its buttons opens the full
 // view, where the seekbar is. Nothing in here moves on its own; a track change slides the texts.
 Item {
     id: root
     objectName: "floatingPlayer"
 
-    // the arrangement to show; Settings passes a draft for its live preview
-    property var zones: UiConfig.surface("bar").zones
     readonly property var track: PlayerService.current
     readonly property bool shown: visible && Window.visibility !== Window.Minimized && Window.visibility !== Window.Hidden
     readonly property bool rtl: I18n.isRtl
     readonly property real inset: (height - PlayerMetrics.floatingCoverSize) / 2
 
-    // read from every zone the player's elements sit in, by what they are (Layouts.floatingParts)
-    readonly property var parts: UiConfig.floatingParts(zones)
-    readonly property bool hasCover: parts.cover !== null
     // the pill's cover, where the full view's morph picks it up
     readonly property Item art: coverArt
-    readonly property var titleInstance: parts.title
-    readonly property bool filling: parts.seekbar
     readonly property real ratio: Fill.ratioOf(PlayerService.position, PlayerService.duration)
     readonly property bool hasLength: PlayerService.duration > 0
-    readonly property bool shuffleOffered: parts.buttons.some(i => i.type === "shuffle")
-    readonly property bool heartOffered: titleInstance !== null && titleInstance.options?.favorite === true
     // whether shuffle and the heart keep their place at this width (FloatingFit.js)
     readonly property var fitted: Fit.fit({
         "width": width,
-        "cover": hasCover,
-        "title": titleInstance !== null,
-        "heart": heartOffered,
-        "shuffle": shuffleOffered,
         "m": {
             "titleMin": PlayerMetrics.floatingTitleMinWidth,
             "pad": inset,
@@ -54,18 +41,14 @@ Item {
             "groupGap": PlayerMetrics.floatingGroupGap
         }
     })
-    readonly property bool hasHeart: fitted.heart
-    readonly property var transportButtons: parts.buttons.filter(i => i.type !== "shuffle")
-    readonly property var shuffleButtons: fitted.shuffle ? parts.buttons.filter(i => i.type === "shuffle") : []
     // the ⋮ menu: a fixed list, with the heart and shuffle while the row has no room for them, and the lyrics and
     // queue while the window has no header to hold their toggle
-    readonly property var menuTypes: [heartOffered && !fitted.heart ? "favorite" : "", shuffleOffered && !fitted.shuffle ? "shuffle" : "", "repeat", "goToArtist", "goToAlbum", "addToPlaylist", "sleep", "speed", "device", "details", !StyleSource.windowHeader && UiConfig.sideViews.length > 0 ? "sidePanel" : ""].filter(t => t !== "")
+    readonly property var menuTypes: [fitted.heart ? "" : "favorite", fitted.shuffle ? "" : "shuffle", "repeat", "goToArtist", "goToAlbum", "addToPlaylist", "sleep", "speed", "device", "details", StyleSource.windowHeader ? "" : "sidePanel"].filter(t => t !== "")
     readonly property var menuInstances: menuTypes.map(type => ({
                 "id": "menu-" + type,
                 "type": type,
                 "hidden": false,
-                "placement": "overflow",
-                "options": {}
+                "placement": "overflow"
             }))
     readonly property real corner: Theme.fullRadius(width, height)
     readonly property string progressText: hasLength ? I18n.tr("%1 of %2", "playback position: elapsed time of the track's length").arg(Format.duration(PlayerService.position)).arg(Format.duration(PlayerService.duration)) : Format.duration(PlayerService.position)
@@ -84,7 +67,7 @@ Item {
     }
 
     FloatingFill {
-        visible: root.filling && root.track !== null
+        visible: root.track !== null
         ratio: root.ratio
         rtl: root.rtl
     }
@@ -138,7 +121,6 @@ Item {
 
         AlbumArt {
             id: coverArt
-            visible: root.hasCover
             Layout.preferredWidth: PlayerMetrics.floatingCoverSize
             Layout.preferredHeight: PlayerMetrics.floatingCoverSize
             Layout.alignment: Qt.AlignVCenter
@@ -167,7 +149,6 @@ Item {
                 StyledText {
                     id: title
                     width: parent.width
-                    visible: root.titleInstance !== null
                     text: root.track?.title ?? ""
                     font.pixelSize: Theme.fontSizeMedium
                     font.weight: Theme.fontWeightMedium
@@ -193,7 +174,7 @@ Item {
                     id: artist
                     width: parent.width
                     visible: text !== ""
-                    text: [root.parts.artists ? (root.track?.artists ?? []).map(a => a.name).join(", ") : "", root.parts.album ? root.track?.album ?? "" : ""].filter(t => t !== "").join(", ")
+                    text: [(root.track?.artists ?? []).map(a => a.name).join(", "), UiConfig.nowPlaying.showAlbum ? root.track?.album ?? "" : ""].filter(t => t !== "").join(", ")
                     font.pixelSize: Theme.fontSizeSmall
                     color: ArtColors.text
                     wrapMode: Text.NoWrap
@@ -249,7 +230,7 @@ Item {
             FavoriteButton {
                 id: heart
                 Layout.alignment: Qt.AlignVCenter
-                visible: root.hasHeart
+                visible: root.fitted.heart
                 kind: "track"
                 item: root.track
                 buttonSize: Theme.buttonHeightS
@@ -260,7 +241,7 @@ Item {
             NowPlayingZone {
                 id: shuffle
                 Layout.alignment: Qt.AlignVCenter
-                instances: root.shuffleButtons
+                types: root.fitted.shuffle ? ["shuffle"] : []
                 size: "s"
             }
 
@@ -268,7 +249,7 @@ Item {
                 id: controls
                 Layout.alignment: Qt.AlignVCenter
                 Layout.leftMargin: shuffle.visible ? PlayerMetrics.floatingGroupGap - buttonRow.spacing : 0
-                instances: root.transportButtons
+                types: ["previous", "playPause", "next"]
                 size: "s"
                 spacing: Theme.spacingXS
                 playWidth: PlayerMetrics.floatingPlayWidth

@@ -214,13 +214,12 @@ Singleton {
         return JSON.stringify(Object.assign({}, extra, props), null, 4);
     }
 
-    // A layout from an older version gets this version's player looks (the layout's mark keeps that to once) and
-    // loses its custom columns
-    function migrateLooks() {
+    // A layout from an older version is brought up to this one
+    function upgradeLayout() {
         if (!settingsFile._loaded)
             return;
         const stored = JSON.parse(JSON.stringify(root.layout ?? {}));
-        const next = Migrations.dropCustomColumns(Migrations.migrateLooks(stored));
+        const next = Migrations.upgradeLayout(stored);
         if (next !== stored)
             root.layout = next;
     }
@@ -258,7 +257,7 @@ Singleton {
             _known = text();
             _loaded = true;
             root.migrate();
-            root.migrateLooks();
+            root.upgradeLayout();
         }
         // an existing file that won't load stays untouched: writing would replace it with the defaults
         onLoadFailed: error => {
@@ -266,7 +265,7 @@ Singleton {
             root.fileBroken = !_loaded;
             if (!_loaded)
                 console.warn("settings file won't load, not saving over it:", FileViewError.toString(error));
-            root.migrateLooks();
+            root.upgradeLayout();
         }
         // Our own writes arrive here too, some of them twice. Passing through an empty path makes the adapter read
         // the file even when it went back to what this view read last, which reload() would skip.

@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Common/Overflow.js"), "utf8").replace(".pragma library", "");
-const O = new Function(source + "; return { overflow, least, yieldsHeight };")();
+const O = new Function(source + "; return { overflow, least };")();
 
 const row = (...specs) => specs.map((s, i) => {
     const [type, placement] = s.split(":");
@@ -21,8 +21,7 @@ const cases = [
     ["always in the menu even with room", row("lyrics:overflow", "volume"), 100, ["lyrics0"]],
     ["the later duplicate goes first", row("lyrics", "lyrics", "volume", "volume"), 36, ["lyrics1", "lyrics0"]],
     ["track info and play never move", row("title", "playPause", "cover", "elapsed"), 10, []],
-    ["overflow placement on track info is ignored", row("title:overflow"), 100, []],
-    ["spacers go before buttons", row("volume", "spacer", "queue", "device"), 36, ["spacer1", "queue2"]]
+    ["overflow placement on track info is ignored", row("title:overflow"), 100, []]
 ];
 for (const [name, items, room, want, keepMoves] of cases)
     assert.deepStrictEqual(O.overflow(items, room, 10, 2, keepMoves), want, name);
@@ -43,7 +42,6 @@ const fixed = (type, width, stack) => ({ "type": type, "width": width, "stack": 
 const leastCases = [
     ["empty", [], 0],
     ["movable elements leave only the ⋮", [fixed("volume", 40), fixed("queue", 40)], 10],
-    ["the lyric line gives way to nothing", [fixed("lyricLine", 280)], 0],
     ["never-moving elements stay with their gaps", [fixed("cover", 48), fixed("playPause", 60)], 110],
     ["a run of track info is one block", [fixed("title", 160, true), fixed("artists", 0, true)], 160],
     ["track info split by something that stays is two", [fixed("title", 160, true), fixed("cover", 48), fixed("album", 160, true)], 372],
@@ -52,19 +50,5 @@ const leastCases = [
 ];
 for (const [name, items, want] of leastCases)
     assert.strictEqual(O.least(items, 10, 2), want, name);
-
-// lyric only, the other line lyric only, this is the lower line: goes first
-const heightCases = [
-    [true, false, false, true],
-    [true, false, true, true],
-    [false, true, false, false],
-    [false, true, true, false],
-    [true, true, true, true],
-    [true, true, false, false],
-    [false, false, true, true],
-    [false, false, false, false]
-];
-for (const [lyricOnly, other, lower, want] of heightCases)
-    assert.strictEqual(O.yieldsHeight(lyricOnly, other, lower), want, [lyricOnly, other, lower].join(" "));
 
 console.log("overflow ok");

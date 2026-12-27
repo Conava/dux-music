@@ -10,6 +10,8 @@ Column {
     id: root
 
     required property string title
+    // Home in edit mode shows an empty shelf's outlines
+    property bool editing: false
 
     readonly property var genres: PlayerService.query("genres", {
         "sort": "",
@@ -29,9 +31,19 @@ Column {
         tileStep: root.chipStep
     }
 
+    ShelfOutline {
+        visible: root.editing && !root.hasContent
+        width: parent.width
+        layout: "chips"
+        hint: UiConfig.shelfEmptyHint({
+            "type": "genreChips"
+        })
+    }
+
     // room around the chips for the focus ring
     DHorizontalList {
         id: chipList
+        visible: root.hasContent || !root.editing
         x: -Theme.spacingS
         width: parent.width + Theme.spacingS * 2
         height: Theme.buttonHeightXS + Theme.spacingXS * 2

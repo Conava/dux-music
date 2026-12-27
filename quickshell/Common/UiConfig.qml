@@ -48,10 +48,10 @@ UiLabels {
     }
 
     readonly property string defaultTemplate: Layouts.defaultTemplate()
-    readonly property var templateFieldNames: ["title", "artist", "artists", "album", "albumartist", "composer", "genre", "year", "tracknumber", "discnumber", "duration", "rating", "playcount", "library", "format", "bitrate", "added", "playingfrom"]
+    readonly property var templateFieldNames: ["title", "artist", "artists", "album", "albumartist", "composer", "genre", "year", "tracknumber", "discnumber", "duration", "rating", "playcount", "library", "format", "bitrate", "added"]
 
-    // A template over a track; nowPlaying adds what only the playing track has.
-    function templateText(template, track, nowPlaying) {
+    // A template over a track.
+    function templateText(template, track) {
         if (!track)
             return "";
         // 0 means unknown for these; the play count keeps its 0
@@ -73,8 +73,7 @@ UiLabels {
             "library": PlayerService.libraryName(track.library),
             "format": track.format ?? "",
             "bitrate": count(track.bitrate),
-            "added": template.indexOf("added") >= 0 ? infoText(track, ["added"]) : "",
-            "playingfrom": nowPlaying && !PlayerService.ended ? contextLabel(PlayerService.playContext) : ""
+            "added": template.indexOf("added") >= 0 ? infoText(track, ["added"]) : ""
         });
     }
 
@@ -412,8 +411,9 @@ UiLabels {
             CatalogService.setHideAI([choices.library], false);
     }
 
-    // a home shelf instance's title: the item's name for shelves of one playlist, genre, library or view
-    function shelfTitle(shelf) {
+    // a home shelf instance's title: the item's name for shelves of one playlist, genre, library or view.
+    // generic: where the shelf is being set up, not the song it happens to show now
+    function shelfTitle(shelf, generic) {
         const id = shelf.options?.source ?? "";
         switch (shelf.type) {
         case "playlist":
@@ -427,7 +427,7 @@ UiLabels {
         case "serviceShelf":
             return shelfSourceLabel(shelf.options?.shelf ?? "mixes");
         case "suggested":
-            return suggestedTitle(shelf.options?.shelf ?? "");
+            return generic && shelf.options?.shelf === "because" ? shelfSourceLabel("because") : suggestedTitle(shelf.options?.shelf ?? "");
         }
         return shelfSourceLabel(shelf.type);
     }
@@ -437,6 +437,51 @@ UiLabels {
         if (seed !== "")
             return I18n.tr("More like %1", "home shelf title: suggestions similar to an artist, album or track that was played").arg(seed);
         return which === "timeOfDay" ? RecommendationService.timeOfDayTitle : shelfSourceLabel(which);
+    }
+
+    // the badge of a shelf that holds only an online service's content, "" else
+    function shelfService(shelf) {
+        const session = OnlineCatalogService.sessionKinds[0];
+        if (!session || !Catalog.onlyFromService(shelf, id => CatalogService.library(id)?.kind === session.kind))
+            return "";
+        return session.defaultName;
+    }
+
+    // when an empty shelf fills, one short line
+    function shelfEmptyHint(shelf) {
+        switch (shelf.type === "suggested" ? shelf.options?.shelf : shelf.type) {
+        case "favoriteTracks":
+        case "favoriteAlbums":
+            return I18n.tr("Fills with favorites.", "empty home shelf in edit mode");
+        case "recentTracks":
+        case "mostPlayed":
+        case "statistics":
+            return I18n.tr("Fills as music plays.", "empty home shelf");
+        case "recentlyAdded":
+            return I18n.tr("Fills as music is added.", "empty home shelf in edit mode");
+        case "playlists":
+            return I18n.tr("Fills once a playlist exists.", "empty home shelf in edit mode");
+        case "keepListening":
+            return I18n.tr("Fills with started albums and playlists.", "empty home shelf in edit mode");
+        case "because":
+            return I18n.tr("Fills after a few favorite songs.", "empty home shelf in edit mode");
+        case "discover":
+            return I18n.tr("Fills with new music after some listening.", "empty home shelf in edit mode");
+        case "newReleases":
+            return I18n.tr("Fills when followed artists release music.", "empty home shelf in edit mode");
+        case "forgotten":
+            return I18n.tr("Fills with favorites not played lately.", "empty home shelf in edit mode");
+        case "timeOfDay":
+            return I18n.tr("Fills with music often played at this hour.", "empty home shelf in edit mode");
+        case "weekly":
+            return I18n.tr("Fills with a new mix each week.", "empty home shelf in edit mode");
+        case "serviceShelf":
+        case "recommendation":
+            return I18n.tr("Fills with suggestions from the service.", "empty home shelf in edit mode");
+        case "genreChips":
+            return I18n.tr("Fills with the genres of the music.", "empty home shelf in edit mode");
+        }
+        return I18n.tr("Fills once it holds music.", "empty home shelf in edit mode");
     }
 
     function shelfIcon(shelf) {
@@ -669,17 +714,18 @@ UiLabels {
             setNavigation(kept);
     }
 
-    // Now playing: surfaces (bar, home) of zones of element instances, and the media types' row and menu actions
-    // (track, album, artist, playlist, genre, queue).
+    // Now playing: the player's and the full view's options, and the surfaces (bar, home) of zones of element
+    // instances. The player's zones follow from its options.
 
     // {playerLook: "floating" | "card", layout: "side" | "bar", ambient: bool, controls: "card" | "integrated",
-    // seekbar: "slider" | "bar", seekHandle: "bar" | "dot", seekWavy: bool}
+    // seekbar: "slider" | "bar", seekHandle: "bar" | "dot", seekWavy: bool, showAlbum, showAddToPlaylist,
+    // showDevice, showVolume: bool}
     readonly property var nowPlaying: effective.nowPlaying
     // the panes the full view opens with, [] for the player alone
     readonly property var startPanes: Layouts.viewPanes(SettingsData.lastPane, lyricsOn)
     readonly property bool lyricsOn: SettingsService.settings.lyrics !== false
-    // the side panel's tabs: "lyrics" | "queue", in order
-    readonly property var panes: effective.panes.filter(p => lyricsOn || p !== "lyrics")
+    // the side panel's tabs, in order
+    readonly property var panes: lyricsOn ? ["lyrics", "queue"] : ["queue"]
 
     readonly property bool floatingLook: nowPlaying.playerLook === "floating"
     // the full view: lyrics and queue in panels beside the player rather than every control in a bar at the bottom
@@ -693,23 +739,12 @@ UiLabels {
     readonly property bool seekDot: nowPlaying.seekHandle === "dot"
     readonly property bool seekWavy: nowPlaying.seekWavy !== false
 
-    // what the floating player draws from the player's zones, wherever its elements sit
-    function floatingParts(zones) {
-        return Layouts.floatingParts({
-            "zones": zones
-        });
-    }
-
-    // The lyrics and queue the side panel toggle can open: what the player's surface holds, the lyrics only while on
-    readonly property var sideViews: Layouts.sideViews(surface("bar")).filter(v => v !== "lyrics" || lyricsOn)
-
-    // "shown" | "fills" | "none": what the floating player does with an element of a zone of the player
-    function floatingUse(zone, type) {
-        return Layouts.floatingUse(zone, type);
-    }
-
     function setNowPlaying(patch) {
         SettingsData.layout = Layouts.setNowPlaying(SettingsData.layout, patch);
+    }
+
+    function resetNowPlaying() {
+        setNowPlaying(Layouts.cleanNowPlaying(null));
     }
 
     function surface(id) {
@@ -738,64 +773,27 @@ UiLabels {
         SettingsData.layout = Layouts.resetSurface(SettingsData.layout, id);
     }
 
-    function item(type) {
-        return effective.items[type] ?? null;
-    }
-
-    // patch: {zones?: {zoneId: [instance]}, contextSameAsMenu?}
-    function setItem(type, patch) {
-        SettingsData.layout = Layouts.setItem(SettingsData.layout, type, patch);
-    }
-
-    function resetItem(type) {
-        SettingsData.layout = Layouts.resetItem(SettingsData.layout, type);
-    }
-
-    // id: a surface or a media type
-    function zonesOf(id) {
-        return Layouts.zonesOf(id).map(z => ({
-                    "id": z.id,
-                    "label": zoneText(z.id),
-                    "row": z.kind !== "column",
-                    "overflows": z.overflows,
-                    "kind": z.kind
-                }));
-    }
-
-    // what the picker offers for a zone; options: {key: {values: [..] | null (short text), default?}}
-    function typesFor(id, zone) {
-        const forItem = Layouts.isItemType(id);
-        return Layouts.typesFor(id, zone).map(type => ({
-                    "type": type,
-                    "label": forItem ? actionLabel(id, type) : id === "home" ? shelfSourceLabel(type) : elementLabel(type),
-                    "icon": forItem ? actionIcon(id, type) : elementIcon(type),
-                    "group": forItem ? "" : Layouts.groupOf(type),
-                    "options": Layouts.optionSchema(id, type, zone)
-                }));
-    }
-
-    // whether an element of type can move into zone, which holds list
-    function accepts(id, zone, list, type) {
-        return Layouts.accepts(id, zone, list, type);
-    }
-
-    // false for a type a newer version stored: kept, listed greyed, never rendered
+    // false for a shelf type a newer version stored: kept, listed greyed, never rendered
     function isKnown(type) {
         return Layouts.isKnownType(type);
     }
 
-    function problems(id) {
-        return Layouts.problems(effective, id).map(code => {
-            switch (code) {
-            case "noPlayPause":
-                return I18n.tr("No play/pause button. Media keys and the CLI still work.", "customization warning");
-            case "noFullView":
-                return I18n.tr("No cover, title or open button. The full view can't be opened from the bar.", "customization warning");
-            case "noMenuButton":
-                return I18n.tr("No ⋮ button. Right-click and the Menu key still open the menu.", "customization warning");
-            }
-            return code;
-        });
+    // the fixed rows and menus of a media type (track, album, artist, playlist, genre, queue)
+
+    function rowSlots(type) {
+        return Layouts.rowSlots(type);
+    }
+
+    function hoverActions(type) {
+        return Layouts.hoverActions(type);
+    }
+
+    function menuActions(type) {
+        return Layouts.menuActions(type);
+    }
+
+    function arrangeMenu(type, entries) {
+        return Layouts.arrangeMenu(type, entries);
     }
 
     // all customization back to the defaults; saved views are kept
@@ -809,7 +807,7 @@ UiLabels {
 
     // "" when imported, else why not
     function importLayout(text) {
-        const result = Layouts.parseImport(text, raw => Migrations.migrateLooks(NavLayout.upgrade(raw, null, Layouts.defaultSurface("home").zones.shelves)));
+        const result = Layouts.parseImport(text, raw => Migrations.upgradeLayout(NavLayout.upgrade(raw, null, Layouts.defaultSurface("home").zones.shelves)));
         switch (result.problem) {
         case "":
             // a file without navigation or saved views keeps the local ones

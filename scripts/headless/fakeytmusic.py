@@ -144,6 +144,9 @@ NOEDIT = ""
 OWN_PAGE = ""
 PLAYLIST_PAGE = ""
 NOFOLLOW = ""
+WIDEPIC = ""
+MANYPICKS = ""
+BADPIC = ""
 ROTATE = ""
 ACCOUNTS = ""
 AI = ""
@@ -784,13 +787,23 @@ def artist_page(aid):
         carousel("Fans might also like", others),
     ]
     head = {"musicImmersiveHeaderRenderer": {
-        "title": {"runs": [{"text": a["name"]}]}, "thumbnail": thumb_renderer(a["key"]),
+        "title": {"runs": [{"text": a["name"]}]}, "thumbnail": artist_picture(a),
         "subscriptionButton": {"subscribeButtonRenderer": {
             "subscribed": aid in state["subscriptions"], "channelId": aid,
             "shortSubscriberCountText": {"runs": [{"text": a["subscribers"]}]}}}}}
     out = single_column(secs)
     out["header"] = head
     return out
+
+
+def artist_picture(a):
+    """The header's picture; with the widepic file its address ends in the long options YouTube gives artists, with
+    badpic it is one that answers 404."""
+    for flag, key in ((WIDEPIC, a["key"]), (BADPIC, "missing-" + a["key"])):
+        if os.path.exists(flag):
+            url = f"{BASE}/cover/{key}=w1024-h426-l90-rj-dcIUWWraEI"
+            return {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [{"url": url, "width": 1024, "height": 426}]}}}
+    return thumb_renderer(a["key"])
 
 
 def discography_page(aid, params):
@@ -805,6 +818,8 @@ def home_page(offset):
         return {"continuationContents": {"sectionListContinuation": {"contents": [
             carousel("Sunday Sessions", [playlist_card(OTHER_PLAYLIST)])]}}}
     title, picks = state.get("home", ("Quick picks", ["headless401", "headless302", "headless103", "headless203"]))
+    if os.path.exists(MANYPICKS):
+        picks = list(tracks)[:10]
     quick = [track_row(v, "search") for v in picks]
     out = single_column([
         carousel(title, quick),
@@ -1466,6 +1481,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, snap)
         if url.path.startswith("/cover/"):
             key = url.path[len("/cover/"):].rsplit("=", 1)[0]
+            # like the real hosts: options on top of options are refused, and some pictures are gone
+            if "=" in key or key.startswith("missing-"):
+                return self.send(400 if "=" in key else 404, b"")
             picture = os.path.join(DIR, "covers", os.path.basename(key) + ".jpg")
             if READ and os.path.exists(picture):
                 with open(picture, "rb") as f:
@@ -1681,7 +1699,7 @@ class Server(ThreadingHTTPServer):
 
 
 def serve(directory, portfile, cert, key):
-    global AI, AIDELAY, DIR, BASE, REFUSE, MORE, README, ANONYMOUS, HOLD, HOLDREAD, NOEDIT, OWN_PAGE, PLAYLIST_PAGE, BLOCK, NOFOLLOW, SLOW, AGED, ROTATE, ACCOUNTS, SWITCHER, DOWN, NOSEARCH
+    global AI, AIDELAY, DIR, BASE, REFUSE, MORE, README, ANONYMOUS, HOLD, HOLDREAD, NOEDIT, OWN_PAGE, PLAYLIST_PAGE, BLOCK, NOFOLLOW, SLOW, AGED, ROTATE, ACCOUNTS, SWITCHER, DOWN, NOSEARCH, WIDEPIC, BADPIC, MANYPICKS
     DIR = directory
     REFUSE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "refuse")
     BLOCK = os.path.join(os.path.dirname(os.path.abspath(portfile)), "block")
@@ -1689,6 +1707,9 @@ def serve(directory, portfile, cert, key):
     AGED = os.path.join(os.path.dirname(os.path.abspath(portfile)), "aged")
     ANONYMOUS = os.path.join(os.path.dirname(os.path.abspath(portfile)), "anonymous")
     NOFOLLOW = os.path.join(os.path.dirname(os.path.abspath(portfile)), "nofollow")
+    WIDEPIC = os.path.join(os.path.dirname(os.path.abspath(portfile)), "widepic")
+    BADPIC = os.path.join(os.path.dirname(os.path.abspath(portfile)), "badpic")
+    MANYPICKS = os.path.join(os.path.dirname(os.path.abspath(portfile)), "manypicks")
     HOLD = os.path.join(os.path.dirname(os.path.abspath(portfile)), "hold")
     HOLDREAD = os.path.join(os.path.dirname(os.path.abspath(portfile)), "holdread")
     NOEDIT = os.path.join(os.path.dirname(os.path.abspath(portfile)), "noedit")

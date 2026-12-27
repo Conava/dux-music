@@ -5,7 +5,7 @@ const assert = require("assert");
 
 const load = (file, names) => new Function(fs.readFileSync(path.join(__dirname, "../Common", file), "utf8").replace(".pragma library", "") + "; return { " + names + " };")();
 const S = load("EditSnapshot.js", "restore, changed");
-const L = load("Layouts.js", "setPageOptions, setKindDefault, setItem, setSurface, setList, setNowPlaying, effective, kindDefault");
+const L = load("Layouts.js", "setPageOptions, setKindDefault, setSurface, setList, setNowPlaying, effective, kindDefault");
 
 const options = (layout, kind, patch) => Object.assign({}, L.kindDefault(L.effective(layout), kind), patch);
 const home = {
@@ -33,7 +33,6 @@ const entry = (target) => [{
 let full = L.setSurface({}, "home", home);
 full = L.setPageOptions(full, "album", "lib:1", options(full, "album", { "lines": ["year"] }));
 full = L.setKindDefault(full, "tracks", options(full, "tracks", { "layout": "compact" }));
-full = L.setItem(full, "track", { "contextSameAsMenu": false });
 full = L.setList(full, "savedViews", view("Mine"));
 full = L.setList(full, "navigation", entry("home"));
 full = L.setNowPlaying(full, { "ambient": true });
@@ -44,7 +43,6 @@ const edits = [
     ["home", l => L.setSurface(l, "home", { "zones": { "shelves": [] } })],
     ["a page's own list options", l => L.setPageOptions(l, "album", "lib:1", options(l, "album", { "lines": ["genre"] }))],
     ["a kind's list options", l => L.setKindDefault(l, "tracks", options(l, "tracks", { "layout": "list", "rules": { "match": "all", "list": [{ "field": "title", "op": "contains", "value": "x" }] } }))],
-    ["rows and menus", l => L.setItem(l, "track", { "zones": { "hover": [] } })],
     ["custom pages", l => L.setList(l, "savedViews", view("Renamed"))],
     ["no custom pages left", l => L.setList(l, "savedViews", [])],
     ["navigation", l => L.setList(l, "navigation", entry("albums"))]
@@ -54,7 +52,7 @@ for (const [name, before] of [["a full layout", full], ["a fresh layout", {}]]) 
     for (const [what, edit] of edits) {
         const edited = edit(before);
         const back = S.restore(edited, before);
-        for (const key of ["items", "lists", "savedViews", "navigation", "surfaces"])
+        for (const key of ["lists", "savedViews", "navigation", "surfaces"])
             assert.deepStrictEqual(back[key], before[key], name + ": " + what + " restores " + key);
     }
     assert.strictEqual(JSON.stringify(before), frozen, name + " stays as it was");
@@ -63,15 +61,13 @@ for (const [name, before] of [["a full layout", full], ["a fresh layout", {}]]) 
 // what was set meanwhile elsewhere stays
 let mixed = L.setKindDefault(full, "tracks", options(full, "tracks", { "layout": "list" }));
 mixed = L.setNowPlaying(mixed, { "ambient": false, "controls": "integrated" });
-mixed = L.setSurface(mixed, "bar", { "zones": { "right": [] } });
 mixed.newKey = 1;
 const back = S.restore(mixed, full);
 assert.deepStrictEqual(back.lists, full.lists);
 assert.deepStrictEqual(back.surfaces.home, full.surfaces.home);
-assert.deepStrictEqual(back.surfaces.bar, mixed.surfaces.bar);
 assert.deepStrictEqual(back.nowPlaying, mixed.nowPlaying);
 assert.strictEqual(back.newKey, 1);
-assert.deepStrictEqual(S.restore(L.setSurface(L.setSurface({}, "home", home), "bar", { "zones": { "right": [] } }), {}).surfaces.home, undefined);
+assert.deepStrictEqual(S.restore(L.setSurface({}, "home", home), {}).surfaces?.home, undefined);
 
 // nothing to undo hands back the same object: untouched, or only things Edit page doesn't change
 assert.strictEqual(S.restore(full, full), full);

@@ -104,13 +104,6 @@ Singleton {
     readonly property real barInfoMinWidth: 160
     // the most of the bar, beside the right zone, the left zone may take: the rest is the seekbar's
     readonly property real barLeftShare: 0.4
-    readonly property real barLyricMinWidth: 80
-    readonly property var barInfoWidths: ({
-            "s": 200,
-            "m": barInfoWidth,
-            "l": 360,
-            "xl": 440
-        })
     readonly property real barSeekMinWidth: 120
     // the shell's media chrome metrics
     readonly property real mediaCardMargin: Theme.spacingL

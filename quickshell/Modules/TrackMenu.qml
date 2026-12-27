@@ -29,7 +29,7 @@ ItemMenu {
     property bool live: true
     readonly property bool looksUp: live || touched
 
-    readonly property var hoverEntries: entries("hover", true).filter(e => !e.divider)
+    readonly property var hoverEntries: hoverList()
     readonly property var first: tracks[0] ?? null
     // a mixed selection acts on the tracks whose library supports favorites
     readonly property var favorable: looksUp ? PlayerService.partition("favorite", tracks) : ({
@@ -105,7 +105,7 @@ ItemMenu {
         copies = [];
         copiesOf = null;
         const track = first;
-        if (preview || tracks.length !== 1 || !Transfer.hasId(track) || PlayerService.libraries.length < 2)
+        if (tracks.length !== 1 || !Transfer.hasId(track) || PlayerService.libraries.length < 2)
             return;
         copiesOf = track;
         DaemonBridge.request("tracks.copies", songParams(track), null, r => {
@@ -162,8 +162,8 @@ ItemMenu {
     function action(id) {
         const entry = {
             "id": id,
-            "text": UiConfig.actionLabel(type, id),
-            "icon": UiConfig.actionIcon(type, id)
+            "text": UiConfig.actionLabel(id),
+            "icon": UiConfig.actionIcon(id)
         };
         switch (id) {
         case "playNext":
@@ -183,17 +183,17 @@ ItemMenu {
             entry.inert = tracks.length !== 1;
             return entry;
         case "rate":
-            if (!rates && !preview)
+            if (!rates)
                 return null;
             entry.inert = tracks.length !== 1;
             return entry;
         case "showInFolder":
-            if (!inFolder && !preview)
+            if (!inFolder)
                 return null;
             entry.inert = tracks.length !== 1;
             return entry;
         case "keepTrack":
-            if (keepable.length === 0 && !preview)
+            if (keepable.length === 0)
                 return null;
             if (!allKept)
                 return Object.assign(entry, {
@@ -206,7 +206,7 @@ ItemMenu {
                 "description": keepState.kept > 0 ? "" : heldText()
             });
         case "hide":
-            if (!preview && (tracks.length === 0 || !tracks.every(Transfer.hasId)))
+            if (tracks.length === 0 || !tracks.every(Transfer.hasId))
                 return null;
             if (allBlocked)
                 entry.text = I18n.tr("Unblock", "menu action that takes a block back");
@@ -214,20 +214,16 @@ ItemMenu {
                 entry.text = I18n.tr("Block songs", "track menu action for several selected songs");
             return entry;
         case "removeFromPlaylist":
-            if (playlistId === "" && !preview)
+            if (playlistId === "")
                 return null;
             return Object.assign(entry, {
                 "enabled": removeBlocker === "",
                 "description": removeBlocker
             });
         case "playAfter":
-            if (type !== "queue")
-                return null;
             entry.inert = queueIndexes.length !== 1 || queueIndexes[0] === PlayerService.queueIndex;
             return entry;
         case "stopAfter":
-            if (type !== "queue")
-                return null;
             entry.inert = queueIndexes.length !== 1;
             if (!stopsHere && queueIndexes.length === 1 && queueIndexes[0] < PlayerService.queueIndex && PlayerService.repeat !== "all")
                 return Object.assign(entry, {
@@ -243,11 +239,9 @@ ItemMenu {
         return null;
     }
 
-    // Entries for what a library offers (radio, saving files): not in the page editor, always last in the menus.
+    // Entries for what a library offers (radio, saving files)
     function sourceEntries() {
         const out = [];
-        if (preview)
-            return out;
         if (tracks.length === 1 && first.id && CatalogService.hasCapability(first.library, "shareLinks"))
             out.push({
                 "id": "copyLink",
@@ -265,25 +259,19 @@ ItemMenu {
 
     readonly property var suggestedArtist: touched && tracks.length === 1 && (first.suggestion !== undefined || SuggestionService.suggests(shelfId)) ? Suggestions.artistOf("track", first) : null
 
-    function sections() {
-        const list = entries(zone);
-        if (selectable) {
-            // right above the entry that removes, else at the end of the configured entries
-            const at = list.findIndex(e => ["removeFromPlaylist", "hide", "removeFromQueue"].indexOf(e.id) >= 0);
-            list.splice(at < 0 ? list.length : at, 0, {
+    function otherEntries() {
+        const select = selectable ? [
+            {
                 "id": "select",
                 "text": I18n.tr("Select", "track menu action that starts selecting tracks"),
                 "icon": "check_box"
-            });
-        }
-        const source = sourceEntries();
-        const about = suggestionEntries(suggestedArtist, false);
-        const tail = [source, about, copyEntries()].filter(part => part.length > 0).reduce((all, part) => all.concat(all.length > 0 ? [
-                {
-                    "divider": true
-                }
-            ] : [], part), []);
-        return [list, tail];
+            }
+        ] : [];
+        return select.concat(sourceEntries(), suggestionEntries(suggestedArtist, false));
+    }
+
+    function appendix() {
+        return copyEntries();
     }
 
     // Undo gives back the hearts blocking took
@@ -300,8 +288,6 @@ ItemMenu {
     }
 
     function run(id, anchor) {
-        if (preview)
-            return;
         if (id.startsWith("copy:")) {
             pickCopy(id.slice("copy:".length));
             return;

@@ -5,14 +5,15 @@ import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
 
-// One bar per day of a statistics answer, with a label every few days under them and the day's plays in a tooltip.
+// One bar per day of a statistics answer, each with its plays above it and a label every few days under them. Where
+// the bars are too narrow for their numbers, only the hovered or focused one shows its count.
 Item {
     id: root
 
     // a shaped statistics answer ({plays, perDay: [{date, plays}]}) or null
     property var stats: null
     readonly property real minBodyHeight: 132
-    // the bars' room above the labels
+    // the bars' and their numbers' room above the labels
     property real bodyHeight: minBodyHeight
     // 0 to 1: the bars rise to their height, staggered over riseTime
     property real rise: 1
@@ -29,6 +30,15 @@ Item {
     readonly property real labelsHeight: dayLabels.height
 
     implicitHeight: bodyHeight + Theme.spacingM + labelsHeight
+
+    // the line a count takes above its bar, kept free so the tallest one stays below it
+    readonly property real countRoom: countProbe.implicitHeight
+    readonly property StyledText countProbe: StyledText {
+        visible: false
+        // the widest digit in every place
+        text: String(bars.most).replace(/[0-9]/g, "0")
+        font.pixelSize: Theme.fontSizeSmall
+    }
 
     function dateOf(date) {
         const p = date.split("-");
@@ -55,6 +65,20 @@ Item {
         readonly property var busiest: perDay.reduce((b, d) => d.plays > (b?.plays ?? 0) ? d : b, null)
         readonly property real barWidth: perDay.length > 0 ? Math.min(root.barMaxWidth, (parent.width - spacing * (perDay.length - 1)) / perDay.length) : 0
         readonly property int hovered: chartHover.containsMouse && barWidth > 0 ? Math.min(perDay.length - 1, Math.floor((I18n.isRtl ? width - chartHover.mouseX : chartHover.mouseX) / (barWidth + spacing))) : -1
+        readonly property bool counted: barWidth >= root.countProbe.implicitWidth
+        // the bar the arrow keys are on, where not every count shows
+        property int picked: -1
+        readonly property int shownCount: activeFocus ? (picked < 0 || picked >= perDay.length ? perDay.length - 1 : picked) : hovered
+
+        function pick(step) {
+            const from = shownCount < 0 ? perDay.length - 1 : shownCount;
+            picked = Math.max(0, Math.min(perDay.length - 1, from + (I18n.isRtl ? -step : step)));
+        }
+
+        activeFocusOnTab: !counted
+        Keys.onShortcutOverride: event => event.accepted = activeFocus && (event.key === Qt.Key_Left || event.key === Qt.Key_Right)
+        Keys.onLeftPressed: pick(-1)
+        Keys.onRightPressed: pick(1)
 
         objectName: "statsDays"
         anchors.horizontalCenter: parent.horizontalCenter
@@ -64,7 +88,6 @@ Item {
         Accessible.name: Phrases.named(Phrases.plays(root.stats?.plays ?? 0), busiest ? I18n.tr("Most on %1", "statistics chart: the day with the most plays").arg(root.dayLabel(busiest.date)) : "")
 
         Repeater {
-            id: barRepeater
             model: bars.perDay
 
             Item {
@@ -74,11 +97,26 @@ Item {
                 objectName: "statsBar"
                 width: bars.barWidth
                 height: bars.height
+                Accessible.role: Accessible.StaticText
+                Accessible.name: Phrases.join(root.dayLabel(modelData.date), Phrases.plays(modelData.plays))
+
+                StyledText {
+                    objectName: "statsBarCount"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: bar.top
+                    visible: slot.modelData.plays > 0 && (bars.counted || bars.shownCount === slot.index)
+                    text: String(slot.modelData.plays)
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: Theme.surfaceVariantText
+                    wrapMode: Text.NoWrap
+                    Accessible.ignored: true
+                }
 
                 Rectangle {
+                    id: bar
                     anchors.bottom: parent.bottom
                     width: parent.width
-                    height: Math.max(root.barMinHeight, bars.most > 0 ? parent.height * slot.modelData.plays / bars.most * root.barRise(slot.index) : 0)
+                    height: Math.max(root.barMinHeight, bars.most > 0 ? (parent.height - root.countRoom) * slot.modelData.plays / bars.most * root.barRise(slot.index) : 0)
                     color: slot.modelData.plays > 0 ? Theme.primary : Theme.outlineVariant
                     topLeftRadius: Theme.cornerRadiusXS
                     topRightRadius: Theme.cornerRadiusXS
@@ -130,9 +168,13 @@ Item {
         acceptedButtons: Qt.NoButton
     }
 
-    DTooltipHost {
-        hoverArea: chartHover
-        target: bars.hovered >= 0 ? barRepeater.itemAt(bars.hovered) : null
-        text: bars.hovered >= 0 ? Phrases.join(root.dayLabel(bars.perDay[bars.hovered].date), Phrases.plays(bars.perDay[bars.hovered].plays)) : ""
+    Rectangle {
+        anchors.fill: bars
+        anchors.margins: -Theme.spacingXS
+        visible: bars.activeFocus
+        color: "transparent"
+        radius: Theme.cornerRadiusS
+        border.width: Theme.layerOutlineWidth
+        border.color: Theme.primary
     }
 }

@@ -22,7 +22,7 @@ ItemMenu {
     type: kind
     hasSubject: !!item
     followsCache: true
-    readonly property var hoverEntries: item ? entries("hover").filter(e => !e.divider) : []
+    readonly property var hoverEntries: []
     readonly property bool favorite: (kind === "artist" ? CatalogService.withArtistMarks(item) : CatalogService.withAlbumMarks(item))?.favorite === true
     linkedArtists: (item?.artists ?? []).filter(a => a.id !== "")
     readonly property bool server: kind === "playlist" && item?.kind === "server"
@@ -59,53 +59,42 @@ ItemMenu {
 
     // null: the action doesn't apply to this kind (or this item)
     function action(id) {
-        const plain = entry(id, UiConfig.actionLabel(kind, id), UiConfig.actionIcon(kind, id));
+        const plain = entry(id, UiConfig.actionLabel(id), UiConfig.actionIcon(id));
         switch (id) {
         case "play":
-            return kind !== "genre" ? plain : null;
         case "shuffle":
-            return plain;
         case "playNext":
         case "addToQueue":
-            return kind === "album" || kind === "playlist" ? plain : null;
         case "addToPlaylist":
         case "goToArtist":
-            return kind === "album" ? plain : null;
         case "details":
-            return kind === "album" || kind === "artist" ? plain : null;
+        case "duplicate":
+            return plain;
         case "favorite":
-            if (kind !== "album" && kind !== "artist")
-                return null;
             return Object.assign(entry(id, favorite ? I18n.tr("Remove from favorites", "track menu action") : I18n.tr("Add to favorites", "track menu action"), "favorite", PlayerService.whyNot("favorite", item)), {
                 "iconFilled": !favorite
             });
         case "keepOffline":
             {
                 const keep = CacheService.keepState(kind, item);
-                if (kind === "genre" || !keep.shown && !preview)
+                if (!keep.shown)
                     return null;
                 return Object.assign(entry(id, keep.kept ? I18n.tr("Remove from cache", "menu action that takes an item out of the cache") : plain.text, plain.icon, keep.blocker), {
                     "iconFilled": !keep.kept
                 });
             }
         case "pin":
-            if (kind === "album")
-                return null;
             return Object.assign(entry(id, pinned ? I18n.tr("Unpin from navigation", "pin button") : plain.text, plain.icon), {
                 "iconFilled": !pinned
             });
         case "addToHome":
-            if (kind !== "playlist")
-                return null;
             return entry(id, plain.text, plain.icon, onHome ? I18n.tr("Already on home", "an item that is already a home shelf") : "");
         case "rename":
-            return kind === "playlist" ? entry(id, plain.text, plain.icon, PlayerService.whyNot("playlistEdit", item)) : null;
-        case "duplicate":
-            return kind === "playlist" ? plain : null;
+            return entry(id, plain.text, plain.icon, PlayerService.whyNot("playlistEdit", item));
         case "export":
-            return kind === "playlist" ? entry(id, plain.text, plain.icon, server ? I18n.tr("Only local playlists can be exported", "why export is disabled for a server playlist") : "") : null;
+            return entry(id, plain.text, plain.icon, server ? I18n.tr("Only local playlists can be exported", "why export is disabled for a server playlist") : "");
         case "delete":
-            return kind === "playlist" ? entry(id, plain.text, plain.icon, PlayerService.whyNot("playlistDelete", item)) : null;
+            return entry(id, plain.text, plain.icon, PlayerService.whyNot("playlistDelete", item));
         }
         return null;
     }
@@ -125,10 +114,8 @@ ItemMenu {
     // an own playlist of a server that can say who sees it
     readonly property bool shareable: touched && server && item?.readOnly !== true && CatalogService.hasCapability(item?.library ?? "", "playlistVisibility")
 
-    // Entries for what a library offers (sharing, links, saving files): not in the page editor, always after the configured ones
+    // Entries for what a library offers (sharing, links, saving files)
     function sourceEntries() {
-        if (preview)
-            return [];
         const link = linkRef ? [entry("copyLink", I18n.tr("Copy link", "menu action that copies the web link of an item"), "link")] : [];
         const share = shareable ? [entry("share", I18n.tr("Sharing…", "menu action on an own online playlist: who can see it, invite link"), "group_add")] : [];
         const all = share.concat(link, folderEntries());
@@ -160,8 +147,6 @@ ItemMenu {
     }
 
     function run(id, anchor) {
-        if (preview)
-            return;
         if (runSuggestion(id, suggestedArtist))
             return;
         const it = item;
@@ -291,12 +276,7 @@ ItemMenu {
         extraTriggered(id);
     }
 
-    function sections() {
-        const about = suggestionEntries(suggestedArtist, ownPage);
-        return [entries(zone).concat(sourceEntries()), about.length > 0 && extra.length > 0 ? extra.concat([
-                {
-                    "divider": true
-                }
-            ], about) : extra.concat(about)];
+    function otherEntries() {
+        return sourceEntries().concat(extra, suggestionEntries(suggestedArtist, ownPage));
     }
 }

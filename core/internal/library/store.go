@@ -212,6 +212,22 @@ var migrations = []string{
 	ALTER TABLE albums ADD COLUMN original_year INTEGER NOT NULL DEFAULT 0;
 	UPDATE tracks SET mtime = 0 WHERE path <> '' AND missing = 0;
 	UPDATE libraries SET last_scan = 1 WHERE kind IN ('subsonic', 'jellyfin') AND last_scan > 0;`,
+
+	// When a heart was set or first seen, the places of hearts and albums in
+	// their service's lists, and what was added to playlists of a service
+	// that dates nothing (track '' marks a playlist as seen).
+	`ALTER TABLE marks ADD COLUMN hearted_at INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE marks ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+	UPDATE marks SET hearted_at = changed_at WHERE favorite = 1;
+	ALTER TABLE albums ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+	CREATE TABLE playlist_added (
+		library_id  TEXT NOT NULL REFERENCES libraries(id) ON DELETE CASCADE,
+		playlist_id TEXT NOT NULL,
+		track_id    TEXT NOT NULL,
+		added       INTEGER NOT NULL DEFAULT 0,
+		track       TEXT NOT NULL DEFAULT '',
+		PRIMARY KEY (library_id, playlist_id, track_id)
+	);`,
 }
 
 // natural_order is a collation for file names: digit runs compare as numbers, so

@@ -141,6 +141,10 @@ func (m *Manager) walk(ctx context.Context, id string, src source.Source, cs sou
 	if !m.SyncFavorites(id) {
 		batch.LeaveFavorites()
 	}
+	first := old == "" || old == stampForget || old == stampForgetKeep
+	if !first {
+		batch.DateNew(since)
+	}
 
 	artists, err := browser.Artists(ctx)
 	if err != nil {
@@ -238,6 +242,9 @@ func (m *Manager) walk(ctx context.Context, id string, src source.Source, cs sou
 		if err := m.takeFavorites(ctx, id, src, m.catalogHooks(), true); err != nil {
 			return stats, err
 		}
+	}
+	if _, ok := src.(source.Undated); ok {
+		m.notePlaylists(ctx, id, src)
 	}
 	return stats, m.store.SetCatalogSynced(ctx, id, stamp)
 }
@@ -613,6 +620,9 @@ func (m *Manager) applyFavorites(ctx context.Context, id string, src source.Sour
 		return nil
 	}
 	changes, err := m.store.ApplyFavorites(ctx, id, listed, since, m.keptMarks(id, waiting), force)
+	if err == nil {
+		err = m.store.OrderFavorites(ctx, id, listed, since)
+	}
 	if err != nil {
 		log.Warnf("library %s: store favorites: %v", id, err)
 	}

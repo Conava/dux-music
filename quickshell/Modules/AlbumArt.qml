@@ -8,7 +8,8 @@ import qs.Services
 import qs.DCommon.Widgets
 
 // An item's cover from the daemon; until it loads, or without one, the accent with a Material shape, or
-// without an accent the placeholder icon.
+// without an accent the placeholder icon. Once a picture of an item shows, one that replaces it takes over only
+// when it has loaded.
 ClippingRectangle {
     id: root
 
@@ -24,11 +25,18 @@ ClippingRectangle {
     readonly property var pair: Theme.accent(accent)
     // nothing to show but the placeholder icon
     readonly property bool bare: source === "" && pair === null
-    readonly property string source: imageUrl !== "" ? imageUrl : item ? PlayerService.coverUrl(item) : ""
+    readonly property string wanted: imageUrl !== "" ? imageUrl : item ? PlayerService.coverUrl(item) : ""
+    // the item the picture is of, and the last one that loaded for it
+    readonly property string subject: item?.library ? item.library + ":" + (item.rawId ?? item.id ?? "") : ""
+    property string keptSource: ""
+    property string keptSubject: ""
+    property string failedSource: ""
+    readonly property bool keeping: subject !== "" && keptSubject === subject
+    readonly property string source: keeping && (wanted === "" || wanted === failedSource) ? keptSource : wanted
     // Decoded in power-of-two steps, so resizing the window rarely reloads the cover; a reload keeps showing it.
     readonly property int decodeSize: Math.pow(2, Math.ceil(Math.log2(Math.max(width, height, 1) * Screen.devicePixelRatio)))
     property string readySource: ""
-    readonly property bool showsCover: cover.status === Image.Ready || cover.status === Image.Loading && readySource === cover.source.toString()
+    readonly property bool showsCover: cover.status === Image.Ready || cover.status === Image.Loading && (keeping || readySource === cover.source.toString())
 
     // Now-playing art: a new cover replaces the old one by a blur hand-off, not a cut. Tiles and rows leave it off.
     property bool handoff: false
@@ -62,6 +70,23 @@ ClippingRectangle {
         blurIn.stop();
         swapPending = false;
         blur = 0;
+    }
+
+    // Written a step later: a cached picture is ready while `source` is still being set.
+    function loaded(image) {
+        if (image.status === Image.Error)
+            Qt.callLater(root.fail, image.source.toString());
+        else if (image.status === Image.Ready)
+            Qt.callLater(root.keep, image.source.toString(), subject);
+    }
+
+    function fail(picture) {
+        failedSource = picture;
+    }
+
+    function keep(picture, of) {
+        keptSource = picture;
+        keptSubject = of;
     }
 
     onSourceChanged: {
@@ -142,6 +167,7 @@ ClippingRectangle {
         onStatusChanged: {
             if (status === Image.Ready)
                 root.readySource = cover.source.toString();
+            root.loaded(cover);
         }
     }
 
@@ -154,7 +180,10 @@ ClippingRectangle {
         sourceSize.height: root.decodeSize
         asynchronous: true
         cache: true
-        onStatusChanged: root.land()
+        onStatusChanged: {
+            root.loaded(next);
+            root.land();
+        }
     }
 
     NumberAnimation {

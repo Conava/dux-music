@@ -52,6 +52,7 @@ Singleton {
     // moves when tracks or favorites/ratings change; track() and withMarks() depend on it
     property int revision: 0
     property var favoriteTrackList: []
+    property var addedTrackList: []
     // "library:id" of cached tracks, for libraries that are unavailable right now
     property var cachedKeys: ({})
 
@@ -407,7 +408,16 @@ Singleton {
 
     function favoriteTracks() {
         const on = _enabledSet();
-        return favoriteTrackList.map(t => track(t) ?? t).filter(t => t.favorite && on[t.library]);
+        return datedFavorites.map(t => track(t) ?? t).filter(t => t.favorite && on[t.library]);
+    }
+
+    // the newest hearts first, every source taking its turn where one gives no date
+    readonly property var datedFavorites: Catalog.mixDated(favoriteTrackList, t => t.library, t => t.favoritedAt, t => t.favoritePosition)
+
+    // songs new in a playlist of a source that dates nothing
+    function visibleAddedTracks() {
+        const on = _enabledSet();
+        return addedTrackList.map(t => track(t) ?? t).filter(t => on[t.library]);
     }
 
     // Browse query over the loaded catalog (albums, artists, tracks, genres): filters {library, genre,
@@ -1458,6 +1468,7 @@ Singleton {
                 return;
             }
         case "scanDone":
+            Qt.callLater(root._fetchAdded);
             _setScanning(e.library, false, {
                 "lastScan": Date.now() / 1000,
                 "error": "",
@@ -1504,6 +1515,11 @@ Singleton {
         // after a drop, events may have been missed: reload what is there
         refreshLibraries(true);
         _fetchFavorites();
+        _fetchAdded();
+    }
+
+    function _fetchAdded() {
+        DaemonBridge.request("marks.added", null, null, r => root.addedTrackList = r.map(t => Catalog.track(t)));
     }
 
     function _fetchFavorites() {

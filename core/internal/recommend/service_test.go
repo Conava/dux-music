@@ -358,7 +358,7 @@ func TestHomeWithLittleToGoBy(t *testing.T) {
 				l.play(t, 200)
 				l.pass(4 * time.Minute)
 			}
-		}, []string{ShelfDiscover}},
+		}, []string{ShelfDiscover, ShelfKeepListening}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			l := newListener(t, 60, Online{})

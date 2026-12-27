@@ -182,13 +182,12 @@ hyprctl dispatch "hl.dsp.window.resize({x=1600,y=1000})" >/dev/null
 ui closeSettings
 settle 1
 
-# 7. "See all" on a Home shelf: the Discover Mix has labelled songs past the dozen Home's row checks. Once their verdicts are
-# known, the page opens without them, not with the answer Home was given before; with the option off it lists all of them
+# 7. "See all" on a service shelf: the Discover Mix has labelled songs past the dozen the library page's row checks. Once their verdicts are
+# known, the page opens without them, not with the answer the library page was given before; with the option off it lists all of them
 echo 300 >"$W/ytm/aidelay"
-ui surface home '{"zones":{"shelves":[{"id":"discover","type":"serviceShelf","hidden":false,"placement":"auto","options":{"shelf":"discover","layout":"grid","size":"l"}}]}}'
-go home
-discover_filled() { [ "$(ask shelves | awk '$1 == "serviceShelf" && $3 > 0' | wc -l)" = 1 ]; }
-wait_until "the Discover shelf on Home" 60 discover_filled
+ui open library "$lib"
+discover_filled() { [ -n "$(ask namedAll "Discover mix, see all")" ]; }
+wait_until "the Discover shelf on the library page" 60 discover_filled
 sleep 3
 ui open serviceShelf "$lib/discover"
 wait_until "the Discover page" 15 ask_is "serviceShelf/$lib/discover" route
@@ -198,7 +197,7 @@ wait_until "the Discover page's tracks" 30 page_loaded
 settle 1
 ids=$(page_ids)
 fact "See all holds more than a Home row" "$(python3 -I -c 'import sys; print(len(eval(sys.argv[1])) > 12)' "$ids")" True
-fact "See all lacks the labelled songs Home let through" "$(grep -c "headlessAI[67]" <<<"$ids")" 0
+fact "See all lacks the labelled songs the row let through" "$(grep -c "headlessAI[67]" <<<"$ids")" 0
 shot ai-seeall-on
 ui back
 set_hide false

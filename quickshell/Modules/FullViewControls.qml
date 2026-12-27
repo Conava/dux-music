@@ -14,6 +14,8 @@ Item {
     id: root
 
     property bool card: true
+    // the card's edge where the settings' preview shows it too small to tell by its colour, 0 for none
+    property real cardOutline: 0
     property bool narrow: false
     // the seekbar redraws every frame while playing, so it rests while nothing of this shows
     property bool shown: true
@@ -96,6 +98,8 @@ Item {
             anchors.fill: parent
             radius: Theme.cornerRadiusXL
             color: ArtColors.cardColor
+            border.width: root.cardOutline
+            border.color: Theme.outline
         }
     }
 

@@ -8,13 +8,11 @@ import qs.DCommon.Widgets
 import qs.Widgets
 import "../Common/Format.js" as Format
 
-// One element of a now-playing surface by type (UiConfig.elementLabel lists them), in the look of the shell's
-// media chromes. Colors come from ArtColors. Track info elements sit in a NowPlayingZone's text stack.
+// One element of a now-playing surface by type, in the look of the shell's media chromes. Colors come from ArtColors. Track info elements sit in a NowPlayingZone's text stack.
 Loader {
     id: root
 
     required property string elementId
-    property var options: ({})
     // "bar" | "view": where lyrics and the queue open (Router.runElement)
     property string context: "bar"
     // the full view's panes that show
@@ -23,10 +21,6 @@ Loader {
     // track info: "bar" | "header" (the full view's "Playing from" link)
     property string textLook: "bar"
     property bool centered: false
-    // a lyric line without a synced line shows the title and artist
-    property bool lyricFallback: true
-    // a lyric line that keeps its place but shows nothing
-    property bool lyricBlank: false
     // the play button's own size when it isn't the buttons', 0 for theirs
     property real playWidth: 0
     property real playHeight: 0
@@ -36,16 +30,6 @@ Loader {
 
     readonly property var track: PlayerService.current
     readonly property real buttonSize: size === "m" ? Theme.buttonHeightM : Theme.buttonHeightS
-    readonly property real spacerSize: {
-        switch (options.size ?? "m") {
-        case "s":
-            return Theme.spacingS;
-        case "l":
-            return Theme.spacingXL;
-        }
-        return Theme.spacingL;
-    }
-
     function alignedX(itemWidth, total) {
         if (centered)
             return (total - itemWidth) / 2;
@@ -53,10 +37,10 @@ Loader {
     }
 
     // what the zone lays out by: a row's layout reads these, since the element sits in a wrapper
-    readonly property bool fillsWidth: elementId === "seekbar" || elementId === "lyricLine" || elementId === "spacer" && options.size === "fill"
+    readonly property bool fillsWidth: elementId === "seekbar"
     // a sliding transport button asks its row for its width, since a Loader overwrites the item's own
-    readonly property real preferredWidth: elementId === "lyricLine" ? PlayerMetrics.barInfoWidths[options.width ?? "m"] : ownWidth && transport ? transport.baseWidth : -1
-    readonly property real minimumWidth: elementId === "seekbar" ? PlayerMetrics.barSeekMinWidth : elementId === "lyricLine" ? 0 : -1
+    readonly property real preferredWidth: ownWidth && transport ? transport.baseWidth : -1
+    readonly property real minimumWidth: elementId === "seekbar" ? PlayerMetrics.barSeekMinWidth : -1
     // the zone decides (NowPlayingZone.shows): a cast target only while casting, an album only when there is one
     property bool shown: true
 
@@ -71,24 +55,10 @@ Loader {
         case "artists":
         case "album":
             return subtitle;
-        case "text":
-            return templateText;
-        case "lyricLine":
-            return lyricLine;
-        case "libraryBadge":
-            return badge;
         case "playingFrom":
             return playingFrom;
         case "castTarget":
             return castTarget;
-        case "spacer":
-            return spacer;
-        case "divider":
-            return divider;
-        case "favorite":
-            return favorite;
-        case "rating":
-            return rating;
         case "elapsed":
         case "duration":
             return time;
@@ -106,32 +76,10 @@ Loader {
 
     component TransportButton: DIconButton {
         id: transport
-        // a play button with its label sets these: the content's width, which the button never goes below
-        property real contentWidth: iconSize
-        property bool labelled: false
-        readonly property real contentMinWidth: labelled ? contentWidth + horizontalInset * 2 : 0
-        readonly property real baseWidth: root.elementId === "playPause" && root.playWidth > 0 ? root.playWidth : Math.max(contentMinWidth, iconSize + horizontalInset * 2)
+        readonly property real baseWidth: root.elementId === "playPause" && root.playWidth > 0 ? root.playWidth : iconSize + horizontalInset * 2
         width: baseWidth
         // Qt takes a quick second click as a double-click and sends no clicked for it; skipping fast needs both
         onDoubleClicked: click()
-    }
-
-    // both play button labels stay laid out and trade opacity, so the width never changes
-    component StateText: StyledText {
-        required property bool shownWhen
-        width: parent.width
-        horizontalAlignment: Text.AlignHCenter
-        font.weight: Theme.fontWeightMedium
-        wrapMode: Text.NoWrap
-        opacity: shownWhen ? 1 : 0
-
-        Behavior on opacity {
-            enabled: Theme.animationsEnabled
-            DC.DAnim {
-                duration: Theme.expressiveDurations.expressiveFastEffects
-                easing.bezierCurve: Theme.expressiveCurves.expressiveFastEffects
-            }
-        }
     }
 
     // a small cover outside the full view's cover zone; in the bar and side panel it opens the full view
@@ -166,8 +114,7 @@ Loader {
             id: titleBox
 
             // the track's heart sits right after the text, wherever that ends
-            readonly property bool hasHeart: root.options.favorite === true
-            readonly property real heartSpace: hasHeart ? heart.width + Theme.spacingXS : 0
+            readonly property real heartSpace: heart.width + Theme.spacingXS
             readonly property real textWidth: titleText.implicitTextWidth
             readonly property real drawnWidth: textWidth + heartSpace
 
@@ -178,7 +125,6 @@ Loader {
                 id: heart
                 x: titleText.x + titleText.width + Theme.spacingXS
                 anchors.verticalCenter: titleText.verticalCenter
-                visible: titleBox.hasHeart
                 kind: "track"
                 item: root.track
                 buttonSize: Theme.buttonHeightXS
@@ -188,8 +134,8 @@ Loader {
 
             DScrollingText {
                 id: titleText
-                x: root.centered && titleBox.hasHeart ? Math.round(Math.min((parent.width - width) / 2, parent.width - width - titleBox.heartSpace)) : 0
-                width: titleBox.hasHeart ? Math.min(parent.width - titleBox.heartSpace, titleBox.textWidth) : parent.width
+                x: root.centered ? Math.round(Math.min((parent.width - width) / 2, parent.width - width - titleBox.heartSpace)) : 0
+                width: Math.min(parent.width - titleBox.heartSpace, titleBox.textWidth)
                 text: root.track?.title ?? ""
                 font.pixelSize: Theme.fontSizeMedium
                 font.weight: Theme.fontWeightMedium
@@ -227,21 +173,6 @@ Loader {
         }
     }
 
-    Component {
-        id: badge
-        Item {
-            implicitWidth: libraryBadge.implicitWidth
-            implicitHeight: libraryBadge.implicitHeight
-
-            LibraryBadge {
-                id: libraryBadge
-                x: root.alignedX(width, parent.width)
-                libraryId: root.track?.library ?? ""
-                maximumWidth: parent.width
-            }
-        }
-    }
-
     // the queue's source; in the full view's header a link that opens the queue
     Component {
         id: playingFrom
@@ -258,28 +189,6 @@ Loader {
     }
 
     Component {
-        id: templateText
-        StyledText {
-            text: UiConfig.templateText(root.options.template ?? "", root.track, true)
-            font.pixelSize: Theme.fontSizeSmall
-            color: ArtColors.textVariant
-            elide: Text.ElideRight
-            wrapMode: Text.NoWrap
-            horizontalAlignment: root.centered ? Text.AlignHCenter : Text.AlignLeft
-        }
-    }
-
-    Component {
-        id: lyricLine
-        BarLyricLine {
-            sweep: root.options.smooth === true
-            centered: root.centered
-            fallback: root.lyricFallback
-            blank: root.lyricBlank
-        }
-    }
-
-    Component {
         id: castTarget
         StyledText {
             text: I18n.tr("Playing on %1", "playback device button tooltip").arg(PlayerService.castDeviceName)
@@ -288,51 +197,6 @@ Loader {
             elide: Text.ElideRight
             wrapMode: Text.NoWrap
             horizontalAlignment: root.centered ? Text.AlignHCenter : Text.AlignLeft
-        }
-    }
-
-    Component {
-        id: spacer
-        Item {
-            implicitWidth: root.spacerSize
-        }
-    }
-
-    Component {
-        id: divider
-        Item {
-            implicitWidth: Theme.dividerWidth + Theme.spacingS * 2
-            implicitHeight: Theme.iconSize
-
-            Rectangle {
-                anchors.centerIn: parent
-                width: Theme.dividerWidth
-                height: parent.height
-                color: Theme.outlineMedium
-            }
-        }
-    }
-
-    Component {
-        id: favorite
-        FavoriteButton {
-            kind: "track"
-            item: root.track
-            buttonSize: root.buttonSize
-            width: buttonSize
-            radius: Theme.buttonRadius(width, height, buttonSize, pressed, circular)
-            backgroundColor: "transparent"
-            activeColor: ArtColors.accent
-            inactiveColor: ArtColors.textVariant
-        }
-    }
-
-    Component {
-        id: rating
-        RatingStars {
-            kind: "track"
-            item: root.track
-            starColor: ArtColors.accent
         }
     }
 
@@ -418,12 +282,6 @@ Loader {
         TransportButton {
             id: playButton
             objectName: "playPause"
-            readonly property bool withLabel: root.options.label === true
-            readonly property real labelSize: buttonSize >= Theme.buttonHeightM ? Theme.fontSizeLarge : Theme.fontSizeMedium
-            // the wider of the two labels, so the button keeps its width on play and pause
-            readonly property real labelWidth: withLabel ? Math.max(playMeasure.implicitWidth, pauseMeasure.implicitWidth) : 0
-            labelled: withLabel
-            contentWidth: iconSize + labelRow.spacing + labelWidth
             size: root.size
             widthMode: "wide"
             variant: "filled"
@@ -437,7 +295,7 @@ Loader {
             containerColor: ArtColors.accent
             contentColor: ArtColors.onAccent
             // a stream still being looked up shows the loading indicator instead of a position that stands still
-            iconName: PlayerService.loading || withLabel ? "" : PlayerService.playing ? "pause" : "play_arrow"
+            iconName: PlayerService.loading ? "" : PlayerService.playing ? "pause" : "play_arrow"
             iconFilled: true
             iconSize: root.size === "m" ? Theme.iconSizeLarge : Theme.iconSize
             enabled: PlayerService.current !== null
@@ -445,74 +303,11 @@ Loader {
             tooltipText: Accessible.name
             onClicked: PlayerService.toggle()
 
-            StyledText {
-                id: playMeasure
-                visible: false
-                text: I18n.tr("Play", "button that starts playback")
-                font.pixelSize: playButton.labelSize
-                font.weight: Theme.fontWeightMedium
-                wrapMode: Text.NoWrap
-            }
-
-            StyledText {
-                id: pauseMeasure
-                visible: false
-                text: I18n.tr("Pause", "transport button")
-                font.pixelSize: playButton.labelSize
-                font.weight: Theme.fontWeightMedium
-                wrapMode: Text.NoWrap
-            }
-
             LoadingIndicator {
                 anchors.centerIn: parent
-                visible: PlayerService.loading && !playButton.withLabel
+                visible: PlayerService.loading
                 size: parent.iconSize
                 color: parent.contentColor
-            }
-
-            Row {
-                id: labelRow
-                anchors.centerIn: parent
-                spacing: Theme.spacingS
-                visible: playButton.withLabel
-                Item {
-                    width: playButton.iconSize
-                    height: playButton.iconSize
-                    anchors.verticalCenter: parent.verticalCenter
-                    DIcon {
-                        visible: !PlayerService.loading
-                        name: PlayerService.playing ? "pause" : "play_arrow"
-                        size: playButton.iconSize
-                        filled: true
-                        color: playButton.enabled ? playButton.contentColor : Theme.onSurface_38
-                    }
-                    LoadingIndicator {
-                        anchors.centerIn: parent
-                        visible: PlayerService.loading
-                        size: playButton.iconSize
-                        color: playButton.contentColor
-                    }
-                }
-                Item {
-                    width: playButton.labelWidth
-                    height: playPlain.implicitHeight
-                    anchors.verticalCenter: parent.verticalCenter
-
-                    StateText {
-                        id: playPlain
-                        shownWhen: !PlayerService.playing
-                        font.pixelSize: playButton.labelSize
-                        color: playButton.enabled ? playButton.contentColor : Theme.onSurface_38
-                        text: I18n.tr("Play", "button that starts playback")
-                    }
-
-                    StateText {
-                        shownWhen: PlayerService.playing
-                        font.pixelSize: playButton.labelSize
-                        color: playButton.enabled ? playButton.contentColor : Theme.onSurface_38
-                        text: I18n.tr("Pause", "transport button")
-                    }
-                }
             }
         }
     }

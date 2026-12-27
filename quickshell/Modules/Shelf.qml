@@ -16,6 +16,8 @@ Column {
     // a home shelf instance {id, type, hidden, options: {source?, layout, size}}
     required property var shelf
     required property string title
+    // Home in edit mode shows an empty shelf's outlines
+    property bool editing: false
     // a library page's section: narrows the album, artist, track, playlist and favorite sources to this library,
     // and the title opens that library's full list
     property string library: ""
@@ -33,7 +35,17 @@ Column {
     readonly property bool service: source.type === "serviceShelf"
     // the app's own suggestions
     readonly property bool suggested: source.type === "suggested"
-    readonly property bool mixed: recommended || service || suggested
+    // Recently added: albums, and the songs that went into a playlist of a service that dates nothing
+    readonly property bool dated: source.type === "recentlyAdded"
+    readonly property var datedEntries: !dated ? [] : Catalog.mixDated(PlayerService.visibleAlbums().map(a => ({
+                "type": "album",
+                "item": a
+            })).concat(CatalogService.visibleAddedTracks().map(t => ({
+                "type": "track",
+                "item": t
+            }))), e => e.item.library, e => e.item.added, e => e.item.addedPosition)
+    readonly property var entries: dated ? datedEntries : feedItems
+    readonly property bool mixed: recommended || service || suggested || dated && datedEntries.some(e => e.type === "track")
     readonly property string serviceLibrary: service ? OnlineCatalogService.homeShelfLibrary(source.id) : ""
     // New releases and Trending of a library without Home shelves (signed out) come from its Explore answer
     readonly property string exploreLibrary: service && serviceLibrary === "" && Catalog.exploreEntries(shelf.options.shelf ?? "", null) !== null && OnlineCatalogService.exploreLibraries.some(l => l.id === source.id) ? source.id : ""
@@ -60,6 +72,8 @@ Column {
         case "serviceShelf":
         case "suggested":
             return feedItems.length > 0 && feedItems.every(e => e.type === "track") ? "track" : "album";
+        case "recentlyAdded":
+            return datedEntries.length > 0 && datedEntries.every(e => e.type === "track") ? "track" : "album";
         }
         return "album";
     }
@@ -94,7 +108,7 @@ Column {
         case "mostPlayed":
             return PlayerService.mostPlayed();
         case "recentlyAdded":
-            return Catalog.mergeSort(PlayerService.visibleAlbums(), (a, b) => b.added - a.added);
+            return datedEntries.map(e => e.item);
         case "favoriteAlbums":
             return PlayerService.visibleAlbums().filter(a => a.favorite);
         case "playlists":
@@ -132,7 +146,7 @@ Column {
     readonly property var lines: (savedView ? UiConfig.savedViewOptions(savedView) : UiConfig.pageOptions(kind + "s", "")).lines
     // recommendation and service shelves mix kinds, each item with its own kind's lines
     function kindAt(index) {
-        return mixed ? feedItems[index]?.type ?? "album" : kind;
+        return mixed ? entries[index]?.type ?? "album" : kind;
     }
 
     function linesAt(index) {
@@ -251,24 +265,22 @@ Column {
             // empty last time: no room until the answer says otherwise
             feedWaiting = !SettingsData.shelfKnownEmpty(library, wanted);
         }
-        OnlineCatalogService.homeShelf(library, wanted, answer => {
+        const shown = entries => {
             if (root?.serviceLibrary !== library)
                 return;
-            if (!answer || answer.error !== undefined) {
+            if (entries === null)
                 root.feedWaiting = false;
-                return;
-            }
-            const finish = (explore, owned) => {
-                if (root?.serviceLibrary !== library)
-                    return;
-                const entries = releases ? root.composeReleases(answer, explore, owned) : root.entriesOf(answer);
-                SettingsData.setShelfEmpty(library, wanted, entries.length === 0);
-                root.arrive(entries);
-            };
-            if (releases)
-                OnlineCatalogService.homeShelf(library, "new-releases", explore => OnlineCatalogService.owned(library, owned => finish(explore, owned)));
             else
-                finish(null, null);
+                root.arrive(entries);
+        };
+        if (releases)
+            return fetchReleases(library, shown);
+        OnlineCatalogService.homeShelf(library, wanted, answer => {
+            if (!answer || answer.error !== undefined)
+                return shown(null);
+            const entries = root?.entriesOf(answer) ?? [];
+            SettingsData.setShelfEmpty(library, wanted, entries.length === 0);
+            shown(entries);
         });
     }
 
@@ -322,10 +334,58 @@ Column {
     function loadOwn() {
         if (!suggested)
             return;
-        if (own === null && ownExpected)
+        const mine = own?.items ?? [];
+        const all = releaseLibrary === "" ? mine : Releases.join(mine, serviceReleases, Catalog.fold, PlayerMetrics.shelfFetchLimit);
+        if (all.length === 0 && (own === null && ownExpected || releasesWaiting))
             feedWaiting = true;
         else
-            arrive(own?.items ?? []);
+            arrive(all);
+    }
+
+    // the app's New from followed artists takes in what an online service lists for the followed artists
+    readonly property string releaseLibrary: ownId === "newReleases" ? OnlineCatalogService.homeShelfLibrary("") : ""
+    property var serviceReleases: []
+    property bool releasesWaiting: false
+    readonly property int releaseAccount: OnlineCatalogService.accountRevision(releaseLibrary)
+    onReleaseLibraryChanged: loadReleases()
+    onReleaseAccountChanged: loadReleases()
+
+    function loadReleases() {
+        const library = releaseLibrary;
+        serviceReleases = [];
+        releasesWaiting = false;
+        if (library === "")
+            return loadOwn();
+        const known = OnlineCatalogService.knownHomeShelf(library, "new-from-artists");
+        const have = OnlineCatalogService.knownOwned(library);
+        if (known && have)
+            serviceReleases = composeReleases(known, OnlineCatalogService.knownHomeShelf(library, "new-releases"), have);
+        else
+            releasesWaiting = !SettingsData.shelfKnownEmpty(library, "new-from-artists");
+        loadOwn();
+        fetchReleases(library, entries => {
+            root.releasesWaiting = false;
+            root.serviceReleases = entries ?? root.serviceReleases;
+            root.loadOwn();
+        });
+    }
+
+    // done(entries) with what New from followed artists shows of this library, null when it couldn't be read
+    function fetchReleases(library, done) {
+        OnlineCatalogService.homeShelf(library, "new-from-artists", answer => {
+            if (!answer || answer.error !== undefined) {
+                if (root)
+                    done(null);
+                return;
+            }
+            OnlineCatalogService.homeShelf(library, "new-releases", explore => OnlineCatalogService.owned(library, owned => {
+                    if (!root)
+                        return;
+                    const entries = root.composeReleases(answer, explore, owned);
+                    SettingsData.setShelfEmpty(library, "new-from-artists", entries.length === 0);
+                    done(entries);
+                }));
+        });
     }
 
     NumberAnimation {
@@ -544,7 +604,8 @@ Column {
     width: parent?.width ?? 0
     spacing: Theme.spacingS
     readonly property bool hasContent: source.type === "continue" || items.length > 0 || waiting
-    visible: hasContent
+    readonly property bool outlined: editing && !hasContent
+    visible: hasContent || editing
 
     readonly property SeenArea _seen: SeenArea {
         area: root
@@ -562,10 +623,20 @@ Column {
         reserveShuffle: root.mixed
         carousel: root.waiting ? null : carouselList.used ? carouselList : leadList.used ? leadList : null
         tileStep: leadList.used ? root.smallTileWidth + leadList.spacing : root.tileWidth + PlayerMetrics.tileInset * 2 + carouselList.spacing
-        // on the library's own page the pill would only repeat the page title
-        tagText: root.service && root.library === "" ? CatalogService.libraryName(root.serviceLibrary) : ""
-        tagIcon: OnlineCatalogService.serviceIcon
         onShuffleRequested: root.shuffleAll()
+    }
+
+    Loader {
+        width: parent.width
+        active: root.outlined
+        visible: active
+
+        sourceComponent: ShelfOutline {
+            layout: root.listed ? "rows" : "tiles"
+            hint: UiConfig.shelfEmptyHint(root.shelf)
+            tileWidth: root.layout === "lead" ? root.leadFullWidth : root.tileWidth
+            captionHeight: root.captionHeight
+        }
     }
 
     // only where it shows: each card stages the first queue, so one per shelf would draw that many shuffles
@@ -584,7 +655,7 @@ Column {
         x: -PlayerMetrics.tileInset
         width: parent.width + PlayerMetrics.tileInset * 2
         // not `visible`, which follows Home: hidden, it keeps its tiles for the way back
-        readonly property bool used: root.layout === "carousel" && root.source.type !== "continue"
+        readonly property bool used: root.layout === "carousel" && root.source.type !== "continue" && !root.outlined
         visible: used
         height: used ? root.tileWidth + PlayerMetrics.tileInset * 2 + root.captionHeight : 0
         spacing: Theme.spacingXS
@@ -618,7 +689,7 @@ Column {
         id: leadList
         x: -PlayerMetrics.tileInset
         width: parent.width + PlayerMetrics.tileInset * 2
-        readonly property bool used: root.layout === "lead" && root.source.type !== "continue"
+        readonly property bool used: root.layout === "lead" && root.source.type !== "continue" && !root.outlined
         visible: used
         height: used ? root.smallColumnHeight : 0
         spacing: Theme.spacingXS
@@ -678,7 +749,7 @@ Column {
         id: flow
         x: -PlayerMetrics.tileInset
         width: parent.width + PlayerMetrics.tileInset * 2
-        readonly property bool used: root.layout === "grid" && root.source.type !== "continue"
+        readonly property bool used: root.layout === "grid" && root.source.type !== "continue" && !root.outlined
         visible: used && !root.waiting
         opacity: root.reveal
         readonly property CountWidth countWidth: CountWidth {

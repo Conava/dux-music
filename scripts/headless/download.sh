@@ -26,13 +26,7 @@ printf '#!/bin/sh\necho "$1" >>"%s"\n' "$W/out/opened.txt" >"$W/bin/xdg-open"
 chmod +x "$W/bin/xdg-open"
 mkdir -p "$W/picked" "$W/fixed" "$W/never"
 
-# a kept track's menu from the queue, where nothing else watches it: the track rows lose their cloud slot, which is
-# what watches a row's track, so only the menu itself can hold the state; the entry is Remove at once and still two
-# seconds later
-ui setTrailing track favorite,library,duration,more
-ui setTrailing queue addedByYou,remove,more
-settle 2
-fact "no row watches any track" "$(ask watchCount | tr -d '\n')" 0
+# a kept track's menu from the queue offers Remove from cache, at once and still two seconds later
 rpc cache.keep "{\"tracks\":[\"$lib:tr-1-1-2\"],\"keep\":true}" >/dev/null
 wait_until "the kept copy" 30 eq done track_state tr-1-1-2
 rpc player.play "{\"tracks\":[{\"library\":\"$lib\",\"id\":\"tr-1-1-2\"},{\"library\":\"$lib\",\"id\":\"tr-1-1-3\"}],\"index\":0}" >/dev/null
@@ -52,7 +46,6 @@ wtype -k Escape
 settle 1
 expand false
 rpc player.stop '{}' >/dev/null 2>&1
-ui setTrailing track favorite,library,cloud,duration,more
 
 # Add to cache: an icon button, its name is the tooltip
 ui open album "$lib:al-1-1"
@@ -221,10 +214,6 @@ go tracks
 settle 2
 fact "rows in columns" "$(ends ltr)" "$aligned"
 shot download-15-marks-columns
-ui setTrailing track library,duration,cloud,favorite,more
-settle 1
-fact "a mark set after the time stays there" "$(ask rowEnds | python3 -I -c 'import json, sys; rows = [r for r in json.load(sys.stdin) if r["mark"] and r["time"]]; print(len(rows) > 0 and all(r["mark"][0] > r["time"][1] for r in rows))')" True
-ui setTrailing track favorite,library,cloud,duration,more
 ui pref language '"ar"'
 settle 2
 fact "rows right to left" "$(ends rtl)" "$aligned"

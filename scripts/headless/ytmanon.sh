@@ -58,7 +58,7 @@ not_anonymous() { [ "$(libfield '"anonymous" in l["config"]')" = False ]; }
 # the home shelves of the service that draw something, and the setup cards
 service_shelves() { ask shelves | grep -c '^serviceShelf shown [1-9]'; }
 cards() { ask countObjects serviceSetupCard; }
-filled() { [ "$(service_shelves)" = 3 ]; }
+filled() { [ "$(service_shelves)" = 1 ]; }
 saved() { find "$W/saved" -name '*.opus' -not -name '.*' | wc -l; }
 saved_are() { [ "$(saved)" -ge "$1" ]; }
 named() { [ -n "$(ask namedAll "$1")" ]; }
@@ -265,7 +265,7 @@ fact "the session is not in the library list" "$(rpc libraries.list '{}' | grep 
 shot anon-library-signed-in
 ui closeSettings
 go home
-wait_until "the three service shelves" 120 filled
+wait_until "the service shelf" 120 filled
 fact "no setup card once it is the account's" "$(cards)" 0
 shot anon-home-signed-in
 go artists

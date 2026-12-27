@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Catalog.js"), "utf8").replace(".pragma library", "");
-const C = new Function(source + "; return { library, otherServer, trackPositions, notHeld, sortBy, sortSteps, sortsAnew, queueSort, runSorts, numberedRows, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, applyDiff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, releaseSections, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries, coverParams };")();
+const C = new Function(source + "; return { library, otherServer, trackPositions, notHeld, sortBy, sortSteps, sortsAnew, queueSort, runSorts, numberedRows, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, applyDiff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, mixDated, onlyFromService, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, releaseSections, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries, coverParams };")();
 
 // the Discord preview asks with the album's id inside its library, as the card does
 assert.strictEqual(C.coverParams(C.track({ "library": "a", "id": "1", "albumId": "al:1" }), true).albumId, "al:1");
@@ -513,6 +513,8 @@ assert.deepStrictEqual(C.notIn([{ "library": "a", "id": "1" }, { "library": "b",
         [{ "id": "a", "title": "Community", "items": [pl("someone"), pl("other")] }, false, "playlists of other people"],
         [{ "id": "b", "title": "Mixes", "items": [pl("YouTube Music"), pl("someone")] }, true, "one of the service's own"],
         [{ "id": "c", "title": "Albums", "items": [{ "type": "album", "album": {} }] }, true, "albums"],
+        [{ "id": "d", "title": "Listen together", "items": [{ "type": "track", "track": { "video": true } }, { "type": "track", "track": { "video": true } }] }, false, "a row of videos"],
+        [{ "id": "e", "title": "Quick picks", "items": [{ "type": "track", "track": { "video": true } }, { "type": "track", "track": {} }] }, true, "songs among them"],
     ];
     for (const [shelf, want, why] of cases)
         assert.strictEqual(C.suggestedFeed(shelf), want, why);
@@ -859,3 +861,42 @@ assert.strictEqual(C.holdsWhole(null), false, "no copy is not whole");
 // a remaster's tracks sort and filter under the year the music came out, as its album does
 assert.strictEqual(C.track({ "id": "t", "year": 2019, "originalYear": 1971 }).year, 1971);
 assert.strictEqual(C.track({ "id": "t", "year": 2019 }).year, 2019);
+
+// lists of several sources: real dates order them, what has none keeps its source's order and takes turns, so no
+// source leads for having or lacking dates
+{
+    const item = (from, name, at, position) => ({ from, name, at, position });
+    const mix = list => C.mixDated(list, i => i.from, i => i.at, i => i.position).map(i => i.name);
+    const nav = [item("nav", "n80", 80, 0), item("nav", "n90", 90, 0), item("nav", "n70", 70, 0)];
+    const undated = [item("yt", "y2", 0, 2), item("yt", "y1", 0, 1), item("yt", "y3", 0, 3)];
+    const cases = [
+        ["dates order across sources", nav.concat([item("srv", "s85", 85, 0)]), ["n90", "s85", "n80", "n70"]],
+        ["the undated take turns", nav.concat(undated), ["n90", "y1", "n80", "y2", "n70", "y3"]],
+        ["whichever source comes first", undated.concat(nav), ["y1", "n90", "y2", "n80", "y3", "n70"]],
+        ["a new one has a date and leads", undated.concat([item("yt", "new", 100, 4)], nav), ["new", "n90", "y1", "n80", "y2", "n70", "y3"]],
+        ["one source keeps its own order", undated, ["y1", "y2", "y3"]],
+    ];
+    for (const [why, list, want] of cases)
+        assert.deepStrictEqual(mix(list), want, why);
+}
+
+// the shelves whose content is all the online service's carry its badge
+{
+    const shelf = (type, options) => ({ type, options: options ?? {} });
+    const online = id => id === "yt";
+    const cases = [
+        [shelf("serviceShelf", { shelf: "mixes", source: "" }), true],
+        [shelf("recommendation", { source: "yt", feed: "f" }), true],
+        [shelf("suggested", { shelf: "newReleases" }), true],
+        [shelf("suggested", { shelf: "discover" }), false],
+        [shelf("suggested", { shelf: "because" }), false],
+        [shelf("library", { source: "yt" }), true],
+        [shelf("library", { source: "nav" }), false],
+        [shelf("playlist", { source: "yt:PL1" }), true],
+        [shelf("playlist", { source: ":own" }), false],
+        [shelf("artist", { source: "yt:UC1" }), true],
+        [shelf("mostPlayed"), false],
+    ];
+    for (const [s, want] of cases)
+        assert.strictEqual(C.onlyFromService(s, online), want, s.type + " " + JSON.stringify(s.options));
+}

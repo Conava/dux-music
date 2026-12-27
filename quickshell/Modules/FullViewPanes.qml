@@ -13,6 +13,8 @@ Item {
     property bool animated: false
     // the owner is still moving: what has faded out stays built until it rests, as taking it apart costs a frame
     property bool moving: false
+    // {lyrics, queue}: the settings preview's stand-ins
+    property var samples: null
 
     enabled: open
     opacity: open ? 1 : 0
@@ -33,7 +35,7 @@ Item {
         sourceComponent: PaneSwap {
             current: root.current
             order: ["lyrics", "queue"]
-            sources: ({
+            sources: root.samples ?? ({
                     "lyrics": lyricsPane,
                     "queue": queuePane
                 })

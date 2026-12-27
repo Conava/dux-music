@@ -13,15 +13,14 @@ import "../Common/Overflow.js" as Overflow
 RowLayout {
     id: root
 
-    // the elements to show with their default options, or instances for their own
+    // the elements to show, or instances where they differ
     property var types: []
-    // [{id, type, hidden, placement, options}]
+    // [{id, type, hidden, placement}]
     property var instances: types.map(type => ({
                 "id": type.toLowerCase(),
                 "type": type,
                 "hidden": false,
-                "placement": placements[type] ?? "auto",
-                "options": {}
+                "placement": placements[type] ?? "auto"
             }))
     // placement by type, for types
     property var placements: ({})
@@ -41,38 +40,30 @@ RowLayout {
     property real playHeight: 0
     // which elements leave first for the menu, least important first
     property var dropOrder: Overflow.dropOrder
-    // a line of its own (NowPlayingLine): a lyric line fills it, and it takes no height with nothing to show
-    property bool line: false
-    // a line the surface has no height for
-    property bool fits: true
     // the full view's panes that show
     property var viewPanes: Router.shownViewPanes
-    readonly property bool lyricsPaneOpen: context === "view" ? viewPanes.indexOf("lyrics") >= 0 : Router.panel === "lyrics"
 
-    readonly property var textTypes: ["title", "artists", "album", "text", "libraryBadge", "playingFrom", "castTarget"]
+    readonly property var textTypes: ["title", "artists", "album", "playingFrom", "castTarget"]
     readonly property var track: PlayerService.current
-    readonly property var shown: instances.filter(i => !i.hidden && (UiConfig.isKnown(i.type) || i.type === "sidePanel"))
+    readonly property var shown: instances.filter(i => !i.hidden)
     // a string, so a resize that moves nothing doesn't rebuild the row
     readonly property string overflowKeys: room < 0 ? "" : Overflow.overflow(shown.map(i => ({
                 "key": i.id,
                 "type": i.type,
                 "placement": i.placement,
                 "stack": textTypes.indexOf(i.type) >= 0,
-                "showing": shows(i.type, i.options),
-                // the lyric line gives way before anything moves
-                "width": i.type === "lyricLine" ? 0 : textTypes.indexOf(i.type) < 0 ? elementWidth(i) : PlayerMetrics.barInfoMinWidth
+                "showing": shows(i.type),
+                "width": textTypes.indexOf(i.type) < 0 ? elementWidth(i) : PlayerMetrics.barInfoMinWidth
             })), room, moreButton.implicitWidth, spacing, keepMoves, dropOrder).join(" ")
     readonly property var inMenu: overflowKeys === "" ? [] : shown.filter(i => overflowKeys.split(" ").indexOf(i.id) >= 0)
-    // one entry per type; spacers and dividers just go
-    readonly property var menuTypes: inMenu.map(i => i.type).filter((t, n, all) => all.indexOf(t) === n && t !== "spacer" && t !== "divider")
+    // one entry per type
+    readonly property var menuTypes: inMenu.map(i => i.type).filter((t, n, all) => all.indexOf(t) === n)
     readonly property var inRow: inMenu.length === 0 ? shown : shown.filter(i => inMenu.indexOf(i) < 0)
-    // a line: takes its whole width for what stretches
-    readonly property bool spreads: line && inRow.some(i => i.type === "seekbar" || i.type === "lyricLine" || i.type === "spacer" && i.options?.size === "fill")
-    // the least this line can be, read from everything in it so it doesn't follow what the room moved
+    // the least this row can be, read from everything in it so it doesn't follow what the room moved
     readonly property real leastWidth: !populated ? 0 : Overflow.least(shown.map(i => ({
                 "type": i.type,
                 "stack": textTypes.indexOf(i.type) >= 0,
-                "showing": shows(i.type, i.options),
+                "showing": shows(i.type),
                 "width": textTypes.indexOf(i.type) >= 0 ? PlayerMetrics.barInfoMinWidth : elementWidth(i)
             })), moreButton.implicitWidth, spacing)
     // the width to set on a row that sizes to its content: within its room as far as its flexible blocks can give
@@ -94,42 +85,19 @@ RowLayout {
         }
         return out;
     }
-    // the bar's track info block: the title's size option, or with adaptive width as much of it as the text needs
-    readonly property var titleOptions: instances.find(i => i.type === "title")?.options ?? {}
-    readonly property real infoMaxWidth: PlayerMetrics.barInfoWidths[titleOptions.width ?? "m"]
-    readonly property real infoTextWidth: Math.max(titleSize.implicitWidth + (titleOptions.favorite ? Theme.buttonHeightXS + Theme.spacingXS : 0), artistSize.implicitWidth)
-    readonly property real infoWidth: titleOptions.adaptive === true ? Math.max(PlayerMetrics.barInfoMinWidth, Math.min(infoMaxWidth, infoTextWidth)) : infoMaxWidth
     // how much narrower the bar's track info blocks get before anything moves into the menu
-    readonly property real shrinkable: textLook === "bar" ? stackCount * (infoWidth - PlayerMetrics.barInfoMinWidth) + lyricShrinkable : 0
+    readonly property real shrinkable: textLook === "bar" ? stackCount * (PlayerMetrics.barInfoWidth - PlayerMetrics.barInfoMinWidth) : 0
     readonly property int stackCount: segments.filter(s => s.stack).length
-    // the lyric lines give way too, each from its width option down to nothing
-    readonly property real lyricShrinkable: inRow.filter(i => i.type === "lyricLine" && shows(i.type, i.options)).reduce((sum, i) => sum + PlayerMetrics.barInfoWidths[i.options?.width ?? "m"], 0)
-    // How far the bar's flexible blocks are cut, from this zone's own width: the lyric lines first, the track info
-    // only once they are gone. Their minimums follow these numbers, never a sibling's size, so the layout settles.
+    // How far they are cut, from this zone's own width: their minimums follow this number, never a sibling's size,
+    // so the layout settles.
     readonly property real cut: textLook === "bar" ? Math.min(shrinkable, Math.max(0, implicitWidth - width)) : 0
-    readonly property real lyricCut: Math.min(cut, lyricShrinkable)
-    readonly property real infoCut: cut - lyricCut
-
-    // the least a lyric line of this preferred width may take right now
-    function lyricMinimum(preferred) {
-        return lyricShrinkable > 0 && textLook === "bar" ? preferred * (1 - lyricCut / lyricShrinkable) : 0;
-    }
-
-    // a lyric line with nothing to add keeps its place, so nothing around it moves
-    function lyricBlank(options) {
-        return track === null || options?.hideInLyrics !== false && lyricsPaneOpen;
-    }
 
     // a cast target only while casting, an album only when the track has one
-    function shows(type, options) {
+    function shows(type) {
         switch (type) {
-        case "text":
-            return UiConfig.templateText(options?.template ?? "", track, true) !== "";
         case "castTarget":
             return PlayerService.casting;
         case "lyrics":
-            return UiConfig.lyricsOn;
-        case "lyricLine":
             return UiConfig.lyricsOn;
         case "playingFrom":
             return track !== null && !PlayerService.ended;
@@ -139,8 +107,6 @@ RowLayout {
             return (track?.artists ?? []).length > 0;
         case "album":
             return (track?.album ?? "") !== "";
-        case "libraryBadge":
-            return (track?.library ?? "") !== "";
         }
         return true;
     }
@@ -149,23 +115,12 @@ RowLayout {
     function elementWidth(inst, buttonSize = size) {
         const button = buttonSize === "m" ? Theme.buttonHeightM : Theme.buttonHeightS;
         switch (inst.type) {
-        case "rating":
-            return Theme.buttonHeightXXS * 5;
         case "cover":
             return PlayerMetrics.barArtSize;
         case "seekbar":
             return PlayerMetrics.barSeekMinWidth;
         case "title":
-        case "lyricLine":
             return PlayerMetrics.barInfoMinWidth;
-        case "spacer":
-            return ({
-                    "s": Theme.spacingS,
-                    "m": Theme.spacingL,
-                    "l": Theme.spacingXL
-                })[inst.options?.size] ?? 0;
-        case "divider":
-            return Theme.dividerWidth + Theme.spacingS * 2;
         }
         if (textTypes.indexOf(inst.type) >= 0)
             return 0;
@@ -180,7 +135,7 @@ RowLayout {
     // With `minimal` the "auto" ones count as in the menu too: the least this row can shrink to.
     function naturalWidth(buttonSize, minimal = false) {
         const menuOnly = i => Overflow.rank(i.type) >= 0 && (i.placement === "overflow" || (minimal && i.placement === "auto"));
-        const inRow = shown.filter(i => shows(i.type, i.options) && !menuOnly(i));
+        const inRow = shown.filter(i => shows(i.type) && !menuOnly(i));
         const more = shown.some(menuOnly);
         return inRow.reduce((sum, i) => sum + elementWidth(i, buttonSize), 0) + Math.max(0, inRow.length - 1) * spacing + (more ? (buttonSize === "m" ? moreProbes.widthM : moreProbes.widthS) + spacing : 0);
     }
@@ -219,10 +174,6 @@ RowLayout {
             entry.active = CatalogService.withMarks(track)?.favorite === true;
             entry.enabled = track !== null && track.pending !== true && PlayerService.whyNot("favorite", track) === "";
             break;
-        case "rating":
-            entry.description = PlayerService.whyNot("rate", track);
-            entry.enabled = track !== null && track.pending !== true && entry.description === "";
-            break;
         case "goToAlbum":
             entry.enabled = (track?.albumId ?? "") !== "";
             break;
@@ -237,22 +188,8 @@ RowLayout {
         return entry;
     }
 
-    // The rating menu opens once the ⋮ menu's popup is gone: the popup outlives `opened` while it fades, and a second
-    // popup made meanwhile is refused by the compositor, so the rating menu would be open but never shown.
-    property bool ratingPending: false
-    readonly property bool menuGone: !moreMenu.opened && moreMenu.t === 0
-    onMenuGoneChanged: Qt.callLater(openRating)
-
-    function openRating() {
-        if (!ratingPending || !menuGone)
-            return;
-        ratingPending = false;
-        ratingMenu.openLike(moreMenu);
-    }
-
     // has something to show; read this rather than visible, which also follows the parents
-    readonly property bool populated: fits && hasContent
-    readonly property bool hasContent: menuTypes.length > 0 || (line ? inRow.some(i => shows(i.type, i.options)) : segments.length > 0)
+    readonly property bool populated: menuTypes.length > 0 || segments.length > 0
 
     spacing: Theme.spacingS
     visible: populated
@@ -303,13 +240,10 @@ RowLayout {
         size: root.size
         textLook: root.textLook
         centered: root.centered
-        // the line over or under the seekbar sits by a title already: an empty lyric stays empty
-        lyricFallback: !root.line
-        lyricBlank: root.lyricBlank(options)
         playWidth: root.playWidth
         playHeight: root.playHeight
         viewPanes: root.viewPanes
-        shown: root.shows(elementId, options)
+        shown: root.shows(elementId)
     }
 
     // track info, one line each; the bar's block shrinks before buttons move into the menu
@@ -318,9 +252,9 @@ RowLayout {
 
         property var items: []
         readonly property bool bar: root.textLook === "bar"
-        readonly property bool shown: items.some(i => root.shows(i.type, i.options))
-        readonly property real preferredWidth: bar ? root.infoWidth : -1
-        readonly property real minimumWidth: bar ? root.infoWidth - root.infoCut / Math.max(1, root.stackCount) : -1
+        readonly property bool shown: items.some(i => root.shows(i.type))
+        readonly property real preferredWidth: bar ? PlayerMetrics.barInfoWidth : -1
+        readonly property real minimumWidth: bar ? PlayerMetrics.barInfoWidth - root.cut / Math.max(1, root.stackCount) : -1
         readonly property real padding: root.opensView ? Theme.spacingS : 0
         // each line's text and the heart after it: a centred line centres its text alone, so the heart hangs off its end
         readonly property var drawn: Array.from(lines.children).filter(c => c.visible).map(c => ({
@@ -333,7 +267,7 @@ RowLayout {
         // the heart's button has its own room around the icon
         readonly property bool heartEnds: drawn.some(d => d.after > 0 && Math.abs((root.centered ? (lines.width + d.text) / 2 : d.text) + d.after - textEnd) < 1)
 
-        implicitWidth: bar ? root.infoWidth : lines.implicitWidth
+        implicitWidth: bar ? PlayerMetrics.barInfoWidth : lines.implicitWidth
         implicitHeight: lines.implicitHeight + padding * 2
 
         StyledButton {
@@ -367,29 +301,9 @@ RowLayout {
                     required property var modelData
                     width: lines.width
                     elementId: modelData.type
-                    options: modelData.options ?? {}
                 }
             }
         }
-    }
-
-    StyledText {
-        id: titleSize
-        visible: false
-        text: root.titleOptions.adaptive === true ? PlayerService.current?.title ?? "" : ""
-        font.pixelSize: Theme.fontSizeMedium
-        font.weight: Theme.fontWeightMedium
-        wrapMode: Text.NoWrap
-        elide: Text.ElideNone
-    }
-
-    StyledText {
-        id: artistSize
-        visible: false
-        text: root.titleOptions.adaptive === true ? PlayerService.current?.artist ?? "" : ""
-        font.pixelSize: Theme.fontSizeSmall
-        wrapMode: Text.NoWrap
-        elide: Text.ElideNone
     }
 
     Repeater {
@@ -408,8 +322,8 @@ RowLayout {
             sourceComponent: modelData.stack ? stackComponent : elementComponent
             Layout.fillWidth: element ? element.fillsWidth : item !== null
             Layout.preferredWidth: element ? element.preferredWidth : stack ? stack.preferredWidth : -1
-            Layout.minimumWidth: element ? (element.elementId === "lyricLine" ? root.lyricMinimum(element.preferredWidth) : element.minimumWidth) : stack ? stack.minimumWidth : -1
-            Layout.maximumWidth: stack && stack.preferredWidth > 0 ? stack.preferredWidth : element?.elementId === "lyricLine" && !root.line ? element.preferredWidth : Number.POSITIVE_INFINITY
+            Layout.minimumWidth: element ? element.minimumWidth : stack ? stack.minimumWidth : -1
+            Layout.maximumWidth: stack && stack.preferredWidth > 0 ? stack.preferredWidth : Number.POSITIVE_INFINITY
             Layout.alignment: Qt.AlignVCenter
 
             Component {
@@ -423,7 +337,6 @@ RowLayout {
                 id: elementComponent
                 Element {
                     elementId: segment.modelData.items[0].type
-                    options: segment.modelData.items[0].options ?? {}
                 }
             }
         }
@@ -451,26 +364,9 @@ RowLayout {
                 case "volume":
                     (volumePanel.get() as VolumePanel).show();
                     return;
-                case "rating":
-                    root.ratingPending = true;
-                    Qt.callLater(root.openRating);
-                    return;
                 }
                 Router.runElement(id, root.context);
             }
-        }
-
-        DMenu {
-            id: ratingMenu
-            readonly property int rating: root.track?.rating ?? 0
-            model: [1, 2, 3, 4, 5].map(n => ({
-                        "id": String(n),
-                        "text": I18n.tr("%1 of %2 stars", "Value of a star rating control").arg(n).arg(5),
-                        "icon": "star",
-                        "iconFilled": n <= rating,
-                        "checked": n === rating
-                    }))
-            onTriggered: id => PlayerService.setRating("track", root.track, Number(id) === rating ? 0 : Number(id))
         }
 
         OnDemand {

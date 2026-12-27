@@ -7,16 +7,12 @@ import qs.Services
 import qs.Widgets
 import "../Services/Transfer.js" as Transfer
 
-// The ⋮ menu, right-click menu and hover buttons of one item or of a set of tracks, as set up for `type` in
-// Settings → Pages → Buttons and menus. TrackMenu and MediaMenu say which actions there are and what they do.
+// The ⋮ menu, right-click menu and hover buttons of one item or of a set of tracks. `type` fixes their actions and
+// groups (Layouts.js); TrackMenu and MediaMenu say which of them apply and what they do.
 Item {
     id: root
 
     property string type: ""
-    // "menu" (the ⋮ button, the Menu key) | "context" (right-click)
-    property string zone: "menu"
-    // a settings preview: the menus open as set up, and choosing an entry only closes them
-    property bool preview: false
     // set at the first open and kept: nothing of the menu or its Save entries is computed or built before
     property bool touched: false
     property bool hasSubject: true
@@ -43,9 +39,14 @@ Item {
         return null;
     }
 
-    // [the configured entries, the entries that follow them after a divider]
-    function sections() {
-        return [entries(zone), []];
+    // entries whose presence or words depend on more than the action: what a library offers, suggestions, a page's own
+    function otherEntries() {
+        return [];
+    }
+
+    // what follows the groups after a divider, under its own heading
+    function appendix() {
+        return [];
     }
 
     // what to ask the daemon about before the menu opens, {items, tracks}; null to open at once
@@ -60,49 +61,26 @@ Item {
     function run(id, anchor) {
     }
 
-    // A zone's entries in order, dividers collapsed. An entry marked inert keeps its place only with keepInert.
-    function entries(zone, keepInert) {
-        const out = [];
-        for (const i of UiConfig.item(type)?.zones[zone] ?? []) {
-            if (i.hidden || !UiConfig.isKnown(i.type))
-                continue;
-            if (i.type === "divider") {
-                if (out.length > 0 && !out[out.length - 1].divider)
-                    out.push({
-                        "divider": true
-                    });
-                continue;
-            }
-            const e = action(i.type);
-            if (e && (keepInert || !e.inert))
-                out.push(e);
-        }
-        while (out.length > 0 && out[out.length - 1].divider)
-            out.pop();
-        return out;
+    // the hover buttons; an entry marked inert keeps its place so the rows stay aligned
+    function hoverList() {
+        return UiConfig.hoverActions(type).map(id => action(id)).filter(e => e !== null);
     }
 
     function menuModel() {
-        const [list, tail] = sections();
-        if (tail.length > 0)
-            return list.concat(list.length > 0 ? [
-                {
-                    "divider": true
-                }
-            ] : []).concat(tail);
-        return list.length > 0 ? list : [
+        const list = UiConfig.menuActions(type).map(id => action(id)).filter(e => e !== null && !e.inert).concat(otherEntries());
+        const grouped = UiConfig.arrangeMenu(type, list);
+        const tail = appendix();
+        return tail.length > 0 ? grouped.concat([
             {
-                "id": "",
-                "text": I18n.tr("No actions. Set them up in Buttons and menus.", "an item menu with every action removed"),
-                "enabled": false
+                "divider": true
             }
-        ];
+        ], tail) : grouped;
     }
 
-    // The entries about suggesting an artist ({library, artistId, artist}, null for none), after the configured ones.
+    // The entries about suggesting an artist ({library, artistId, artist}, null for none).
     // pageOnly: the artist's own page, where only blocking applies.
     function suggestionEntries(artist, pageOnly) {
-        if (!artist || preview)
+        if (!artist)
             return [];
         // of several artists only the first is meant, so it is named
         const named = artist.several === true && artist.artist !== "";
@@ -196,7 +174,6 @@ Item {
         if (_opening)
             return;
         touched = true;
-        zone = x === undefined ? "menu" : "context";
         _opening = true;
         const token = ++_openToken;
         const self = root;
@@ -328,12 +305,9 @@ Item {
                         "text": a.name,
                         "icon": "artist"
                     }))
-            onTriggered: id => {
-                if (!root.preview)
-                    Router.openArtist(root.linkedArtists.find(a => a.id === id) ?? {
-                        "id": id
-                    });
-            }
+            onTriggered: id => Router.openArtist(root.linkedArtists.find(a => a.id === id) ?? {
+                    "id": id
+                })
         }
     }
 

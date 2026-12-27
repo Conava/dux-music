@@ -88,6 +88,12 @@ Column {
                 required property string modelData
 
                 text: UiConfig.shelfSourceLabel(modelData)
+                serviceName: UiConfig.shelfService({
+                    "type": "serviceShelf",
+                    "options": {
+                        "shelf": modelData
+                    }
+                })
                 checked: root.shelvesOn.indexOf(modelData) >= 0
                 onToggled: root.toggleShelf(modelData)
             }

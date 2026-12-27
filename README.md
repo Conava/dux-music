@@ -30,7 +30,7 @@ Dux Music is a music player for Linux in the look and feel of [Dux Shell](https:
 - **Music you keep.** Cache servers and YouTube Music for offline playback, or download any album, playlist or artist as tagged files into your own folders.
 - **Goes on where another device stopped.** With a (Open)Subsonic server that keeps the play queue, Home offers the queue left on another device.
 - **Plays without the window.** A background daemon keeps the music going, under MPRIS, the tray icon or a keybind. A mini player with the cover, lyrics and queue stands in for the window.
-- **Yours to arrange.** Home shelves, page columns, navigation, player layout and palette all change to fit how you listen.
+- **Yours to arrange.** Home shelves, page columns, navigation, player look and palette all change to fit how you listen.
 
 ## Screenshots
 
@@ -64,12 +64,12 @@ Dux Music is a music player for Linux in the look and feel of [Dux Shell](https:
 - **Links both ways.** Paste a YouTube Music link into search, or run `dmusic open <link>`, and copy the link of any song, album, artist or playlist back out.
 - **Shared playlists.** Make your own YouTube Music playlists public or unlisted, and send a link that lets friends add to them.
 - **Download to folder.** Albums, playlists and artists from a server or YouTube Music become tagged Opus, AAC or original files with covers, filed as `Artist/Album/NN Title`.
-- **Synced lyrics.** By word or syllable, in the full view, as large karaoke text or as one line in the player, from lyrics files, the music files themselves or several providers, with the timing matched to the audio and, if wanted, a reading in Latin letters for Korean, Chinese, Cyrillic and Greek.
+- **Synced lyrics.** By word or syllable, in the full view or as large karaoke text, from lyrics files, the music files themselves or several providers, with the timing matched to the audio and, if wanted, a reading in Latin letters for Korean, Chinese, Cyrillic and Greek.
 - **Sound.** Gapless playback, crossfade, loudness normalization, an equalizer with a preset per output and headphone correction, and several outputs at once. Intros and talking in music videos can be skipped, as marked by SponsorBlock.
 - **Discovery.** When the queue ends it goes on with similar tracks. Mixes, Discover, Explore, and moods and genres come from YouTube Music, whose radios play the song rather than its music video.
 - **By folder, too.** Local libraries also browse by their folders, with play and shuffle for everything below one.
 - **Block** a song or an artist and it stops coming up by itself; with Sync favorites on, a blocked song is also disliked on YouTube Music.
-- **Yours to arrange.** Home shelves, page columns, custom pages, the navigation and the player, with text lines from a template, all change to fit how you listen.
+- **Yours to arrange.** Home shelves, page columns, custom pages and the navigation all change to fit how you listen.
 - **Bring playlists along.** Import a Spotify account export or a CSV list, check the uncertain matches, and sort playlists into folders.
 - **Backup.** Settings, libraries, playlists, favorites and history go into one file, by hand or on a schedule, and come back whole or in parts, with undo. Logins stay out.
 - **Connected.** Chromecast, DLNA and Sonos, ListenBrainz and Last.fm scrobbling, hearts to ListenBrainz, Discord Rich Presence, MPRIS, an HTTP or SOCKS5 proxy and a `dmusic` command for every action.

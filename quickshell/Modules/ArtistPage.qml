@@ -483,6 +483,7 @@ Item {
             title: root.shown?.name ?? ""
             waiting: root.waiting
             cover: AlbumArt {
+                objectName: "artistPicture"
                 anchors.fill: parent
                 radius: Theme.fullRadius(width, height)
                 item: root.shown

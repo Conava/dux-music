@@ -1,0 +1,144 @@
+package library
+
+import (
+	"context"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/Conava/dux-music/core/internal/source"
+)
+
+// datelessServer gives no dates, like a service that only keeps its lists in
+// order, and has one playlist of its own and one of somebody else's.
+type datelessServer struct {
+	*catalogServer
+	playlist *[]source.Track
+}
+
+func (datelessServer) Undated() {}
+func (s datelessServer) Playlists(context.Context) ([]source.Playlist, error) {
+	return []source.Playlist{{ID: "own"}, {ID: "theirs", ReadOnly: true}}, nil
+}
+func (s datelessServer) Playlist(_ context.Context, id string) (source.Playlist, error) {
+	if id != "own" {
+		return source.Playlist{ID: id, Tracks: []source.Track{{ID: "their-song", Title: "Theirs"}}}, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return source.Playlist{ID: id, Tracks: slices.Clone(*s.playlist)}, nil
+}
+
+func addedIDs(t *testing.T, s *Store) []string {
+	t.Helper()
+	tracks, err := s.AddedTracks(context.Background(), 10)
+	require.NoError(t, err)
+	ids := []string{}
+	for _, x := range tracks {
+		assert.Positive(t, x.Added)
+		ids = append(ids, x.Library+"/"+x.ID)
+	}
+	return ids
+}
+
+// What is there at the first sync has no date, only its place; what shows up
+// later is dated when first seen.
+func TestASourceWithoutDates(t *testing.T) {
+	ctx := context.Background()
+	server := newCatalogServer(2)
+	playlist := []source.Track{{ID: "old", Title: "Old"}}
+	liked := func(ids ...string) {
+		server.favorite = source.SearchResult{}
+		for _, id := range ids {
+			server.favorite.Tracks = append(server.favorite.Tracks, source.Track{ID: id})
+		}
+		for i := range server.tracks {
+			server.tracks[i].Favorite = slices.Contains(ids, server.tracks[i].ID)
+		}
+	}
+	liked("t0")
+	src := datelessServer{server, &playlist}
+	m, store := catalogManagerOf(t, server, src)
+	_, err := m.Scan(ctx, "srv", nil)
+	require.NoError(t, err)
+	// the next check of the likes
+	require.NoError(t, m.takeFavorites(ctx, "srv", src, CatalogHooks{}, false))
+
+	albums := func() map[string][2]int64 {
+		all, err := store.Albums(ctx, "srv", "")
+		require.NoError(t, err)
+		out := map[string][2]int64{}
+		for _, a := range all {
+			out[a.ID] = [2]int64{min(a.Added, 1), int64(a.AddedPosition)}
+		}
+		return out
+	}
+	hearts := func() map[string][2]int64 {
+		all, err := store.Favorites(ctx, "srv")
+		require.NoError(t, err)
+		out := map[string][2]int64{}
+		for _, x := range all.Tracks {
+			out[x.ID] = [2]int64{min(x.FavoritedAt, 1), int64(x.FavoritePosition)}
+		}
+		return out
+	}
+	assert.Equal(t, map[string][2]int64{"al": {0, 1}}, albums())
+	assert.Equal(t, map[string][2]int64{"t0": {0, 1}}, hearts())
+	assert.Empty(t, addedIDs(t, store))
+
+	server.set(func() {
+		server.stamp = "s2"
+		server.moreAlbums = []source.Album{{ID: "new", Name: "New"}}
+		server.tracks = append(server.tracks, source.Track{ID: "n1", Title: "N", AlbumID: "new", Album: "New"})
+		liked("t1", "t0")
+		playlist = append(playlist, source.Track{ID: "added", Title: "Added"})
+	})
+	before := time.Now().Unix()
+	require.NoError(t, m.takeFavorites(ctx, "srv", src, CatalogHooks{}, false))
+	_, err = m.Sync(ctx, "srv", nil)
+	require.NoError(t, err)
+	assert.Equal(t, map[string][2]int64{"al": {0, 1}, "new": {1, 2}}, albums())
+	assert.Equal(t, map[string][2]int64{"t1": {1, 1}, "t0": {0, 2}}, hearts())
+	assert.Equal(t, []string{"srv/added"}, addedIDs(t, store))
+	got, err := store.AddedTracks(ctx, 10)
+	require.NoError(t, err)
+	assert.GreaterOrEqual(t, got[0].Added, before)
+	assert.Equal(t, "Added", got[0].Title)
+
+	// gone from the playlist, gone from the list
+	server.set(func() { server.stamp, playlist = "s3", playlist[:1] })
+	_, err = m.Sync(ctx, "srv", nil)
+	require.NoError(t, err)
+	assert.Empty(t, addedIDs(t, store))
+}
+
+// A server that gives the date of a heart is taken at its word, and a heart
+// taken off loses its date.
+func TestFavoriteDates(t *testing.T) {
+	ctx := context.Background()
+	s := serverStore(t)
+	put(t, s, 1, nil, nil, []source.Track{{ID: "a", Title: "A", Favorite: true}, {ID: "b", Title: "B"}})
+	listed := source.SearchResult{Tracks: []source.Track{{ID: "a", FavoritedAt: 500}}}
+	require.NoError(t, s.OrderFavorites(ctx, "srv", listed, 900))
+	at := func(id string) int64 {
+		all, err := s.Favorites(ctx, "srv")
+		require.NoError(t, err)
+		for _, x := range all.Tracks {
+			if x.ID == id {
+				return x.FavoritedAt
+			}
+		}
+		return -1
+	}
+	assert.EqualValues(t, 500, at("a"))
+
+	on, off := true, false
+	require.NoError(t, s.SetMark(ctx, "srv", source.ItemTrack, "b", &on, nil))
+	assert.InDelta(t, time.Now().Unix(), at("b"), 5, "a heart set here is dated")
+	require.NoError(t, s.SetMark(ctx, "srv", source.ItemTrack, "a", &off, nil))
+	require.NoError(t, s.SetMark(ctx, "srv", source.ItemTrack, "a", &on, nil))
+	assert.Greater(t, at("a"), int64(900), "taken off and set again, it is new")
+}

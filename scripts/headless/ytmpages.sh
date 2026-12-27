@@ -318,16 +318,18 @@ fact "no catalog read failed" "$(grep -c '\] catalog\.' "$W/out/ui.log")" 0
 
 # 3c. the service shelves' pages: each title on Home opens a page with everything the service offers for the shelf (more
 # than the 12 tiles of a Home row), Discover's rest through the mix's continuation, and Back returns to Home at the
-# offset it was left at. Three tall grids make Home scroll.
+# offset it was left at. Only Mixes for you stands on Home, below two tall grids that make it scroll; the other two
+# pages open by their route.
 near() { awk "BEGIN { d = $1 - $2; exit !(d < 2 && d > -2) }"; }
 offset() { ask offset | tr -d '\n'; }
 offset_is() { near "$(offset)" "$1"; }
 svc() { echo "{\"id\":\"$1\",\"type\":\"serviceShelf\",\"hidden\":false,\"placement\":\"auto\",\"options\":{\"shelf\":\"$1\",\"layout\":\"grid\",\"size\":\"l\"}}"; }
-ui surface home "{\"zones\":{\"shelves\":[$(svc new-from-artists),$(svc mixes),$(svc discover)]}}"
+local_json() { echo "{\"id\":\"$1\",\"type\":\"$1\",\"hidden\":false,\"placement\":\"auto\",\"options\":{\"layout\":\"grid\",\"size\":\"l\"}}"; }
+ui surface home "{\"zones\":{\"shelves\":[$(local_json recentlyAdded),$(local_json favoriteTracks),$(svc mixes)]}}"
 go home
 settle 2
-shelves_filled() { [ "$(ask shelves | awk '$1 == "serviceShelf" && $3 > 0' | wc -l)" = 3 ]; }
-wait_until "the three service shelves" 60 shelves_filled
+shelves_filled() { [ "$(ask shelves | awk '$1 == "serviceShelf" && $3 > 0' | wc -l)" = 1 ]; }
+wait_until "the service shelf" 60 shelves_filled
 read -r wx wy < <(winat)
 pointer m "$((wx + 800))" "$((wy + 500))"
 # see_all TITLE: wheels Home until the shelf's title link shows, notes the offset in $left, then clicks the link
@@ -357,7 +359,12 @@ for entry in "New from followed artists|new-from-artists" "Mixes for you|mixes" 
             cursor=$(jsonq 'd.get("cursor", "")' <<<"$more")
         done
     fi
-    see_all "$title"
+    if [ "$id" = mixes ]; then
+        see_all "$title"
+    else
+        left=$(offset)
+        ui open serviceShelf "$lib/$id"
+    fi
     wait_until "the $title page" 15 ask_is "serviceShelf/$lib/$id" route
     wait_until "everything the service offers for $title" 30 page_ready "$want"
     fact "$title: every item once" "$(propq ServiceShelfPage entries 'len({e["item"]["id"] for e in d[0]}) == len(d[0])')" True
@@ -463,7 +470,7 @@ fact "the page's title" "$(propq PageHeader title '[t for t in d if "YouTube Mus
 settle 2
 curated="['library', 'mixes', 'new-from-artists', 'new-releases', 'trending', 'discover', 'moods']"
 fact "the fixed sections" "$(sections)" "$curated"
-fact "the shelves have their titles" "$(propq ShelfHeader title '[t for t in ["Your library", "Mixed for you", "New from artists you follow", "New releases", "Trending", "Discover mix", "Moods and genres"] if t in d]')" "['Your library', 'Mixed for you', 'New from artists you follow', 'New releases', 'Trending', 'Discover mix', 'Moods and genres']"
+fact "the shelves have their titles" "$(propq ShelfHeader title '[t for t in ["Your library", "Mixed for you", "New from followed artists", "New releases", "Trending", "Discover mix", "Moods and genres"] if t in d]')" "['Your library', 'Mixed for you', 'New from followed artists', 'New releases', 'Trending', 'Discover mix', 'Moods and genres']"
 fact "the library row's buttons" "$(propq LibraryRow tiles '[t["kind"] for t in d[0]]')" "['favorites', 'albums', 'playlists', 'artists']"
 fact "the library row's buttons say their counts" "$(propq LibraryRow tiles 'all(t["count"] > 0 for t in d[0])')" True
 fact "Artists counts the followed artists" "$(propq LibraryRow tiles '[t["count"] for t in d[0] if t["kind"] == "artists"]')" "[$(ytstate 'len(d["subscriptions"])')]"

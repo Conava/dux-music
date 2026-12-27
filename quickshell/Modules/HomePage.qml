@@ -193,13 +193,17 @@ Item {
                     visible: root.editing || shelfLoader.wanted
                     editing: root.editing
                     known: UiConfig.isKnown(modelData.type)
-                    title: UiConfig.shelfTitle(modelData)
+                    readonly property bool picksSong: modelData.type === "suggested" && modelData.options.shelf === "because"
+                    title: UiConfig.shelfTitle(modelData, root.editing)
                     subtitle: {
+                        if (picksSong)
+                            return I18n.tr("Picks another song each time the app opens.", "home edit mode: what the More like shelf does");
                         const source = sourceLabel !== title ? sourceLabel : "";
                         if (!root.hasOptions(modelData))
                             return source;
                         return Phrases.joinAll([source, root.hasLayout(modelData) ? UiConfig.optionLabel(modelData.options.layout) : "", UiConfig.shelfHasSize(modelData) ? UiConfig.optionLabel(modelData.options.size) : ""]);
                     }
+                    badge: UiConfig.shelfService(modelData)
                     hidden: modelData.hidden
                     hasStyle: root.hasOptions(modelData)
                     bodyHeight: shelfLoader.wanted ? shelfLoader.height : 0
@@ -281,6 +285,7 @@ Item {
                             id: genreChips
                             GenreChipsShelf {
                                 title: UiConfig.shelfTitle(shelfLoader.modelData)
+                                editing: root.editing
                             }
                         }
 
@@ -296,7 +301,8 @@ Item {
                             id: shelf
                             Shelf {
                                 shelf: shelfLoader.modelData
-                                title: UiConfig.shelfTitle(shelfLoader.modelData)
+                                title: cell.title
+                                editing: root.editing
                             }
                         }
                     }

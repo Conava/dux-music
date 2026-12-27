@@ -35,10 +35,6 @@ Singleton {
     readonly property real navPictureBarHeight: Theme.spacingL
     readonly property real choiceCardWidth: 104
     readonly property real choicePictureHeight: 60
-    // below this page width a media type's row leaves out the hover buttons
-    readonly property real compactTypeRowWidth: 560
-    // the editor shows its two menus side by side from this width
-    readonly property real twoMenusWidth: 440
     readonly property real fieldWidth: 320
     readonly property real dropdownWidth: fieldWidth / 2
     // M3 linear progress track

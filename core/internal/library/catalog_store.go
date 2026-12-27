@@ -1,6 +1,7 @@
 package library
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -26,6 +27,10 @@ func validID(id string) bool { return id != "" && id == source.Clean(id) }
 func (s *Store) BeginCatalog(libID string, gen, since int64) *Batch {
 	return &Batch{db: s.db, libID: libID, gen: gen, since: since, catalog: true}
 }
+
+// DateNew makes the batch date new albums that come without a date: a sync
+// after the first, where new means added since the one before.
+func (b *Batch) DateNew(at int64) { b.dateNew = at }
 
 // LeaveFavorites makes the batch write the server's ratings and keep the
 // favorites the app has.
@@ -143,13 +148,19 @@ func (b *Batch) putServerAlbum(ctx context.Context, a source.Album, keepMark, li
 	if !validID(a.ID) {
 		return nil
 	}
-	if _, err := b.exec(ctx, `INSERT INTO albums (library_id, id, name, artist, artist_id, year, cover_id, added, play_count, last_played, listed, release_type, original_year)
-		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+	position := 0
+	if listed && b.listing {
+		b.albumAt++
+		position = b.albumAt
+	}
+	if _, err := b.exec(ctx, `INSERT INTO albums (library_id, id, name, artist, artist_id, year, cover_id, added, play_count, last_played, listed, release_type, original_year, position)
+		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, iif(?8 > 0, ?8, ?14), ?9, ?10, ?11, ?12, ?13, ?15)
 		ON CONFLICT (library_id, id) DO UPDATE SET name = excluded.name, artist = excluded.artist, artist_id = excluded.artist_id,
-			year = excluded.year, cover_id = excluded.cover_id, added = excluded.added,
+			year = excluded.year, cover_id = excluded.cover_id, added = iif(?8 > 0, ?8, albums.added),
+			position = iif(?15 > 0, ?15, albums.position),
 			play_count = excluded.play_count, last_played = excluded.last_played, listed = ?11 OR albums.listed,
 			release_type = excluded.release_type, original_year = excluded.original_year`,
-		b.libID, a.ID, a.Name, a.Artist, a.ArtistID, a.Year, a.CoverID, a.Added, a.PlayCount, a.LastPlayed, listed, a.ReleaseType, a.OriginalYear); err != nil {
+		b.libID, a.ID, a.Name, a.Artist, a.ArtistID, a.Year, a.CoverID, a.Added, a.PlayCount, a.LastPlayed, listed, a.ReleaseType, a.OriginalYear, b.dateNew, position); err != nil {
 		return err
 	}
 	if a.DiscTitles != nil {
@@ -207,7 +218,7 @@ func (b *Batch) PutServerTrack(ctx context.Context, t source.Track, keepMark boo
 	if validID(t.AlbumID) {
 		if _, err := b.exec(ctx, `INSERT INTO albums (library_id, id, name, artist, artist_id, year, cover_id, added, listed)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0) ON CONFLICT DO NOTHING`,
-			b.libID, t.AlbumID, t.Album, t.AlbumArtist, t.ArtistID, t.Year, t.CoverID, t.Added); err != nil {
+			b.libID, t.AlbumID, t.Album, t.AlbumArtist, t.ArtistID, t.Year, t.CoverID, cmp.Or(t.Added, b.dateNew)); err != nil {
 			return err
 		}
 	}
@@ -391,6 +402,7 @@ func (s *Store) ClearCatalog(ctx context.Context, libID string, keepHearts bool)
 		"DELETE FROM artists WHERE library_id = ?1",
 		"DELETE FROM item_artists WHERE library_id = ?1",
 		"DELETE FROM marks WHERE library_id = ?1",
+		"DELETE FROM playlist_added WHERE library_id = ?1",
 	}
 	if keepHearts {
 		hearted := func(kind, col string) string {

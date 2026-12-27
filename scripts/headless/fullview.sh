@@ -7,7 +7,7 @@
 # the sheet from the player's toggles, closed by the lit toggle, the dimmed player, the handle, a drag and Escape, its
 # focus, and the queue's wheel and row drag in it; a resize between the forms moves nothing. Then lyrics with nothing to
 # show, a track without an album, right to left, light and Ambient mode, the Customize menu with its cards by mouse and
-# keys, lyrics off and the same choices in Settings > Now playing.
+# keys, lyrics off and Settings > Now playing with its Player and Full view pages.
 failed=0
 SETTLE=1.2
 fact() { echo "$*" >>"$W/out/facts.txt"; }
@@ -846,17 +846,52 @@ size 1440 900
 rpc settings.set '{"lyrics":true}' >/dev/null
 expand false
 
-# 13. Settings: the layout and only its own option
+# 13. Settings: the main page holds what both share; a click on a preview opens that one's page
 setting() { ask shown "$1" | tr -d '\n'; }
-settings_page() { # Settings > Now playing in a window tall enough for all of it
-    ui settings nowplaying
+settings_page() { # [SUBPAGE]: Settings > Now playing in a window tall enough for all of it
+    ui settings "nowplaying${1:+/$1}"
     settle 2
     hyprctl dispatch 'hl.dsp.window.resize({x=1100,y=1300})' >/dev/null
     hyprctl dispatch 'hl.dsp.window.center({})' >/dev/null
     settle 1
 }
+press() { # LABEL: a click on the settings window's row of that name
+    local x y
+    read -r x y < <(ask settingsPoint "$1" 0)
+    wclick "$x" "$y" "Dux Music Settings"
+    settle
+}
+sub() { ask settingsSub | tr -d '\n'; }
 settings_page
-holds "settings: the side panel has no option of its own" "$([ "$(setting "Full view layout")" != 0 ] && [ "$(setting "Lyrics and queue")" = 0 ] && [ "$(setting "Full view controls")" = 0 ] && echo 1)" "layout $(setting "Full view layout"), panels $(setting "Lyrics and queue"), controls $(setting "Full view controls")"
+holds "settings: the main page has the seekbar and no full view or player option" "$([ "$(setting Seekbar)" != 0 ] && [ "$(setting "Full view layout")" = 0 ] && [ "$(setting "Player look")" = 0 ] && echo 1)" "seekbar $(setting Seekbar), layout $(setting "Full view layout"), look $(setting "Player look")"
+shot settings-main
+read -r x y w h _ < <(ask rect playerCard)
+wclick "$((x + w / 2))" "$((y + h / 3))" "Dux Music Settings"
+settle 1.5
+expect "settings: the player's card opens its page" "$(sub)" "Player"
+for row in "Player look" "Album name" "Add to playlist button" "Device button" "Volume control"; do
+    expect "settings: the player page has $row" "$(setting "$row")" 1
+done
+patch '{"playerLook":"floating"}'
+settle
+press "Volume control"
+expect "settings: a floating player greys out the volume control" "$(state showVolume)" True
+expect "settings: it says why" "$([ "$(setting "Choose the Card look first.")" != 0 ] && echo 1)" 1
+shot settings-player-floating
+patch '{"playerLook":"card"}'
+settle 1.5
+press "Volume control"
+expect "settings: with a Card the switch takes the volume control away" "$(state showVolume)" False
+press "Album name"
+expect "settings: and adds the album name" "$(state showAlbum)" True
+shot settings-player-card
+patch '{"playerLook":"floating","showVolume":true,"showAlbum":false}'
+settings_page
+read -r x y w h _ < <(ask rect fullViewCard)
+wclick "$((x + w / 2))" "$((y + h / 3))" "Dux Music Settings"
+settle 2
+expect "settings: the full view's card opens its page" "$(sub)" "Full view"
+holds "settings: the side panel has no option of its own" "$([ "$(setting "Full view layout")" != 0 ] && [ "$(setting "Full view controls")" = 0 ] && echo 1)" "layout $(setting "Full view layout"), controls $(setting "Full view controls")"
 shot settings-side
 patch '{"layout":"bar"}'
 holds "settings: the bottom bar's option shows" "$([ "$(setting "Full view controls")" != 0 ] && echo 1)" "controls $(setting "Full view controls")"
@@ -893,7 +928,7 @@ for at in 25 50 75; do
 done
 settle
 expect "settings: clicks on the preview do nothing" "$(panes)|$(view)|$(ask nowPlayingState | tr -d '\n')" "$was"
-# Tab goes from the player's card on to the options below the previews
+# Tab goes through the page's options and passes the preview by
 patch '{"layout":"side","ambient":false,"seekbar":"slider","seekHandle":"bar","seekWavy":true}'
 ui settingsFocusSearch
 stops=""
@@ -902,7 +937,7 @@ for _ in $(seq 1 45); do
     sleep 0.08
     stops="$stops$(ask settingsFocusName | tr -d '\n')|"
 done
-holds "settings: Tab reaches the player's card and the options after it, nothing of the preview" "$(grep -q "|Player|" <<<"$stops" && ! grep -qE "Pause|Next|Previous|Shuffle|Position|Volume" <<<"$stops" && echo 1)" "$stops"
+holds "settings: Tab reaches the options, nothing of the preview" "$(grep -q "Ambient mode" <<<"$stops" && ! grep -qE "Pause|Next|Previous|Shuffle|Position|Volume" <<<"$stops" && echo 1)" "$stops"
 # the preview's open panels are its own
 Q_before=$(panes)
 ui closeSettings

@@ -100,7 +100,7 @@ Item {
         case "mixes":
             return I18n.tr("Mixed for you", "library page shelf of an online library: personal mixes");
         case "new-from-artists":
-            return I18n.tr("New from artists you follow", "library page shelf of an online library: new releases of followed artists");
+            return I18n.tr("New from followed artists", "home shelf of an online library: new releases of followed artists");
         case "new-releases":
             return I18n.tr("New releases", "library page shelf of an online library: recently released albums");
         case "trending":

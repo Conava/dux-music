@@ -582,16 +582,14 @@ Singleton {
             panel = "";
             return;
         }
-        const views = UiConfig.sideViews;
+        const views = UiConfig.panes;
         const view = Layouts.sidePanelView(views, SettingsData.panelView);
-        if (view === "")
-            return;
         _panelOpening = views.length < 2;
         panel = view;
         _panelOpening = false;
     }
 
-    // Settings → Now playing on a surface's editor ("bar")
+    // Settings → Now playing on one of its sub pages ("bar")
     function customize(surface) {
         openSettings("nowplaying/" + surface);
     }
@@ -616,9 +614,6 @@ Singleton {
             return;
         case "playPause":
             PlayerService.toggle();
-            return;
-        case "expand":
-            openNowPlaying("");
             return;
         case "sidePanel":
             toggleSidePanel();

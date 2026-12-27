@@ -353,7 +353,7 @@ wait_until "the library pinned" 20 has_nav "library:$ytm_id"
 wait_until "the service shelves" 20 has_shelf serviceShelf:mixes
 fact "the library is in the navigation" "$(yes_no has_nav "library:$ytm_id")" yes
 fact "Explore is not" "$(yes_no has_nav page:explore)" no
-fact "the three service shelves are on Home" "$(ask homeShelves | tr ' ' '\n' | grep -c '^serviceShelf:')" 3
+fact "the service shelf is on Home" "$(ask homeShelves | tr ' ' '\n' | grep -c '^serviceShelf:')" 1
 shot ytm-added
 
 # 5. remove it and sign in again, to an account with no saved albums (browse.albums answers null)
@@ -513,7 +513,7 @@ fact "Floating writes it back" "$(prop playerLookRow currentIndex)" 0
 for p in Explore Tracks Albums Artists "Most played" Playlists; do add_entry "$p"; done
 fact "all nine pages are on" "$(on_pages | wc -w)" 9
 shot pages-all
-fact "the service's rows carry its badge" "$(ask countObjects serviceBadge | tr -d '\n')" 2
+fact "Explore, Mixes for you and New from followed artists carry the service's badge" "$(ask countObjects serviceBadge | tr -d '\n')" 3
 remove_row page-tracks
 fact "Tracks leaves the list and the miniature's rail" "$(yes_no shown page-tracks) $(ask previewKeys previewRail | tr ' ' '\n' | grep -c '^page:tracks$')" "no 0"
 for n in serviceShelf-mixes shelf-discover shelf-newReleases shelf-keepListening shelf-because; do

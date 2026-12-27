@@ -15,8 +15,6 @@ Item {
     property int fontWeight: Font.Normal
     property color color: Theme.surfaceVariantText
     property int horizontalAlignment: Text.AlignLeft
-    // a settings preview: the names look live and go nowhere
-    property bool preview: false
     // off for a copy that only repeats the line (a marquee's): the links stay out of the Tab chain
     property bool focusable: true
 
@@ -132,8 +130,6 @@ Item {
                     font.weight: root.fontWeight
                     color: root.color
                     onActivated: {
-                        if (root.preview)
-                            return;
                         Router.openArtist(entry.modelData);
                         root.activated();
                     }

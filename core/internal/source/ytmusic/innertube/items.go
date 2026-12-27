@@ -265,7 +265,10 @@ func PlaylistID(browseID string) string {
 	return browseID
 }
 
-var sizeSuffix = regexp.MustCompile(`^(?:[wsh]\d+)(?:-[a-z0-9]+)*$`)
+var (
+	sizeSuffix    = regexp.MustCompile(`^(?:[wsh]\d+)(?:-[A-Za-z0-9_]+)*$`)
+	googlePicture = regexp.MustCompile(`^https://[^/?#]+\.(?:googleusercontent|ggpht)\.com/[^?#]*=[A-Za-z0-9_-]*$`)
+)
 
 // Thumbnail is the widest thumbnail under a node (a thumbnails array or a
 // renderer holding one) with its "=w544-h544-..." size suffix removed, so a
@@ -288,9 +291,14 @@ func Thumbnail(n Node) string {
 	return Unsized(best)
 }
 
-// Unsized is a picture address without its size suffix.
+// Unsized is a picture address without its size suffix. On Google's picture
+// hosts everything after the last "=" is options, whatever it holds.
 func Unsized(u string) string {
-	if i := strings.LastIndex(u, "="); i > 0 && sizeSuffix.MatchString(u[i+1:]) {
+	i := strings.LastIndex(u, "=")
+	if i <= 0 {
+		return u
+	}
+	if sizeSuffix.MatchString(u[i+1:]) || googlePicture.MatchString(u) {
 		return u[:i]
 	}
 	return u

@@ -114,7 +114,7 @@ settle 1
 look dark
 ui navStyle railLabels
 ui playerLook floating
-ui surface home '{"zones":{"shelves":[{"id":"continue","type":"continue","hidden":false,"placement":"auto","options":{"layout":"carousel","size":"m"}},{"id":"service-new","type":"serviceShelf","hidden":false,"placement":"auto","options":{"source":"","shelf":"new-from-artists","layout":"carousel","size":"m"}},{"id":"service-mixes","type":"serviceShelf","hidden":false,"placement":"auto","options":{"source":"","shelf":"mixes","layout":"carousel","size":"m"}},{"id":"favorites","type":"favoriteTracks","hidden":false,"placement":"auto","options":{"layout":"list","size":"s"}}]}}'
+ui surface home '{"zones":{"shelves":[{"id":"continue","type":"continue","hidden":false,"placement":"auto","options":{"layout":"carousel","size":"m"}},{"id":"service-new","type":"suggested","hidden":false,"placement":"auto","options":{"shelf":"newReleases","layout":"carousel","size":"m"}},{"id":"service-mixes","type":"serviceShelf","hidden":false,"placement":"auto","options":{"source":"","shelf":"mixes","layout":"carousel","size":"m"}},{"id":"favorites","type":"favoriteTracks","hidden":false,"placement":"auto","options":{"layout":"list","size":"s"}}]}}'
 go home
 settle 4 1000
 cap home

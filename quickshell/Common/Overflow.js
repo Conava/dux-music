@@ -3,7 +3,7 @@
 // Which elements of a now-playing row move into the row's ⋮ menu when it runs short of room.
 
 // least important first; a type not listed (track info, the seek line, the cover, play/pause) never moves
-const dropOrder = ["spacer", "divider", "details", "goToArtist", "goToAlbum", "addToPlaylist", "expand", "speed", "sleep", "rating", "favorite", "lyrics", "queue", "device", "volume", "shuffle", "repeat", "previous", "next"];
+const dropOrder = ["details", "goToArtist", "goToAlbum", "addToPlaylist", "speed", "sleep", "lyrics", "queue", "device", "volume", "shuffle", "repeat", "previous", "next"];
 
 function rank(type, order = dropOrder) {
     return order.indexOf(type);
@@ -39,16 +39,10 @@ function overflow(all, room, buttonWidth, spacing, keepMoves, order = dropOrder)
 }
 
 // items: [{type, width, stack, showing}] in row order, stack marking track info, which shares a block with the track
-// info beside it. The least a row can shrink to: what never moves, the lyric lines down to nothing, and the ⋮ button.
+// info beside it. The least a row can shrink to: what never moves and the ⋮ button.
 function least(items, buttonWidth, spacing) {
-    const fixed = counted(items).filter(i => rank(i.type) < 0 && i.type !== "lyricLine");
+    const fixed = counted(items).filter(i => rank(i.type) < 0);
     const blocks = fixed.filter((i, n) => !i.stack || !fixed[n - 1]?.stack);
     const more = items.some(i => rank(i.type) >= 0);
     return blocks.reduce((sum, i) => sum + i.width + spacing, 0) + (more ? buttonWidth + spacing : 0) - (blocks.length > 0 || more ? spacing : 0);
-}
-
-// Of the two lines around the seekbar, whether this one goes first when the height runs short: a line holding only a
-// lyric gives way to one that holds anything else, since a lost button has no ⋮ to reach it by. Else the lower one.
-function yieldsHeight(lyricOnly, otherLyricOnly, lower) {
-    return lyricOnly === otherLyricOnly ? lower : lyricOnly;
 }

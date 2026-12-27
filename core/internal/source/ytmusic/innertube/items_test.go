@@ -157,6 +157,17 @@ func TestSmallReaders(t *testing.T) {
 	assert.Empty(t, Thumbnail(th("javascript:alert(1)", "http://insecure/x")))
 	assert.Empty(t, Thumbnail(Node{}))
 
+	// Google's picture hosts hold the options after the last "=", whatever they are.
+	for in, want := range map[string]string{
+		"https://lh3.googleusercontent.com/abc=w1024-h426-l90-rj-dcIUWWraEI": "https://lh3.googleusercontent.com/abc",
+		"https://yt3.ggpht.com/abc=k-dcIUWWraEI":                             "https://yt3.ggpht.com/abc",
+		"https://127.0.0.1:1/cover/a=w1024-h426-l90-rj-dcIUWWraEI":           "https://127.0.0.1:1/cover/a",
+		"https://i.ytimg.com/vi/x/a.jpg?sqp=abc":                             "https://i.ytimg.com/vi/x/a.jpg?sqp=abc",
+		"https://music.youtube.com/image/mixart?r=abc":                       "https://music.youtube.com/image/mixart?r=abc",
+	} {
+		assert.Equal(t, want, Unsized(in), in)
+	}
+
 	for in, want := range map[string]float64{"3:45": 225, "1:02:03": 3723, "0:05": 5, "2007": 0, "a:b": 0, "": 0, "1:234": 0, "1::2": 0} {
 		assert.Equal(t, want, Duration(in), in)
 	}

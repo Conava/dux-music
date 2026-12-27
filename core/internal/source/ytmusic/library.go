@@ -803,3 +803,7 @@ func bylineYear(subtitle innertube.Node) int {
 	}
 	return 0
 }
+
+// Undated implements source.Undated: YouTube Music dates neither likes nor
+// what was added to a playlist.
+func (s *Source) Undated() {}

@@ -122,6 +122,7 @@ var lanes = map[string]access{
 	"marks.setFavorite":      writes(laneMarks, laneLibs),
 	"marks.setRating":        writes(laneMarks, laneLibs),
 	"marks.favorites":        reads(laneMarks, laneLibs),
+	"marks.added":            reads(laneMarks, laneLibs),
 	"marks.setWriteToFiles":  writes(laneLibs, laneMarks),
 	"marks.writeFiles":       writes(laneMarkFiles, laneLibs, laneMarks),
 	"marks.fileStatus":       reads(laneMarkFiles),

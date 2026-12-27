@@ -967,21 +967,6 @@ cat >>"$W/tree/shell.qml" <<'Q'
             const item = Router.pageScroll?.view.Window.activeFocusItem ?? null;
             return item ? item.Accessible.name || String(item).replace(/[_(].*/, "") : "";
         }
-        function elementOptions(id: string): void {
-            const find = item => {
-                if (!item)
-                    return null;
-                if (item.optionsId !== undefined)
-                    return item;
-                for (const child of item.children) {
-                    const found = find(child);
-                    if (found)
-                        return found;
-                }
-                return null;
-            };
-            find(frameProbe.windowOf("settings")?.contentItem).optionsId = id;
-        }
         // every row that shows: in a group, and rounded by where it sits on screen. One line per fault.
         function cornerFaults(): string {
             const faults = [];
@@ -2270,21 +2255,6 @@ cat >>"$W/tree/shell.qml" <<'Q'
             const p = hit ? hit.mapToItem(null, hit.width / 2, hit.height / 2) : null;
             return p ? Math.round(p.x) + " " + Math.round(p.y) : "";
         }
-        // how many views watch kept and saved state; with the rows' cloud slot taken out of the track rows none should
-        function watchCount(): int {
-            return TransferService._watches.length;
-        }
-        // the row end of a media type as these elements, e.g. setTrailing track favorite,library,duration,more
-        function setTrailing(type: string, csv: string): void {
-            UiConfig.setItem(type, {
-                zones: {
-                    trailing: csv.split(",").map(t => ({
-                                type: t,
-                                options: {}
-                            }))
-                }
-            });
-        }
         function showDetails(title: string): void {
             Router.showDetails("track", PlayerService.query("tracks", {}).find(t => t.title === title));
         }
@@ -2479,13 +2449,6 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 playerLook: look
             });
         }
-        function barTitle(width: string, adaptive: bool): void {
-            const surface = JSON.parse(JSON.stringify(UiConfig.surface("bar")));
-            const title = surface.zones.left.find(i => i.type === "title");
-            title.options.width = width;
-            title.options.adaptive = adaptive;
-            UiConfig.setSurface("bar", surface);
-        }
         function artColorMode(mode: string): void {
             SettingsData.artColorMode = mode;
         }
@@ -2531,26 +2494,11 @@ cat >>"$W/tree/shell.qml" <<'Q'
         function surface(id: string, json: string): void {
             UiConfig.setSurface(id, JSON.parse(json));
         }
-        // the element types of one zone of a surface in order: ask zoneOrder bar left
-        function zoneOrder(surface: string, zone: string): string {
-            return UiConfig.surface(surface).zones[zone].map(i => i.type).join(" ");
-        }
-        function addElement(surface: string, zone: string, json: string): void {
-            const zones = JSON.parse(JSON.stringify(UiConfig.surface(surface).zones));
-            zones[zone].push(Object.assign({
-                hidden: false,
-                placement: "auto",
-                options: {}
-            }, JSON.parse(json)));
-            UiConfig.setSurface(surface, {
-                zones: zones
-            });
-        }
         function nowPlayingPatch(json: string): void {
             UiConfig.setNowPlaying(JSON.parse(json));
         }
         // the effective Now playing settings as JSON: {playerLook, layout, ambient, controls, seekbar,
-        // seekHandle, seekWavy}
+        // seekHandle, seekWavy, showAlbum, showAddToPlaylist, showDevice, showVolume}
         function nowPlayingState(): string {
             return JSON.stringify(UiConfig.nowPlaying);
         }

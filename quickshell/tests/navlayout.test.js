@@ -5,7 +5,7 @@ const assert = require("assert");
 
 const read = file => fs.readFileSync(path.join(__dirname, "../Common", file), "utf8").replace(".pragma library", "");
 const N = new Function(read("NavLayout.js") + "; return { format, upgrade, navState, navLabelMode, foldIntoLibrary };")();
-const Layouts = new Function(read("Layouts.js") + "; return { effective, defaultSurface, parseImport, sanitize, setNowPlaying, setSurface, setList, resetAll, pageOptions, version, looksFormat, maxZone, maxOverrides, playerLooks, groups, dict, kinds, isObject, copy, inst, cleanZone, cleanSurface, cleanListOptions, builtinOptions, diff };")();
+const Layouts = new Function(read("Layouts.js") + "; return { effective, defaultSurface, parseImport, sanitize, setNowPlaying, setSurface, setList, resetAll, pageOptions, version, looksFormat, maxZone, maxOverrides, playerLooks, dict, kinds, isObject, copy, inst, cleanZone, cleanSurface, cleanListOptions, builtinOptions, diff };")();
 const M = new Function("Layouts", read("LayoutMigrations.js").replace(/^\.import .*$/m, "") + "; return { migrate, needsMigration, extraTop };")(Layouts);
 const L = Object.assign({}, Layouts, M);
 

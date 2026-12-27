@@ -2,7 +2,7 @@
 # The Statistics page against real and seeded plays: one real counted play, then copies of its row on earlier days.
 # The page's totals match history.stats per range, the 30 days range takes in the older seeds and stops before the one
 # 40 days back, the bars row holds a bar per day, the first top artist opens its page, and deleting the listening data from its button (with the confirmation) shows
-# the empty state. Shots (dark, light, compact) go to out/.
+# the empty state; Home's shelf then stays with outlines. Shots (dark, light, compact) go to out/.
 failed=0
 fact() { echo "$*" >>"$W/out/facts.txt"; }
 fail() {
@@ -165,7 +165,7 @@ case "$(ask route)" in artist/*) fact "ok   a top artist opens its page: $(ask r
 # Home's Statistics shelf with the four plays of one artist, the page standing on 30 days: a bar per day of the week
 # and the one artist
 shelf_week() { [ "$(ask objectText statsShelfPlays)" = "$(plays 7)" ]; }
-shelf_gone() { [ -z "$(ask rect statsShelfPlays)" ]; }
+shelf_empty() { [ -z "$(ask rect statsShelfPlays)" ] && [ -n "$(ask rect statsShelfEmpty)" ]; }
 expect "the page stands on 30 days" "$(ask prefValue statsDays | tr -d '\n')" 30
 ui surface home '{"zones":{"shelves":[{"id":"statistics","type":"statistics","hidden":false,"placement":"auto","options":{}}]}}'
 go home
@@ -174,6 +174,8 @@ settle 1
 expect "the shelf shows the week's plays" "$(ask objectText statsShelfPlays)" "$(plays 7)"
 expect "the shelf draws a bar per day of the week" "$(ask countObjects statsBar)" 7
 expect "the shelf lists the one artist" "$(ask countObjects statsArtist)" 1
+# the days with a play carry their count: today and 1, 3 and 5 days back
+expect "the shelf counts the days with plays" "$(ask countObjects statsBarCount)" 4
 shot stats-shelf-few
 look light
 settle 1
@@ -266,7 +268,7 @@ expect "after clearing: history.stats is empty" "$(plays 30)" 0
 shot stats-empty
 go home
 settle 1
-expect "after clearing: Home's shelf is gone" "$(shelf_gone && echo gone)" gone
+expect "after clearing: Home's shelf shows outlines" "$(shelf_empty && echo empty)" empty
 shot stats-shelf-none
 
 ui pref statsDays 7

@@ -132,8 +132,6 @@ Singleton {
             return I18n.tr("Disc number", "template field");
         case "playcount":
             return lineLabel("playCount");
-        case "playingfrom":
-            return elementLabel("playingFrom");
         }
         return field;
     }
@@ -272,7 +270,7 @@ Singleton {
         case "keepListening":
             return I18n.tr("Keep listening", "home shelf: albums and playlists that were started and not finished");
         case "because":
-            return I18n.tr("More like recent plays", "home shelf, before it names what it is similar to");
+            return I18n.tr("More like a recent favorite", "home shelf, before it names what it is similar to");
         case "forgotten":
             return I18n.tr("Forgotten favorites", "home shelf: favorites not played for a long time");
         case "timeOfDay":
@@ -378,49 +376,15 @@ Singleton {
         return "speaker";
     }
 
-    function zoneText(zone) {
-        switch (zone) {
-        case "across":
-            return I18n.tr("Across the top", "now playing zone: a line the bar's full width above its row");
-        case "left":
-            return I18n.tr("Left", "now playing zone");
-        case "right":
-            return I18n.tr("Right", "now playing zone");
-        case "controls":
-            return I18n.tr("Transport row", "now playing zone");
-        case "seekAbove":
-            return I18n.tr("Above the seekbar", "now playing zone");
-        case "seekBelow":
-            return I18n.tr("Below the seekbar", "now playing zone");
-        case "seek":
-            return I18n.tr("Seekbar row", "now playing zone");
-        case "shelves":
-            return I18n.tr("Shelves", "home zone");
-        case "trailing":
-            return I18n.tr("End of row", "row actions zone");
-        case "hover":
-            return I18n.tr("On hover", "row actions zone");
-        case "menu":
-            return I18n.tr("⋮ menu", "row actions zone");
-        case "context":
-            return I18n.tr("Right-click menu", "row actions zone");
-        }
-        return zone;
-    }
-
-    // an element option's value: sizes, shelf layouts and columns
+    // an option's value: sizes, shelf layouts and columns
     function optionLabel(value) {
         switch (value) {
-        case "xl":
-            return I18n.tr("Largest", "size option");
         case "s":
             return I18n.tr("Small", "size option");
         case "m":
             return I18n.tr("Medium", "size option");
         case "l":
             return I18n.tr("Large", "size option");
-        case "fill":
-            return I18n.tr("Fill", "spacer size option");
         case "carousel":
             return I18n.tr("Carousel", "home shelf layout option");
         case "lead":
@@ -441,46 +405,20 @@ Singleton {
 
     function elementLabel(type) {
         switch (type) {
-        case "cover":
-            return I18n.tr("Cover", "now playing element");
-        case "title":
-            return I18n.tr("Title", "track list column");
         case "artists":
             return I18n.tr("Artists", "navigation destination");
-        case "album":
-            return I18n.tr("Album", "an album: page label, list column, ReplayGain mode");
-        case "text":
-            return I18n.tr("Text", "now playing element: a line built from track fields");
-        case "lyricLine":
-            return I18n.tr("Lyric line", "now playing bar element: the sung line of the lyrics");
-        case "libraryBadge":
-            return I18n.tr("Library badge", "now playing element");
         case "playingFrom":
             return I18n.tr("Playing from", "now playing: label before where the queue came from");
-        case "castTarget":
-            return I18n.tr("Playing on", "now playing element: the cast device while casting");
-        case "expand":
-            return I18n.tr("Open now playing", "now playing bar button");
         case "favorite":
             return I18n.tr("Favorite", "view info line");
-        case "rating":
-            return I18n.tr("Rating", "view info line");
         case "shuffle":
             return I18n.tr("Shuffle", "button or mode that plays in random order");
         case "previous":
             return I18n.tr("Previous", "transport button");
-        case "playPause":
-            return I18n.tr("Play/pause", "now playing element");
         case "next":
             return I18n.tr("Next", "transport button");
         case "repeat":
             return I18n.tr("Repeat", "now playing element");
-        case "elapsed":
-            return I18n.tr("Elapsed time", "now playing element");
-        case "seekbar":
-            return I18n.tr("Seekbar", "bar setting");
-        case "duration":
-            return I18n.tr("Length", "now playing element: how long the track is");
         case "volume":
             return I18n.tr("Volume", "audio volume: settings section, slider");
         case "queue":
@@ -501,56 +439,26 @@ Singleton {
             return I18n.tr("Go to artist", "track menu action");
         case "details":
             return I18n.tr("Details", "menu action that shows everything known about a track or album");
-        case "spacer":
-            return I18n.tr("Spacer", "layout element: empty space");
-        case "divider":
-            return I18n.tr("Divider", "layout element: a separating line");
         }
         return type;
     }
 
     function elementIcon(type) {
         switch (type) {
-        case "cover":
-            return "image";
-        case "title":
-            return "title";
         case "artists":
             return "person";
-        case "album":
-            return "album";
-        case "text":
-            return "text_fields";
-        case "lyricLine":
-            return "lyrics";
-        case "libraryBadge":
-            return "library_music";
         case "playingFrom":
             return "queue_music";
-        case "castTarget":
-            return "cast";
-        case "expand":
-            return "open_in_full";
         case "favorite":
             return "favorite";
-        case "rating":
-            return "star";
         case "shuffle":
             return "shuffle";
         case "previous":
             return "skip_previous";
-        case "playPause":
-            return "play_pause";
         case "next":
             return "skip_next";
         case "repeat":
             return "repeat";
-        case "elapsed":
-            return "timer";
-        case "seekbar":
-            return "linear_scale";
-        case "duration":
-            return "schedule";
         case "volume":
             return "volume_up";
         case "queue":
@@ -571,16 +479,12 @@ Singleton {
             return "artist";
         case "details":
             return "info";
-        case "spacer":
-            return "space_bar";
-        case "divider":
-            return "horizontal_rule";
         }
         return "circle";
     }
 
-    // type: the media type, for the actions whose words differ by type
-    function actionLabel(type, id) {
+    // the menu actions of rows and tiles
+    function actionLabel(id) {
         switch (id) {
         case "play":
             return I18n.tr("Play", "button that starts playback");
@@ -598,8 +502,6 @@ Singleton {
             return I18n.tr("Add to playlist…", "track menu action");
         case "favorite":
             return I18n.tr("Favorite", "view info line");
-        case "rating":
-            return I18n.tr("Rating", "view info line");
         case "goToAlbum":
             return I18n.tr("Go to album", "track menu action");
         case "goToArtist":
@@ -612,7 +514,6 @@ Singleton {
             return I18n.tr("Show in folder", "track menu action that selects the file in the file manager");
         case "removeFromPlaylist":
             return I18n.tr("Remove from playlist", "playlist track action");
-        case "remove":
         case "removeFromQueue":
             return I18n.tr("Remove from queue", "queue row action");
         case "keepOffline":
@@ -632,24 +533,11 @@ Singleton {
             return I18n.tr("Pin to navigation", "pin button");
         case "delete":
             return I18n.tr("Delete", "confirm button that deletes an item");
-        case "library":
-            return I18n.tr("Library", "track list column");
-        case "cloud":
-            return I18n.tr("Server status", "row element: the cloud icon of a track from a server");
-        case "duration":
-            return I18n.tr("Length", "track list column and sort key: how long a track is");
-        case "addedByYou":
-            return I18n.tr("Added to the queue", "row element: the mark on queue rows for tracks added by you or automatically");
-        case "more":
-            return I18n.tr("More", "track row menu button");
-        case "spacer":
-        case "divider":
-            return elementLabel(id);
         }
         return id;
     }
 
-    function actionIcon(type, id) {
+    function actionIcon(id) {
         switch (id) {
         case "play":
             return "play_arrow";
@@ -664,14 +552,12 @@ Singleton {
             return "low_priority";
         case "favorite":
             return "favorite";
-        case "rating":
         case "rate":
             return "star";
         case "showInFolder":
             return "folder_open";
         case "removeFromPlaylist":
         case "removeFromQueue":
-        case "remove":
             return "remove_circle_outline";
         case "keepOffline":
         case "keepTrack":
@@ -690,16 +576,6 @@ Singleton {
             return "push_pin";
         case "delete":
             return "delete";
-        case "library":
-            return "library_music";
-        case "cloud":
-            return "cloud";
-        case "duration":
-            return "schedule";
-        case "addedByYou":
-            return "playlist_add";
-        case "more":
-            return "more_vert";
         }
         return elementIcon(id);
     }

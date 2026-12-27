@@ -9,12 +9,12 @@ import qs.Widgets
 import "../Common/Format.js" as Format
 import "../Services/Transfer.js" as Transfer
 
-// The hover buttons and the end of a row, as set up for its type (track, album, …, queue rows, and TrackList's
+// The hover buttons and the end of a row of its type (track, album, …, queue rows, and TrackList's
 // header). Each slot's width depends only on its type and item, so a list's columns line up.
 Row {
     id: end
 
-    // a TrackMenu or MediaMenu: its type, hoverEntries, open() and run(); its preview makes the row's buttons inert
+    // a TrackMenu or MediaMenu: its type, hoverEntries, open() and run()
     required property var actions
     property var item: null
     property bool hovering: false
@@ -45,9 +45,11 @@ Row {
     property var dropped: []
     // a shelf row fades its count while the buttons show
     readonly property Item focusItem: Window.window?.activeFocusItem ?? null
-    // keyboard focus is on one of the hover buttons (or the stand-in that hands it over)
+    // keyboard focus is on one of the hover buttons (or the stand-in that hands it over).
+    // A clicked button keeps the focus and doesn't count.
     readonly property bool focusInside: {
-        for (let i = focusItem; i; i = i.parent) {
+        const button = focusItem as DActionButton;
+        for (let i = !button || button.visualFocus ? focusItem : null; i; i = i.parent) {
             if (i === hoverHost)
                 return true;
         }
@@ -55,18 +57,17 @@ Row {
     }
     readonly property bool overlayShown: hovering || focusInside
 
-    readonly property var menuTypes: (UiConfig.item(actions.type)?.zones.menu ?? []).filter(i => !i.hidden).map(i => i.type)
-    readonly property var hoverEntries: narrow ? actions.hoverEntries.filter(e => menuTypes.indexOf(e.id) < 0) : actions.hoverEntries
+    // a narrow row's hover buttons and heart are left to the menu, which has them
+    readonly property var hoverEntries: narrow ? [] : actions.hoverEntries
     readonly property bool header: timeHeader !== null
     readonly property bool pointerInside: endHover.hovered
-    readonly property var slots: marksOutside((UiConfig.item(actions.type)?.zones.trailing ?? []).filter(i => !i.hidden && UiConfig.isKnown(i.type) && dropped.indexOf(i.type) < 0 && !(narrow && (infoSlots.indexOf(i.type) >= 0 || (i.type === "favorite" || i.type === "addToPlaylist") && menuTypes.indexOf(i.type) >= 0))))
-    readonly property bool showsMarks: slots.some(i => i.type === "cloud")
+    readonly property var slots: UiConfig.rowSlots(actions.type).filter(t => dropped.indexOf(t) < 0 && !(narrow && (infoSlots.indexOf(t) >= 0 || t === "favorite")))
+    readonly property bool showsMarks: slots.indexOf("cloud") >= 0
     // whether a remote track is kept on this device, or the cloud while its server is down
     readonly property var mark: remote && !header && showsMarks && !serverDown ? Transfer.trackMark(TransferService.keepTrack(item)) : null
     readonly property bool marked: mark !== null || showsMarks && serverDown && !header
     readonly property real markWidth: Theme.iconSizeSmall + Theme.spacingS
-    readonly property var infoSlots: ["rating", "library", "cloud", "duration", "addedByYou"]
-    readonly property string favoriteKind: actions.type === "queue" ? "track" : actions.type
+    readonly property var infoSlots: ["library", "cloud", "duration", "addedByYou"]
     readonly property bool remote: PlayerService.isRemote(item?.library ?? "")
     readonly property bool serverDown: remote && PlayerService.library(item?.library ?? "")?.available === false
     // with one library the badge has nothing to tell
@@ -74,18 +75,11 @@ Row {
     readonly property string autoIcon: "auto_awesome"
     readonly property color originColor: Theme.success
     // the heart shows at rest only when set; it is built with the hover buttons otherwise
-    readonly property bool favoriteSet: (favoriteKind === "track" ? CatalogService.withMarks(item) : favoriteKind === "artist" ? CatalogService.withArtistMarks(item) : CatalogService.withAlbumMarks(item))?.favorite === true
+    readonly property bool favoriteSet: CatalogService.withMarks(item)?.favorite === true
     property Item moreButton: null
     // the hover buttons are built the first time the row is hovered or Tab reaches their place; until then a stand-in
     // per button keeps its width and Tab stop
     property bool built: false
-
-    // a mark set to follow the library badge stands on its other side: not every row has one, and the badge and the time
-    // stay in line from row to row
-    function marksOutside(list) {
-        const at = list.findIndex((slot, i) => slot.type === "cloud" && list[i - 1]?.type === "library");
-        return at < 0 ? list : list.slice(0, at - 1).concat([list[at], list[at - 1]], list.slice(at + 1));
-    }
 
     onHoveringChanged: if (hovering)
         built = true
@@ -93,10 +87,6 @@ Row {
 
     HoverHandler {
         id: endHover
-    }
-
-    CacheWatch {
-        active: end.overlayShown && end.hoverEntries.some(e => e.id === "keepOffline")
     }
 
     Item {
@@ -162,11 +152,9 @@ Row {
                     Accessible.description: modelData.description ?? ""
                     // over the count and out of sight, a tap or click must not reach it
                     enabled: !end.header && !modelData.inert && (!end.overlayHover || end.overlayShown)
-                    opacity: !enabled || !end.hovering && !visualFocus ? 0 : modelData.enabled === false ? Theme.disabledOpacity : 1
+                    opacity: !enabled || !end.overlayShown ? 0 : modelData.enabled === false ? Theme.disabledOpacity : 1
                     // blocked: still clickable, so the reason shows
                     onClicked: {
-                        if (end.actions.preview)
-                            return;
                         if (modelData.enabled === false)
                             PlayerService.notice(modelData.description);
                         else
@@ -211,16 +199,14 @@ Row {
         // item's text bindings, with end already null
         Loader {
             id: slot
-            required property var modelData
+            required property string modelData
             anchors.verticalCenter: parent?.verticalCenter
-            enabled: !end.header || modelData.type === "duration"
-            opacity: end.header && modelData.type !== "duration" ? 0 : 1
+            enabled: !end.header || modelData === "duration"
+            opacity: end.header && modelData !== "duration" ? 0 : 1
             sourceComponent: {
-                switch (modelData.type) {
+                switch (modelData) {
                 case "favorite":
                     return end.built || end.favoriteSet ? favoriteSlot : favoriteStandIn;
-                case "rating":
-                    return ratingSlot;
                 case "library":
                     return librarySlot;
                 case "cloud":
@@ -228,8 +214,6 @@ Row {
                     return end.remote && !end.header ? cloudSlot : null;
                 case "duration":
                     return end.header ? end.timeHeader : durationSlot;
-                case "addToPlaylist":
-                    return addToPlaylistSlot;
                 case "play":
                     return playSlot;
                 case "addedByYou":
@@ -238,8 +222,6 @@ Row {
                     return removeSlot;
                 case "more":
                     return moreSlot;
-                case "spacer":
-                    return spacerSlot;
                 }
                 return null;
             }
@@ -261,15 +243,6 @@ Row {
                 }
             }
 
-            // "Fill" is the large size here; a row's end has no free space to fill
-            Component {
-                id: spacerSlot
-
-                Item {
-                    width: slot.modelData.options.size === "s" ? Theme.spacingS : slot.modelData.options.size === "m" ? Theme.spacingL : Theme.spacingXL
-                    height: 1
-                }
-            }
         }
     }
 
@@ -279,22 +252,10 @@ Row {
 
         // shown when set, otherwise on hover; where the library has no favorites it keeps its place only
         FavoriteButton {
-            kind: end.favoriteKind
+            kind: "track"
             item: end.item
-            preview: end.actions.preview
             enabled: blocker === ""
             opacity: enabled && (favorite || end.hovering || visualFocus) ? 1 : 0
-        }
-    }
-
-    Component {
-        id: ratingSlot
-
-        RatingStars {
-            kind: end.favoriteKind
-            item: end.item
-            preview: end.actions.preview
-            keepsSpace: true
         }
     }
 
@@ -372,17 +333,6 @@ Row {
     }
 
     Component {
-        id: addToPlaylistSlot
-
-        DActionButton {
-            iconName: UiConfig.actionIcon(end?.actions.type, "addToPlaylist")
-            tooltipText: UiConfig.actionLabel(end?.actions.type, "addToPlaylist")
-            Accessible.name: tooltipText
-            onClicked: end.actions.run("addToPlaylist", this)
-        }
-    }
-
-    Component {
         id: playSlot
 
         DIconButton {
@@ -426,7 +376,7 @@ Row {
 
         DActionButton {
             iconName: "close"
-            tooltipText: UiConfig.actionLabel(end?.actions.type, "removeFromQueue")
+            tooltipText: UiConfig.actionLabel("removeFromQueue")
             Accessible.name: tooltipText
             onClicked: end.actions.run("removeFromQueue", this)
         }

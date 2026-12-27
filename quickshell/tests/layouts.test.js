@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const read = file => fs.readFileSync(path.join(__dirname, "../Common", file), "utf8").replace(".pragma library", "").replace(/^\.import .*$/m, "");
-const Layouts = new Function(read("Layouts.js") + "; return { typesFor, viewPanes, toggleViewPane, effective, problems, setSurface, setItem, setPageOptions, setKindDefault, pageOptions, savedViewOptions, kindDefault, parseImport, cleanSurface, resetAll, accepts, keepUnchanged, setNowPlaying, floatingUse, floatingParts, sidePanelView, sideViews, columnSort, sortKeys, columnSize, withColumnSizes, sizeName, sizeValue, setOptionsAt, withServiceShelves, setupHomeShelves, shelfLayouts, defaultShelfLook, optionSchema, version, looksFormat, maxZone, maxOverrides, playerLooks, groups, dict, kinds, isObject, copy, inst, defaultSurface, cleanZone, cleanListOptions, builtinOptions, diff, libraryTabs, withTab, sanitize };")();
+const Layouts = new Function(read("Layouts.js") + "; return { viewPanes, toggleViewPane, effective, isKnownType, setSurface, setPageOptions, setKindDefault, pageOptions, savedViewOptions, kindDefault, parseImport, cleanSurface, resetAll, keepUnchanged, setNowPlaying, sidePanelView, columnSort, sortKeys, columnSize, withColumnSizes, sizeName, sizeValue, setOptionsAt, withServiceShelves, setupHomeShelves, shelfLayouts, defaultShelfLook, optionSchema, version, looksFormat, maxZone, maxOverrides, playerLooks, dict, kinds, isObject, copy, inst, defaultSurface, cleanZone, cleanListOptions, builtinOptions, diff, libraryTabs, withTab, sanitize };")();
 const M = new Function("Layouts", read("LayoutMigrations.js") + "; return { migrate, needsMigration, migrateLooks, extraTop, artColorMode };")(Layouts);
 const L = Object.assign({}, Layouts, M);
 const edited = require("./old-settings.js");
@@ -15,27 +15,31 @@ const zoneTypes = (eff, id, zone) => types(eff.surfaces[id].zones[zone]);
 // Cleaning: the file is never trusted
 {
     const many = Array.from({
-        "length": 50
+        "length": 80
     }, () => ({
-            "type": "spacer"
+            "type": "search"
         }));
-    const cleaned = L.cleanSurface("bar", {
+    assert.strictEqual(L.cleanSurface("home", {
         "zones": {
-            "left": many,
-            "controls": [{
+            "shelves": many
+        }
+    }).zones.shelves.length, 64, "zones are capped");
+    const cleaned = L.cleanSurface("home", {
+        "zones": {
+            "shelves": [{
                     "id": "Bad Id",
-                    "type": "playPause",
+                    "type": "search",
                     "placement": "sideways",
                     "hidden": "yes"
                 }, {
                     "id": "x",
-                    "type": "next"
+                    "type": "continue"
                 }, {
                     "id": "x",
-                    "type": "previous"
+                    "type": "playlists"
                 }, {
                     "type": "evil\u0000"
-                }, "playPause", null, {
+                }, "search", null, {
                     "type": "fromTheFuture",
                     "options": {
                         "speed": 3,
@@ -44,62 +48,25 @@ const zoneTypes = (eff, id, zone) => types(eff.surfaces[id].zones[zone]);
                         },
                         "bad key": 1
                     }
-                }],
-            "seek": {
-                "length": 1
-            },
-            "right": [{
-                    "type": "spacer",
-                    "options": {
-                        "size": "huge"
-                    }
                 }]
         }
-    });
-    assert.strictEqual(cleaned.zones.left.length, 32, "zones are capped");
-    assert.deepStrictEqual(cleaned.zones.controls.map(i => i.type), ["playPause", "next", "previous", "fromTheFuture"]);
-    assert.deepStrictEqual(cleaned.zones.controls.map(i => i.id), ["playpause", "x", "previous", "fromthefuture"]);
-    assert.deepStrictEqual(cleaned.zones.controls[0].placement, "auto");
-    assert.strictEqual(cleaned.zones.controls[0].hidden, false);
-    assert.deepStrictEqual(cleaned.zones.controls[3].options, {
-        "speed": 3
-    }, "unknown types and plain unknown options are kept");
-    assert.deepStrictEqual(cleaned.zones.seek.map(i => i.type), ["elapsed", "seekbar", "duration"], "a non-list zone is the default");
-    assert.deepStrictEqual(cleaned.zones.right[0].options, {
-        "size": "m"
-    });
-    const ids = Object.keys(cleaned.zones).reduce((all, z) => all.concat(cleaned.zones[z].map(i => i.id)), []);
-    assert.strictEqual(new Set(ids).size, ids.length, "ids are unique within a surface");
-
-    const item = L.effective({
-        "items": {
-            "track": {
+    }).zones.shelves;
+    assert.deepStrictEqual(cleaned.map(i => i.type), ["search", "continue", "playlists", "fromTheFuture"]);
+    assert.deepStrictEqual(cleaned.map(i => i.id), ["search", "x", "playlists", "fromthefuture"]);
+    assert.deepStrictEqual([cleaned[0].placement, cleaned[0].hidden], ["auto", false]);
+    assert.deepStrictEqual([cleaned[3].options.speed, "nested" in cleaned[3].options, "bad key" in cleaned[3].options], [3, false, false], "unknown types and plain unknown options are kept");
+    assert.deepStrictEqual(zoneTypes({
+        "surfaces": {
+            "home": L.cleanSurface("home", {
                 "zones": {
-                    "menu": [{
-                            "type": "playNext"
-                        }, {
-                            "type": "playNext"
-                        }, {
-                            "type": "divider"
-                        }, {
-                            "type": "divider"
-                        }],
-                    "trailing": [{
-                            "type": "spacer"
-                        }, {
-                            "type": "spacer"
-                        }, {
-                            "type": "more"
-                        }, {
-                            "type": "more"
-                        }]
+                    "shelves": {
+                        "length": 1
+                    }
                 }
-            }
+            })
         }
-    }).items.track;
-    assert.deepStrictEqual(types(item.zones.menu), ["playNext", "divider", "divider"]);
-    assert.deepStrictEqual(types(item.zones.trailing), ["spacer", "spacer", "more"]);
-    assert.deepStrictEqual(types(item.zones.context), types(item.zones.menu), "the right-click menu follows the ⋮ menu");
+    }, "home", "shelves"), zoneTypes(L.effective({}), "home", "shelves"), "a non-list zone is the default");
+    assert.strictEqual(L.cleanSurface("bar", {}), null, "the player is no stored surface");
 
     const lists = L.effective({
         "lists": {
@@ -158,247 +125,6 @@ const zoneTypes = (eff, id, zone) => types(eff.surfaces[id].zones[zone]);
     assert.ok(sections.some(s => !s.hidden), "one section stays visible");
 }
 
-// Problems: essentials warn
-const problemCases = [
-    ["defaults have none", "bar", {}, []],
-    ["no play/pause", "bar", {
-            "surfaces": {
-                "bar": {
-                    "zones": {
-                        "controls": [{
-                                "type": "next"
-                            }]
-                    }
-                }
-            }
-        }, ["noPlayPause"]],
-    ["hidden play/pause counts as none", "bar", {
-            "surfaces": {
-                "bar": {
-                    "zones": {
-                        "controls": [{
-                                "type": "playPause",
-                                "hidden": true
-                            }]
-                    }
-                }
-            }
-        }, ["noPlayPause"]],
-    ["bar without a way to the full view", "bar", {
-            "surfaces": {
-                "bar": {
-                    "zones": {
-                        "left": [{
-                                "type": "artists"
-                            }]
-                    }
-                }
-            }
-        }, ["noFullView"]],
-    ["expand opens the full view", "bar", {
-            "surfaces": {
-                "bar": {
-                    "zones": {
-                        "left": [],
-                        "right": [{
-                                "type": "expand"
-                            }]
-                    }
-                }
-            }
-        }, []],
-    ["item without ⋮", "album", {
-            "items": {
-                "album": {
-                    "zones": {
-                        "trailing": [{
-                                "type": "play"
-                            }]
-                    }
-                }
-            }
-        }, ["noMenuButton"]],
-    ["home has no essentials", "home", {
-            "surfaces": {
-                "home": {
-                    "zones": {
-                        "shelves": []
-                    }
-                }
-            }
-        }, []]
-];
-for (const [name, id, layout, expected] of problemCases)
-    assert.deepStrictEqual(L.problems(L.effective(layout), id), expected, name);
-
-// The lyrics and queue panes in the bar's order, and the ones the panel toggle opens
-const bar = right => ({
-        "surfaces": {
-            "bar": {
-                "zones": {
-                    "right": right.map(t => typeof t === "string" ? {
-                            "type": t
-                        } : t)
-                }
-            }
-        }
-    });
-const paneCases = [
-    ["bar order", bar(["queue", "lyrics"]), ["queue", "lyrics"], ["queue", "lyrics"]],
-    ["a pane the bar doesn't show goes last", bar(["queue"]), ["queue", "lyrics"], ["queue"]],
-    ["neither in the bar keeps the default order", bar(["volume"]), ["lyrics", "queue"], []],
-    ["a hidden button counts as not shown", bar([{
-                "type": "lyrics",
-                "hidden": true
-            }, "queue"]), ["queue", "lyrics"], ["queue"]]
-];
-for (const [name, layout, expected, views] of paneCases) {
-    const eff = L.effective(layout);
-    assert.deepStrictEqual([eff.panes, L.sideViews(eff.surfaces.bar)], [expected, views], name);
-}
-
-// The dock button is gone: a stored one is dropped, and a stored side player layout is ignored and can't be written
-{
-    const stored = bar(["volume", "dock", "queue"]);
-    stored.surfaces.side = {
-        "zones": {
-            "top": [{
-                    "type": "sleep"
-                }]
-        }
-    };
-    const eff = L.effective(stored);
-    assert.deepStrictEqual([zoneTypes(eff, "bar", "right"), eff.surfaces.side], [["volume", "queue"], undefined]);
-    assert.strictEqual(L.setSurface({}, "side", {
-        "zones": {
-            "top": []
-        }
-    }).surfaces, undefined);
-    // unknown zones from a newer version survive an edit
-    const layout = L.setSurface({
-        "surfaces": {
-            "bar": {
-                "zones": {
-                    "future": [{
-                            "type": "x"
-                        }]
-                }
-            }
-        }
-    }, "bar", {
-        "zones": {}
-    });
-    assert.ok(Array.isArray(layout.surfaces.bar.zones.future));
-}
-
-// Moving an element: a zone takes only its types, and a single type only once
-const one = type => [{
-        "type": type
-    }];
-const acceptCases = [
-    ["new type", "track", "hover", [], "playNext", true],
-    ["already there", "track", "hover", one("playNext"), "playNext", false],
-    ["already at the row end", "track", "trailing", one("more"), "more", false],
-    ["spacers repeat", "track", "trailing", one("spacer"), "spacer", true],
-    ["dividers repeat", "track", "menu", one("divider"), "divider", true],
-    ["wrong zone", "track", "hover", [], "spacer", false],
-    ["bar buttons repeat", "bar", "right", one("volume"), "volume", true],
-    ["add to playlist at the end of a track row", "track", "trailing", [], "addToPlaylist", true],
-    ["add to playlist at the end of a queue row", "queue", "trailing", [], "addToPlaylist", true],
-    ["add to playlist at the end of an artist row", "artist", "trailing", [], "addToPlaylist", false],
-    ["lyric line in a bar row", "bar", "left", [], "lyricLine", true],
-    ["lyric line in the transport row", "bar", "controls", [], "lyricLine", true],
-    ["lyric line in the seek line", "bar", "seek", [], "lyricLine", true],
-    ["a cover in the bar's right zone", "bar", "right", [], "cover", true],
-    ["times outside the seek line", "bar", "right", [], "elapsed", true],
-    ["the seekbar on a line of its own", "bar", "seekBelow", [], "seekbar", true],
-    ["no seekbar in a row it shares", "bar", "right", [], "seekbar", false],
-    ["expand in the bar", "bar", "seekBelow", [], "expand", true],
-    ["no seekbar beside the transport", "bar", "controls", [], "seekbar", false],
-    ["the full views are gone", "fullM3e", "controls", [], "playPause", false]
-];
-for (const [name, id, zone, list, type, expected] of acceptCases)
-    assert.strictEqual(L.accepts(id, zone, list, type), expected, name);
-
-// The bar's lyric line is off until it is added
-for (const zone of ["left", "controls", "right"])
-    assert.ok(!zoneTypes(L.effective({}), "bar", zone).includes("lyricLine"), "not in the default bar: " + zone);
-
-// The player has a zone above and below the seekbar, taking every element
-for (const zone of ["seekAbove", "seekBelow"]) {
-    for (const type of ["lyricLine", "title", "text", "cover", "elapsed", "seekbar", "playPause", "volume", "details", "spacer", "divider"])
-        assert.ok(L.accepts("bar", zone, [], type), type + " in " + zone);
-}
-
-// A layout from before these zones reads as empty new zones, with every old zone as it was
-const oldBar = {
-    "surfaces": {
-        "bar": {
-            "zones": {
-                "left": [{
-                        "id": "cover",
-                        "type": "cover"
-                    }]
-            }
-        }
-    }
-};
-for (const stored of [{}, oldBar, edited]) {
-    const eff = L.effective(L.migrate(stored));
-    assert.deepStrictEqual(eff.surfaces.bar.zones.seekAbove, [], "above");
-    assert.deepStrictEqual(eff.surfaces.bar.zones.seekBelow, [], "below");
-}
-assert.deepStrictEqual(zoneTypes(L.effective({}), "bar", "seek"), ["elapsed", "seekbar", "duration"]);
-
-// The new zones survive a write and a read; the rest of the surface stays
-const withZone = (id, zone, list) => {
-    const zones = JSON.parse(JSON.stringify(L.effective({}).surfaces[id].zones));
-    zones[zone] = list;
-    return L.setSurface({}, id, {
-        "zones": zones
-    });
-};
-{
-    const stored = JSON.parse(JSON.stringify(withZone("bar", "seekBelow", [{
-                        "type": "lyricLine"
-                    }, {
-                        "type": "volume"
-                    }])));
-    const eff = L.effective(stored);
-    assert.deepStrictEqual(zoneTypes(eff, "bar", "seekBelow"), ["lyricLine", "volume"]);
-    assert.deepStrictEqual(zoneTypes(eff, "bar", "right"), zoneTypes(L.effective({}), "bar", "right"));
-}
-
-// The width option of a lyric line only means something in the bar's left and right zones
-{
-    const options = (id, zone, type) => L.effective(withZone(id, zone, [{
-                    "type": type
-                }])).surfaces[id].zones[zone][0].options;
-    assert.strictEqual(options("bar", "right", "lyricLine").width, "m");
-    assert.strictEqual(options("bar", "seekAbove", "lyricLine").width, undefined);
-    assert.strictEqual(options("bar", "seekAbove", "lyricLine").smooth, false);
-    assert.strictEqual(options("bar", "left", "cover").size, undefined);
-}
-
-// The panes follow the bar's reading order: the transport row before the seek line
-{
-    const zones = JSON.parse(JSON.stringify(L.effective({}).surfaces.bar.zones));
-    zones.seek.push({
-        "type": "sleep"
-    }, {
-        "type": "lyrics"
-    });
-    zones.controls.push({
-        "type": "speed"
-    }, {
-        "type": "queue"
-    });
-    const eff = L.effective(L.setSurface({}, "bar", {
-        "zones": zones
-    }));
-    assert.deepStrictEqual(eff.panes, ["queue", "lyrics"]);
-}
-
 // Lines a page shows when nothing changed them
 const lineCases = [
     ["search tracks", "search", ["artist", "album"]],
@@ -410,9 +136,6 @@ for (const [name, kind, expected] of lineCases)
 
 // An empty list meant "the defaults" in the old model
 const emptyCases = [
-    ["no hover actions", {
-            "trackQuickActions": []
-        }, eff => types(eff.items.track.zones.hover), types(L.effective({}).items.track.zones.hover)],
     ["no home shelves", {
             "homeShelves": []
         }, eff => zoneTypes(eff, "home", "shelves"), zoneTypes(L.effective({}), "home", "shelves")]
@@ -441,10 +164,7 @@ const protoCases = [
                         }
                     }
                 }
-            }).lists.overrides).length, 0],
-    ["old quick action", () => types(L.effective(L.migrate({
-                    "trackQuickActions": ["constructor", "playNext"]
-                })).items.track.zones.hover), ["playNext"]]
+            }).lists.overrides).length, 0]
 ];
 for (const [name, run, expected] of protoCases)
     assert.deepStrictEqual(run(), expected, name);
@@ -452,24 +172,12 @@ for (const [name, run, expected] of protoCases)
 // A write keeps the objects of what it didn't change
 {
     const before = L.effective({});
-    const after = L.keepUnchanged(before, L.effective(L.setSurface({}, "bar", {
-        "zones": {
-            "right": one("volume")
-        }
+    const after = L.keepUnchanged(before, L.effective(L.setNowPlaying({}, {
+        "showVolume": false
     })));
     assert.strictEqual(after.surfaces.home, before.surfaces.home);
     assert.notStrictEqual(after.surfaces.bar, before.surfaces.bar);
-    assert.deepStrictEqual(zoneTypes(after, "bar", "right"), ["volume"]);
-}
-
-// Turning "Same as ⋮ menu" off starts the right-click menu as a copy
-{
-    const layout = L.setItem({}, "track", {
-        "contextSameAsMenu": false
-    });
-    const item = L.effective(layout).items.track;
-    assert.strictEqual(item.contextSameAsMenu, false);
-    assert.deepStrictEqual(types(item.zones.context), types(item.zones.menu));
+    assert.deepStrictEqual(zoneTypes(after, "bar", "right"), ["addToPlaylist", "lyrics", "queue", "device"]);
 }
 
 // Lists: a page's change is what differs from its kind's default
@@ -496,9 +204,6 @@ for (const [name, run, expected] of protoCases)
         "savedViews": edited.savedViews
     });
 }
-
-// The default bar has shuffle and repeat around the transport
-assert.deepStrictEqual(zoneTypes(L.effective({}), "bar", "controls"), ["shuffle", "previous", "playPause", "next", "repeat"]);
 
 // Player look: only known values are stored
 {
@@ -530,7 +235,11 @@ assert.deepStrictEqual(zoneTypes(L.effective({}), "bar", "controls"), ["shuffle"
         "controls": "card",
         "seekbar": "slider",
         "seekHandle": "bar",
-        "seekWavy": true
+        "seekWavy": true,
+        "showAlbum": false,
+        "showAddToPlaylist": true,
+        "showDevice": true,
+        "showVolume": true
     }, "unknown values read as the defaults");
 }
 
@@ -569,7 +278,7 @@ assert.deepStrictEqual(zoneTypes(L.effective({}), "bar", "controls"), ["shuffle"
 // The side panel layout no longer picks One panel ("tabs") or Two panels ("buttons"): a file with either loads without the
 // key, keeps the rest, and the pane that was open last still opens
 {
-    const kept = { "playerLook": "card", "layout": "side", "ambient": true, "controls": "integrated", "seekbar": "bar", "seekHandle": "dot", "seekWavy": false };
+    const kept = { "playerLook": "card", "layout": "side", "ambient": true, "controls": "integrated", "seekbar": "bar", "seekHandle": "dot", "seekWavy": false, "showAlbum": true, "showAddToPlaylist": false, "showDevice": true, "showVolume": false };
     for (const form of ["tabs", "buttons"]) {
         const stored = { "version": 2, "looksFormat": 3, "nowPlaying": Object.assign({ "sidePanes": form }, kept) };
         assert.deepStrictEqual(L.effective(L.migrateLooks(stored)).nowPlaying, kept, form);
@@ -577,56 +286,6 @@ assert.deepStrictEqual(zoneTypes(L.effective({}), "bar", "controls"), ["shuffle"
     }
     for (const pane of ["lyrics", "queue"])
         assert.deepStrictEqual(L.viewPanes(pane, true), [pane]);
-}
-
-// The bar's Across the top line: empty by default, keeps a seekbar
-{
-    const withAcross = L.effective({
-        "surfaces": {
-            "bar": {
-                "zones": {
-                    "across": [{
-                            "type": "seekbar"
-                        }, {
-                            "type": "favorite"
-                        }]
-                }
-            }
-        }
-    });
-    assert.deepStrictEqual(L.effective({}).surfaces.bar.zones.across, []);
-    assert.deepStrictEqual(zoneTypes(withAcross, "bar", "across"), ["seekbar", "favorite"]);
-    assert.ok(L.typesFor("bar", "across").indexOf("seekbar") >= 0);
-}
-
-// The Play/pause label option is a boolean that defaults to off, in every zone
-{
-    for (const zone of ["controls", "right"]) {
-        const label = value => L.cleanSurface("bar", {
-                "zones": {
-                    [zone]: [{
-                            "type": "playPause",
-                            "options": {
-                                "label": value
-                            }
-                        }]
-                }
-            }).zones[zone][0].options.label;
-        assert.deepStrictEqual([label(true), label("yes"), label(undefined)], [true, false, false], zone);
-    }
-}
-
-// The title's heart
-{
-    // the default layouts carry the heart; a customized title keeps what it had
-    assert.strictEqual(L.effective({}).surfaces.bar.zones.left.find(i => i.type === "title").options.favorite, true);
-    assert.strictEqual(L.setSurface({}, "bar", {
-        "zones": {
-            "left": [{
-                    "type": "title"
-                }]
-        }
-    }).surfaces.bar.zones.left[0].options.favorite, false);
 }
 
 // Import
@@ -639,7 +298,7 @@ const imports = [
 ];
 for (const [name, text, problem] of imports)
     assert.strictEqual(L.parseImport(text).problem, problem, name);
-assert.deepStrictEqual(L.effective(L.parseImport(JSON.stringify(L.migrate(edited))).layout).surfaces.bar, L.effective(L.migrate(edited)).surfaces.bar, "an export imports to the same layout");
+assert.deepStrictEqual(L.effective(L.parseImport(JSON.stringify(L.migrate(edited))).layout).surfaces.home, L.effective(L.migrate(edited)).surfaces.home, "an export imports to the same layout");
 
 // column widths and sorting; the custom columns of older versions are dropped on reading
 {
@@ -844,7 +503,7 @@ console.log("layouts: ok");
 // the Speed dial and Genre chips shelves are known types the Home picker offers, and keep their options
 {
     for (const type of ["speedDial", "genreChips"]) {
-        assert.ok(L.typesFor("home", "shelves").indexOf(type) >= 0, type);
+        assert.ok(L.isKnownType(type), type);
     }
     const eff = L.effective({ "surfaces": { "home": { "zones": { "shelves": [{ "id": "s1", "type": "speedDial", "options": { "size": "l" } }] } } } });
     assert.deepStrictEqual(eff.surfaces.home.zones.shelves.map(s => [s.type, s.options.size]), [["speedDial", "l"]]);
@@ -911,21 +570,6 @@ console.log("layouts: ok");
     assert.deepStrictEqual(L.pageOptions(L.effective(stored), "album", "l:b").lines, ["artist"], "another change leaves the lines at the default");
 }
 
-// the queue offers Play next once (move the entry); a stored queue layout with the old copying one drops it
-{
-    for (const zone of ["hover", "menu"])
-        assert.strictEqual(L.typesFor("queue", zone).indexOf("playNext"), -1, zone);
-    const entry = type => ({ "type": type });
-    const stored = { "version": 2, "items": { "queue": { "contextSameAsMenu": false, "zones": { "hover": [entry("playNext"), entry("playAfter")], "menu": [entry("playAfter"), entry("playNext"), entry("addToQueue")], "context": [entry("playNext")] } } } };
-    const queue = L.effective(stored).items.queue;
-    assert.deepStrictEqual(types(queue.zones.hover), ["playAfter"]);
-    assert.deepStrictEqual(types(queue.zones.menu), ["playAfter", "addToQueue"]);
-    assert.deepStrictEqual(types(queue.zones.context), []);
-    const written = L.setItem(stored, "queue", {});
-    assert.deepStrictEqual(written.items.queue.zones.menu.map(i => i.type), ["playAfter", "addToQueue"], "the next write leaves it out of the file");
-    assert.deepStrictEqual(types(L.effective(stored).items.track.zones.hover), ["playNext", "addToQueue"], "tracks keep theirs");
-}
-
 // a recommendation shelf keeps the library and the feed's key
 {
     const shelf = (type, options) => ({ "type": type, "options": options });
@@ -933,14 +577,14 @@ console.log("layouts: ok");
     const shelves = L.effective(stored).surfaces.home.zones.shelves;
     assert.deepStrictEqual(shelves.map(s => s.type), ["recommendation"]);
     assert.deepStrictEqual([shelves[0].options.source, shelves[0].options.feed], ["yt", "mixed"]);
-    assert.ok(L.typesFor("home", "shelves").indexOf("recommendation") >= 0);
+    assert.ok(L.isKnownType("recommendation"));
 }
 
 // a new install's Home runs Search, Continue playing, Favorites, then the shelves in the order below with the online ones between; a stored Home keeps its own shelves
 {
     const shelves = L.effective({}).surfaces.home.zones.shelves;
-    const name = s => s.type === "serviceShelf" ? s.options.shelf : s.type;
-    assert.deepStrictEqual(shelves.map(name), ["search", "continue", "favoriteTracks", "recentlyAdded", "new-from-artists", "mostPlayed", "mixes", "playlists", "discover"]);
+    const name = s => s.options.shelf ?? s.type;
+    assert.deepStrictEqual(shelves.map(name), ["search", "continue", "favoriteTracks", "recentlyAdded", "newReleases", "mostPlayed", "mixes", "playlists", "discover"]);
     assert.strictEqual(new Set(shelves.map(s => s.id)).size, shelves.length, "ids stay unique");
     const stored = { "version": 2, "surfaces": { "home": { "zones": { "shelves": [{ "id": "continue", "type": "continue" }] } } } };
     assert.deepStrictEqual(types(L.effective(stored).surfaces.home.zones.shelves), ["continue"]);
@@ -954,11 +598,11 @@ console.log("layouts: ok");
     assert.deepStrictEqual(byId, {
         "continue": "carousel m -",
         "favorites": "list m -",
-        "service-new": "carousel m -",
+        "suggested-newreleases": "carousel m -",
         "added": "list s auto",
         "service-mixes": "carousel m -",
         "mostplayed": "ranked m -",
-        "service-discover": "lead m -",
+        "suggested-discover": "lead m -",
         "playlists": "carousel m -",
     });
     const old = { "version": 2, "surfaces": { "home": { "zones": { "shelves": [{ "id": "added", "type": "recentlyAdded", "options": { "layout": "carousel", "size": "s" } }, { "id": "mostplayed", "type": "mostPlayed", "options": { "layout": "list", "size": "s" } }] } } } };
@@ -988,19 +632,12 @@ console.log("layouts: ok");
 {
     assert.deepStrictEqual(L.defaultShelfLook("recentlyAdded"), { "layout": "list", "size": "s", "columns": "auto" });
     assert.deepStrictEqual(L.defaultShelfLook("mostPlayed"), { "layout": "ranked", "size": "m" });
-    assert.deepStrictEqual(L.defaultShelfLook("serviceShelf", "discover"), { "layout": "lead", "size": "m" });
+    assert.deepStrictEqual(L.defaultShelfLook("serviceShelf", "mixes"), { "layout": "carousel", "size": "m" });
+    assert.deepStrictEqual(L.defaultShelfLook("suggested", "discover"), { "layout": "lead", "size": "m" }, "songs");
     assert.deepStrictEqual(L.defaultShelfLook("favoriteTracks"), { "layout": "list", "size": "m" });
     assert.deepStrictEqual(L.defaultShelfLook("suggested", "weekly"), { "layout": "carousel", "size": "m" });
     assert.strictEqual(L.defaultShelfLook("favoriteAlbums"), null);
     assert.strictEqual(L.defaultShelfLook("serviceShelf", "bogus"), null);
-}
-
-// a service shelf added later (Discover after it was switched off) gets the look the default Home gives it
-{
-    const shelves = L.effective({}).surfaces.home.zones.shelves;
-    const added = L.withServiceShelves(L.withServiceShelves(shelves, ["new-from-artists", "mixes"]), ["discover"]);
-    assert.strictEqual(added.find(s => s.options.shelf === "discover").options.layout, "lead");
-    assert.strictEqual(L.withServiceShelves([], ["mixes"])[0].options.layout, "carousel");
 }
 
 // Library's tabs can be reordered and hidden, and one always shows; a page's cover layout takes its two values only
@@ -1071,8 +708,8 @@ console.log("layouts: ok");
     const shelf = options => ({ "id": "s", "type": "serviceShelf", "options": options });
     const read = options => L.effective({ "version": 2, "surfaces": { "home": { "zones": { "shelves": [shelf(options)] } } } }).surfaces.home.zones.shelves[0].options;
     assert.deepStrictEqual(read({ "shelf": "bogus", "source": "yt\u0007" }), { "source": "", "shelf": "mixes", "layout": "carousel", "size": "m" });
-    assert.deepStrictEqual(read({ "shelf": "discover", "source": "yt", "layout": "grid", "size": "l" }), { "source": "yt", "shelf": "discover", "layout": "grid", "size": "l" });
-    assert.ok(L.typesFor("home", "shelves").indexOf("serviceShelf") >= 0);
+    assert.deepStrictEqual(read({ "shelf": "mixes", "source": "yt", "layout": "grid", "size": "l" }), { "source": "yt", "shelf": "mixes", "layout": "grid", "size": "l" });
+    assert.ok(L.isKnownType("serviceShelf"));
 }
 
 // a library page's sections: all five, the ones the navigation rail has hidden by default; a page's own order and hidden ones kept
@@ -1090,18 +727,35 @@ console.log("layouts: ok");
 // Home's service shelves: chosen ones are shown (kept in place, missing ones in their usual place), unchosen ones go
 {
     const homeShelves = eff => eff.surfaces.home.zones.shelves;
+    const name = s => s.options.shelf ?? s.type;
     const services = list => list.filter(s => s.type === "serviceShelf").map(s => [s.options.shelf, s.hidden]);
     const home = homeShelves(L.effective({}));
-    assert.deepStrictEqual(services(L.withServiceShelves(home, ["new-from-artists", "mixes"])), [["new-from-artists", false], ["mixes", false]]);
 
-    const edited = home.filter(s => s.id !== "service-new").map(s => s.id === "service-mixes" ? Object.assign({}, s, { "hidden": true }) : s);
-    const out = L.withServiceShelves(edited, ["new-from-artists", "mixes"]);
-    assert.deepStrictEqual(services(out), [["new-from-artists", false], ["mixes", false]], "removed one back, hidden one shown in place");
-    assert.deepStrictEqual(out.slice(0, 5).map(s => s.type), ["search", "continue", "favoriteTracks", "recentlyAdded", "serviceShelf"], "the removed one is back behind Recently added");
-    const bare = L.withServiceShelves(home.filter(s => s.type === "search"), ["new-from-artists", "mixes", "discover"]);
-    assert.deepStrictEqual(bare.map(s => s.options.shelf ?? s.type), ["search", "new-from-artists", "mixes", "discover"], "behind the nearest shelf that is there");
-    assert.strictEqual(out.length, edited.length, "the discover shelf left, the removed one came back");
-    assert.deepStrictEqual(L.withServiceShelves(home, ["new-from-artists", "mixes", "discover"]), home, "unchanged when all chosen and shown");
+    const edited = home.map(s => s.id === "service-mixes" ? Object.assign({}, s, { "hidden": true }) : s);
+    assert.deepStrictEqual(services(L.withServiceShelves(edited, ["mixes"])), [["mixes", false]], "hidden one shown in place");
+    const removed = home.filter(s => s.id !== "service-mixes");
+    assert.deepStrictEqual(L.withServiceShelves(removed, ["mixes"]).map(name).slice(4, 7), ["newReleases", "mostPlayed", "mixes"], "behind Most played, its usual neighbour");
+    assert.deepStrictEqual(services(L.withServiceShelves(home, [])), []);
+    assert.deepStrictEqual(L.withServiceShelves(home, ["mixes"]), home, "unchanged when all chosen and shown");
+}
+
+// Home has the app's own New from followed artists and Discover: a saved service version takes their place, keeping
+// its look, or goes when the app's own is already there
+{
+    const service = (which, patch) => Object.assign({ "id": "service-" + which, "type": "serviceShelf", "hidden": false, "options": { "source": "", "shelf": which, "layout": "grid", "size": "l" } }, patch);
+    const own = (which, patch) => Object.assign({ "id": "suggested-" + which.toLowerCase(), "type": "suggested", "hidden": false, "options": { "shelf": which, "layout": "carousel", "size": "m" } }, patch);
+    const read = shelves => L.effective({ "version": 2, "surfaces": { "home": { "zones": { "shelves": shelves } } } }).surfaces.home.zones.shelves
+        .map(s => [s.options.shelf ?? s.type, s.hidden, s.options.layout ?? "-", s.options.size ?? "-", s.options.source ?? "-"]);
+    const cont = { "id": "continue", "type": "continue" };
+    const cases = [
+        ["converted at its place", [service("new-from-artists"), cont, service("discover", { "hidden": true })], [["newReleases", false, "grid", "l", "-"], ["continue", false, "carousel", "m", "-"], ["discover", true, "grid", "l", "-"]]],
+        ["gone beside the app's own", [service("discover"), cont, own("discover")], [["continue", false, "carousel", "m", "-"], ["discover", false, "carousel", "m", "-"]]],
+        ["a shown one wins over a hidden own", [own("newReleases", { "hidden": true }), cont, service("new-from-artists")], [["continue", false, "carousel", "m", "-"], ["newReleases", false, "grid", "l", "-"]]],
+        ["two of one kind become one", [service("discover"), service("discover", { "id": "again" })], [["discover", false, "grid", "l", "-"]]],
+        ["mixes stay the service's", [service("mixes")], [["mixes", false, "grid", "l", ""]]],
+    ];
+    for (const [why, stored, want] of cases)
+        assert.deepStrictEqual(read(stored), want, why);
 }
 
 // the setup's Home: its shelves shown in its order, the ones Home has reused, the rest following unchanged
@@ -1110,8 +764,6 @@ console.log("layouts: ok");
     const key = s => s.options.shelf ?? s.type;
     const list = L.setupHomeShelves(home());
     assert.deepStrictEqual(list.map(key), ["search", "continue", "keepListening", "playlists", "because", "newReleases", "favoriteTracks", "recentlyAdded", "mixes", "mostPlayed", "discover", "statistics"]);
-    assert.deepStrictEqual(list.filter(s => s.type === "suggested").map(s => s.options.shelf), ["keepListening", "because", "newReleases", "discover"], "the app's own instead of the service's of the same name");
-    assert.ok(!home().some(s => s.type === "suggested"), "a Home nobody edited gets none by itself");
     assert.ok(list.every(s => !s.hidden));
     assert.deepStrictEqual(list.find(s => s.type === "recentlyAdded").options, home().find(s => s.type === "recentlyAdded").options, "a shelf keeps its look");
 
@@ -1148,7 +800,7 @@ console.log("layouts: ok");
     ];
     for (const [patch, want] of cases)
         assert.deepStrictEqual(L.setNowPlaying({}, patch).nowPlaying, want, JSON.stringify(patch));
-    assert.deepStrictEqual(L.effective(L.setNowPlaying({}, { "layout": "bar", "controls": "integrated", "ambient": true })).nowPlaying, { "playerLook": "floating", "layout": "bar", "ambient": true, "controls": "integrated", "seekbar": "slider", "seekHandle": "bar", "seekWavy": true });
+    assert.deepStrictEqual(L.effective(L.setNowPlaying({}, { "layout": "bar", "controls": "integrated", "ambient": true })).nowPlaying, { "playerLook": "floating", "layout": "bar", "ambient": true, "controls": "integrated", "seekbar": "slider", "seekHandle": "bar", "seekWavy": true, "showAlbum": false, "showAddToPlaylist": true, "showDevice": true, "showVolume": true });
 }
 
 // The seekbar's style: the slider's options outlive Bar, an import keeps them, and other settings are left alone
@@ -1161,28 +813,6 @@ console.log("layouts: ok");
     assert.deepStrictEqual(seek(L.parseImport(JSON.stringify(bar), raw => raw).layout.nowPlaying), ["bar", "dot", false]);
 }
 
-// What the floating player draws, whichever zone an element sits in
-{
-    const bar = zones => L.effective({ "surfaces": { "bar": { "zones": Object.assign({ "left": [], "seek": [], "controls": [], "right": [] }, zones) } } }).surfaces.bar;
-    const t = list => list.map(i => i.type);
-    const moved = L.floatingParts(bar({
-        "left": [{ "type": "cover" }, { "type": "next" }, { "type": "queue" }],
-        "seek": [{ "type": "volume" }, { "type": "elapsed" }, { "type": "shuffle" }],
-        "right": [{ "type": "title" }, { "type": "artists" }, { "type": "device" }, { "type": "repeat" }, { "type": "previous", "hidden": true }],
-        "across": [{ "type": "seekbar" }]
-    }));
-    assert.strictEqual(moved.cover.type, "cover");
-    assert.strictEqual(moved.title.type, "title", "a title in the right zone is the title");
-    assert.deepStrictEqual([moved.artists, moved.album, moved.seekbar], [true, false, true], "the seekbar fills from Across the top");
-    assert.deepStrictEqual(Object.keys(moved).sort(), ["album", "artists", "buttons", "cover", "seekbar", "title"]);
-    assert.deepStrictEqual(t(moved.buttons), ["shuffle", "playPause", "next"], "shuffle, previous and next as the surface shows them, play always, in their fixed order; nothing else");
-    const full = L.floatingParts(L.effective({}).surfaces.bar);
-    assert.deepStrictEqual(t(full.buttons), ["shuffle", "previous", "playPause", "next"]);
-    const none = L.floatingParts(bar({ "seek": [{ "type": "seekbar", "hidden": true }], "left": [{ "type": "title", "hidden": true }] }));
-    assert.deepStrictEqual([none.title, none.cover, none.seekbar], [null, null, false]);
-    assert.strictEqual(L.floatingParts(bar({ "seekBelow": [{ "type": "seekbar" }] })).seekbar, true);
-}
-
 // The view the side panel toggle opens
 {
     const cases = [
@@ -1191,18 +821,6 @@ console.log("layouts: ok");
     ];
     for (const [views, remembered, want] of cases)
         assert.strictEqual(L.sidePanelView(views, remembered), want, views + " with " + JSON.stringify(remembered));
-}
-
-// What the floating player does with an element
-{
-    const cases = [
-        ["spacer", "right", "none"], ["divider", "left", "none"],
-        ["volume", "seekAbove", "none"], ["seekbar", "across", "fills"], ["seekbar", "seekBelow", "fills"], ["lyricLine", "across", "none"], ["libraryBadge", "left", "none"], ["castTarget", "left", "none"], ["artists", "left", "shown"], ["volume", "seekBelow", "none"],
-        ["seekbar", "seek", "fills"], ["elapsed", "seek", "none"], ["duration", "right", "none"], ["volume", "right", "none"], ["cover", "left", "shown"], ["queue", "right", "none"], ["lyrics", "controls", "none"], ["queue", "seekBelow", "none"],
-        ["shuffle", "controls", "shown"], ["repeat", "controls", "none"], ["playPause", "right", "shown"], ["favorite", "right", "none"], ["device", "right", "none"]
-    ];
-    for (const [type, zone, want] of cases)
-        assert.strictEqual(L.floatingUse(zone, type), want, type + " in " + zone);
 }
 
 // The full view's open panes: what the state file remembers, and what a toggle leaves open

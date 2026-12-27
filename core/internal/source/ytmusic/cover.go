@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/source/ytmusic/innertube"
 )
 
 const (
@@ -57,7 +58,8 @@ func (s *Source) coverRedirect(req *http.Request, via []*http.Request) error {
 // size suffix) at a size. i.ytimg.com thumbnails and mix covers have fixed
 // sizes; a suffix would end up inside a mix cover's r parameter.
 func (s *Source) coverURL(coverID string, size int) (string, error) {
-	u, err := url.Parse(coverID)
+	// ids stored with a suffix that wasn't recognised then
+	u, err := url.Parse(innertube.Unsized(coverID))
 	if err != nil || !s.coverHost(u) {
 		return "", fmt.Errorf("cover: %w", source.ErrNotFound)
 	}

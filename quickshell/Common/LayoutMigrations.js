@@ -2,20 +2,44 @@
 .import "Layouts.js" as Layouts
 
 // Brings ui-settings.json files of older versions to the current layout: the keys from before version 2, then
-// the player looks.
+// the player looks, the custom columns and the two element editors.
 
 // the old full view's styles; only migrateLooks still reads the stored one
 const oldStyles = ["bento", "m3e"];
+const transport = ["shuffle", "previous", "playPause", "next", "repeat"];
 const oldViewIds = ["favorite", "rating", "shuffle", "previous", "playPause", "next", "repeat", "elapsed", "seekbar", "duration", "volume", "queue", "lyrics", "device", "sleep", "speed"];
 const oldBarIds = ["art", "info", "expand"].concat(oldViewIds);
-const oldQuickActions = Layouts.dict({
-    "playNext": "playNext",
-    "queue": "addToQueue",
-    "playlist": "addToPlaylist",
-    "album": "goToAlbum",
-    "artist": "goToArtist",
-    "details": "details"
-});
+// The player as its element editor had it by default
+function oldDefaultBar() {
+    const insts = list => list.map(t => typeof t === "string" ? Layouts.inst(t) : t);
+    const off = type => Layouts.inst(type, {
+            "hidden": true
+        });
+    return {
+        "zones": {
+            "across": [],
+            "left": insts(["cover", Layouts.inst("title", {
+                        "options": {
+                            "favorite": true
+                        }
+                    }), "artists", off("album"), off("libraryBadge"), "castTarget"]),
+            "seekAbove": [],
+            "seek": insts(["elapsed", "seekbar", "duration"]),
+            "seekBelow": [],
+            "controls": insts(transport),
+            "right": insts([Layouts.inst("addToPlaylist", {
+                        "placement": "keep"
+                    }), "lyrics", "queue", "device", "volume"])
+        }
+    };
+}
+
+// A stored bar's elements, a zone the file leaves out at its default
+function barElements(bar) {
+    const zones = Layouts.isObject(bar?.zones) ? bar.zones : {};
+    const defaults = oldDefaultBar().zones;
+    return Object.keys(defaults).map(z => (Array.isArray(zones[z]) ? zones[z] : defaults[z]).filter(i => Layouts.isObject(i) && i.type !== "dock"));
+}
 
 function needsMigration(raw) {
     return !Layouts.isObject(raw) || !Layouts.isObject(raw.layout) || typeof raw.layout.version !== "number";
@@ -99,7 +123,7 @@ function barFromButtons(old, albumShown) {
     const seek = old.seekbar === "hidden" ? [] : old.seekbar === "times" ? ["elapsed", "seekbar", "duration"] : ["seekbar"];
     const bar = barFromOld({
         "left": ["art", "info"],
-        "controls": Layouts.groups.transport,
+        "controls": transport,
         "seek": seek
     }, albumShown, false);
     const right = [];
@@ -151,7 +175,7 @@ function migrate(raw) {
     } else if (Array.isArray(oldBar.buttons) || typeof oldBar.seekbar === "string") {
         surfaces.bar = barFromButtons(oldBar, np.showAlbumInBar === true);
     } else if (np.showAlbumInBar === true) {
-        surfaces.bar = Layouts.defaultSurface("bar");
+        surfaces.bar = oldDefaultBar();
         setHidden(surfaces.bar, ["left", "controls", "seek", "right"], "album", false);
     }
     if (Array.isArray(old.homeShelves)) {
@@ -166,16 +190,6 @@ function migrate(raw) {
     }
     if (Object.keys(surfaces).length > 0)
         out.surfaces = surfaces;
-
-    // the old rows showed their defaults for an empty list
-    if (Array.isArray(old.trackQuickActions) && old.trackQuickActions.length > 0)
-        out.items = {
-            "track": {
-                "zones": {
-                    "hover": old.trackQuickActions.filter(id => oldQuickActions[id] !== undefined).map(id => Layouts.inst(oldQuickActions[id]))
-                }
-            }
-        };
 
     const lists = {
         "defaults": {},
@@ -216,27 +230,30 @@ function migrate(raw) {
 
 // Player looks
 
+// what the old editor could change about a bar, to compare it with the default one
+function barShape(bar) {
+    const defaults = {
+        "title": {
+            "width": "m",
+            "adaptive": false,
+            "favorite": false
+        },
+        "playPause": {
+            "label": false
+        }
+    };
+    return JSON.stringify(barElements(bar).map(zone => zone.map(i => {
+                const options = Object.assign({}, defaults[i.type], i.options);
+                return [i.type, i.hidden === true, i.placement ?? "auto", Object.keys(options).sort().map(k => [k, options[k]])];
+            })));
+}
+
 // whether the bar was arranged for a card: its elements or its style differ from the defaults
 function barChanged(stored) {
     const np = Layouts.isObject(stored.nowPlaying) ? stored.nowPlaying : {};
     const style = oldStyles.indexOf(np.barStyle) >= 0 ? np.barStyle : oldStyles.indexOf(np.style) >= 0 ? np.style : "bento";
     const bar = Layouts.isObject(stored.surfaces) ? stored.surfaces.bar : null;
-    return style !== "bento" || Layouts.isObject(bar) && JSON.stringify(Layouts.cleanSurface("bar", bar)) !== JSON.stringify(Layouts.cleanSurface("bar", null));
-}
-
-// The seek row of a side player that followed the bar goes to the player's when that one was never changed
-function carrySeek(out, side) {
-    const defaultSeek = Layouts.defaultSurface("bar").zones.seek;
-    const raw = Layouts.isObject(side.zones) ? side.zones.seek : null;
-    const own = Layouts.cleanZone("bar", "seek", raw, []) ?? Layouts.cleanZone("bar", "seek", defaultSeek, []);
-    const shape = list => JSON.stringify(list.map(i => [i.type, i.hidden, i.options]));
-    if (shape(own) === shape(Layouts.cleanZone("bar", "seek", defaultSeek, [])))
-        return;
-    const bar = Layouts.cleanSurface("bar", out.surfaces.bar);
-    if (JSON.stringify(bar.zones.seek.map(i => i.type)) !== JSON.stringify(defaultSeek.map(i => i.type)) || bar.zones.seek.some(i => i.hidden))
-        return;
-    bar.zones.seek = own;
-    out.surfaces.bar = bar;
+    return style !== "bento" || Layouts.isObject(bar) && barShape(bar) !== barShape(oldDefaultBar());
 }
 
 // Brings a layout to this version's player looks, marked so it happens once; a missing layout counts as an empty one.
@@ -250,7 +267,6 @@ function migrateLooks(stored) {
     const out = Layouts.copy(stored);
     out.version = Layouts.version;
     out.looksFormat = Layouts.looksFormat;
-    const side = Layouts.isObject(out.surfaces) && Layouts.isObject(out.surfaces.side) ? out.surfaces.side : null;
     if (!(stored.looksFormat >= 1)) {
         const np = Layouts.isObject(out.nowPlaying) ? out.nowPlaying : {};
         if (Layouts.playerLooks.indexOf(np.playerLook) < 0)
@@ -258,8 +274,6 @@ function migrateLooks(stored) {
         for (const key of ["barStyle", "sideStyle", "paneLook"])
             delete np[key];
         out.nowPlaying = np;
-        if (side !== null && side.panesFollowBar !== false)
-            carrySeek(out, side);
     }
     if (Layouts.isObject(out.nowPlaying)) {
         if (out.nowPlaying.background === "blur")
@@ -321,4 +335,36 @@ function dropCustomColumns(stored) {
             view.options = withoutColumns(view.options);
     }
     return JSON.stringify(out) === JSON.stringify(stored) ? stored : out;
+}
+
+// The element editors
+
+// The player's element editor and Buttons and menus are gone. A saved player keeps what maps to one of its
+// options; the rest goes back to the default. A layout with neither comes back as it is.
+function dropEditors(stored) {
+    if (!Layouts.isObject(stored) || stored.items === undefined && !Layouts.isObject(stored.surfaces?.bar))
+        return stored;
+    const out = Layouts.copy(stored);
+    delete out.items;
+    const bar = out.surfaces?.bar;
+    if (!Layouts.isObject(bar))
+        return out;
+    const shown = barElements(bar).reduce((all, zone) => all.concat(zone.filter(i => i.hidden !== true).map(i => i.type)), []);
+    const options = Layouts.isObject(out.nowPlaying) ? out.nowPlaying : {};
+    // [option, element, whether it is on by default]
+    for (const [key, type, usual] of [["showAlbum", "album", false], ["showAddToPlaylist", "addToPlaylist", true], ["showDevice", "device", true], ["showVolume", "volume", true]]) {
+        const on = shown.indexOf(type) >= 0;
+        if (on !== usual)
+            options[key] = on;
+    }
+    out.nowPlaying = options;
+    delete out.surfaces.bar;
+    if (Object.keys(out.surfaces).length === 0)
+        delete out.surfaces;
+    return out;
+}
+
+// Every step that brings a stored layout up to this version; the same object when there was nothing to do
+function upgradeLayout(stored) {
+    return dropEditors(dropCustomColumns(migrateLooks(stored)));
 }

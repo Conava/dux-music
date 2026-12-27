@@ -59,6 +59,10 @@ PinTargetSheet {
                         }
                     }),
                     "value": ["serviceShelf", which],
+                    "badge": UiConfig.shelfService({
+                        "type": "serviceShelf",
+                        "options": {}
+                    }),
                     "done": root.hasService(which)
                 })) : [];
         return {
@@ -69,6 +73,9 @@ PinTargetSheet {
                             "type": "recommendation"
                         }),
                         "value": ["recommendation", id + ":" + f.id],
+                        "badge": UiConfig.shelfService({
+                            "type": "recommendation"
+                        }),
                         "done": root.hasFeed(id, f.id)
                     })))
         };
@@ -130,6 +137,12 @@ PinTargetSheet {
                             }
                         }),
                         "value": ["suggested", which],
+                        "badge": UiConfig.shelfService({
+                            "type": "suggested",
+                            "options": {
+                                "shelf": which
+                            }
+                        }),
                         "done": root.hasSuggested(which)
                     }))
         }

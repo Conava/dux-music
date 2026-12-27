@@ -36,10 +36,9 @@ resize() {
 hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
 resize 1600 1000
 go home
-expect "a new layout's Home order" "$(ask homeShelves | tr -d '\n')" "search continue favoriteTracks recentlyAdded serviceShelf:new-from-artists mostPlayed serviceShelf:mixes playlists serviceShelf:discover"
+expect "a new layout's Home order" "$(ask homeShelves | tr -d '\n')" "search continue favoriteTracks recentlyAdded suggested:newReleases mostPlayed serviceShelf:mixes playlists suggested:discover"
 
-# with no library offering them, the three default service shelves show as one setup card; its X removes all three,
-# Undo brings them back
+# with no library offering it, the default service shelf shows as a setup card; its X removes it, Undo brings it back
 services() { ask shelves | grep -c "^serviceShelf${1:+ $1}"; }
 undo_shown() { [ -n "$(ask namedAll Undo)" ]; }
 expect "one setup card for the service shelves" "$(services shown)" 1
@@ -50,12 +49,12 @@ shot setup-card-compact
 resize 1600 1000
 clickrect serviceSetupRemove
 settle 1
-expect "the X removes the three service shelves" "$(services)" 0
+expect "the X removes the service shelf" "$(services)" 0
 wait_until "the Undo toast" 5 undo_shown
 clicknamed Undo
 settle 1
-expect "Undo brings the three back" "$(services)" 3
-expect "and one setup card" "$(services shown)" 1
+expect "Undo brings it back" "$(services)" 1
+expect "and its setup card" "$(services shown)" 1
 
 for i in $(seq -w 1 40); do
     mkdir -p "$W/music/Artist $i/Album $i"
@@ -202,6 +201,31 @@ expect "hovered row: its two hover buttons take input (enabled, built)" "$(hover
 pointer m 5 5
 settle 0.5
 expect "pointer away: no hover button takes input (enabled, built)" "$(hover_buttons)" "0 2"
+# a clicked hover button keeps the focus: with the pointer gone the row's end looks as before the hover
+row_end() { # NAME: a shot of the third row's last 200 px
+    grim -g "$((wx + px + $(width_of 3) / 2 - 200)),$((wy + py - 20)) 200x40" "$W/out/$1.png"
+}
+row_end end-rest
+pointer m "$((wx + px - 100))" "$((wy + py))"
+settle 1
+read -r bx by < <(ask namedAll "Play next" | awk -v y="$py" '$2 < y && $2 + $4 > y {print int($1 + $3 / 2), int($2 + $4 / 2); exit}')
+click "$((wx + bx))" "$((wy + by))"
+settle 1
+pointer m 5 5
+settle 2
+row_end end-after-click
+differing=$(magick compare -metric AE -fuzz 3% "$W/out/end-rest.png" "$W/out/end-after-click.png" null: 2>&1 | awk '{print int($1)}')
+expect "after a click on Play next and leaving, the row's end is as before" "$differing" 0
+# Tab still shows them, on a row the pointer hasn't been over
+reached=0
+for _ in $(seq 1 30); do
+    wtype -k Tab
+    settle 0.3
+    reached=$(hover_buttons | awk '{print $1}')
+    [ "$reached" = 2 ] && break
+done
+shot end-keyboard
+expect "keyboard focus still shows the hover buttons" "$reached" 2
 # columns of about 500 and 1000 px: a long title keeps its minimum, and the width that holds two columns splits them
 for w in 660 1160; do
     resize $w 900
@@ -283,7 +307,7 @@ if [ -n "${YTM:-}" ]; then
     shelf_json() { # ID SHELF LAYOUT SIZE
         printf '{"id":"%s","type":"serviceShelf","hidden":false,"placement":"auto","options":{"source":"","shelf":"%s","layout":"%s","size":"%s"}}' "$1" "$2" "$3" "$4"
     }
-    waiting_surface="{\"zones\":{\"shelves\":[$(shelf_json w-carousel new-from-artists carousel m),$(shelf_json w-lead discover lead m),$(shelf_json w-grid mixes grid m),$(shelf_json w-list discover list m),$(shelf_json w-small mixes carousel s),{\"id\":\"w-local\",\"type\":\"recentlyAdded\",\"hidden\":false,\"placement\":\"auto\",\"options\":{\"layout\":\"carousel\",\"size\":\"s\"}}]}}"
+    waiting_surface="{\"zones\":{\"shelves\":[$(shelf_json w-carousel mixes carousel m),$(shelf_json w-lead mixes lead m),$(shelf_json w-grid mixes grid m),$(shelf_json w-list mixes list m),$(shelf_json w-small mixes carousel s),{\"id\":\"w-local\",\"type\":\"recentlyAdded\",\"hidden\":false,\"placement\":\"auto\",\"options\":{\"layout\":\"carousel\",\"size\":\"s\"}}]}}"
     # a library added anew has nothing cached, in the daemon or in the window
     ui surface home '{"zones":{"shelves":[]}}'
     settle 1
@@ -339,7 +363,7 @@ if [ -n "${YTM:-}" ]; then
     ticket=$(rpc libraries.importSession '{"kind":"ytmusic","cookies":"SAPISID=headless; SID=x"}' | jsonq 'd["ticket"]')
     rpc libraries.add "{\"kind\":\"ytmusic\",\"name\":\"\",\"session\":\"$ticket\"}" >/dev/null
     wait_until "the YouTube Music library to be added once more" 30 has_ytm
-    empty_surface="{\"zones\":{\"shelves\":[$(shelf_json e-new new-from-artists carousel m),$(shelf_json e-mixes mixes carousel m),{\"id\":\"e-local\",\"type\":\"recentlyAdded\",\"hidden\":false,\"placement\":\"auto\",\"options\":{\"layout\":\"carousel\",\"size\":\"s\"}}]}}"
+    empty_surface="{\"zones\":{\"shelves\":[{\"id\":\"e-new\",\"type\":\"suggested\",\"hidden\":false,\"placement\":\"auto\",\"options\":{\"shelf\":\"newReleases\",\"layout\":\"carousel\",\"size\":\"m\"}},$(shelf_json e-mixes mixes carousel m),{\"id\":\"e-local\",\"type\":\"recentlyAdded\",\"hidden\":false,\"placement\":\"auto\",\"options\":{\"layout\":\"carousel\",\"size\":\"s\"}}]}}"
     ui surface home "$empty_surface"
     settle 1.5
     go home
@@ -361,6 +385,25 @@ if [ -n "${YTM:-}" ]; then
     settle 1.5
     expect "after the answer nothing moved" "$(ask shelfGeometry | awk '{print $1, $2, $3}' | tr '\n' '|')" "$(echo "$first" | awk '{print $1, $2, $3}' | tr '\n' '|')"
     rm -f "$W/ytm/nofollow"
+
+    # in edit mode a shelf of only the service's content carries its badge, and an empty shelf shows outlines
+    own_json() { # ID TYPE OPTIONS
+        printf '{"id":"%s","type":"%s","hidden":false,"placement":"auto","options":%s}' "$1" "$2" "$3"
+    }
+    ui surface home "{\"zones\":{\"shelves\":[$(own_json b-new suggested '{"shelf":"newReleases"}'),$(own_json b-mixes serviceShelf '{"source":"","shelf":"mixes"}'),$(own_json b-discover suggested '{"shelf":"discover"}'),$(own_json b-because suggested '{"shelf":"because"}'),$(own_json b-keep keepListening '{}')]}}"
+    go home
+    settle 2
+    check "outside edit mode no shelf has a badge" test -z "$(ask rect shelfBadge)"
+    ui edit home
+    settle 2
+    expect "edit mode: New from followed artists and Mixes for you have the badge" "$(ask countObjects shelfBadge)" 2
+    check "edit mode: an empty shelf shows outlines" test "$(ask countObjects shelfOutline)" -ge 1
+    shot edit-shelves
+    look light
+    settle 1
+    shot edit-shelves-light
+    look dark
+    go search
     ui resetSurface home
     settle 1.5
 fi

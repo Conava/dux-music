@@ -2,7 +2,7 @@
 
 // What Cancel in Edit page puts back, out of the stored layout. Everything else in it stays, such as a Now playing
 // setting changed meanwhile.
-const keys = ["items", "lists", "savedViews", "navigation"];
+const keys = ["lists", "savedViews", "navigation"];
 
 function isObject(v) {
     return v !== null && typeof v === "object" && !Array.isArray(v);

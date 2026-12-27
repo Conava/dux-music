@@ -17,6 +17,10 @@ Item {
     property real controlsHeight: 0
     // the panes asked for, in the order they were opened; the settings' preview passes its own
     property var viewPanes: Router.viewPanes
+    // the panes' contents where the settings' preview shows samples (FullViewPanes.samples)
+    property var samplePanes: null
+    // FullViewControls.cardOutline, for the same preview
+    property real cardOutline: 0
     // the panes that show. From the layout's own room: Router's say arrives after the first frame, and a panel would
     // slide in with the view
     readonly property var openPanes: singlePane ? viewPanes.slice(-1) : viewPanes

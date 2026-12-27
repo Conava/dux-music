@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Releases.js"), "utf8").replace(".pragma library", "");
-const R = new Function(source + "; return { compose, haveKeys, albumOfTrack, has };")();
+const R = new Function(source + "; return { compose, haveKeys, albumOfTrack, has, join };")();
 
 const fold = s => String(s ?? "").trim().toLowerCase();
 const album = (id, artist, year) => ({ type: "album", item: { library: "yt", id: "yt:" + id, rawId: id, title: "T" + id, artist, artists: [{ name: artist }], year } });
@@ -57,5 +57,13 @@ const ids = list => list.map(e => e.item.id);
     }
     assert.ok(leaning >= 36, "the first half is mostly this year's: " + leaning + " of 40");
     assert.ok(orders.size > 30, "the order isn't fixed");
+}
+// the app's shelf leads with its own and takes the service's releases it lacks, one album once
+{
+    const own = [album("a", "Mine", 2026)];
+    const elsewhere = { type: "album", item: { library: "srv", id: "srv:z", rawId: "z", title: "Tb", artist: "Mine" } };
+    const service = [album("a", "Mine", 2026), album("b", "Mine", 2026), album("c", "Mine", 2025)];
+    assert.deepStrictEqual(ids(R.join(own.concat(elsewhere), service, fold, 10)), ["yt:a", "srv:z", "yt:c"]);
+    assert.deepStrictEqual(ids(R.join([], service, fold, 2)), ["yt:a", "yt:b"]);
 }
 console.log("releases: ok");

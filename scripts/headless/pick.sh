@@ -30,7 +30,7 @@ print(eval(sys.argv[1]))' "$1"; }
 library() { rpc libraries.list '{}' | rjq '([l["id"] for l in d if l["kind"] == "ytmusic"] or [""])[0]'; }
 has_library() { [ -n "$(library)" ]; }
 synced() { [ "$(rpc libraries.list '{}' | rjq '[l.get("synced", False) for l in d if l["kind"] == "ytmusic"][0]')" = True ]; }
-shelf_filled() { ask shelves | awk '$1 == "serviceShelf" && $3 > 0' | grep -q .; }
+shelf_filled() { ask shelves | awk '$1 == "suggested:newReleases" && $3 > 0' | grep -q .; }
 status() { rpc player.status '{}' | rjq "$1"; }
 # window_state: what the window shows, as JSON: its pickState and the titles of the tiles with the plate
 window_state() { python3 -I -c 'import json, sys
@@ -84,7 +84,7 @@ rpc libraries.add "{\"kind\":\"ytmusic\",\"name\":\"\",\"session\":\"$ticket\"}"
 wait_until "the library to be added" 30 has_library
 wait_until "the first sync" 120 synced
 # the shelf's order is random, so it stands alone as a grid that shows all its releases
-ui surface home '{"zones":{"shelves":[{"id":"new","type":"serviceShelf","hidden":false,"placement":"auto","options":{"source":"","shelf":"new-from-artists","layout":"grid","size":"m"}}]}}'
+ui surface home '{"zones":{"shelves":[{"id":"new","type":"suggested","hidden":false,"placement":"auto","options":{"shelf":"newReleases","layout":"grid","size":"m"}}]}}'
 go home
 wait_until "the service shelves" 60 shelf_filled
 wait_until "the new releases" 60 tile_shown "New Light 3"

@@ -897,6 +897,9 @@ func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 		}
 		id := Str(p, "id")
 		pl, err := readPlaylist(ctx, deps, pls, lib, id, false, first(p), func() (source.Playlist, error) { return pls.Playlist(ctx, id) })
+		if err == nil {
+			deps.Libraries.NotePlaylistRead(ctx, lib, pl)
+		}
 		replyServer(w, req.ID)(playlistReply(deps, pl), err)
 	case "playlists.create", "playlists.update":
 		ed, err := Capability[source.PlaylistEditor](deps.Libraries, lib, "editing playlists")

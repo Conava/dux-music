@@ -42,13 +42,6 @@
     "comment": ""
   },
   {
-    "term": "%1 (added)",
-    "translation": "",
-    "context": "picker entry already in place, %1 is its name",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "%1 (all servers)",
     "translation": "",
     "context": "an offline rule that covers every server library, %1 is the rule",
@@ -161,13 +154,6 @@
     "comment": ""
   },
   {
-    "term": "%1 can't go in %2",
-    "translation": "",
-    "context": "toast when an element is dropped on a zone that doesn't take it; %1 is the element, %2 the zone",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "%1 can't reorder playlists",
     "translation": "",
     "context": "why reordering is disabled, %1 is the server library",
@@ -224,13 +210,6 @@
     "comment": ""
   },
   {
-    "term": "%1 elements",
-    "translation": "",
-    "context": "now playing surface summary, plural",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "%1 favorites",
     "translation": "",
     "context": "favorite count, plural",
@@ -269,13 +248,6 @@
     "term": "%1 genres",
     "translation": "",
     "context": "genre count, plural",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "%1 in the ⋮ menu",
-    "translation": "",
-    "context": "buttons and menus settings: how many entries a type's menu has, %1 is the count",
     "reference": "",
     "comment": ""
   },
@@ -588,13 +560,6 @@
     "comment": ""
   },
   {
-    "term": "1 element",
-    "translation": "",
-    "context": "now playing surface summary, singular",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "1 favorite",
     "translation": "",
     "context": "favorite count, singular",
@@ -742,13 +707,6 @@
     "comment": ""
   },
   {
-    "term": "Above the seekbar",
-    "translation": "",
-    "context": "now playing zone",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Accept",
     "translation": "",
     "context": "button that accepts a server certificate",
@@ -787,20 +745,6 @@
     "term": "Account has no password",
     "translation": "",
     "context": "edit server dialog toggle",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Across the top",
-    "translation": "",
-    "context": "now playing zone: a line the bar's full width above its row",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Adaptive width",
-    "translation": "",
-    "context": "element option: the track info fits the title instead of keeping a fixed width",
     "reference": "",
     "comment": ""
   },
@@ -878,13 +822,6 @@
     "term": "Add at least one folder.",
     "translation": "",
     "context": "add local library dialog, why add is disabled",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Add element",
-    "translation": "",
-    "context": "button under a zone in a layout editor",
     "reference": "",
     "comment": ""
   },
@@ -1008,6 +945,13 @@
     "comment": ""
   },
   {
+    "term": "Add to playlist button",
+    "translation": "",
+    "context": "now playing setting",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Add to playlist…",
     "translation": "",
     "context": "track menu action",
@@ -1053,13 +997,6 @@
     "term": "Added manually",
     "translation": "",
     "context": "queue row: a track put in with play next or add to queue",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Added to the queue",
-    "translation": "",
-    "context": "row element: the mark on queue rows for tracks added by you or automatically",
     "reference": "",
     "comment": ""
   },
@@ -1141,13 +1078,6 @@
     "comment": ""
   },
   {
-    "term": "Album buttons and menus",
-    "translation": "",
-    "context": "page edit mode section shared by every page of the type",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Album count",
     "translation": "",
     "context": "view info line",
@@ -1158,6 +1088,13 @@
     "term": "Album details",
     "translation": "",
     "context": "details dialog title",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Album name",
+    "translation": "",
+    "context": "now playing setting: the album beside the artist",
     "reference": "",
     "comment": ""
   },
@@ -1337,20 +1274,6 @@
     "comment": ""
   },
   {
-    "term": "Always in ⋮",
-    "translation": "",
-    "context": "element placement: always in the ⋮ menu",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Always shown",
-    "translation": "",
-    "context": "element placement: never moved into the ⋮ menu",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Always the same folder",
     "translation": "",
     "context": "Download location option",
@@ -1456,13 +1379,6 @@
     "comment": ""
   },
   {
-    "term": "Artist buttons and menus",
-    "translation": "",
-    "context": "page edit mode section shared by every page of the type",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Artist details",
     "translation": "",
     "context": "details dialog title",
@@ -1535,14 +1451,7 @@
   {
     "term": "Auto",
     "translation": "",
-    "context": "element placement: moved into ⋮ when the row runs short | home shelf columns option",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Auto moves it to ⋮ when space runs out.",
-    "translation": "",
-    "context": "element placement description",
+    "context": "home shelf columns option",
     "reference": "",
     "comment": ""
   },
@@ -1729,13 +1638,6 @@
     "comment": ""
   },
   {
-    "term": "Below the seekbar",
-    "translation": "",
-    "context": "now playing zone",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Best quality",
     "translation": "",
     "context": "preferred library option",
@@ -1806,6 +1708,13 @@
     "comment": ""
   },
   {
+    "term": "Blue hour",
+    "translation": "",
+    "context": "sample song title in the full view preview",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Bluetooth outputs play later than wired ones. Delay the others until the test tone is in sync.",
     "translation": "",
     "context": "playback device sync intro",
@@ -1865,20 +1774,6 @@
     "term": "Built-in player",
     "translation": "",
     "context": "about page credit: the playback used when mpv is missing",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Buttons",
-    "translation": "",
-    "context": "element picker group",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Buttons and menus",
-    "translation": "",
-    "context": "settings pages section: the row buttons and menus per media type",
     "reference": "",
     "comment": ""
   },
@@ -2170,13 +2065,6 @@
     "comment": ""
   },
   {
-    "term": "Changed",
-    "translation": "",
-    "context": "settings pages: a page or type with changes",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Changes on disk show only after a rescan",
     "translation": "",
     "context": "library notice",
@@ -2292,6 +2180,13 @@
     "term": "Choose folder",
     "translation": "",
     "context": "library dialog folder action",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Choose the Card look first.",
+    "translation": "",
+    "context": "why a player option is greyed out",
     "reference": "",
     "comment": ""
   },
@@ -2460,6 +2355,13 @@
     "term": "Close the sign-in window",
     "translation": "",
     "context": "sign-in step after signing in through the sign-in window",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Coffee by an open window",
+    "translation": "",
+    "context": "sample lyrics line in the full view preview",
     "reference": "",
     "comment": ""
   },
@@ -3584,13 +3486,6 @@
     "comment": ""
   },
   {
-    "term": "Cover",
-    "translation": "",
-    "context": "now playing element",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Cover and tracks",
     "translation": "",
     "context": "page options: where the cover of an album or playlist page stands",
@@ -3810,7 +3705,7 @@
   {
     "term": "Default",
     "translation": "",
-    "context": "density option | settings pages: a page nobody has changed",
+    "context": "density option",
     "reference": "",
     "comment": ""
   },
@@ -3941,6 +3836,13 @@
     "comment": ""
   },
   {
+    "term": "Device button",
+    "translation": "",
+    "context": "now playing setting: the playback device picker's button",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Disc %1",
     "translation": "",
     "context": "album page section header, %1 is the disc number",
@@ -3993,13 +3895,6 @@
     "term": "Display",
     "translation": "",
     "context": "lyrics settings section label",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Divider",
-    "translation": "",
-    "context": "layout element: a separating line",
     "reference": "",
     "comment": ""
   },
@@ -4151,23 +4046,9 @@
     "comment": ""
   },
   {
-    "term": "Drag to reorder or move between zones. Select an element for its options.",
-    "translation": "",
-    "context": "now playing editor hint",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Drag to reorder.",
     "translation": "",
     "context": "home edit mode hint",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Drop elements here",
-    "translation": "",
-    "context": "now playing zone empty state",
     "reference": "",
     "comment": ""
   },
@@ -4242,13 +4123,6 @@
     "comment": ""
   },
   {
-    "term": "Elapsed time",
-    "translation": "",
-    "context": "now playing element",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Electronic",
     "translation": "",
     "context": "equalizer preset",
@@ -4273,13 +4147,6 @@
     "term": "Enabled",
     "translation": "",
     "context": "library row switch",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "End of row",
-    "translation": "",
-    "context": "row actions zone",
     "reference": "",
     "comment": ""
   },
@@ -4557,9 +4424,100 @@
     "comment": ""
   },
   {
-    "term": "Fill",
+    "term": "Fills after a few favorite songs.",
     "translation": "",
-    "context": "spacer size option",
+    "context": "empty home shelf in edit mode",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Fills as music is added.",
+    "translation": "",
+    "context": "empty home shelf in edit mode",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Fills as music plays.",
+    "translation": "",
+    "context": "empty home shelf",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Fills once a playlist exists.",
+    "translation": "",
+    "context": "empty home shelf in edit mode",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Fills once it holds music.",
+    "translation": "",
+    "context": "empty home shelf in edit mode",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Fills when followed artists release music.",
+    "translation": "",
+    "context": "empty home shelf in edit mode",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Fills with a new mix each week.",
+    "translation": "",
+    "context": "empty home shelf in edit mode",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Fills with favorites not played lately.",
+    "translation": "",
+    "context": "empty home shelf in edit mode",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Fills with favorites.",
+    "translation": "",
+    "context": "empty home shelf in edit mode",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Fills with music often played at this hour.",
+    "translation": "",
+    "context": "empty home shelf in edit mode",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Fills with new music after some listening.",
+    "translation": "",
+    "context": "empty home shelf in edit mode",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Fills with started albums and playlists.",
+    "translation": "",
+    "context": "empty home shelf in edit mode",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Fills with suggestions from the service.",
+    "translation": "",
+    "context": "empty home shelf in edit mode",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Fills with the genres of the music.",
+    "translation": "",
+    "context": "empty home shelf in edit mode",
     "reference": "",
     "comment": ""
   },
@@ -4872,13 +4830,6 @@
     "comment": ""
   },
   {
-    "term": "Genre buttons and menus",
-    "translation": "",
-    "context": "page edit mode section shared by every page of the type",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Genres",
     "translation": "",
     "context": "navigation destination",
@@ -5054,13 +5005,6 @@
     "comment": ""
   },
   {
-    "term": "Hide while lyrics are open",
-    "translation": "",
-    "context": "element option: the lyric line goes while the lyrics pane shows",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Highlights each word or syllable as it's sung.",
     "translation": "",
     "context": "lyrics setting description",
@@ -5127,13 +5071,6 @@
     "term": "Home shelves are reset.",
     "translation": "",
     "context": "reset home confirmation",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "How it looks",
-    "translation": "",
-    "context": "buttons and menus settings section: a sample row and both menus",
     "reference": "",
     "comment": ""
   },
@@ -5474,13 +5411,6 @@
     "comment": ""
   },
   {
-    "term": "Largest",
-    "translation": "",
-    "context": "size option",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Last backup %1",
     "translation": "",
     "context": "time of the last automatic backup, %1 is date and time",
@@ -5509,6 +5439,13 @@
     "comment": ""
   },
   {
+    "term": "Late train",
+    "translation": "",
+    "context": "sample song title in the full view preview",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Latin letters",
     "translation": "",
     "context": "switch showing a reading in Latin letters below lyrics in other scripts",
@@ -5518,7 +5455,7 @@
   {
     "term": "Layout",
     "translation": "",
-    "context": "appearance settings section label | element picker group: spacer and divider | general setting: every customization as one file | noun, settings section title for arrangement options | page options section | view options section",
+    "context": "appearance settings section label | general setting: every customization as one file | noun, settings section title for arrangement options | page options section | view options section",
     "reference": "",
     "comment": ""
   },
@@ -5565,13 +5502,6 @@
     "comment": ""
   },
   {
-    "term": "Left",
-    "translation": "",
-    "context": "now playing zone",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Left out",
     "translation": "",
     "context": "import: a song that won't be imported",
@@ -5581,7 +5511,7 @@
   {
     "term": "Length",
     "translation": "",
-    "context": "now playing element: how long the track is | track list column and sort key: how long a track is",
+    "context": "track list column and sort key: how long a track is",
     "reference": "",
     "comment": ""
   },
@@ -5610,13 +5540,6 @@
     "term": "Library",
     "translation": "",
     "context": "download rule dialog: which library the rule covers | navigation destination: tracks, albums, artists and playlists in tabs | track list column",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Library badge",
-    "translation": "",
-    "context": "now playing element",
     "reference": "",
     "comment": ""
   },
@@ -5852,13 +5775,6 @@
     "comment": ""
   },
   {
-    "term": "Lyric line",
-    "translation": "",
-    "context": "now playing bar element: the sung line of the lyrics",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Lyrics",
     "translation": "",
     "context": "song lyrics: page, toggle, settings tab",
@@ -6069,7 +5985,7 @@
     "comment": ""
   },
   {
-    "term": "More like recent plays",
+    "term": "More like a recent favorite",
     "translation": "",
     "context": "home shelf, before it names what it is similar to",
     "reference": "",
@@ -6086,6 +6002,13 @@
     "term": "Morning",
     "translation": "",
     "context": "home shelf title: suggestions for this time of day",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Morning light across the floor",
+    "translation": "",
+    "context": "sample lyrics line in the full view preview",
     "reference": "",
     "comment": ""
   },
@@ -6125,20 +6048,6 @@
     "comment": ""
   },
   {
-    "term": "Move down",
-    "translation": "",
-    "context": "editor row menu",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Move to %1",
-    "translation": "",
-    "context": "editor row menu, %1 is a zone",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Move to folder",
     "translation": "",
     "context": "dialog title",
@@ -6149,13 +6058,6 @@
     "term": "Move to folder…",
     "translation": "",
     "context": "playlist menu action",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Move up",
-    "translation": "",
-    "context": "editor row menu",
     "reference": "",
     "comment": ""
   },
@@ -6328,13 +6230,6 @@
     "comment": ""
   },
   {
-    "term": "New from artists you follow",
-    "translation": "",
-    "context": "library page shelf of an online library: new releases of followed artists",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "New from followed artists",
     "translation": "",
     "context": "home shelf of an online library: new releases of followed artists",
@@ -6412,20 +6307,6 @@
     "comment": ""
   },
   {
-    "term": "No actions",
-    "translation": "",
-    "context": "buttons and menus settings: a menu picture with no entries",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "No actions. Set them up in Buttons and menus.",
-    "translation": "",
-    "context": "an item menu with every action removed",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "No albums",
     "translation": "",
     "context": "browse page empty state",
@@ -6450,13 +6331,6 @@
     "term": "No connection to YouTube",
     "translation": "",
     "context": "why a track can't play",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "No cover, title or open button. The full view can't be opened from the bar.",
-    "translation": "",
-    "context": "customization warning",
     "reference": "",
     "comment": ""
   },
@@ -6573,13 +6447,6 @@
     "comment": ""
   },
   {
-    "term": "No play/pause button. Media keys and the CLI still work.",
-    "translation": "",
-    "context": "customization warning",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "No playlists",
     "translation": "",
     "context": "browse page empty state | library feature missing",
@@ -6678,13 +6545,6 @@
     "comment": ""
   },
   {
-    "term": "No ⋮ button. Right-click and the Menu key still open the menu.",
-    "translation": "",
-    "context": "customization warning",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "None",
     "translation": "",
     "context": "None | group by choice: no grouping | no headphone correction imported",
@@ -6695,6 +6555,13 @@
     "term": "Normalize volume",
     "translation": "",
     "context": "playback setting: ReplayGain mode",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Northern lights",
+    "translation": "",
+    "context": "sample song title in the full view preview",
     "reference": "",
     "comment": ""
   },
@@ -6736,7 +6603,7 @@
   {
     "term": "Not available in this version",
     "translation": "",
-    "context": "an element saved by a newer version of the app | editor row of an element saved by a newer version",
+    "context": "editor row of an element saved by a newer version",
     "reference": "",
     "comment": ""
   },
@@ -6874,13 +6741,6 @@
     "comment": ""
   },
   {
-    "term": "Not shown by the floating player",
-    "translation": "",
-    "context": "note under a player element the floating look has no place for",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Not signed in to this account",
     "translation": "",
     "context": "why a browser sign-in can't be used",
@@ -6944,7 +6804,7 @@
     "comment": ""
   },
   {
-    "term": "Now playing, pages, rows and menus, home and navigation in one file.",
+    "term": "Now playing, pages, home and navigation in one file.",
     "translation": "",
     "context": "general setting description",
     "reference": "",
@@ -7010,13 +6870,6 @@
     "term": "On a signed-in device, open Settings, then Quick Connect, and enter this code.",
     "translation": "",
     "context": "Quick Connect instructions",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "On hover",
-    "translation": "",
-    "context": "row actions zone",
     "reference": "",
     "comment": ""
   },
@@ -7315,6 +7168,13 @@
     "comment": ""
   },
   {
+    "term": "Paper boats",
+    "translation": "",
+    "context": "sample song title in the full view preview",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Parts without music in videos (CC BY-NC-SA 4.0)",
     "translation": "",
     "context": "about page credit",
@@ -7399,6 +7259,13 @@
     "comment": ""
   },
   {
+    "term": "Picks another song each time the app opens.",
+    "translation": "",
+    "context": "home edit mode: what the More like shelf does",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Pin to navigation",
     "translation": "",
     "context": "pin button",
@@ -7437,13 +7304,6 @@
     "term": "Pitch is preserved.",
     "translation": "",
     "context": "playback speed note",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Placement",
-    "translation": "",
-    "context": "element option: where an element goes when its row runs short",
     "reference": "",
     "comment": ""
   },
@@ -7497,16 +7357,9 @@
     "comment": ""
   },
   {
-    "term": "Play/pause",
-    "translation": "",
-    "context": "now playing element",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Playback",
     "translation": "",
-    "context": "element picker group: transport and seek | keyboard shortcut group | settings sidebar tab label",
+    "context": "keyboard shortcut group | settings sidebar tab label",
     "reference": "",
     "comment": ""
   },
@@ -7588,13 +7441,6 @@
     "comment": ""
   },
   {
-    "term": "Playing on",
-    "translation": "",
-    "context": "now playing element: the cast device while casting",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Playing on %1",
     "translation": "",
     "context": "playback device button tooltip",
@@ -7619,13 +7465,6 @@
     "term": "Playlist",
     "translation": "",
     "context": "home shelf source kind | kind of item, in an accessible name | kind of the top search result",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Playlist buttons and menus",
-    "translation": "",
-    "context": "page edit mode section shared by every page of the type",
     "reference": "",
     "comment": ""
   },
@@ -7955,13 +7794,6 @@
     "term": "Queue",
     "translation": "",
     "context": "Queue | playback settings section label | the play queue: panel, toggle",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Queue buttons and menus",
-    "translation": "",
-    "context": "page edit mode section shared by every page of the type",
     "reference": "",
     "comment": ""
   },
@@ -8311,7 +8143,7 @@
   {
     "term": "Removed %1",
     "translation": "",
-    "context": "toast after removing an element from a now-playing surface, %1 is the element | toast after removing an offline rule, %1 is the rule",
+    "context": "toast after removing an offline rule, %1 is the rule",
     "reference": "",
     "comment": ""
   },
@@ -8598,7 +8430,7 @@
   {
     "term": "Reset %1?",
     "translation": "",
-    "context": "reset one now-playing surface confirmation title, %1 is the surface | settings pages: reset confirmation title, %1 is the page",
+    "context": "settings pages: reset confirmation title, %1 is the page",
     "reference": "",
     "comment": ""
   },
@@ -8631,13 +8463,6 @@
     "comment": ""
   },
   {
-    "term": "Reset buttons and menus",
-    "translation": "",
-    "context": "page edit mode: restores the shared rows and menus of a type",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Reset home?",
     "translation": "",
     "context": "reset home confirmation title",
@@ -8666,14 +8491,7 @@
     "comment": ""
   },
   {
-    "term": "Resets its elements.",
-    "translation": "",
-    "context": "reset a now-playing surface confirmation",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Resets now playing, pages, rows and menus, home and navigation. Custom pages are kept.",
+    "term": "Resets now playing, pages, home and navigation. Custom pages are kept.",
     "translation": "",
     "context": "reset all customization confirmation",
     "reference": "",
@@ -8757,37 +8575,9 @@
     "comment": ""
   },
   {
-    "term": "Right",
-    "translation": "",
-    "context": "now playing zone",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Right-click menu",
-    "translation": "",
-    "context": "row actions zone",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Right-click shows the ⋮ menu",
-    "translation": "",
-    "context": "page edit mode: the right-click menu follows the ⋮ menu",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Rock",
     "translation": "",
     "context": "equalizer preset",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Row buttons, the ⋮ menu and the right-click menu, shared by all pages.",
-    "translation": "",
-    "context": "buttons and menus settings description",
     "reference": "",
     "comment": ""
   },
@@ -8813,9 +8603,9 @@
     "comment": ""
   },
   {
-    "term": "Same as the ⋮ menu",
+    "term": "Sample artist",
     "translation": "",
-    "context": "page edit mode: the right-click menu zone while it follows",
+    "context": "artist name in the full view preview",
     "reference": "",
     "comment": ""
   },
@@ -9114,13 +8904,6 @@
     "comment": ""
   },
   {
-    "term": "Seekbar row",
-    "translation": "",
-    "context": "now playing zone",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Select",
     "translation": "",
     "context": "track menu action that starts selecting tracks | track row checkbox",
@@ -9247,13 +9030,6 @@
     "comment": ""
   },
   {
-    "term": "Server status",
-    "translation": "",
-    "context": "row element: the cloud icon of a track from a server",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Server unreachable",
     "translation": "",
     "context": "track row cloud icon while the server is down | why a server library or its tracks can't be used",
@@ -9345,13 +9121,6 @@
     "comment": ""
   },
   {
-    "term": "Shelves",
-    "translation": "",
-    "context": "home zone",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Show",
     "translation": "",
     "context": "eye button on an editor row | home edit mode: show a hidden shelf",
@@ -9383,13 +9152,6 @@
     "term": "Show in folder",
     "translation": "",
     "context": "track menu action that selects the file in the file manager",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Show label",
-    "translation": "",
-    "context": "element option: Play or Pause written beside the play button's icon",
     "reference": "",
     "comment": ""
   },
@@ -9453,13 +9215,6 @@
     "term": "Shows the playing track on the Discord profile.",
     "translation": "",
     "context": "discord presence description",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Shows the progress in the floating player",
-    "translation": "",
-    "context": "note under the seekbar element of the player",
     "reference": "",
     "comment": ""
   },
@@ -9655,7 +9410,7 @@
   {
     "term": "Size",
     "translation": "",
-    "context": "details field: file size | element option: how big the element is",
+    "context": "details field: file size",
     "reference": "",
     "comment": ""
   },
@@ -9786,16 +9541,16 @@
     "comment": ""
   },
   {
-    "term": "Smooth highlight",
+    "term": "Some tracks couldn't be loaded",
     "translation": "",
-    "context": "element option: the sung lyric fills gradually instead of in steps",
+    "context": "toast when a playlist of an online library loaded only in part",
     "reference": "",
     "comment": ""
   },
   {
-    "term": "Some tracks couldn't be loaded",
+    "term": "Somewhere a radio is playing",
     "translation": "",
-    "context": "toast when a playlist of an online library loaded only in part",
+    "context": "sample lyrics line in the full view preview",
     "reference": "",
     "comment": ""
   },
@@ -9866,13 +9621,6 @@
     "term": "Space used",
     "translation": "",
     "context": "offline storage usage row",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Spacer",
-    "translation": "",
-    "context": "layout element: empty space",
     "reference": "",
     "comment": ""
   },
@@ -10255,13 +10003,6 @@
     "comment": ""
   },
   {
-    "term": "Text",
-    "translation": "",
-    "context": "now playing element: a line built from track fields",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Text size",
     "translation": "",
     "context": "appearance setting",
@@ -10370,6 +10111,13 @@
     "term": "The current track is written when the next one starts",
     "translation": "",
     "context": "why writing ratings to files waits",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "The day can wait a while",
+    "translation": "",
+    "context": "sample lyrics line in the full view preview",
     "reference": "",
     "comment": ""
   },
@@ -10570,13 +10318,6 @@
     "comment": ""
   },
   {
-    "term": "The sung line fills gradually instead of in steps.",
-    "translation": "",
-    "context": "lyric line option description",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "The system keyring is locked",
     "translation": "",
     "context": "why a server library can't sign in",
@@ -10773,20 +10514,6 @@
     "comment": ""
   },
   {
-    "term": "Track actions",
-    "translation": "",
-    "context": "element picker group",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Track buttons and menus",
-    "translation": "",
-    "context": "page edit mode section shared by every page of the type",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Track count",
     "translation": "",
     "context": "view info line",
@@ -10797,13 +10524,6 @@
     "term": "Track details",
     "translation": "",
     "context": "details dialog title | now playing full view menu: opens the track's details",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Track info",
-    "translation": "",
-    "context": "element picker group",
     "reference": "",
     "comment": ""
   },
@@ -10839,13 +10559,6 @@
     "term": "Transparency",
     "translation": "",
     "context": "appearance style group",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Transport row",
-    "translation": "",
-    "context": "now playing zone",
     "reference": "",
     "comment": ""
   },
@@ -10930,13 +10643,6 @@
     "term": "Turn on online services first.",
     "translation": "",
     "context": "why a setting of an online service is disabled",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Turn on word and syllable sync in the lyrics settings",
-    "translation": "",
-    "context": "why the smooth highlight option is unavailable",
     "reference": "",
     "comment": ""
   },
@@ -11235,6 +10941,13 @@
     "comment": ""
   },
   {
+    "term": "Volume control",
+    "translation": "",
+    "context": "now playing setting",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Volume controls",
     "translation": "",
     "context": "playback setting: what the volume slider changes",
@@ -11392,13 +11105,6 @@
     "term": "Whole library",
     "translation": "",
     "context": "download rule: every track of a library",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Width",
-    "translation": "",
-    "context": "element option: how wide the track info is",
     "reference": "",
     "comment": ""
   },
@@ -11630,13 +11336,6 @@
     "term": "“%1” is already in the playlist.",
     "translation": "",
     "context": "%1 is a track title",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "⋮ menu",
-    "translation": "",
-    "context": "row actions zone",
     "reference": "",
     "comment": ""
   }

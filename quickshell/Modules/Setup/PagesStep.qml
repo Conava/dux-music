@@ -39,7 +39,7 @@ SetupStep {
             }))
     readonly property var previewShelves: UiConfig.homeShelves().filter(s => !s.hidden && (s.type !== "serviceShelf" || OnlineCatalogService.homeShelfLibraries.length > 0)).map(s => ({
                 "key": shelfKey(s),
-                "title": UiConfig.shelfTitle(s),
+                "title": UiConfig.shelfTitle(s, true),
                 "look": Setup.shelfLook(s)
             }))
     readonly property bool homeShown: UiConfig.shownNavigation.some(e => e.kind === "page" && e.target === "home")
@@ -266,10 +266,10 @@ SetupStep {
 
                                     objectName: (service ? "serviceShelf-" : "shelf-") + shelfId
                                     markKey: root.shelfKey(modelData)
-                                    fromService: service
+                                    fromService: UiConfig.shelfService(modelData) !== ""
                                     view: shelfList
                                     iconName: UiConfig.shelfIcon(modelData)
-                                    title: UiConfig.shelfTitle(modelData)
+                                    title: UiConfig.shelfTitle(modelData, true)
                                     removable: true
                                     onRemoveRequested: root.writeShelves(root.shelves.filter((s, i) => i !== index))
                                 }

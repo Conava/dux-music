@@ -2,7 +2,7 @@ import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
 
-// A now-playing surface on the overview: a live preview, its name and a summary or its first problem.
+// A now-playing surface on the overview: a live preview, its name and a summary.
 DListItem {
     id: root
 
@@ -10,17 +10,16 @@ DListItem {
     // found by the settings search
     readonly property bool isSettingsEntry: true
     property string summary: ""
-    property string warning: ""
     property Component preview: null
     // the size the preview is laid out at before scaling down
     property size previewSize: Qt.size(1, 1)
 
-    readonly property real previewHeight: Theme.listItemHeight * 3.5
+    property alias asynchronous: picture.asynchronous
 
     surfaceColor: SettingsMetrics.rowColor
     implicitHeight: content.height + SettingsMetrics.rowPaddingV * 2
     Accessible.name: title
-    Accessible.description: warning !== "" ? warning : summary
+    Accessible.description: summary
 
     Column {
         id: content
@@ -30,8 +29,9 @@ DListItem {
         spacing: Theme.spacingM
 
         Preview {
+            id: picture
             width: parent.width
-            height: root.previewHeight
+            height: Theme.listItemHeight * 3.5
             preview: root.preview
             previewSize: root.previewSize
         }
@@ -56,9 +56,9 @@ DListItem {
 
                 StyledText {
                     width: parent.width
-                    text: root.warning !== "" ? root.warning : root.summary
+                    text: root.summary
                     font.pixelSize: Theme.fontSizeSmall
-                    color: root.warning !== "" ? Theme.error : root.supportingContentColor
+                    color: root.supportingContentColor
                     wrapMode: Text.WordWrap
                     horizontalAlignment: Text.AlignLeft
                 }
@@ -74,7 +74,7 @@ DListItem {
         }
     }
 
-    // A live, scaled-down picture of a component laid out at previewSize; the editor uses it too. The component has no
+    // A live, scaled-down picture of a component laid out at previewSize; the pages of their own use it too. The component has no
     // parent item: it gets its window from the ShaderEffectSource, and no pointer, Tab stop or screen reader finds it.
     component Preview: Rectangle {
         id: area
@@ -106,7 +106,7 @@ DListItem {
         Accessible.ignored: true
 
         ShaderEffectSource {
-            readonly property real fit: Math.min(area.width / previewLoader.width, area.height / previewLoader.height)
+            readonly property real fit: Math.min(1, area.width / previewLoader.width, area.height / previewLoader.height)
             anchors.centerIn: parent
             width: previewLoader.width * fit
             height: previewLoader.height * fit

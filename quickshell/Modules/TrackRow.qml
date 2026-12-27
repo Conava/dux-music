@@ -9,8 +9,7 @@ import qs.Widgets
 
 // One track. Click plays; Ctrl/Shift-click or Select in its menus starts a selection, and then the leading cell is a
 // checkbox; dragging the art moves the track (or the selection) onto the queue or a playlist; in a playlist's own
-// order the number is a grip that moves the row within the list. The end of the row, the hover buttons and both
-// menus are the track type's (Settings → Pages → Buttons and menus); the Menu key opens the ⋮ menu.
+// order the number is a grip that moves the row within the list. The Menu key opens the ⋮ menu.
 DListItem {
     id: root
 
@@ -33,8 +32,6 @@ DListItem {
     property bool reservesMark: false
     property bool compact: false
     property var lines: ["artist", "album"]
-    // a settings preview: the row, its buttons and menus look live and change nothing
-    property bool preview: false
     // what the list is sorted by; without columns its value goes on the title line and out of the subtitle
     property string sortKey: ""
     // the wide layout's columns, widths and title share, worked out once by the list
@@ -58,7 +55,7 @@ DListItem {
     property bool selectable: false
 
     // the number is the grip while nothing is selected
-    readonly property bool gripped: reorderable && !selecting && !preview
+    readonly property bool gripped: reorderable && !selecting
     readonly property bool isCurrent: track !== null && PlayerService.currentKey === PlayerService.key(track)
     readonly property bool hovering: root.hovered || leadHover.hovered || rowEnd.pointerInside || menu.opened
     // the end of the row shows duration and library
@@ -118,8 +115,6 @@ DListItem {
     Accessible.name: Phrases.named(track?.title ?? "", track?.artist ?? "")
     Accessible.description: blocked ? I18n.tr("Blocked", "state of a blocked song") : ""
     onClicked: {
-        if (preview)
-            return;
         if (pressModifiers & (Qt.ControlModifier | Qt.ShiftModifier)) {
             selectRequested(pressModifiers & (Qt.ControlModifier | Qt.ShiftModifier));
             return;
@@ -157,13 +152,12 @@ DListItem {
 
     TrackMenu {
         id: menu
-        preview: root.preview
         tracks: root.actionTracks
         shelfId: root.shelfId
         live: rowEnd.built
         playlistId: root.playlistId
         playlistIndexes: root.playlistIndexes
-        selectable: root.selectable && !root.selecting && !root.preview
+        selectable: root.selectable && !root.selecting
         onSelectRequested: root.selectModeRequested()
     }
 
@@ -253,7 +247,7 @@ DListItem {
 
             // a click on a checkbox toggles it; outside a selection the number is part of the row
             TapHandler {
-                enabled: !root.preview && root.selecting
+                enabled: root.selecting
                 onTapped: root.selectRequested(Qt.NoModifier)
             }
 
@@ -291,7 +285,6 @@ DListItem {
                 id: dragHandler
                 // in a playlist's own order the number reorders, so the title takes over the drag-out
                 parent: root.gripped ? titleGrab : leadGrab
-                enabled: !root.preview
                 target: null
                 onActiveChanged: {
                     if (active) {
@@ -453,7 +446,6 @@ DListItem {
 
                     ArtistLinks {
                         id: subtitleArtists
-                        preview: root.preview
                         anchors.left: parent.left
                         width: Math.min(implicitWidth, subtitleRow.width - Math.min(otherText.implicitWidth + dot.width, subtitleRow.width * (root.shelfRow ? PlayerMetrics.shelfRowAlbumShare : 0.5)))
                         artists: root.track?.artists ?? []
@@ -523,7 +515,6 @@ DListItem {
                 horizontalAlignment: modelData.alignEnd ? Text.AlignRight : Text.AlignLeft
 
                 ArtistLinks {
-                    preview: root.preview
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
                     width: Math.min(implicitWidth, parent.width)

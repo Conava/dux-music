@@ -18,12 +18,10 @@ sleep 2
 # First, on a page built for the first time: its rows then arrive in the order that swapped the corners
 ui customize bar
 settle 2
-ui elementOptions title
-audit "element options"
-shot element-options
-ui elementOptions ""
+audit "player page"
+shot player-page
 
-for page in libraries downloads general general/shortcuts appearance pages pages/track pages/queue nowplaying nowplaying/bar playback lyrics scrobble devices integrations online about; do
+for page in libraries downloads general general/shortcuts appearance pages nowplaying nowplaying/bar nowplaying/view playback lyrics scrobble devices integrations online about; do
     ui settings "$page"
     audit "$page"
     [ "$page" = downloads ] && shot downloads

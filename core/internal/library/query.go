@@ -198,7 +198,7 @@ var albumCols = `al.id, al.name, al.artist, al.artist_id, al.year, al.cover, al.
 	(SELECT coalesce(sum(duration), 0) FROM tracks t WHERE t.library_id = al.library_id AND t.album_id = al.id),
 	coalesce((SELECT t.genre FROM tracks t WHERE t.library_id = al.library_id AND t.album_id = al.id AND t.genre != ''
 		GROUP BY t.genre ORDER BY count(*) DESC, t.genre LIMIT 1), ''), ` +
-	markCols(source.ItemAlbum, "al") + `, ` + artistsCol(source.ItemAlbum, "al") + `, al.release_type, al.original_year`
+	markCols(source.ItemAlbum, "al") + `, ` + artistsCol(source.ItemAlbum, "al") + `, al.release_type, al.original_year, al.position`
 
 func (s *Store) queryAlbums(ctx context.Context, libID, where string, limit int, args ...any) ([]source.Album, error) {
 	if limit <= 0 {
@@ -216,7 +216,7 @@ func (s *Store) queryAlbums(ctx context.Context, libID, where string, limit int,
 		a := source.Album{Library: libID}
 		var cover string
 		var artists []byte
-		if err := rows.Scan(&a.ID, &a.Name, &a.Artist, &a.ArtistID, &a.Year, &cover, &a.CoverID, &a.PlayCount, &a.LastPlayed, &a.Added, &a.TrackCount, &a.Duration, &a.Genre, &a.Favorite, &a.Rating, &artists, &a.ReleaseType, &a.OriginalYear); err != nil {
+		if err := rows.Scan(&a.ID, &a.Name, &a.Artist, &a.ArtistID, &a.Year, &cover, &a.CoverID, &a.PlayCount, &a.LastPlayed, &a.Added, &a.TrackCount, &a.Duration, &a.Genre, &a.Favorite, &a.Rating, &artists, &a.ReleaseType, &a.OriginalYear, &a.AddedPosition); err != nil {
 			return nil, err
 		}
 		a.Artists = artistRefs(artists, a.Artist, a.ArtistID)
@@ -367,9 +367,10 @@ func (s *Store) SetMark(ctx context.Context, libID, kind, id string, favorite *b
 			return err
 		}
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO marks (library_id, kind, id, favorite, rating, changed_at)
-		VALUES (?1, ?2, ?3, coalesce(?4, 0), coalesce(?5, 0), unixepoch())
+	_, err := s.db.ExecContext(ctx, `INSERT INTO marks (library_id, kind, id, favorite, rating, changed_at, hearted_at)
+		VALUES (?1, ?2, ?3, coalesce(?4, 0), coalesce(?5, 0), unixepoch(), iif(?4, unixepoch(), 0))
 		ON CONFLICT (library_id, kind, id) DO UPDATE SET favorite = coalesce(?4, favorite),
+			hearted_at = CASE WHEN ?4 IS NULL THEN hearted_at WHEN NOT ?4 THEN 0 WHEN favorite THEN hearted_at ELSE unixepoch() END,
 			rating = coalesce(?5, rating), changed_at = unixepoch()`, libID, kind, id, favorite, rating)
 	return err
 }
@@ -382,6 +383,9 @@ func (s *Store) Favorites(ctx context.Context, libID string) (source.SearchResul
 			"' AND m.id = " + table + ".id AND m.favorite = 1)"
 	}
 	if res.Tracks, err = s.queryTracks(ctx, "t.library_id = ? AND "+fav(source.ItemTrack, "t")+" ORDER BY t.title COLLATE NOCASE", libID); err != nil {
+		return res, err
+	}
+	if err = s.dateFavorites(ctx, libID, res.Tracks); err != nil {
 		return res, err
 	}
 	if res.Albums, err = s.queryAlbums(ctx, libID, "AND "+fav(source.ItemAlbum, "al"), 0); err != nil {

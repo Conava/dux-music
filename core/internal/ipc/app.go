@@ -101,6 +101,7 @@ func RegisterMarks(r *Registry, d *Deps) {
 		MethodSpec{Name: "marks.setFavorite", Desc: "Set or clear a favorite", Params: []ParamSpec{Req("library", ""), Req("kind", "track|album|artist"), Req("id", ""), Req("favorite", "true|false")}},
 		MethodSpec{Name: "marks.setRating", Desc: "Set a 1-5 star rating, 0 clears", Params: []ParamSpec{Req("library", ""), Req("kind", "track|album|artist"), Req("id", ""), Req("rating", "0-5")}},
 		MethodSpec{Name: "marks.favorites", Desc: "Favorite tracks, albums and artists of every library", Read: true},
+		MethodSpec{Name: "marks.added", Desc: "Songs newly added to playlists of services that date nothing, newest first", Read: true},
 	)
 }
 
@@ -218,6 +219,11 @@ func handleUI(_ context.Context, w *ConnWriter, req Request, deps Deps) {
 
 func handleMarks(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 	p := req.Params
+	if req.Method == "marks.added" {
+		tracks, err := deps.Libraries.AddedTracks(ctx)
+		Reply(w, req.ID)(trackList(deps, tracks), err)
+		return
+	}
 	if req.Method == "marks.favorites" {
 		r, err := deps.Libraries.Favorites(ctx)
 		annotate(deps, &r)

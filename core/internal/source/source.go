@@ -93,6 +93,10 @@ type Track struct {
 	Format  string `json:"format,omitempty"`
 	Bitrate int    `json:"bitrate,omitempty"`
 	Added   int64  `json:"added,omitempty"`
+	// FavoritedAt is when the track became a favorite, FavoritePosition its
+	// place in the service's list of them, 1 first; 0 is unknown.
+	FavoritedAt      int64 `json:"favoritedAt,omitempty"`
+	FavoritePosition int   `json:"favoritePosition,omitempty"`
 	// Unavailable says why the track can't play right now, in plain
 	// English; empty when it can. UnavailableCode is the same for the UI to
 	// word (library.Code*).
@@ -177,8 +181,10 @@ type Album struct {
 	PlayCount  int         `json:"playCount,omitempty"`
 	LastPlayed int64       `json:"lastPlayed,omitempty"`
 	// Added is when the album came into the library, in unix seconds.
-	Added  int64   `json:"added,omitempty"`
-	Tracks []Track `json:"tracks,omitempty"`
+	Added int64 `json:"added,omitempty"`
+	// AddedPosition orders albums without a date as the source lists them.
+	AddedPosition int     `json:"addedPosition,omitempty"`
+	Tracks        []Track `json:"tracks,omitempty"`
 	// ReleaseType is one of the Release constants where the source knows it.
 	ReleaseType string `json:"releaseType,omitempty"`
 	// OriginalYear is when the music first came out; Year is this edition's.
@@ -1317,4 +1323,10 @@ func Clean(s string) string {
 		s = strings.ToValidUTF8(s[:maxTextLen], "")
 	}
 	return s
+}
+
+// Undated is a source that dates neither what was added to it nor to its
+// playlists; the library notes when each first showed up.
+type Undated interface {
+	Undated()
 }

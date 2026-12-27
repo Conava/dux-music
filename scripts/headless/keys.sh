@@ -434,7 +434,7 @@ go tracks
 route=$(ask route | tr -d '\n')
 s=$(state)
 p=$(pos)
-ui settings pages/track
+ui settings nowplaying/view
 settle 2
 expect "a sub-page of Settings is open" "$([ -n "$(ask settingsSub)" ] && echo yes)" yes
 key -M alt -k Left -m alt

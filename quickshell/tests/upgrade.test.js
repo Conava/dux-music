@@ -5,7 +5,7 @@ const path = require("path");
 const assert = require("assert");
 
 const read = file => fs.readFileSync(path.join(__dirname, "../Common", file), "utf8").replace(".pragma library", "").replace(/^\.import .*$/gm, "");
-const L = new Function(read("Layouts.js") + "; return { dict, kinds, isObject, copy, inst, defaultSurface, cleanSurface, cleanZone, cleanListOptions, builtinOptions, diff, version, looksFormat, playerLooks, maxZone, maxOverrides, groups };")();
+const L = new Function(read("Layouts.js") + "; return { dict, kinds, isObject, copy, inst, defaultSurface, cleanSurface, cleanZone, cleanListOptions, builtinOptions, diff, version, looksFormat, playerLooks, maxZone, maxOverrides };")();
 const M = new Function("Layouts", read("LayoutMigrations.js") + "; return { migrate, needsMigration, migrateLooks, artColorMode };")(L);
 const N = new Function(read("NavLayout.js") + "; return { upgrade, navState, navLabelMode };")();
 const T = new Function(read("StockTheme.js") + "; return { migratedPreset };")();

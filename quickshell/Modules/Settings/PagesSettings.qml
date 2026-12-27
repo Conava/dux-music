@@ -8,17 +8,10 @@ import qs.DCommon.Widgets
 import qs.Widgets
 import "../../Common/Layouts.js" as Layouts
 
-// The navigation's style and entries (reordered, removed or added back), and the buttons and menus of each
-// media type, which open on a page of their own.
+// The navigation's style and entries (reordered, removed or added back).
 Item {
     id: root
 
-    // a media type: its buttons and menus are open (SettingsWindow sets it for "pages/<type>")
-    property string subPage: ""
-    readonly property var subViews: itemTypes
-    readonly property string subTitle: (editor.item as RowsMenusPage)?.title ?? ""
-    // the settings search reads the sub-pages from a copy, which loads nothing
-    property bool quiet: false
     // the settings search needs the rows that aren't built yet too
     property alias buildAll: page.buildAll
 
@@ -28,12 +21,6 @@ Item {
     readonly property var searchEntries: UiConfig.navigation.filter(e => e.key === searchKey)
     readonly property int shownCount: entries.filter(e => UiConfig.entryValid(e)).length
     readonly property string searchKey: "page:search"
-    readonly property var itemTypes: ["track", "album", "artist", "playlist", "genre", "queue"]
-    // on a narrow page the types' rows leave out the hover buttons, so their names keep the width
-    readonly property bool narrow: page.width < SettingsMetrics.compactTypeRowWidth
-    readonly property var firstAlbum: CatalogService.albums.find(a => CatalogService.enabledLibrary(a.library)) ?? null
-    readonly property bool trackWanted: !quiet && (subPage === "track" || subPage === "queue")
-
     // a navigation entry's row: handle, icon, title and remove. Search keeps no place of its own, so its row has no handle
     component EntryRow: DInstanceRow {
         id: entryRow
@@ -57,60 +44,8 @@ Item {
 
     signal closeRequested
 
-    onTrackWantedChanged: loadTrack()
-    onFirstAlbumChanged: loadTrack()
-
-    // tracks load with the pages that list them; one album is enough for the sample
-    function loadTrack() {
-        if (trackWanted && firstAlbum && !firstOf("track"))
-            CatalogService.loadAlbum(firstAlbum.id);
-    }
-
-    function openSubView(id, quiet) {
-        root.quiet = quiet;
-        subPage = id;
-    }
-
-    function goBack() {
-        subPage = "";
-    }
-
     function listed(entry) {
         return entry.key !== searchKey && !entry.hidden && (entry.kind !== "page" || UiConfig.pageAvailable(entry.target));
-    }
-
-    // the first item of a kind, null without one: the sample on a type's page
-    function firstOf(kind) {
-        switch (kind) {
-        case "track":
-        case "queue":
-            return CatalogService.sampleTrack();
-        case "album":
-            return firstAlbum;
-        case "artist":
-            return firstArtist();
-        case "playlist":
-            return PlayerService.playlists[0] ?? null;
-        case "genre":
-            return CatalogService.genres().find(g => g.albumCount > 0) ?? null;
-        }
-        return null;
-    }
-
-    // an artist with an album in an enabled library, as the artists list has it
-    function firstArtist() {
-        let own = [];
-        const artist = CatalogService.artists.find(a => {
-            own = (CatalogService.albumsByArtist[a.id] ?? []).filter(al => CatalogService.enabledLibrary(al.library));
-            return own.length > 0;
-        });
-        return artist ? Object.assign({}, artist, {
-            "albumCount": own.length
-        }) : null;
-    }
-
-    function itemEdited(type) {
-        return SettingsData.layout?.items?.[type] !== undefined;
     }
 
     function edit(route, itemId) {
@@ -190,7 +125,6 @@ Item {
 
     SettingsPage {
         id: page
-        visible: root.subPage === ""
 
         SettingsCard {
             title: I18n.tr("Navigation", "settings sidebar tab label")
@@ -285,41 +219,6 @@ Item {
             }
         }
 
-        SettingsSection {
-            SettingsCard {
-                title: I18n.tr("Buttons and menus", "settings pages section: the row buttons and menus per media type")
-                description: I18n.tr("Row buttons, the ⋮ menu and the right-click menu, shared by all pages.", "buttons and menus settings description")
-                keywords: "rows and menus quick actions context menu"
-
-                Repeater {
-                    model: root.itemTypes
-
-                    SettingsRow {
-                        id: itemRow
-                        required property string modelData
-                        readonly property bool edited: root.itemEdited(modelData)
-                        readonly property string problem: UiConfig.problems(modelData)[0] ?? ""
-                        readonly property int menuCount: (UiConfig.item(modelData)?.zones.menu ?? []).filter(i => !i.hidden && i.type !== "divider" && UiConfig.isKnown(i.type)).length
-                        objectName: "itemType-" + modelData
-                        keywords: modelData + " rows and menus"
-                        width: parent?.width ?? 0
-                        iconName: UiConfig.pageKindIcon(modelData === "queue" ? "queue" : modelData + "s")
-                        title: modelData === "queue" ? UiConfig.pageKindLabel("queue") : UiConfig.typeLabel(modelData + "s")
-                        subtitle: problem !== "" ? problem : Phrases.join(edited ? I18n.tr("Changed", "settings pages: a page or type with changes") : I18n.tr("Default", "settings pages: a page nobody has changed"), I18n.tr("%1 in the ⋮ menu", "buttons and menus settings: how many entries a type's menu has, %1 is the count").arg(menuCount))
-                        subtitleColor: problem !== "" ? Theme.error : Theme.surfaceVariantText
-                        clickable: true
-                        showChevron: true
-                        onClicked: root.openSubView(modelData, false)
-
-                        TypeButtons {
-                            itemType: itemRow.modelData
-                            hoverShown: !root.narrow
-                        }
-                    }
-                }
-            }
-        }
-
         SettingsCard {
             width: parent.width
 
@@ -331,16 +230,6 @@ Item {
                 clickable: true
                 onClicked: (navResetDialog.get() as ConfirmDialog).ask()
             }
-        }
-    }
-
-    Loader {
-        id: editor
-        anchors.fill: parent
-        active: root.itemTypes.indexOf(root.subPage) >= 0
-        sourceComponent: RowsMenusPage {
-            itemType: root.subPage
-            sample: root.quiet ? null : root.firstOf(root.subPage)
         }
     }
 

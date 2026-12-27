@@ -34,21 +34,27 @@ resize() {
 
 hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
 resize 1600 1000
-touch "$W/ytm/more"
+touch "$W/ytm/more" "$W/ytm/manypicks"
 ticket=$(rpc libraries.importSession '{"kind":"ytmusic","cookies":"SAPISID=headless; SID=x"}' | jsonq 'd["ticket"]')
 rpc libraries.add "{\"kind\":\"ytmusic\",\"name\":\"\",\"session\":\"$ticket\"}" >/dev/null
 has_ytm() { [ "$(rpc libraries.list '{}' | jsonq 'any(l["kind"] == "ytmusic" for l in d)')" = True ]; }
 wait_until "the YouTube Music library to be added" 30 has_ytm
 library=$(rpc libraries.list '{}' | jsonq 'next(l["id"] for l in d if l["kind"] == "ytmusic")')
 
+# the shelves under test: releases (albums), the service's Quick picks (songs) and Mixes for you
 shelf_json() { # ID SHELF
-    printf '{"id":"%s","type":"serviceShelf","hidden":false,"placement":"auto","options":{"source":"","shelf":"%s","layout":"carousel","size":"m"}}' "$1" "$2"
+    case $2 in
+    newReleases) type=suggested options='"shelf":"newReleases"' ;;
+    quick-picks) type=recommendation options="\"source\":\"$library\",\"feed\":\"quick-picks\"" ;;
+    *) type=serviceShelf options="\"source\":\"\",\"shelf\":\"$2\"" ;;
+    esac
+    printf '{"id":"%s","type":"%s","hidden":false,"placement":"auto","options":{%s,"layout":"carousel","size":"m"}}' "$1" "$type" "$options"
 }
 filler() { # ID: a local shelf that takes room and is no suggestion
     printf '{"id":"%s","type":"recentlyAdded","hidden":false,"placement":"auto","options":{"layout":"carousel","size":"l"}}' "$1"
 }
 go stats
-ui surface home "{\"zones\":{\"shelves\":[$(shelf_json s-new new-from-artists),$(shelf_json s-discover discover),$(filler f1),$(filler f2),$(shelf_json s-mixes mixes)]}}"
+ui surface home "{\"zones\":{\"shelves\":[$(shelf_json s-new newReleases),$(shelf_json s-discover quick-picks),$(filler f1),$(filler f2),$(shelf_json s-mixes mixes)]}}"
 settle 1
 go home
 filled() { [ "$(ask shelfGeometry | wc -l)" -ge 3 ] && [ -z "$(ask shelfGeometry | grep ' waiting$')" ]; }
@@ -79,19 +85,19 @@ check "an album tile is in view" test -n "$album"
 wclick "$px" "$py"
 settle 2
 case "$(ask route)" in album/*) fact "ok   the album page opened: $(ask route)" ;; *) fail "the album page did not open: $(ask route)" ;; esac
-has_rows() { [ -n "$(query 'SELECT 1 FROM suggestions WHERE shelf = "discover"')" ]; }
+has_rows() { [ -n "$(query 'SELECT 1 FROM suggestions WHERE shelf = "feed-quick-picks"')" ]; }
 wait_until "the suggestions to be stored" 10 has_rows
 query 'SELECT shelf, kind, id, artist, shown, opened, played, passed, "row", position FROM suggestions ORDER BY shelf, position' >>"$W/out/facts.txt"
-expect "the others of the opened shelf were passed over" "$(query 'SELECT count(*) FROM suggestions WHERE shelf = "new-from-artists" AND passed = 0')" 1
-expect "another shelf wasn't" "$(query 'SELECT count(*) FROM suggestions WHERE shelf = "discover" AND passed > 0')" 0
-expect "the shelves stand in rows 0 and 1" "$(query 'SELECT DISTINCT shelf, "row" FROM suggestions ORDER BY "row"' | tr '\n' ' ')" "new-from-artists 0 discover 1 "
+expect "the others of the opened shelf were passed over" "$(query 'SELECT count(*) FROM suggestions WHERE shelf = "recs-newReleases" AND passed = 0')" 1
+expect "another shelf wasn't" "$(query 'SELECT count(*) FROM suggestions WHERE shelf = "feed-quick-picks" AND passed > 0')" 0
+expect "the shelves stand in rows 0 and 1" "$(query 'SELECT DISTINCT shelf, "row" FROM suggestions ORDER BY "row"' | tr '\n' ' ')" "recs-newReleases 0 feed-quick-picks 1 "
 
-expect "the opened album" "$(query 'SELECT shelf, shown, opened, played FROM suggestions WHERE opened > 0')" "new-from-artists 1 1 0"
+expect "the opened album" "$(query 'SELECT shelf, shown, opened, played FROM suggestions WHERE opened > 0')" "recs-newReleases 1 1 0"
 expect "everything seen was counted once" "$(query 'SELECT DISTINCT shown FROM suggestions')" 1
 expect "the shelf below the window is not counted" "$(query 'SELECT count(*) FROM suggestions WHERE shelf = "mixes"')" 0
-expect "the local shelves are not counted" "$(query 'SELECT count(*) FROM suggestions WHERE library NOT IN (SELECT library FROM suggestions WHERE shelf = "discover")')" 0
-seen=$(query 'SELECT count(*) FROM suggestions WHERE shelf = "discover"')
-expect "the positions seen are the first ones" "$(query 'SELECT min(position), max(position) FROM suggestions WHERE shelf = "discover"')" "0 $((seen - 1))"
+expect "the local shelves are not counted" "$(query 'SELECT count(*) FROM suggestions WHERE library NOT IN (SELECT library FROM suggestions WHERE shelf = "feed-quick-picks")')" 0
+seen=$(query 'SELECT count(*) FROM suggestions WHERE shelf = "feed-quick-picks"')
+expect "the positions seen are the first ones" "$(query 'SELECT min(position), max(position) FROM suggestions WHERE shelf = "feed-quick-picks"')" "0 $((seen - 1))"
 
 # a play on the page the shelf opened is stored with the shelf, so it joins the suggestion
 is_playing() { dp ipc player.status | grep -q '"state": *"playing"'; }
@@ -111,7 +117,7 @@ heard_after() {
 }
 joined() { [ -n "$(heard_after)" ]; }
 wait_until "the listen to be stored" 15 joined
-expect "the album played after it was suggested" "$(heard_after)" "new-from-artists album"
+expect "the album played after it was suggested" "$(heard_after)" "recs-newReleases album"
 dp pause >/dev/null
 
 go home
@@ -135,8 +141,8 @@ shot suggestions-scrolled
 go stats
 mixes_stored() { [ -n "$(query 'SELECT 1 FROM suggestions WHERE shelf = "mixes"')" ]; }
 wait_until "the last shelf to be counted" 10 mixes_stored
-expect "the played track" "$(query 'SELECT shelf, opened, played FROM suggestions WHERE played > 0')" "discover 0 1"
-expect "a second visit counts again, once" "$(query 'SELECT max(shown) FROM suggestions WHERE shelf = "new-from-artists"')" 2
+expect "the played track" "$(query 'SELECT shelf, opened, played FROM suggestions WHERE played > 0')" "feed-quick-picks 0 1"
+expect "a second visit counts again, once" "$(query 'SELECT max(shown) FROM suggestions WHERE shelf = "recs-newReleases"')" 2
 expect "mixes have no artist" "$(query 'SELECT DISTINCT kind, artist FROM suggestions WHERE shelf = "mixes"')" "playlist "
 artists=$(rpc history.suggestedArtists '{"days":1}' | jsonq 'sum(a["shown"] for a in d)')
 check "totals per artist answer: $artists shown" test "$artists" -gt 0
@@ -159,7 +165,7 @@ home_filled() {
 }
 filled_one() { [ -n "$(ask shelfGeometry)" ] && [ -z "$(ask shelfGeometry | grep ' waiting$')" ]; }
 resize 1560 1000
-surface "$(shelf_json s-discover discover)"
+surface "$(shelf_json s-discover quick-picks)"
 forget
 home_filled
 move
@@ -190,7 +196,7 @@ expect "tiles scrolled out of the carousel are not counted" "$(query 'SELECT cou
 
 # a resize brings the shelf below into view without scrolling
 resize 1600 650
-surface "$(shelf_json s-discover discover),$(shelf_json s-mixes mixes)"
+surface "$(shelf_json s-discover quick-picks),$(shelf_json s-mixes mixes)"
 forget
 home_filled
 move
@@ -199,11 +205,11 @@ resize 1600 1200
 sleep 2
 leave
 wait_until "the shelves after the resize" 10 has_shown
-expect "the shelf the resize brought into view" "$(query 'SELECT DISTINCT shelf FROM suggestions ORDER BY shelf' | tr '\n' ' ')" "discover mixes "
+expect "the shelf the resize brought into view" "$(query 'SELECT DISTINCT shelf FROM suggestions ORDER BY shelf' | tr '\n' ' ')" "feed-quick-picks mixes "
 resize 1600 1000
 
 # a page under the full player isn't seen
-surface "$(shelf_json s-discover discover)"
+surface "$(shelf_json s-discover quick-picks)"
 dp play "$W/music" >/dev/null
 wait_until "music for the full player" 15 is_playing
 dp pause >/dev/null
@@ -273,7 +279,7 @@ wait_until "the track's menu" 10 menu_open
 ui menuTrigger "Start radio"
 radio_queued() { dp ipc queue.list | grep -q '"kind": *"radio"'; }
 wait_until "the radio" 15 radio_queued
-check "the radio's origin names the shelf" grep -q '"shelf": *"discover"' <<<"$(dp ipc queue.list)"
+check "the radio's origin names the shelf" grep -q '"shelf": *"feed-quick-picks"' <<<"$(dp ipc queue.list)"
 wait_until "the radio to play" 15 is_playing
 sleep 3
 dp play "$W/music" >/dev/null
@@ -281,7 +287,7 @@ dp pause >/dev/null
 leave
 wait_until "the radio's suggestions" 10 has_shown
 wait_until "the radio's listen to be stored" 15 joined
-expect "the radio joins the track it was started from" "$(heard_after)" "discover track"
+expect "the radio joins the track it was started from" "$(heard_after)" "feed-quick-picks track"
 expect "the radio's song was played" "$(query 'SELECT played, passed FROM suggestions WHERE id = "'"$track"'" OR "'"$library"':" || id = "'"$track"'"')" "1 0"
 expect "the others were passed over" "$(query 'SELECT count(*) FROM suggestions WHERE passed = 0')" 1
 
@@ -297,7 +303,7 @@ read -r px py track title < <(ask tilePoint track "")
 rclick "$((wx + px))" "$((wy + py))"
 wait_until "the track's menu again" 10 menu_open
 ui menuTrigger "Add to queue"
-queued_at() { dp ipc queue.list | jsonq 'next((n for n, i in enumerate(d["items"]) if i["track"]["id"] == "'"$track"'" and i.get("origin", {}).get("shelf") == "discover"), "")'; }
+queued_at() { dp ipc queue.list | jsonq 'next((n for n, i in enumerate(d["items"]) if i["track"]["id"] == "'"$track"'" and i.get("origin", {}).get("shelf") == "feed-quick-picks"), "")'; }
 has_queued() { [ -n "$(queued_at)" ]; }
 wait_until "the queued track with its shelf" 10 has_queued
 expect "the queue's own origin has no shelf" "$(dp ipc queue.list | jsonq '"shelf" in d["origin"]')" False
@@ -308,7 +314,7 @@ wait_until "the queued track to play" 15 is_playing
 sleep 3
 dp play "$W/music" >/dev/null
 wait_until "the queued track's listen" 15 joined
-expect "the queued track joins its suggestion" "$(heard_after)" "discover track"
+expect "the queued track joins its suggestion" "$(heard_after)" "feed-quick-picks track"
 dp pause >/dev/null
 
 # a recommendation feed counts under its own id, and Explore's rows have theirs
@@ -371,7 +377,7 @@ clickrect headerPanel
 wait_until "the panel to close" 10 ask_is "" panel
 
 # blocking a song from its tile
-surface "$(shelf_json s-discover discover)"
+surface "$(shelf_json s-discover quick-picks)"
 home_filled
 move
 sleep 2
@@ -436,7 +442,7 @@ wait_until "the old hidden list to move" 15 moved
 rpc blocked.removeSong "{\"library\":\"$library\",\"id\":\"headless-old\"}" >/dev/null
 
 # the window's own button ends the visit before the window goes: what was seen, played and passed over is stored
-surface "$(shelf_json s-discover discover)"
+surface "$(shelf_json s-discover quick-picks)"
 forget
 home_filled
 move

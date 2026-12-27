@@ -78,3 +78,14 @@ function albumOfTrack(t) {
 function has(have, album, fold) {
     return have[album.library + "\n" + (album.rawId ?? album.id)] === true || have["name:" + fold(album.title ?? album.name ?? "") + "|" + fold(album.artist ?? "")] === true;
 }
+
+// the app's own releases, then the service's that aren't among them. own, service: [{type, item}] of albums
+function join(own, service, fold, limit) {
+    const have = haveKeys(own.map(e => ({
+                    "library": e.item.library,
+                    "id": e.item.rawId,
+                    "name": e.item.title,
+                    "artist": e.item.artist
+                })), fold);
+    return own.concat(service.filter(e => !has(have, e.item, fold))).slice(0, limit);
+}

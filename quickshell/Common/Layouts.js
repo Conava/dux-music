@@ -30,17 +30,6 @@ const controlForms = ["card", "integrated"];
 const seekbarStyles = ["slider", "bar"];
 const seekHandles = ["bar", "dot"];
 
-const groups = dict({
-    "trackInfo": ["cover", "title", "artists", "album", "text", "lyricLine", "libraryBadge", "playingFrom", "castTarget"],
-    "transport": ["shuffle", "previous", "playPause", "next", "repeat"],
-    "seek": ["elapsed", "seekbar", "duration"],
-    "buttons": ["favorite", "rating", "volume", "device", "queue", "lyrics", "sleep", "speed", "expand"],
-    "actions": ["addToPlaylist", "goToAlbum", "goToArtist", "details"],
-    "layout": ["spacer", "divider"]
-});
-const groupIds = ["trackInfo", "transport", "seek", "buttons", "actions", "layout"];
-const elementTypes = groupIds.reduce((all, g) => all.concat(groups[g]), []);
-
 // catalogues looked up with keys from the file: no Object.prototype names ("constructor", "__proto__")
 function dict(o) {
     return Object.assign(Object.create(null), o);
@@ -48,79 +37,85 @@ function dict(o) {
 
 const shelfTypes = ["search", "continue", "favoriteTracks", "playlists", "recentTracks", "mostPlayed", "recentlyAdded", "favoriteAlbums", "speedDial", "genreChips", "statistics", "playlist", "library", "view", "artist", "recommendation", "serviceShelf", "suggested"];
 // the Home shelves an online library offers; a serviceShelf names one, with its library as source ("" for the first that offers them)
-const serviceShelves = ["new-from-artists", "mixes", "discover"];
+const serviceShelves = ["mixes"];
 // the app's own suggestions for Home, the `shelf` option of a "suggested" shelf
 const suggestedShelves = ["keepListening", "because", "discover", "newReleases", "forgotten", "timeOfDay", "weekly"];
-
-function zone(id, kind, overflows) {
-    return {
-        "id": id,
-        "kind": kind,
-        "overflows": overflows === true
-    };
-}
-
-const aboveSeek = zone("seekAbove", "line", true);
-const belowSeek = zone("seekBelow", "line", true);
-
-// In the order they show. kind: "row" | "line" (a row of its own, the width of the surface) | "column" | "seek"
-// (the seekbar line, a row) | "shelves"
-const surfaceZones = dict({
-    "bar": [zone("across", "line", true), zone("left", "row"), aboveSeek, zone("seek", "seek"), belowSeek, zone("controls", "row"), zone("right", "row", true)],
-    "home": [zone("shelves", "shelves")]
+// service shelves Home had until the app's own took their place
+const replacedShelves = dict({
+    "new-from-artists": "newReleases",
+    "discover": "discover"
 });
-const surfaceIds = ["bar", "home"];
-// the order the bar reads in, which decides the order of the lyrics and queue panes
-const barReadOrder = ["across", "left", "controls", "seekAbove", "seek", "seekBelow", "right"];
 
-// Row and menu actions per media type. trailing: what End of row offers; menu: every action of the ⋮ menu
-// (On hover offers the same, except keepTrack and rate: a label that depends on a lookup, a menu of stars)
+// The zones a stored surface has, in the order they show; the player's zones come from its options (barZones)
+const surfaceZones = dict({
+    "home": ["shelves"]
+});
+const surfaceIds = ["home"];
+
+// The rows and menus of each media type are fixed. trailing: the end of a row; hover: the buttons a hovered row
+// adds; menu: the ⋮ menu and the right-click menu, with a divider between two groups
+const fileActions = ["copyLink", "keepOffline", "saveProgress", "saveStop", "saveHere", "saveAsk", "openFolder"];
+const trackFileActions = ["copyLink", "keepTrack", "saveProgress", "saveStop", "saveHere", "saveAsk", "openFolder"];
+const aboutActions = ["suggestLess", "blockArtist", "unblockArtist"];
+const goToActions = ["goToAlbum", "goToArtist", "details", "showInFolder"];
 const itemCatalog = dict({
     "track": {
-        "trailing": ["favorite", "rating", "library", "cloud", "duration", "addToPlaylist", "more"],
-        "menu": ["playNext", "addToQueue", "addToPlaylist", "favorite", "rate", "goToAlbum", "goToArtist", "details", "showInFolder", "keepTrack", "hide", "removeFromPlaylist"],
-        "trailingDefault": ["favorite", "library", "cloud", "duration", "more"],
-        "hoverDefault": ["playNext", "addToQueue"],
-        "menuDefault": ["playNext", "addToQueue", "addToPlaylist", "favorite", "rate", "divider", "goToAlbum", "goToArtist", "details", "showInFolder", "keepTrack", "hide", "divider", "removeFromPlaylist"]
+        "trailing": ["favorite", "cloud", "library", "duration", "more"],
+        "hover": ["playNext", "addToQueue"],
+        "menu": [["playNext", "addToQueue", "startRadio"], ["addToPlaylist", "favorite", "rate"], goToActions, trackFileActions, ["select"], aboutActions.concat("hide"), ["removeFromPlaylist"]]
     },
     "album": {
-        "trailing": ["favorite", "rating", "library", "cloud", "play", "more"],
-        "menu": ["play", "shuffle", "playNext", "addToQueue", "addToPlaylist", "favorite", "goToArtist", "details", "keepOffline"],
-        "trailingDefault": ["play", "more"],
-        "hoverDefault": [],
-        "menuDefault": ["play", "shuffle", "playNext", "addToQueue", "divider", "addToPlaylist", "favorite", "goToArtist", "details", "keepOffline"]
+        "trailing": ["play", "more"],
+        "hover": [],
+        "menu": [["play", "shuffle", "playNext", "addToQueue"], ["addToPlaylist", "favorite"], ["goToArtist", "details"], fileActions, aboutActions]
     },
     "artist": {
-        "trailing": ["favorite", "play", "more"],
-        "menu": ["play", "shuffle", "favorite", "pin", "details", "keepOffline"],
-        "trailingDefault": ["more"],
-        "hoverDefault": [],
-        "menuDefault": ["play", "shuffle", "favorite", "pin", "details", "keepOffline"]
+        "trailing": ["more"],
+        "hover": [],
+        "menu": [["play", "shuffle"], ["favorite", "pin"], ["details"], fileActions, aboutActions]
     },
     "playlist": {
         "trailing": ["play", "more"],
-        "menu": ["play", "shuffle", "playNext", "addToQueue", "rename", "duplicate", "export", "addToHome", "pin", "keepOffline", "delete"],
-        "trailingDefault": ["play", "more"],
-        "hoverDefault": [],
-        "menuDefault": ["play", "shuffle", "playNext", "addToQueue", "divider", "rename", "duplicate", "export", "addToHome", "pin", "keepOffline", "divider", "delete"]
+        "hover": [],
+        "menu": [["play", "shuffle", "playNext", "addToQueue"], ["rename", "cover", "duplicate", "export"], ["share", "moveToFolder", "removeFromFolder", "addToHome", "pin"], fileActions, ["delete"]]
     },
     "genre": {
         "trailing": ["more"],
-        "menu": ["shuffle", "pin"],
-        "trailingDefault": ["more"],
-        "hoverDefault": [],
-        "menuDefault": ["shuffle", "pin"]
+        "hover": [],
+        "menu": [["shuffle"], ["pin"]]
     },
     "queue": {
-        "trailing": ["addedByYou", "duration", "addToPlaylist", "remove", "more"],
-        "menu": ["playAfter", "stopAfter", "addToQueue", "addToPlaylist", "favorite", "rate", "goToAlbum", "goToArtist", "details", "showInFolder", "keepTrack", "hide", "removeFromQueue"],
-        "trailingDefault": ["addedByYou", "remove", "more"],
-        "hoverDefault": [],
-        "menuDefault": ["playAfter", "stopAfter", "addToPlaylist", "favorite", "rate", "divider", "goToAlbum", "goToArtist", "details", "showInFolder", "keepTrack", "hide", "divider", "removeFromQueue"]
+        "trailing": ["addedByYou", "remove", "more"],
+        "hover": [],
+        "menu": [["playAfter", "stopAfter", "addToQueue", "startRadio"], ["addToPlaylist", "favorite", "rate"], goToActions, trackFileActions, ["select"], aboutActions.concat("hide"), ["removeFromQueue"]]
     }
 });
-const itemTypes = ["track", "album", "artist", "playlist", "genre", "queue"];
-const itemZoneIds = ["trailing", "hover", "menu", "context"];
+
+function rowSlots(type) {
+    return (itemCatalog[type]?.trailing ?? []).slice();
+}
+
+function hoverActions(type) {
+    return (itemCatalog[type]?.hover ?? []).slice();
+}
+
+function menuActions(type) {
+    return (itemCatalog[type]?.menu ?? []).reduce((all, group) => all.concat(group), []);
+}
+
+// the entries a menu has ([{id, …}]) in their groups' order
+function arrangeMenu(type, entries) {
+    const out = [];
+    for (const group of itemCatalog[type]?.menu ?? []) {
+        const found = group.map(id => entries.find(e => e.id === id)).filter(e => e !== undefined);
+        if (found.length > 0 && out.length > 0)
+            out.push({
+                "divider": true
+            });
+        out.push(...found);
+    }
+    return out;
+}
 
 // List options. type: the browse type whose lines and sorts apply; multi: one change per item (each playlist);
 // sections: the page's own sections, in their default order
@@ -302,12 +297,6 @@ function inst(type, patch) {
     }, patch ?? {});
 }
 
-function hiddenInst(type) {
-    return inst(type, {
-        "hidden": true
-    });
-}
-
 function insts(list) {
     return list.map(t => typeof t === "string" ? inst(t) : t);
 }
@@ -328,7 +317,7 @@ function serviceShelf(id, which) {
         "options": {
             "source": "",
             "shelf": which,
-            "layout": which === "discover" ? "lead" : "carousel",
+            "layout": "carousel",
             "size": "m"
         }
     });
@@ -339,7 +328,8 @@ function suggestedShelf(which) {
         "id": "suggested-" + which.toLowerCase(),
         "options": {
             "shelf": which,
-            "layout": "carousel",
+            // songs
+            "layout": which === "discover" ? "lead" : "carousel",
             "size": "m"
         }
     });
@@ -371,8 +361,6 @@ function withServiceShelves(shelves, chosen) {
 // What the setup starts Home with: these shelves, shown and in this order, each reusing the one Home has (or the default
 // look when it has none); shelves it doesn't list follow unchanged. [type, which]
 const setupHome = [["search", ""], ["continue", ""], ["suggested", "keepListening"], ["playlists", ""], ["suggested", "because"], ["suggested", "newReleases"], ["favoriteTracks", ""], ["recentlyAdded", ""], ["serviceShelf", "mixes"], ["mostPlayed", ""], ["suggested", "discover"], ["statistics", ""]];
-// the service's shelves of the same names, which would stand beside the app's own; Add shelf still has them
-const setupReplaced = [["serviceShelf", "new-from-artists"], ["serviceShelf", "discover"]];
 
 function setupHomeShelves(shelves) {
     const isIt = (s, [type, which]) => s.type === type && (which !== "" ? shelfWhich(s) === which : !s.options?.source);
@@ -384,7 +372,34 @@ function setupHomeShelves(shelves) {
             "hidden": false
         }) : have;
     });
-    return wanted.concat(shelves.filter(s => !setupHome.concat(setupReplaced).some(want => isIt(s, want))));
+    return wanted.concat(shelves.filter(s => !setupHome.some(want => isIt(s, want))));
+}
+
+// A saved service shelf Home no longer offers becomes the app's own at its place with its look, or goes when that one
+// is there; a shown one wins over a hidden own.
+function withOwnShelves(shelves) {
+    let out = shelves;
+    for (const shelf of shelves) {
+        const which = shelf.type === "serviceShelf" ? replacedShelves[shelf.options.shelf] : undefined;
+        if (which === undefined)
+            continue;
+        const own = out.find(s => s.type === "suggested" && s.options.shelf === which);
+        if (own && (shelf.hidden || !own.hidden)) {
+            out = out.filter(s => s !== shelf);
+            continue;
+        }
+        const options = Object.assign({}, shelf.options, {
+            "shelf": which
+        });
+        delete options.source;
+        const next = Object.assign({}, shelf, {
+            "id": uniqueId("suggested-" + which.toLowerCase(), "suggested", out.filter(s => s !== own).map(s => s.id)),
+            "type": "suggested",
+            "options": options
+        });
+        out = out.filter(s => s !== own).map(s => s === shelf ? next : s);
+    }
+    return out;
 }
 
 // `list` with the entries `pick` takes replaced, in order, by `next`; the rest of `next` is appended
@@ -403,54 +418,7 @@ function replaceSlots(list, pick, next) {
 // Catalogue
 
 function isKnownType(type) {
-    return elementTypes.indexOf(type) >= 0 || shelfTypes.indexOf(type) >= 0 || itemTypes.some(t => itemCatalog[t].trailing.indexOf(type) >= 0 || itemCatalog[t].menu.indexOf(type) >= 0);
-}
-
-function isItemType(id) {
-    return itemCatalog[id] !== undefined;
-}
-
-function zonesOf(id) {
-    if (surfaceZones[id])
-        return surfaceZones[id];
-    if (itemCatalog[id])
-        return itemZoneIds.map(z => zone(z, z === "trailing" || z === "hover" ? "row" : "column"));
-    return [];
-}
-
-function zoneKind(id, zoneId) {
-    return (zonesOf(id).find(z => z.id === zoneId) ?? {}).kind ?? "";
-}
-
-function groupOf(type) {
-    return groupIds.find(g => groups[g].indexOf(type) >= 0) ?? "";
-}
-
-// The types the picker offers for a zone. Cleaning doesn't enforce this: an element the user (or an older
-// version) placed elsewhere stays where it is.
-function typesFor(id, zoneId) {
-    const item = itemCatalog[id];
-    if (item) {
-        switch (zoneId) {
-        case "trailing":
-            return item.trailing.concat(["spacer"]);
-        case "hover":
-            return item.menu.filter(t => t !== "keepTrack" && t !== "rate");
-        case "menu":
-        case "context":
-            return item.menu.concat(["divider"]);
-        }
-        return [];
-    }
-    const kind = zoneKind(id, zoneId);
-    switch (kind) {
-    case "":
-        return [];
-    case "shelves":
-        return shelfTypes;
-    }
-    // the seekbar needs a line's width: beside other elements it would get what they leave, down to nothing
-    return elementTypes.filter(type => type !== "seekbar" || kind !== "row");
+    return shelfTypes.indexOf(type) >= 0;
 }
 
 function defaultTemplate() {
@@ -466,157 +434,77 @@ function shelfLayouts(type) {
 }
 
 // {key: {values: [..] | null (any short text), default?}}
-function optionSchema(id, type, zoneId) {
-    if (id === "home") {
-        if (type === "search" || type === "statistics")
-            return {};
-        const look = {
-            "layout": {
-                "values": shelfLayouts(type),
-                "default": "carousel"
-            },
-            "size": {
-                "values": sizes,
-                "default": "m"
-            }
-        };
-        if (type === "serviceShelf")
-            return Object.assign({
-                "source": {
-                    "values": null,
-                    "default": ""
-                },
-                "shelf": {
-                    "values": serviceShelves,
-                    "default": "mixes"
-                }
-            }, look);
-        if (type === "suggested")
-            return Object.assign({
-                "shelf": {
-                    "values": suggestedShelves,
-                    "default": "because"
-                }
-            }, look);
+function optionSchema(id, type) {
+    if (id !== "home" || type === "search" || type === "statistics")
+        return {};
+    const look = {
+        "layout": {
+            "values": shelfLayouts(type),
+            "default": "carousel"
+        },
+        "size": {
+            "values": sizes,
+            "default": "m"
+        }
+    };
+    if (type === "serviceShelf")
         return Object.assign({
             "source": {
-                "values": null
-            },
-            "feed": {
-                "values": null
-            }
-        }, look, {
-            "columns": {
-                "values": ["one", "auto"]
-            }
-        });
-    }
-    if (type === "title")
-        return {
-            "width": {
-                "values": ["s", "m", "l", "xl"],
-                "default": "m"
-            },
-            "adaptive": {
-                "values": [true, false],
-                "default": false
-            },
-            "favorite": {
-                "values": [true, false],
-                "default": false
-            }
-        };
-    if (type === "playPause")
-        return {
-            "label": {
-                "values": [true, false],
-                "default": false
-            }
-        };
-    if (type === "text")
-        return {
-            "template": {
                 "values": null,
-                "default": defaultTemplate()
-            }
-        };
-    if (type === "lyricLine") {
-        const smooth = {
-            "smooth": {
-                "values": [true, false],
-                "default": false
+                "default": ""
             },
-            "hideInLyrics": {
-                "values": [true, false],
-                "default": true
+            "shelf": {
+                "values": serviceShelves.concat(Object.keys(replacedShelves)),
+                "default": "mixes"
             }
-        };
-        // anywhere else the zone sets its width
-        return id === "bar" && (zoneId === "left" || zoneId === "right") ? Object.assign({
-            "width": {
-                "values": ["s", "m", "l", "xl"],
-                "default": "m"
+        }, look);
+    if (type === "suggested")
+        return Object.assign({
+            "shelf": {
+                "values": suggestedShelves,
+                "default": "because"
             }
-        }, smooth) : smooth;
-    }
-    if (type === "spacer")
-        return {
-            "size": {
-                "values": ["s", "m", "l", "fill"],
-                "default": "m"
-            }
-        };
-    return {};
-}
-
-// types that appear at most once in a zone
-function single(id, zoneId, type) {
-    if (itemCatalog[id])
-        return zoneId === "trailing" ? type !== "spacer" : type !== "divider";
-    return zoneId === "sections";
-}
-
-// whether an element of type can move into zoneId, which holds list
-function accepts(id, zoneId, list, type) {
-    return typesFor(id, zoneId).indexOf(type) >= 0 && !(single(id, zoneId, type) && list.some(i => i.type === type));
+        }, look);
+    return Object.assign({
+        "source": {
+            "values": null
+        },
+        "feed": {
+            "values": null
+        }
+    }, look, {
+        "columns": {
+            "values": ["one", "auto"]
+        }
+    });
 }
 
 // Defaults
 
 function defaultSurface(id) {
-    const transport = ["shuffle", "previous", "playPause", "next", "repeat"];
-    const seek = ["elapsed", "seekbar", "duration"];
-    const heartTitle = () => inst("title", {
-            "options": {
-                "favorite": true
-            }
-        });
-    const alwaysShown = type => inst(type, {
-            "placement": "keep"
-        });
-    switch (id) {
-    case "bar":
-        return {
-            "zones": {
-                "across": [],
-                "left": insts(["cover", heartTitle(), "artists", hiddenInst("album"), hiddenInst("libraryBadge"), "castTarget"]),
-                "seekAbove": [],
-                "seek": insts(seek),
-                "seekBelow": [],
-                "controls": insts(transport),
-                "right": insts([alwaysShown("addToPlaylist"), "lyrics", "queue", "device", "volume"])
-            }
-        };
-    case "home":
-        return {
-            "zones": {
-                "shelves": [inst("search"), shelf("continue", "continue", "carousel", "m"), shelf("favorites", "favoriteTracks", "list", "m"), shelf("added", "recentlyAdded", "list", "s", {
-                        "columns": "auto"
-                    }), serviceShelf("service-new", "new-from-artists"), shelf("mostplayed", "mostPlayed", "ranked", "m"), serviceShelf("service-mixes", "mixes"), shelf("playlists", "playlists", "carousel", "m"), serviceShelf("service-discover", "discover")]
-            }
-        };
-    }
-    return null;
+    if (id !== "home")
+        return null;
+    return {
+        "zones": {
+            "shelves": [inst("search"), shelf("continue", "continue", "carousel", "m"), shelf("favorites", "favoriteTracks", "list", "m"), shelf("added", "recentlyAdded", "list", "s", {
+                    "columns": "auto"
+                }), suggestedShelf("newReleases"), shelf("mostplayed", "mostPlayed", "ranked", "m"), serviceShelf("service-mixes", "mixes"), shelf("playlists", "playlists", "carousel", "m"), suggestedShelf("discover")]
+        }
+    };
+}
+
+// The player's zones, built from its options
+function barZones(nowPlaying) {
+    const left = ["cover", "title", "artists"].concat(nowPlaying.showAlbum ? ["album"] : [], "castTarget");
+    const right = (nowPlaying.showAddToPlaylist ? [inst("addToPlaylist", {
+                "placement": "keep"
+            })] : []).concat("lyrics", "queue", nowPlaying.showDevice ? ["device"] : [], nowPlaying.showVolume ? ["volume"] : []);
+    return {
+        "left": insts(left),
+        "seek": insts(["elapsed", "seekbar", "duration"]),
+        "controls": insts(["shuffle", "previous", "playPause", "next", "repeat"]),
+        "right": insts(right)
+    };
 }
 
 // The look a new shelf of this type starts with: the one the default Home gives it, null when the default Home has
@@ -632,21 +520,6 @@ function defaultShelfLook(type, which) {
     if (found.options.columns !== undefined)
         look.columns = found.options.columns;
     return look;
-}
-
-function defaultItem(type) {
-    const c = itemCatalog[type];
-    if (!c)
-        return null;
-    return {
-        "contextSameAsMenu": true,
-        "zones": {
-            "trailing": insts(c.trailingDefault),
-            "hover": insts(c.hoverDefault),
-            "menu": insts(c.menuDefault),
-            "context": insts(c.menuDefault)
-        }
-    };
 }
 
 // Cleaning
@@ -681,10 +554,6 @@ function uniqueId(id, type, seen) {
     return candidate;
 }
 
-// now playing elements that are gone; a stored layout loses them when read. The dock button moved the player
-// between the bottom bar and a side player.
-const retiredElements = ["dock"];
-
 // null when stored isn't a list
 function cleanZone(id, zoneId, stored, seen) {
     if (!Array.isArray(stored))
@@ -692,9 +561,10 @@ function cleanZone(id, zoneId, stored, seen) {
     const out = [];
     const types = [];
     for (const x of stored.slice(0, zoneId === "shelves" ? maxShelves : maxZone)) {
-        if (!isObject(x) || typeof x.type !== "string" || !typePattern.test(x.type) || retiredElements.indexOf(x.type) >= 0)
+        if (!isObject(x) || typeof x.type !== "string" || !typePattern.test(x.type))
             continue;
-        if (single(id, zoneId, x.type) && types.indexOf(x.type) >= 0)
+        // a page's section shows once
+        if (zoneId === "sections" && types.indexOf(x.type) >= 0)
             continue;
         types.push(x.type);
         out.push({
@@ -702,7 +572,7 @@ function cleanZone(id, zoneId, stored, seen) {
             "type": x.type,
             "hidden": x.hidden === true,
             "placement": placements.indexOf(x.placement) >= 0 ? x.placement : "auto",
-            "options": cleanOptions(optionSchema(id, x.type, zoneId), x.options)
+            "options": cleanOptions(optionSchema(id, x.type), x.options)
         });
     }
     return out;
@@ -722,59 +592,37 @@ function cleanSurface(id, stored) {
         "zones": {}
     };
     for (const z of zones)
-        out.zones[z.id] = cleanZone(id, z.id, storedZones[z.id], seen) ?? cleanZone(id, z.id, defaults[z.id], seen);
+        out.zones[z] = cleanZone(id, z, storedZones[z], seen) ?? cleanZone(id, z, defaults[z], seen);
+    if (id === "home")
+        out.zones.shelves = withOwnShelves(out.zones.shelves);
     return out;
 }
 
-// actions a type had once; a stored layout loses them when read. The queue's playNext added a copy of the entry
-// and read the same as playAfter, which moves it.
-const retiredActions = dict({
-    "queue": ["playNext"]
+// The player's and the full view's options: what each can be, the first is the default
+const nowPlayingOptions = dict({
+    "playerLook": playerLooks,
+    "layout": viewLayouts,
+    "ambient": [false, true],
+    "controls": controlForms,
+    "seekbar": seekbarStyles,
+    "seekHandle": seekHandles,
+    "seekWavy": [true, false],
+    "showAlbum": [false, true],
+    "showAddToPlaylist": [true, false],
+    "showDevice": [true, false],
+    "showVolume": [true, false]
 });
-
-function withoutRetired(type, zones) {
-    const retired = retiredActions[type];
-    if (!retired)
-        return zones;
-    const out = Object.assign({}, zones);
-    for (const z of Object.keys(out)) {
-        if (Array.isArray(out[z]))
-            out[z] = out[z].filter(x => !(isObject(x) && retired.indexOf(x.type) >= 0));
-    }
-    return out;
-}
-
-function cleanItem(type, stored) {
-    const defaults = defaultItem(type);
-    if (!defaults)
-        return null;
-    const given = isObject(stored) ? stored : {};
-    const storedZones = withoutRetired(type, isObject(given.zones) ? given.zones : {});
-    const same = given.contextSameAsMenu !== false;
-    const seen = [];
-    const out = {
-        "contextSameAsMenu": same,
-        "zones": {}
-    };
-    for (const z of ["trailing", "hover", "menu"])
-        out.zones[z] = cleanZone(type, z, storedZones[z], seen) ?? cleanZone(type, z, defaults.zones[z], seen);
-    out.zones.context = same ? copy(out.zones.menu) : cleanZone(type, "context", storedZones.context, seen) ?? cleanZone(type, "context", out.zones.menu, seen);
-    return out;
-}
 
 function cleanNowPlaying(stored) {
     const given = isObject(stored) ? stored : {};
     // the removed Attached look is a Card now
     const look = given.playerLook === "attached" ? "card" : given.playerLook;
-    return {
-        "playerLook": playerLooks.indexOf(look) >= 0 ? look : "floating",
-        "layout": viewLayouts.indexOf(given.layout) >= 0 ? given.layout : "side",
-        "ambient": given.ambient === true,
-        "controls": controlForms.indexOf(given.controls) >= 0 ? given.controls : "card",
-        "seekbar": seekbarStyles.indexOf(given.seekbar) >= 0 ? given.seekbar : "slider",
-        "seekHandle": seekHandles.indexOf(given.seekHandle) >= 0 ? given.seekHandle : "bar",
-        "seekWavy": given.seekWavy !== false
-    };
+    const out = {};
+    for (const key of Object.keys(nowPlayingOptions)) {
+        const value = key === "playerLook" ? look : given[key];
+        out[key] = nowPlayingOptions[key].indexOf(value) >= 0 ? value : nowPlayingOptions[key][0];
+    }
+    return out;
 }
 
 function isTrackKind(kind) {
@@ -1143,45 +991,25 @@ function cleanLists(stored) {
 
 // Effective layout
 
-function barShown(bar) {
-    return barReadOrder.reduce((all, z) => all.concat((bar.zones[z] ?? []).filter(i => !i.hidden && isKnownType(i.type)).map(i => i.type)), []);
-}
-
-// The lyrics and queue panes in the order the bar shows their buttons. The bar never takes a pane away: one whose
-// button the bar doesn't show goes last.
-function panes(bar) {
-    const shown = barShown(bar);
-    const at = type => shown.indexOf(type) < 0 ? shown.length : shown.indexOf(type);
-    return at("lyrics") <= at("queue") ? ["lyrics", "queue"] : ["queue", "lyrics"];
-}
-
-// The panes the side panel toggle opens: those whose buttons the bar shows, in pane order
-function sideViews(bar) {
-    const shown = barShown(bar);
-    return panes(bar).filter(v => shown.indexOf(v) >= 0);
-}
-
 function effective(stored) {
     const given = isObject(stored) ? stored : {};
     const surfaces = isObject(given.surfaces) ? given.surfaces : {};
-    const items = isObject(given.items) ? given.items : {};
     const out = {
         "nowPlaying": cleanNowPlaying(given.nowPlaying),
         "surfaces": {},
-        "items": {},
         "lists": cleanLists(given.lists),
         "navigation": cleanNavigation(given.navigation),
         "savedViews": cleanSavedViews(given.savedViews)
     };
     for (const id of surfaceIds)
         out.surfaces[id] = cleanSurface(id, surfaces[id]);
-    for (const type of itemTypes)
-        out.items[type] = cleanItem(type, items[type]);
-    out.panes = panes(out.surfaces.bar);
+    out.surfaces.bar = {
+        "zones": barZones(out.nowPlaying)
+    };
     return out;
 }
 
-// next with each part, surface and item type that didn't change replaced by prev's object, so views built
+// next with each part and surface that didn't change replaced by prev's object, so views built
 // from them aren't rebuilt (a random shelf keeps its order)
 function keepUnchanged(prev, next) {
     if (!isObject(prev))
@@ -1191,7 +1019,7 @@ function keepUnchanged(prev, next) {
     for (const key of Object.keys(next)) {
         if (same(prev[key], next[key])) {
             out[key] = prev[key];
-        } else if (key === "surfaces" || key === "items") {
+        } else if (key === "surfaces") {
             out[key] = {};
             for (const id of Object.keys(next[key]))
                 out[key][id] = isObject(prev[key]) && same(prev[key][id], next[key][id]) ? prev[key][id] : next[key][id];
@@ -1199,27 +1027,6 @@ function keepUnchanged(prev, next) {
             out[key] = next[key];
         }
     }
-    return out;
-}
-
-function visibleTypes(surface, zoneIds) {
-    return zoneIds.reduce((all, z) => all.concat((surface.zones[z] ?? []).filter(i => !i.hidden).map(i => i.type)), []);
-}
-
-// Problem codes for a surface or an item type: "noPlayPause", "noFullView", "noMenuButton"
-function problems(eff, id) {
-    const out = [];
-    if (id === "bar") {
-        const bar = eff.surfaces.bar;
-        const shown = visibleTypes(bar, Object.keys(bar.zones));
-        if (shown.indexOf("playPause") < 0)
-            out.push("noPlayPause");
-        if (!["cover", "title", "expand"].some(t => shown.indexOf(t) >= 0))
-            out.push("noFullView");
-    }
-    const item = eff.items[id];
-    if (item && visibleTypes(item, ["trailing"]).indexOf("more") < 0)
-        out.push("noMenuButton");
     return out;
 }
 
@@ -1332,39 +1139,6 @@ function resetSurface(stored, id) {
     return out;
 }
 
-function setItem(stored, type, patch) {
-    if (!itemCatalog[type])
-        return base(stored);
-    const out = base(stored);
-    const current = effective(stored).items[type];
-    const given = isObject(patch) ? patch : {};
-    const zones = Object.assign({}, current.zones, isObject(given.zones) ? copy(given.zones) : {});
-    const same = typeof given.contextSameAsMenu === "boolean" ? given.contextSameAsMenu : current.contextSameAsMenu;
-    // turning "Same as ⋮ menu" off starts the right-click menu as a copy of the ⋮ menu
-    if (current.contextSameAsMenu && !same && !(isObject(given.zones) && Array.isArray(given.zones.context)))
-        zones.context = copy(zones.menu);
-    child(out, "items")[type] = storedItem(type, {
-        "zones": zones,
-        "contextSameAsMenu": same
-    });
-    return out;
-}
-
-// an item's stored form keeps no right-click menu while it follows the ⋮ menu
-function storedItem(type, value) {
-    const out = cleanItem(type, value);
-    if (out.contextSameAsMenu)
-        delete out.zones.context;
-    return out;
-}
-
-function resetItem(stored, type) {
-    const out = base(stored);
-    if (isObject(out.items))
-        delete out.items[type];
-    return out;
-}
-
 function setPageOptions(stored, kind, itemId, options) {
     const out = base(stored);
     const key = overrideKey(kind, itemId);
@@ -1431,17 +1205,8 @@ function setNowPlaying(stored, patch) {
     const out = base(stored);
     const given = isObject(patch) ? patch : {};
     const next = isObject(out.nowPlaying) ? out.nowPlaying : {};
-    const allowed = {
-        "playerLook": playerLooks,
-        "layout": viewLayouts,
-        "ambient": [true, false],
-        "controls": controlForms,
-        "seekbar": seekbarStyles,
-        "seekHandle": seekHandles,
-        "seekWavy": [true, false]
-    };
-    for (const key of Object.keys(allowed)) {
-        if (allowed[key].indexOf(given[key]) >= 0)
+    for (const key of Object.keys(nowPlayingOptions)) {
+        if (nowPlayingOptions[key].indexOf(given[key]) >= 0)
             next[key] = given[key];
     }
     out.nowPlaying = next;
@@ -1476,13 +1241,6 @@ function sanitize(stored) {
                 out.surfaces[id] = cleanSurface(id, given.surfaces[id]);
         }
     }
-    if (isObject(given.items)) {
-        out.items = {};
-        for (const type of itemTypes) {
-            if (isObject(given.items[type]))
-                out.items[type] = storedItem(type, given.items[type]);
-        }
-    }
     if (isObject(given.lists))
         out.lists = cleanLists(given.lists);
     if (Array.isArray(given.navigation))
@@ -1514,42 +1272,6 @@ function parseImport(text, prepare) {
     return {
         "problem": "",
         "layout": sanitize(prepare ? prepare(raw) : raw)
-    };
-}
-
-// what the floating player shows, from any zone but the lines; the seekbar fills the player instead
-const floatingShown = ["cover", "title", "artists", "album", "shuffle", "previous", "playPause", "next"];
-const floatingLines = ["across", "seekAbove", "seekBelow"];
-// the zones the floating player reads, in reading order
-const floatingRead = ["left", "controls", "seek", "right"];
-// its buttons, always in this order
-const floatingButtons = ["shuffle", "previous", "playPause", "next"];
-
-// What the floating player does with an element of a zone: "shown", "fills" (the seekbar is the player itself,
-// from any zone) or "none" (no place for it: everything but the cover, the track info it shows and the transport
-// without repeat, and everything but the seekbar in the lines above, below and across)
-function floatingUse(zoneId, type) {
-    if (type === "seekbar")
-        return "fills";
-    if (floatingLines.indexOf(zoneId) >= 0 || floatingShown.indexOf(type) < 0)
-        return "none";
-    return "shown";
-}
-
-// What the floating player draws from the player's surface, whichever zone an element sits in: the cover, the title
-// with the artists and the album, whether the seekbar fills it, and its buttons in their fixed order: shuffle,
-// previous and next when the surface shows them, play always. Hidden and unknown elements are left out.
-function floatingParts(bar) {
-    const shown = z => (bar.zones[z] ?? []).filter(i => !i.hidden && isKnownType(i.type));
-    const rows = floatingRead.reduce((all, z) => all.concat(shown(z)), []);
-    const first = type => rows.find(i => i.type === type) ?? null;
-    return {
-        "cover": first("cover"),
-        "title": first("title"),
-        "artists": first("artists") !== null,
-        "album": first("album") !== null,
-        "seekbar": rows.concat(floatingLines.reduce((all, z) => all.concat(shown(z)), [])).some(i => i.type === "seekbar"),
-        "buttons": floatingButtons.map(type => first(type) ?? (type === "playPause" ? inst(type) : null)).filter(i => i !== null)
     };
 }
 

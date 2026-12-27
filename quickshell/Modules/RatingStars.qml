@@ -9,19 +9,10 @@ DRatingBar {
 
     property string kind: "track"
     property var item: null
-    // a settings preview: the stars look live and rate nothing
-    property bool preview: false
     readonly property string blocker: PlayerService.whyNot("rate", item)
-    // a track list column keeps its width while hidden, so the rows don't shift
-    property bool keepsSpace: false
     readonly property bool shown: !!item && item.pending !== true && blocker === ""
 
     rating: item?.rating ?? 0
-    visible: shown || keepsSpace
-    opacity: shown ? 1 : 0
-    enabled: shown
-    onRated: stars => {
-        if (!preview)
-            PlayerService.setRating(kind, item, stars);
-    }
+    visible: shown
+    onRated: stars => PlayerService.setRating(kind, item, stars)
 }
