@@ -212,7 +212,10 @@ func servePlaying(c net.Conn, logPath string) {
 	}()
 	send := func(data map[string]any) { out <- message{time.Now().Add(fakeLag), data} }
 	observed := map[string]any{}
-	var loaded, paused, seekable bool
+	var loaded, paused, seekable, frozen bool
+	// A URL with "silent" loads and then gets nothing; with "silent-once" only
+	// the first time.
+	silenced := map[string]bool{}
 	var base float64
 	var baseAt time.Time
 	var entry int
@@ -220,7 +223,7 @@ func servePlaying(c net.Conn, logPath string) {
 	var amount float64
 	var due <-chan time.Time
 	pos := func() float64 {
-		if loaded && !paused {
+		if loaded && !paused && !frozen {
 			return min(base+time.Since(baseAt).Seconds(), fakeDuration)
 		}
 		return base
@@ -285,6 +288,8 @@ func servePlaying(c net.Conn, logPath string) {
 				}
 				after = func() {
 					loaded, seekable = true, !strings.Contains(url, "unseekable")
+					frozen = strings.Contains(url, "silent") && !(strings.Contains(url, "silent-once") && silenced[url])
+					silenced[url] = true
 					queued, due = "", nil
 					setPos(start)
 					send(map[string]any{"event": "start-file", "playlist_entry_id": id})

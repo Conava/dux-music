@@ -41,6 +41,8 @@ func muteServer(t *testing.T, h2 bool, h http.HandlerFunc) (*httptest.Server, *t
 // quick is a Link whose waits fit a test, trusting srv.
 func quick(srv *httptest.Server) *Link {
 	l := New()
+	l.HoldOn429()
+	l.ResendPosts("/youtubei/v1/browse", "/youtubei/v1/player")
 	l.silent, l.stall, l.tick = 100*time.Millisecond, 200*time.Millisecond, 10*time.Millisecond
 	if srv.TLS != nil {
 		l.trust = srv.Client().Transport.(*http.Transport).TLSClientConfig
@@ -111,6 +113,7 @@ func TestAChangeOfNetworkMovesTheRequestInFlight(t *testing.T) {
 	var addr atomic.Value
 	addr.Store(Address{V4: ip("10.2.0.2")})
 	l := NewAt(func() Address { return addr.Load().(Address) })
+	l.ResendPosts("/youtubei/v1/player")
 	l.tick = 10 * time.Millisecond
 	var told atomic.Int32
 	l.OnChange(func() { told.Add(1) })

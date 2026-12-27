@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -13,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Conava/dux-music/core/internal/link"
 	"github.com/Conava/dux-music/core/internal/netproxy"
 )
 
@@ -27,12 +27,10 @@ var (
 const maxStream = 2 << 30
 
 var httpClient = &http.Client{
-	Transport: &http.Transport{
-		DialContext:           (&net.Dialer{Timeout: headerTimeout}).DialContext,
-		TLSHandshakeTimeout:   headerTimeout,
-		ResponseHeaderTimeout: headerTimeout,
-		Proxy:                 netproxy.Default.Proxy,
-	},
+	Transport: link.New(link.Tuned(func(tr *http.Transport) {
+		tr.ResponseHeaderTimeout = headerTimeout
+		tr.Proxy = netproxy.Default.Proxy
+	})),
 	// A stream URL carries credentials; they must not reach another host.
 	CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 5 || req.URL.Host != via[0].URL.Host {

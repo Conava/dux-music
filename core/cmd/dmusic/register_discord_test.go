@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/settings"
@@ -162,4 +163,77 @@ func TestDiscordCardLength(t *testing.T) {
 			assert.Equal(t, c.want, p.length)
 		})
 	}
+}
+
+type ownCovers struct{ source.Source }
+
+func (ownCovers) PublicCoverURL(context.Context, source.Track) (string, error) {
+	return "https://music.example/share/img/1", nil
+}
+
+type sharedCovers struct{ ownCovers }
+
+func (sharedCovers) SharedCoverHost() {}
+
+// A host everybody's covers are on is always used; a server of the user's only
+// when the settings say so, since its address would show.
+func TestWhereACoverComesFrom(t *testing.T) {
+	for _, c := range []struct {
+		name       string
+		src        source.Source
+		fromServer bool
+		url        string
+		done       bool
+	}{
+		{"shared host, server covers off", sharedCovers{}, false, "https://music.example/share/img/1", true},
+		{"own server, off", ownCovers{}, false, "", false},
+		{"own server, on", ownCovers{}, true, "https://music.example/share/img/1", true},
+		{"no library", nil, false, "", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			url, done, err := coverFromSource(context.Background(), c.src, source.Track{}, c.fromServer)
+			require.NoError(t, err)
+			assert.Equal(t, c.url, url)
+			assert.Equal(t, c.done, done)
+		})
+	}
+}
+
+func TestDiscordCoverOfAnAlbum(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_RUNTIME_DIR", dir)
+	t.Setenv("TMPDIR", dir)
+	synctest.Test(t, func(t *testing.T) {
+		calls, found := 0, 0
+		p := &presence{found: func() { found++ }, lookup: func(_ context.Context, tr source.Track, _ bool) (string, error) {
+			calls++
+			if tr.Album != "Record" {
+				return "", errors.New("busy")
+			}
+			return "https://covers.example/a.jpg", nil
+		}}
+		defer p.close()
+		p.apply(settings.Settings{DiscordPresence: true, DiscordCover: true, ServicesSeen: true})
+		play := func(id, album string) string {
+			p.status(player.Status{State: player.StatePlaying, Track: &source.Track{Library: "l", ID: id, Artist: "Band", Album: album}})
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			return p.shownImage()
+		}
+
+		play("1", "Record")
+		synctest.Wait()
+		assert.Equal(t, "https://covers.example/a.jpg", play("2", "Record"), "the album's next track has it at once")
+		assert.Equal(t, 1, calls)
+
+		assert.Empty(t, play("3", "Other"))
+		synctest.Wait()
+		p.remember(source.Track{Library: "l", Artist: "Band", Album: "Other"}, false, "https://covers.example/b.jpg")
+		p.mu.Lock()
+		assert.Equal(t, "https://covers.example/b.jpg", p.shownImage(), "one a preview found is on the card")
+		p.mu.Unlock()
+		assert.Equal(t, 2, found)
+		p.status(player.Status{State: player.StatePaused})
+		time.Sleep(2 * coverRetryMax)
+	})
 }

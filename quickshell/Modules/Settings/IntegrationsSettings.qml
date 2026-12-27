@@ -21,6 +21,10 @@ SettingsPage {
 
     onDiscordCoverAlbumChanged: {
         discordImage = "";
+        askDiscordCover();
+    }
+
+    function askDiscordCover() {
         const album = discordCoverAlbum;
         if (album === "")
             return;
@@ -28,6 +32,15 @@ SettingsPage {
             if (root.discordCoverAlbum === album)
                 root.discordImage = url;
         });
+    }
+
+    Connections {
+        target: SettingsService
+
+        function onDiscordCoverFound() {
+            if (root.discordImage === "")
+                root.askDiscordCover();
+        }
     }
 
     SettingsCard {
@@ -120,7 +133,7 @@ SettingsPage {
             searchable: false
             enabled: SettingsService.settings.discordCover
             text: I18n.tr("Covers from the server", "discord presence setting")
-            description: I18n.tr("Makes the server address public on the profile.", "discord server cover description")
+            description: I18n.tr("More reliable, but shows the server address on the profile.", "discord server cover description")
             checked: root.discordFromServer
             onToggled: value => SettingsService.setSetting("discordCoverServer", value)
         }

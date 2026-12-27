@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Conava/dux-music/core/internal/source/ytmusic/link"
+	"github.com/Conava/dux-music/core/internal/link"
 )
 
 // Conn is this machine's connection to the service and how the service treats
@@ -31,6 +31,9 @@ func NewConn(l *link.Link) *Conn {
 	c := &Conn{Link: l, now: time.Now}
 	c.refusal.now = func() time.Time { return c.now() }
 	c.network, c.leave = context.WithCancelCause(context.Background())
+	l.HoldOn429()
+	// The InnerTube calls that only read.
+	l.ResendPosts("/youtubei/v1/browse", "/youtubei/v1/search", "/youtubei/v1/next", "/youtubei/v1/player", "/youtubei/v1/account/account_menu")
 	l.OnChange(c.moved)
 	return c
 }

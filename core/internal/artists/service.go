@@ -49,6 +49,8 @@ type Service struct {
 
 	mu   sync.Mutex
 	keys map[string]string
+	// open is the artist whose page was asked for last.
+	open string
 	// index is each server library's playlists by the artists in them.
 	index map[string]*plIndex
 }
@@ -142,6 +144,9 @@ func (s *Service) Status() Status {
 // Info is the library's artist info, with an online biography when the
 // library has none.
 func (s *Service) Info(ctx context.Context, lib, id string) (source.ArtistInfo, error) {
+	s.mu.Lock()
+	s.open = lib + "\x00" + id
+	s.mu.Unlock()
 	src, err := s.cfg.Get(lib)
 	if err != nil {
 		return source.ArtistInfo{}, err
@@ -193,6 +198,12 @@ func (s *Service) Image(ctx context.Context, lib, id, name, coverID string, size
 	if name = source.Clean(name); name == "" || !s.cfg.Online() {
 		return "", "", errors.New("no image")
 	}
+	s.mu.Lock()
+	if s.open == lib+"\x00"+id {
+		// The picture of the open page is waited for; those of tiles are not.
+		ctx = source.WithPriority(ctx, source.PriorityForeground)
+	}
+	s.mu.Unlock()
 	octx, cancel := context.WithTimeout(ctx, onlineWait)
 	defer cancel()
 	e, err := s.online.lookup(octx, name, "", true)

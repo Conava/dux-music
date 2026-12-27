@@ -4,7 +4,11 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Catalog.js"), "utf8").replace(".pragma library", "");
-const C = new Function(source + "; return { library, otherServer, trackPositions, notHeld, sortBy, sortSteps, sortsAnew, queueSort, runSorts, numberedRows, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, applyDiff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, releaseSections, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries };")();
+const C = new Function(source + "; return { library, otherServer, trackPositions, notHeld, sortBy, sortSteps, sortsAnew, queueSort, runSorts, numberedRows, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, applyDiff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, releaseSections, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries, coverParams };")();
+
+// the Discord preview asks with the album's id inside its library, as the card does
+assert.strictEqual(C.coverParams(C.track({ "library": "a", "id": "1", "albumId": "al:1" }), true).albumId, "al:1");
+assert.strictEqual(C.coverParams({}, false).albumId, "");
 
 // how a server is reached, for the library page
 {

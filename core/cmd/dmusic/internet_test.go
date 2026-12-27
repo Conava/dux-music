@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/Conava/dux-music/core/internal/netproxy"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // The journeys' internet is a proxy in the test process: every name a test
@@ -151,18 +152,20 @@ func (w *fakeWeb) asked(name, part string) int {
 // server is a fake of a server the user names: a loopback address of its own,
 // which the app reaches with whatever transport it builds.
 type server struct {
-	URL  string
-	srv  *httptest.Server
-	mu   sync.Mutex
-	down bool
-	uris []string
+	URL string
+	srv *httptest.Server
+	// conns can be left as their interface going away leaves them.
+	conns *testenv.MuteListener
+	mu    sync.Mutex
+	down  bool
+	uris  []string
 	// answers holds the paths answered by the test instead of the fake.
 	answers map[string]string
 }
 
 func newServer(t testing.TB, handler http.Handler) *server {
 	s := &server{}
-	s.srv = httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+	s.srv = httptest.NewUnstartedServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		down := s.down
 		if !down {
@@ -172,7 +175,7 @@ func newServer(t testing.TB, handler http.Handler) *server {
 		if down {
 			// Reset, as a network that is gone: a plain hang-up reads as a broken server.
 			if conn, _, err := rw.(http.Hijacker).Hijack(); err == nil {
-				_ = conn.(*net.TCPConn).SetLinger(0)
+				_ = conn.(interface{ NetConn() net.Conn }).NetConn().(*net.TCPConn).SetLinger(0)
 				_ = conn.Close()
 			}
 			return
@@ -186,6 +189,9 @@ func newServer(t testing.TB, handler http.Handler) *server {
 		}
 		handler.ServeHTTP(rw, r)
 	}))
+	s.conns = &testenv.MuteListener{Listener: s.srv.Listener}
+	s.srv.Listener = s.conns
+	s.srv.Start()
 	t.Cleanup(s.srv.Close)
 	s.URL = s.srv.URL
 	return s

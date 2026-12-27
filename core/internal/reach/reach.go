@@ -28,6 +28,7 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 
 	"github.com/Conava/dux-music/core/internal/atomicfile"
+	"github.com/Conava/dux-music/core/internal/link"
 	"github.com/Conava/dux-music/core/internal/logtext"
 	"github.com/Conava/dux-music/core/internal/source"
 )
@@ -101,7 +102,7 @@ type Options struct {
 
 type address struct {
 	url *url.URL
-	tr  *http.Transport
+	tr  *link.Link
 	// until and wait say when an address that didn't answer is asked again.
 	until time.Time
 	wait  time.Duration
@@ -209,11 +210,8 @@ func fingerprint(cert *x509.Certificate) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (c *Conn) transport(a *address) *http.Transport {
+func (c *Conn) transport(a *address) *link.Link {
 	u := a.url
-	tr := http.DefaultTransport.(*http.Transport).Clone()
-	tr.DialContext = (&net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second}).DialContext
-	tr.TLSHandshakeTimeout = checkTimeout
 	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
 	if c.opts.Cert != nil {
 		cfg.Certificates = []tls.Certificate{*c.opts.Cert}
@@ -248,8 +246,11 @@ func (c *Conn) transport(a *address) *http.Transport {
 			return &source.CertificateError{Certificate: source.Certificate{Address: hostPort, Fingerprint: got, Changed: true}, Err: err}
 		}
 	}
-	tr.TLSClientConfig = cfg
-	return tr
+	return link.New(link.Tuned(func(tr *http.Transport) {
+		tr.DialContext = (&net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second}).DialContext
+		tr.TLSHandshakeTimeout, tr.IdleConnTimeout = checkTimeout, 90*time.Second
+		tr.TLSClientConfig = cfg.Clone()
+	}))
 }
 
 // explain names what a failed request lacked: a certificate to accept, or one
@@ -749,6 +750,11 @@ func (c *Conn) send(i int, req *http.Request) (*http.Response, error) {
 	c.mu.Lock()
 	gen := c.gen
 	c.mu.Unlock()
+	// A change may have arrived even if no reply did, so it isn't sent again.
+	changes := req.Method != http.MethodGet && req.Method != http.MethodHead || source.IsChange(req.Context())
+	if changes {
+		out = out.WithContext(link.Once(out.Context()))
+	}
 	resp, err := a.tr.RoundTrip(out)
 	if err != nil {
 		err = explain(a, err)

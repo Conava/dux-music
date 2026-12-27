@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/url"
 	"time"
+
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 const (
@@ -33,6 +35,16 @@ type statusError struct {
 
 func (e statusError) Error() string   { return "the server answered " + e.status }
 func (e statusError) HTTPStatus() int { return e.code }
+
+// Again runs fetch once more if the connection broke under it or the server
+// went silent: the second try gets a new connection.
+func Again(ctx context.Context, fetch func() error) error {
+	err := fetch()
+	if ctx.Err() == nil && (errors.Is(err, source.ErrNoConnection) || errors.Is(err, ErrStalled)) {
+		err = fetch()
+	}
+	return err
+}
 
 // Body is the file of a download on its way. Its read errors are ErrBroken.
 type Body struct {

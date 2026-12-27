@@ -12,6 +12,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/holdoff"
 	"github.com/Conava/dux-music/core/internal/library"
+	"github.com/Conava/dux-music/core/internal/link"
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/transfer"
 )
@@ -231,14 +232,13 @@ func Open(ctx context.Context, cfg Config) (*Runner, error) {
 		db.Close()
 		return nil, err
 	}
-	tr := http.DefaultTransport.(*http.Transport).Clone()
-	tr.ResponseHeaderTimeout = 30 * time.Second
+	lk := link.New(link.Tuned(func(tr *http.Transport) { tr.ResponseHeaderTimeout = 30 * time.Second }))
 	r := &Runner{cfg: cfg, db: db, stall: transfer.StallTimeout, pause: holdoff.Pause, poll: holdoff.Poll, every: progressEvery,
 		looking: make(chan struct{}, 1), lookFor: lookTimeout, deleted: deleted, mountAt: comesAndGoes,
 		rechecked: map[string]time.Time{}, failing: map[string]failure{}, expanding: map[any]bool{}, recheckTick: holdoff.RecheckTick, queued: map[jobKey]bool{},
 		workDir: work, board: holdoff.New(cfg.Libraries.StreamsWait),
 		albums: map[source.Ref]source.Album{}, folders: map[string]folderHold{}, wake: make(chan struct{}, 1),
-		client: &http.Client{Transport: tr, CheckRedirect: source.SameOrigin}}
+		client: &http.Client{Transport: lk, CheckRedirect: source.SameOrigin}}
 	r.ctx, r.stop = context.WithCancel(context.Background())
 	r.notify.Every, r.notify.Report = transfer.Every, r.report
 	r.file, err = readRules(cfg.ConfigDir)

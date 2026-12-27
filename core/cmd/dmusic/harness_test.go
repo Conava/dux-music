@@ -179,6 +179,8 @@ func appGoroutines() []string {
 	var out []string
 	for _, g := range strings.Split(string(buf[:runtime.Stack(buf, true)]), "\n\n") {
 		if !strings.Contains(g, "dux-music/core/") || strings.Contains(g, "testing.tRunner") || strings.Contains(g, "assert.Eventually") ||
+			// The fake servers are the test's own.
+			strings.Contains(g, "internal/testenv.") ||
 			// The thread that starts processes lives as long as the program.
 			strings.Contains(g, "player.init.func") {
 			continue

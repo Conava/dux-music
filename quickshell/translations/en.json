@@ -188,7 +188,7 @@
   {
     "term": "%1 elapsed",
     "context": "%1 elapsed",
-    "reference": "Modules/Settings/DiscordCard.qml:131",
+    "reference": "Modules/Settings/DiscordCard.qml:132",
     "comment": "discord card preview: time since the track started"
   },
   {
@@ -256,6 +256,12 @@
     "context": "%1 is unavailable",
     "reference": "Services/CatalogService.qml:289",
     "comment": "why a track can't play, %1 is its library"
+  },
+  {
+    "term": "%1 isn't responding",
+    "context": "%1 isn't responding",
+    "reference": "Services/PlayerService.qml:1168",
+    "comment": "snackbar when a server stops sending a song, %1 is the library"
   },
   {
     "term": "%1 kHz",
@@ -1196,7 +1202,7 @@
   {
     "term": "App name",
     "context": "App name",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:97",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:110",
     "comment": "discord profile status option"
   },
   {
@@ -2276,7 +2282,7 @@
   {
     "term": "Correction imported",
     "context": "Correction imported",
-    "reference": "Services/SettingsService.qml:297",
+    "reference": "Services/SettingsService.qml:292",
     "comment": "toast after importing a headphone correction file"
   },
   {
@@ -2540,7 +2546,7 @@
   {
     "term": "Couldn't finish the sign-in",
     "context": "Couldn't finish the sign-in",
-    "reference": "Services/SettingsService.qml:354",
+    "reference": "Services/SettingsService.qml:349",
     "comment": "snackbar when finishing the Last.fm sign-in fails"
   },
   {
@@ -2732,7 +2738,7 @@
   {
     "term": "Couldn't reach the account",
     "context": "Couldn't reach the account",
-    "reference": "Services/SettingsService.qml:370",
+    "reference": "Services/SettingsService.qml:365",
     "comment": "snackbar after a failed scrobbling account test"
   },
   {
@@ -2774,7 +2780,7 @@
   {
     "term": "Couldn't read the correction file",
     "context": "Couldn't read the correction file",
-    "reference": "Services/SettingsService.qml:293",
+    "reference": "Services/SettingsService.qml:288",
     "comment": "toast when an equalizer correction file is refused"
   },
   {
@@ -2918,7 +2924,7 @@
   {
     "term": "Couldn't save the password",
     "context": "Couldn't save the password",
-    "reference": "Services/SettingsService.qml:245",
+    "reference": "Services/SettingsService.qml:240",
     "comment": "toast when the keyring refuses the proxy password"
   },
   {
@@ -2930,7 +2936,7 @@
   {
     "term": "Couldn't save the setting",
     "context": "Couldn't save the setting",
-    "reference": "Services/OutputService.qml:84, Services/OutputService.qml:95, Services/SettingsService.qml:231, Services/SettingsService.qml:418, Services/SettingsService.qml:436, Services/SettingsService.qml:493, Services/SettingsService.qml:517",
+    "reference": "Services/OutputService.qml:84, Services/OutputService.qml:95, Services/SettingsService.qml:226, Services/SettingsService.qml:413, Services/SettingsService.qml:431, Services/SettingsService.qml:488, Services/SettingsService.qml:512",
     "comment": "toast when the daemon refuses a settings change"
   },
   {
@@ -2984,7 +2990,7 @@
   {
     "term": "Couldn't sign in",
     "context": "Couldn't sign in",
-    "reference": "Services/SettingsService.qml:340",
+    "reference": "Services/SettingsService.qml:335",
     "comment": "toast when connecting a scrobbling account fails"
   },
   {
@@ -2996,7 +3002,7 @@
   {
     "term": "Couldn't sign out",
     "context": "Couldn't sign out",
-    "reference": "Services/SettingsService.qml:364",
+    "reference": "Services/SettingsService.qml:359",
     "comment": "toast when disconnecting a scrobbling account fails"
   },
   {
@@ -3092,7 +3098,7 @@
   {
     "term": "Covers from the server",
     "context": "Covers from the server",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:122",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:135",
     "comment": "discord presence setting"
   },
   {
@@ -3398,7 +3404,7 @@
   {
     "term": "Discord Rich Presence",
     "context": "Discord Rich Presence",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:35, Modules/Settings/IntegrationsSettings.qml:47, Modules/Settings/PrivacyCards.qml:177",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:48, Modules/Settings/IntegrationsSettings.qml:60, Modules/Settings/PrivacyCards.qml:177",
     "comment": "integrations setting"
   },
   {
@@ -3950,7 +3956,7 @@
   {
     "term": "First line",
     "context": "First line",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:66, Modules/Settings/IntegrationsSettings.qml:97",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:79, Modules/Settings/IntegrationsSettings.qml:110",
     "comment": "discord presence template"
   },
   {
@@ -4226,7 +4232,7 @@
   {
     "term": "GraphicEQ files aren't supported",
     "context": "GraphicEQ files aren't supported",
-    "reference": "Services/SettingsService.qml:290",
+    "reference": "Services/SettingsService.qml:285",
     "comment": "toast when an equalizer correction file is refused"
   },
   {
@@ -4796,7 +4802,7 @@
   {
     "term": "Libraries without public covers show the logo.",
     "context": "Libraries without public covers show the logo.",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:113, Modules/Settings/PrivacyCards.qml:190",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:126, Modules/Settings/PrivacyCards.qml:190",
     "comment": "discord album cover description with covers from the server"
   },
   {
@@ -4916,7 +4922,7 @@
   {
     "term": "Listening to %1",
     "context": "Listening to %1",
-    "reference": "Modules/Settings/DiscordCard.qml:50",
+    "reference": "Modules/Settings/DiscordCard.qml:51",
     "comment": "discord card preview heading, %1 is the app name"
   },
   {
@@ -5082,12 +5088,6 @@
     "comment": "setup step title: which pages and Home shelves show and the player look"
   },
   {
-    "term": "Makes the server address public on the profile.",
-    "context": "Makes the server address public on the profile.",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:123",
-    "comment": "discord server cover description"
-  },
-  {
     "term": "Manual adjustment",
     "context": "Manual adjustment",
     "reference": "Modules/LyricsView.qml:631",
@@ -5206,6 +5206,12 @@
     "context": "More like recent plays",
     "reference": "Common/UiLabels.qml:275",
     "comment": "home shelf, before it names what it is similar to"
+  },
+  {
+    "term": "More reliable, but shows the server address on the profile.",
+    "context": "More reliable, but shows the server address on the profile.",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:136",
+    "comment": "discord server cover description"
   },
   {
     "term": "Morning",
@@ -5762,7 +5768,7 @@
   {
     "term": "Not approved on Last.fm yet",
     "context": "Not approved on Last.fm yet",
-    "reference": "Services/SettingsService.qml:354",
+    "reference": "Services/SettingsService.qml:349",
     "comment": "snackbar when the Last.fm sign-in isn't approved"
   },
   {
@@ -6458,7 +6464,7 @@
   {
     "term": "Playback stopped because of an error",
     "context": "Playback stopped because of an error",
-    "reference": "Services/PlayerService.qml:1182",
+    "reference": "Services/PlayerService.qml:1187",
     "comment": "toast when the player itself fails"
   },
   {
@@ -6734,7 +6740,7 @@
   {
     "term": "Preview",
     "context": "Preview",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:131",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:144",
     "comment": "discord card preview"
   },
   {
@@ -6770,7 +6776,7 @@
   {
     "term": "Profile status",
     "context": "Profile status",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:92",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:105",
     "comment": "discord presence setting: the text after the icon on the profile"
   },
   {
@@ -7772,7 +7778,7 @@
   {
     "term": "Second line",
     "context": "Second line",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:75, Modules/Settings/IntegrationsSettings.qml:97",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:88, Modules/Settings/IntegrationsSettings.qml:110",
     "comment": "discord presence template"
   },
   {
@@ -7844,7 +7850,7 @@
   {
     "term": "Sends artist and album to MusicBrainz.",
     "context": "Sends artist and album to MusicBrainz.",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:113, Modules/Settings/PrivacyCards.qml:190",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:126, Modules/Settings/PrivacyCards.qml:190",
     "comment": "discord album cover description"
   },
   {
@@ -8024,7 +8030,7 @@
   {
     "term": "Show album cover",
     "context": "Show album cover",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:112, Modules/Settings/PrivacyCards.qml:188",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:125, Modules/Settings/PrivacyCards.qml:188",
     "comment": "discord presence setting"
   },
   {
@@ -8096,7 +8102,7 @@
   {
     "term": "Shows the playing track on the Discord profile.",
     "context": "Shows the playing track on the Discord profile.",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:36, Modules/Settings/PrivacyCards.qml:179",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:49, Modules/Settings/PrivacyCards.qml:179",
     "comment": "discord presence description"
   },
   {
@@ -8216,7 +8222,7 @@
   {
     "term": "Signed in as %1",
     "context": "Signed in as %1",
-    "reference": "Common/Phrases.qml:285, Modules/Settings/LibraryPage.qml:237, Modules/Settings/LibraryPage.qml:237, Modules/Settings/LibraryPage.qml:280, Modules/Settings/ScrobbleSettings.qml:20, Modules/Settings/SessionSignIn.qml:767, Services/SettingsService.qml:370",
+    "reference": "Common/Phrases.qml:285, Modules/Settings/LibraryPage.qml:237, Modules/Settings/LibraryPage.qml:237, Modules/Settings/LibraryPage.qml:280, Modules/Settings/ScrobbleSettings.qml:20, Modules/Settings/SessionSignIn.qml:767, Services/SettingsService.qml:365",
     "comment": "scrobbling account state, %1 is the user name"
   },
   {
@@ -8336,19 +8342,19 @@
   {
     "term": "Skipped a track that couldn't play",
     "context": "Skipped a track that couldn't play",
-    "reference": "Services/PlayerService.qml:1176",
+    "reference": "Services/PlayerService.qml:1181",
     "comment": "toast when one track fails to play and the queue moves on"
   },
   {
     "term": "Skipped tracks from %1 because it's unavailable",
     "context": "Skipped tracks from %1 because it's unavailable",
-    "reference": "Services/PlayerService.qml:1180",
+    "reference": "Services/PlayerService.qml:1185",
     "comment": "snackbar when the queue passes over a library's tracks, %1 is the library"
   },
   {
     "term": "Skipped tracks that require mpv",
     "context": "Skipped tracks that require mpv",
-    "reference": "Services/PlayerService.qml:1171",
+    "reference": "Services/PlayerService.qml:1176",
     "comment": "snackbar when the queue passes over tracks the built-in player can't play"
   },
   {
@@ -8906,7 +8912,7 @@
   {
     "term": "The file has no filters",
     "context": "The file has no filters",
-    "reference": "Services/SettingsService.qml:292",
+    "reference": "Services/SettingsService.qml:287",
     "comment": "toast when an equalizer correction file is refused"
   },
   {
@@ -9092,7 +9098,7 @@
   {
     "term": "Third line",
     "context": "Third line",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:84",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:97",
     "comment": "discord presence template"
   },
   {
@@ -9884,7 +9890,7 @@
   {
     "term": "YouTube Music history turned off",
     "context": "YouTube Music history turned off",
-    "reference": "Services/SettingsService.qml:646",
+    "reference": "Services/SettingsService.qml:641",
     "comment": "toast when the app stops reporting plays by itself"
   },
   {

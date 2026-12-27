@@ -198,7 +198,7 @@ Dux Music talks to the servers you add and, for the features below, to a few ser
 | Lyrics providers | Playing a track (on by default) | Title, artist and length | Synced lyrics |
 | ListenBrainz, Last.fm | Once you connect an account | The tracks you play | Scrobbling |
 | Discord (on this device) | While Discord runs (on in a new installation) | The playing track's title, artist and album | Rich Presence |
-| MusicBrainz, Cover Art Archive | While Discord runs, for Rich Presence's album cover | Artist and album | The cover on the Discord card |
+| MusicBrainz, Cover Art Archive | While Discord runs, for Rich Presence's album cover | Artist and album; YouTube Music tracks use their own public cover instead | The cover on the Discord card |
 
 Passwords and sign-in tokens stay in the system keyring. Sign in to YouTube Music uses a browser window with a temporary profile, so that login survives a logout in the everyday browser. A login shared from a browser ends with a logout there. Only the account's cookies are kept. The [privacy details](docs/PRIVACY.md) list every address and case.
 

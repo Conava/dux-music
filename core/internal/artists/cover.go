@@ -38,12 +38,11 @@ func (o *online) cover(ctx context.Context, artist, album string) (string, error
 	if fresh(e.At, e.URL != "", o.now()) {
 		return e.URL, nil
 	}
-	select {
-	case o.sem <- struct{}{}:
-	case <-ctx.Done():
-		return "", ctx.Err()
+	release, err := o.take(ctx)
+	if err != nil {
+		return "", err
 	}
-	defer func() { <-o.sem }()
+	defer release()
 	u, err := o.coverArtArchive(ctx, artist, album)
 	if err != nil {
 		return "", err

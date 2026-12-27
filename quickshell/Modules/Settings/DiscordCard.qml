@@ -29,7 +29,8 @@ Rectangle {
     readonly property color discordBarTrack: "#4e5058"
     readonly property real discordBarHeight: 4
     readonly property real shownPosition: playing ? Math.min(position, duration > 0 ? duration : position) : 0
-    readonly property string logo: Paths.resolveIconPath(WindowRuleService.appId)
+    // the shipped file when the icon isn't installed, as when run from the source tree
+    readonly property string logo: Paths.resolveIconPath(WindowRuleService.appId) || Qt.resolvedUrl("../../logo.svg")
 
     implicitWidth: Math.min(parent?.width ?? 0, Theme.spacingL * 2 + discordImageSize + Theme.spacingM + discordTextWidth)
     implicitHeight: content.implicitHeight + Theme.spacingL * 2

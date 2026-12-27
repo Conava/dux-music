@@ -36,6 +36,9 @@ const UnknownAlbum = "Unknown Album"
 // ErrNotFound is returned when a track, album or playlist id is unknown.
 var ErrNotFound = errors.New("not found")
 
+// ErrBusy says a service isn't answering right now: the same question may be asked again later.
+var ErrBusy = errors.New("the service is busy")
+
 // ErrUnsupported is returned when the server doesn't implement a call.
 var ErrUnsupported = errors.New("the server doesn't support this")
 
@@ -303,6 +306,13 @@ type CoverArt interface {
 // Discord. The address must carry no credentials; "" when the service has none.
 type PublicCover interface {
 	PublicCoverURL(ctx context.Context, t Track) (string, error)
+}
+
+// SharedHostCover is a PublicCover on a host that is the same for everyone: the address names no server of the
+// user's and finding it takes no request.
+type SharedHostCover interface {
+	PublicCover
+	SharedCoverHost()
 }
 
 // Scanner rebuilds a library's index from its storage.

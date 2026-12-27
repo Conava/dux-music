@@ -42,7 +42,15 @@ func (c *Cache) store(ctx context.Context, j job, file string, size int64, m mea
 // download writes the original file to path: into a .part file first,
 // renamed only once complete. With prefix, only the file's first prefix
 // bytes.
-func (c *Cache) download(ctx context.Context, src source.Source, id, path string, prefix int64) (int64, error) {
+func (c *Cache) download(ctx context.Context, src source.Source, id, path string, prefix int64) (n int64, err error) {
+	err = transfer.Again(ctx, func() error {
+		n, err = c.downloadOnce(ctx, src, id, path, prefix)
+		return err
+	})
+	return n, err
+}
+
+func (c *Cache) downloadOnce(ctx context.Context, src source.Source, id, path string, prefix int64) (int64, error) {
 	streamURL, err := src.StreamURL(ctx, id)
 	if err != nil {
 		return 0, err

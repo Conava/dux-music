@@ -8,7 +8,8 @@ MANIFEST is JSON: {"artists": [{"name", "albums": [{"name", "year", "genre", "tr
 "duration", "path"}]}]}]}. The port goes to PORTFILE once the server listens. Favorites, ratings and plays live in
 memory; methods it lacks answer the way a server says "not implemented". While PORTFILE's sibling file "delay" holds
 a number of milliseconds, every REST call except stream and download waits that long before it is answered.
-While the sibling file "down" exists, every REST call is hung up on unanswered.
+While the sibling file "down" exists, every REST call is hung up on unanswered. While "silent" exists, stream is
+never answered, and the server goes on otherwise.
 """
 import json
 import mimetypes
@@ -329,6 +330,8 @@ class Handler(BaseHTTPRequestHandler):
         method = path[len("/rest/"):].removesuffix(".view")
         q = parse_qs(query, keep_blank_values=True)
         try:
+            while method == "stream" and os.path.exists(SILENT_FILE):
+                time.sleep(0.5)
             if method == "stream" or method == "download":
                 with lock:
                     file = songs[find(songs, q)]["file"]
@@ -406,11 +409,12 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    global DELAY_FILE, DOWN_FILE, EMPTY_FILE
+    global DELAY_FILE, DOWN_FILE, EMPTY_FILE, SILENT_FILE
     manifest, portfile, tls = sys.argv[1], sys.argv[2], sys.argv[3:]
     DELAY_FILE = os.path.join(os.path.dirname(portfile), "delay")
     DOWN_FILE = os.path.join(os.path.dirname(portfile), "down")
     EMPTY_FILE = os.path.join(os.path.dirname(portfile), "empty")
+    SILENT_FILE = os.path.join(os.path.dirname(portfile), "silent")
     load(manifest)
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     server.daemon_threads = True

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"os"
@@ -31,10 +32,17 @@ const (
 	lookups = 2
 	// musicBrainzGap is MusicBrainz' rate limit: one request per second.
 	musicBrainzGap = time.Second
-	// How long a busy MusicBrainz is left alone: doubled for each busy answer
-	// in a row, or the time it names, at most mbBackoffMax.
-	mbBackoff    = 10 * time.Second
+	// A busy answer that names a time is left alone that long, at least mbFloor,
+	// growing by half with each in a row up to mbGrownMax: MusicBrainz sheds
+	// load at random and names a second.
+	mbFloor    = 2 * time.Second
+	mbGrownMax = 30 * time.Second
+	// Without a named time the wait doubles with each busy answer in a row.
+	mbBackoff = 10 * time.Second
+	// mbBackoffMax bounds every wait, also a named one.
 	mbBackoffMax = 5 * time.Minute
+	// mbYield is how often a background request looks again while another goes first.
+	mbYield = 100 * time.Millisecond
 )
 
 // Endpoints are the services' base URLs; tests point them at a fake.
@@ -95,12 +103,14 @@ type online struct {
 	inflight map[string]chan struct{}
 	mbNext   time.Time
 	mbGap    time.Duration
-	// mbBackoff is the first wait after a busy answer; tests shorten it.
+	// mbBackoff is the first wait after a busy answer that names no time.
 	mbBackoff time.Duration
 	// mbHold is until when nothing goes to MusicBrainz, mbBusy the busy
 	// answers in a row.
 	mbHold time.Time
 	mbBusy int
+	// mbWaiting counts the requests somebody waits for; others give way.
+	mbWaiting int
 }
 
 func newOnline(dir, version, lang string, keys func(string) string) *online {
@@ -168,16 +178,14 @@ func (o *online) lookup(ctx context.Context, name, mbid string, image bool) (ent
 }
 
 func (o *online) fetch(ctx context.Context, key, name, mbid string, e entry, image bool) (entry, error) {
-	select {
-	case o.sem <- struct{}{}:
-	case <-ctx.Done():
-		return e, ctx.Err()
+	release, err := o.take(ctx)
+	if err != nil {
+		return e, err
 	}
-	defer func() { <-o.sem }()
+	defer release()
 	if mbid != "" && e.MBID != mbid {
 		e.MBID, e.Wikidata = mbid, ""
 	}
-	var err error
 	if e.MBID == "" {
 		if e.MBID, err = o.musicBrainzID(ctx, name, nil); err != nil {
 			return e, err
@@ -197,6 +205,23 @@ func (o *online) fetch(ctx context.Context, key, name, mbid string, e entry, ima
 		return e, err
 	}
 	return e, o.save(key, e)
+}
+
+// waited says somebody waits for the answer: such a request sits out a hold.
+func waited(ctx context.Context) bool { return source.PriorityOf(ctx) == source.PriorityForeground }
+
+// take holds one of the background lookups' places. Waited requests are few and
+// take none, so that they don't queue behind the others.
+func (o *online) take(ctx context.Context) (release func(), err error) {
+	if waited(ctx) {
+		return func() {}, nil
+	}
+	select {
+	case o.sem <- struct{}{}:
+		return func() { <-o.sem }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 func (o *online) findImage(ctx context.Context, key, name string, e *entry) error {
@@ -294,7 +319,10 @@ func (e *busyError) Error() string {
 	return fmt.Sprintf("%v: %s answered HTTP %d", errTransient, e.host, e.status)
 }
 
-func (e *busyError) Unwrap() error { return errTransient }
+func (e *busyError) Unwrap() []error { return []error{errTransient, source.ErrBusy} }
+
+// errHeld is a request not sent because of an earlier busy answer.
+var errHeld = fmt.Errorf("%w: MusicBrainz is busy: %w", errTransient, source.ErrBusy)
 
 // redact drops query strings (API keys) from an error text.
 func redact(s string) string {
@@ -323,50 +351,96 @@ func (o *online) download(ctx context.Context, key, u string) (string, error) {
 	return name, atomicfile.WriteFile(filepath.Join(o.dir, name), data, 0o600)
 }
 
-// musicBrainz fetches path from MusicBrainz at its one request a second, and
-// not at all while it is held back after a busy answer. allowed, if set, is
+// musicBrainz fetches path from MusicBrainz at its one request a second.
+// While it is held back after a busy answer, a request somebody waits for
+// sits that out and asks again; any other fails at once. allowed, if set, is
 // asked once the turn has come; when it says no, nothing is sent.
 func (o *online) musicBrainz(ctx context.Context, path string, allowed func() bool, out any) error {
+	first := waited(ctx)
+	if first {
+		o.addWaiting(1)
+		defer o.addWaiting(-1)
+	}
+	for {
+		if err := o.turn(ctx, first); err != nil {
+			return err
+		}
+		if allowed != nil && !allowed() {
+			return nil
+		}
+		err := o.getJSON(ctx, o.ep.MusicBrainz+path, out)
+		o.answered(err)
+		var busy *busyError
+		if !first || !errors.As(err, &busy) {
+			return err
+		}
+	}
+}
+
+func (o *online) addWaiting(n int) {
 	o.mu.Lock()
-	now := o.now()
-	slot := o.mbNext
-	if slot.Before(now) {
-		slot = now
-	}
-	held := now.Before(o.mbHold)
-	if !held {
-		o.mbNext = slot.Add(o.mbGap)
-	}
-	o.mu.Unlock()
-	if !held {
+	defer o.mu.Unlock()
+	o.mbWaiting += n
+}
+
+// turn returns once a request may go to MusicBrainz, and takes its second.
+func (o *online) turn(ctx context.Context, first bool) error {
+	for {
+		o.mu.Lock()
+		now := o.now()
+		held := now.Before(o.mbHold)
+		at := o.mbNext
+		if o.mbHold.After(at) {
+			at = o.mbHold
+		}
+		if !now.Before(at) && (first || o.mbWaiting == 0) {
+			o.mbNext = now.Add(o.mbGap)
+			o.mu.Unlock()
+			return nil
+		}
+		o.mu.Unlock()
+		if held && !first {
+			return errHeld
+		}
+		pause := at.Sub(now)
+		if pause <= 0 {
+			pause = mbYield
+		}
 		select {
-		case <-time.After(slot.Sub(now)):
+		case <-time.After(pause):
 		case <-ctx.Done():
 			return ctx.Err()
 		}
-		// an answer may have said busy while this one waited its turn
-		o.mu.Lock()
-		held = o.now().Before(o.mbHold)
-		o.mu.Unlock()
 	}
-	if held {
-		return fmt.Errorf("%w: MusicBrainz is busy", errTransient)
-	}
-	if allowed != nil && !allowed() {
-		return nil
-	}
-	err := o.getJSON(ctx, o.ep.MusicBrainz+path, out)
+}
+
+// answered sets or lifts the hold by what MusicBrainz said.
+func (o *online) answered(err error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	var busy *busyError
 	switch {
 	case errors.As(err, &busy):
 		o.mbBusy = min(o.mbBusy+1, 8)
-		o.mbHold = o.now().Add(min(max(busy.after, o.mbBackoff<<(o.mbBusy-1)), mbBackoffMax))
+		o.mbHold = o.now().Add(o.hold(busy.after))
 	case err == nil:
 		o.mbBusy = 0
 	}
-	return err
+}
+
+// hold is how long to stay away after the mbBusy-th busy answer in a row, which
+// named the time named, 0 for none. Callers hold mu.
+func (o *online) hold(named time.Duration) time.Duration {
+	if named == 0 {
+		return min(o.mbBackoff<<(o.mbBusy-1), mbBackoffMax)
+	}
+	grown := mbFloor
+	for range o.mbBusy - 1 {
+		grown = min(grown*3/2, mbGrownMax)
+	}
+	wait := max(named, grown)
+	// jitter, so that everybody refused at once doesn't return at once
+	return wait + rand.N(wait/5)
 }
 
 // musicBrainzID searches the artist by name and takes only a confident,

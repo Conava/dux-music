@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"golang.org/x/net/proxy"
+
+	"github.com/Conava/dux-music/core/internal/link"
 )
 
 const (
@@ -41,6 +43,7 @@ func newBridge(p *Proxy, ln net.Listener) *bridge {
 		// Bytes go through as they are.
 		plain: &http.Transport{Proxy: p.Proxy, DisableCompression: true, DialContext: (&net.Dialer{Timeout: dialTimeout}).DialContext,
 			TLSHandshakeTimeout: dialTimeout, IdleConnTimeout: 30 * time.Second}}
+	link.Tune(b.plain)
 	b.ctx, b.cancel = context.WithCancel(context.Background())
 	b.server = &http.Server{Handler: b, ReadHeaderTimeout: dialTimeout}
 	go func() { _ = b.server.Serve(ln) }()
@@ -102,6 +105,7 @@ func (b *bridge) tunnel(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadGateway)
 		return
 	}
+	upstream = link.Tracked(upstream)
 	defer upstream.Close()
 	hijacker, ok := w.(http.Hijacker)
 	if !ok {

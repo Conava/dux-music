@@ -95,6 +95,11 @@ type Service struct {
 	// restore are the shelves an undo brings back with the next build.
 	restore   []history.Recommended
 	fetchedOn int
+	// busy are the kinds of question to ask again at retryAt, retries how
+	// often that was arranged on retryDay.
+	busy              []string
+	retryAt           time.Time
+	retryDay, retries int
 	// before are the shelves as they stood before the last choice.
 	before map[string][]history.Recommended
 	memory memory
@@ -319,7 +324,17 @@ func (s *Service) Run(ctx context.Context) {
 		case s.asked:
 			wait = lookAgain
 		}
+		// A busy service's question comes due between builds.
+		again := false
+		if s.asked && watched && len(s.busy) > 0 && wait != 0 {
+			if again = s.retryDue(now); !again {
+				wait = min(wait, s.retryAt.Sub(now))
+			}
+		}
 		s.mu.Unlock()
+		if again {
+			asking.Go(func() { s.fetch(ctx) })
+		}
 		if wait == 0 {
 			err := build(ctx)
 			switch {

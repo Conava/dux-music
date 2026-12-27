@@ -1266,3 +1266,60 @@ func TestAnItemReadsLikeAServicesOwn(t *testing.T) {
 		assert.Equal(t, it, Item(back))
 	}
 }
+
+// A busy service's question is asked again later the same day, a few times; one
+// that failed otherwise is left alone until the next.
+func TestABusyServiceIsAskedAgainLater(t *testing.T) {
+	for name, c := range map[string]struct {
+		failed error
+		asked  []int32 // genre questions after each pause
+	}{
+		"busy":   {fmt.Errorf("refused: %w", source.ErrBusy), []int32{1, 1, 2, 3, 4, 5, 5}},
+		"broken": {errors.New("down"), []int32{1, 1, 1, 1, 1, 1, 1}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var genres atomic.Int32
+			online := (&services{}).online()
+			online.Genres = func(_ context.Context, _ []string, spend Spend) (map[string][]string, bool, error) {
+				if err := spend(1); err != nil {
+					return nil, false, err
+				}
+				genres.Add(1)
+				return nil, false, c.failed
+			}
+			l := newListener(t, 60, online)
+			l.imports(l.shop.order[:300], 6, 3)
+			l.home()
+			for i, after := range []time.Duration{0, askAgainAfter - time.Second, time.Second, askAgainAfter, askAgainAfter, askAgainAfter, askAgainAfter} {
+				l.pass(after)
+				l.svc.fetch(t.Context())
+				assert.Equal(t, c.asked[i], genres.Load(), "step %d", i)
+			}
+		})
+	}
+}
+
+func TestTheDaemonAsksABusyServiceAgain(t *testing.T) {
+	// The only service, and it answers nothing, so nothing else gets Home made
+	// again.
+	var asked atomic.Int32
+	l := newListener(t, 60, Online{Artists: func(_ context.Context, _, _ string, spend Spend) ([]Similar, bool, error) {
+		asked.Add(1)
+		return nil, false, source.ErrBusy
+	}})
+	l.imports(l.shop.order[:300], 6, 3)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); l.svc.Run(ctx) }()
+	defer func() { cancel(); <-done }()
+
+	_, err := l.svc.Home(ctx)
+	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		l.svc.mu.Lock()
+		defer l.svc.mu.Unlock()
+		return len(l.svc.busy) > 0
+	}, testenv.Wait, time.Millisecond)
+	l.pass(askAgainAfter)
+	require.Eventually(t, func() bool { l.svc.poke(); return asked.Load() == 2 }, testenv.Wait, 10*time.Millisecond)
+}

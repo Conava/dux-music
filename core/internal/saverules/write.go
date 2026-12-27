@@ -507,6 +507,18 @@ func cover(ctx context.Context, src source.Source, t source.Track) []byte {
 // download copies the stream into dst, with transfer's timeouts and a size
 // cap.
 func (r *Runner) download(ctx context.Context, streamURL string, dst *os.File) error {
+	return transfer.Again(ctx, func() error {
+		if err := dst.Truncate(0); err != nil {
+			return err
+		}
+		if _, err := dst.Seek(0, io.SeekStart); err != nil {
+			return err
+		}
+		return r.downloadOnce(ctx, streamURL, dst)
+	})
+}
+
+func (r *Runner) downloadOnce(ctx context.Context, streamURL string, dst *os.File) error {
 	body, err := transfer.Open(ctx, r.client, streamURL, r.stall)
 	if err != nil {
 		return err

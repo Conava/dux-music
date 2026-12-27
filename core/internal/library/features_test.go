@@ -460,8 +460,7 @@ func TestLinksAndSetupQuestions(t *testing.T) {
 	assert.False(s, m.IndexOutdated(ctx, "nope"))
 }
 
-// The system bus tells of network changes and of a metered connection; a
-// private bus stands in for it.
+// The system bus tells of a metered connection; a private bus stands in for it.
 func TestWatchingTheSystemBus(t *testing.T) {
 	s := testenv.NewSteps(t)
 	t.Setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent")
@@ -470,7 +469,6 @@ func TestWatchingTheSystemBus(t *testing.T) {
 
 	s.Step("without a system bus nothing is watched")
 	assert.False(s, WatchMetered(ctx, func(bool) {}))
-	WatchNetwork(ctx, func() { s.Error("a change without a bus") })
 
 	address := testenv.PrivateBus(s.T)
 	t.Setenv("DBUS_SYSTEM_BUS_ADDRESS", address)
@@ -492,12 +490,6 @@ func TestWatchingTheSystemBus(t *testing.T) {
 	case <-time.After(testenv.Wait):
 		s.Fatal("no change heard")
 	}
-
-	s.Step("the network watch ends with its context")
-	short, stop := context.WithTimeout(ctx, 200*time.Millisecond)
-	defer stop()
-	WatchNetwork(short, func() {})
-	assert.Error(s, short.Err())
 }
 
 // metered is NetworkManager's property interface with the connection metered.

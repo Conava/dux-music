@@ -71,6 +71,10 @@ const (
 	maxListed   = 50
 	maxPlaylist = 200
 	maxSongs    = 10
+	// A kind of question a busy service refused is asked again after
+	// askAgainAfter, at most askAgain times a day.
+	askAgainAfter = 10 * time.Minute
+	askAgain      = 4
 	// fewHeard is a history too short to start from.
 	fewHeard = 30
 )
@@ -143,9 +147,20 @@ func (s *Service) fetch(ctx context.Context) {
 	}
 	now := h.Now()
 	s.mu.Lock()
-	due := s.asked && s.fetchedOn != today(now)
+	day := today(now)
+	due := s.asked && s.fetchedOn != day
+	// only are the kinds asked again; nil is all of them.
+	var only []string
 	if due {
-		s.fetchedOn = today(now)
+		s.fetchedOn = day
+	} else if s.asked && s.retryDue(now) {
+		due, only = true, s.busy
+	}
+	if due {
+		s.busy = nil
+		if s.retryDay != day {
+			s.retryDay, s.retries = day, 0
+		}
 	}
 	s.mu.Unlock()
 	if !due {
@@ -153,17 +168,26 @@ func (s *Service) fetch(ctx context.Context) {
 	}
 	ctx, cancel := context.WithTimeout(source.WithPriority(ctx, source.PriorityPrefetch), fetchTimeout)
 	defer cancel()
-	added, sent, err := s.ask(ctx, h, now)
+	added, sent, busy, err := s.ask(ctx, h, now, only)
 	switch {
 	case errors.Is(err, history.ErrCleared), ctx.Err() != nil:
 	case err != nil:
 		log.Warnf("recommendations: can't keep what services answered: %v", err)
 	}
-	if sent == 0 {
+	s.mu.Lock()
+	later := len(busy) > 0 && s.retries < askAgain
+	if later {
+		s.retries++
+		s.busy, s.retryAt = busy, h.Now().Add(askAgainAfter)
+	}
+	if sent == 0 && only == nil {
 		// Nothing could be asked, which may change during the day.
-		s.mu.Lock()
 		s.fetchedOn = 0
-		s.mu.Unlock()
+	}
+	s.mu.Unlock()
+	if later {
+		// Run sleeps longer than that.
+		s.poke()
 	}
 	if added > 0 {
 		s.mu.Lock()
@@ -173,15 +197,18 @@ func (s *Service) fetch(ctx context.Context) {
 	}
 }
 
-func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time) (added, sent int, err error) {
+// retryDue says a busy service's question is up again. Callers hold mu.
+func (s *Service) retryDue(now time.Time) bool { return len(s.busy) > 0 && !now.Before(s.retryAt) }
+
+func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time, only []string) (added, sent int, busy []string, err error) {
 	m := s.model.Load()
 	if m == nil {
-		return 0, 0, nil
+		return 0, 0, nil, nil
 	}
 	day := dayCode(today(now))
 	spent, failed, err := h.Requests(ctx, day)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, nil, err
 	}
 	// Counted before they are sent, so that a restart can't forget them.
 	spend := func(n int) error {
@@ -201,7 +228,7 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time) (add
 	}
 	stored, err := h.SimilarLists(ctx, now.Add(-listsKept))
 	if err != nil {
-		return 0, sent, err
+		return 0, sent, nil, err
 	}
 	l := readLists(s.lists(stored))
 	barred := s.barred(today(now), now.Location())
@@ -215,7 +242,7 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time) (add
 	}
 	s.building.Unlock()
 	if err != nil {
-		return 0, sent, err
+		return 0, sent, nil, err
 	}
 	seeds = slices.DeleteFunc(seeds, func(t source.Track) bool { return slices.ContainsFunc(m.trackKeys(t), barred) })
 	may := s.cfg.Online.May
@@ -262,10 +289,11 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time) (add
 			lost = err
 		}
 	}
-	// each asks one question at a time. A service that fails isn't asked again
-	// that day, and what it said isn't logged: it can name what was asked about.
+	// each asks one question at a time. A busy service is asked again later,
+	// one that fails otherwise not again that day; what it said isn't logged: it
+	// can name what was asked about.
 	each := func(kind string, n int, next func(ctx context.Context) (asked bool, err error)) {
-		if slices.Contains(failed, kind) {
+		if slices.Contains(failed, kind) || slices.Contains(busy, kind) || only != nil && !slices.Contains(only, kind) {
 			return
 		}
 		for range n {
@@ -280,6 +308,9 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time) (add
 				return
 			case errors.Is(err, history.ErrCleared):
 				lost = err
+				return
+			case errors.Is(err, source.ErrBusy):
+				busy = append(busy, kind)
 				return
 			case err != nil:
 				if ctx.Err() == nil {
@@ -438,7 +469,7 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time) (add
 		return len(k.byArtist[key]) > 0 || !m.unheard([]string{key}) || barred(key)
 	})
 	find(askFind, wanted, func(key string) string { return names[key] })
-	return added, sent, lost
+	return added, sent, busy, lost
 }
 
 func uniqueBy[T any, K comparable](from []T, key func(T) K) []T {

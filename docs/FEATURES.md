@@ -58,7 +58,7 @@ The full list of what Dux Music does. The [README](../README.md) has the short v
 - Audio is always fetched without the login, by the app and by yt-dlp alike, since handing the session to yt-dlp is close to what gets accounts blocked. Age-restricted tracks therefore can't be played, cached or downloaded, with or without an account. Download rules leave such a track alone and try it again after 30 days, or at once when it is downloaded by hand.
 - When YouTube refuses the connection (a bot check or a rate limit, common on a VPN), the app says so and stops asking for a while: no caching, no downloads, no lookups ahead. The playing track still asks now and then. The cache and downloads wait, show why in Settings > Downloads, and go on by themselves when the wait is over, the network changes or a track plays again.
 - A queue with several libraries plays on with the others while one's service refuses streams, limits requests or can't be reached, and says so once. It also passes over an age-restricted track that can't play. A track picked by hand is tried all the same and shows its failure.
-- Playback goes on after a change of network, such as a VPN turned off, without a restart.
+- Playback goes on after a change of network (a VPN turned on or off, another Wi-Fi or cable, suspend and resume) without a restart: connections from an address that's gone are closed at once, requests are sent again on new ones, and the playing stream is loaded again at its position. A server that sends nothing for eight seconds is asked once more; if that doesn't help either, the app says once that it isn't responding and the queue plays on with other libraries, or stops.
 - Only one YouTube Music library can be added.
 
 ## Cache and downloads
@@ -203,7 +203,7 @@ mpv 0.38 or newer is recommended. Without it a built-in player plays FLAC, MP3, 
 
 ## Integrations
 
-- Optional Discord Rich Presence for the playing track, in Settings > Integrations and Privacy. It is on, with the album cover, in a new installation (an existing one keeps its setting) and shows nothing before the notice about online services is confirmed. It has templates for its three lines, a choice of the app name or one of those lines as the status on the profile, a progress bar for tracks of known length, the album cover from MusicBrainz and the Cover Art Archive, or from the library's server when it serves covers without a sign-in, in place of the app logo and a preview of the card. The cover is only looked up while Discord runs, and a busy MusicBrainz is left alone for a while.
+- Optional Discord Rich Presence for the playing track, in Settings > Integrations and Privacy. It is on, with the album cover, in a new installation (an existing one keeps its setting) and shows nothing before the notice about online services is confirmed. It has templates for its three lines, a choice of the app name or one of those lines as the status on the profile, a progress bar for tracks of known length, the album cover (YouTube Music's own public one for its tracks, else from MusicBrainz and the Cover Art Archive), or from the library's server when it serves covers without a sign-in, in place of the app logo and a preview of the card. The cover is only looked up while Discord runs. A busy MusicBrainz is left alone briefly, and a cover or an open artist page's picture waits for it.
 
 ## Flatpak
 

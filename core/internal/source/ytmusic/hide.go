@@ -12,9 +12,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Conava/dux-music/core/internal/link"
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/source/ytmusic/aifilter"
-	"github.com/Conava/dux-music/core/internal/source/ytmusic/link"
 )
 
 const (
@@ -105,6 +105,7 @@ func newFilter(env source.Env, base string) *sharedFilter {
 	// The filter has a link of its own: a rate limit on its requests must not
 	// hold the search, browse and Home requests, and the reverse.
 	lk := link.New()
+	lk.HoldOn429()
 	return &sharedFilter{
 		list: aifilter.NewList(aifilter.ListOptions{URL: listURL, Dir: dir, Client: &http.Client{Transport: lk, Timeout: 60 * time.Second}, Metered: env.Metered}),
 		checks: aifilter.NewChecker(aifilter.CheckerOptions{Client: &http.Client{Transport: lk}, Base: origin,

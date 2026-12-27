@@ -25,6 +25,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/holdoff"
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/lifecycle"
+	"github.com/Conava/dux-music/core/internal/link"
 	"github.com/Conava/dux-music/core/internal/loudness"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
@@ -272,9 +273,8 @@ func Open(ctx context.Context, cfg Config) (*Cache, error) {
 	if err != nil {
 		return nil, err
 	}
-	tr := http.DefaultTransport.(*http.Transport).Clone()
-	tr.ResponseHeaderTimeout = 30 * time.Second
-	c := &Cache{cfg: cfg, db: db, board: holdoff.New(cfg.Libraries.StreamsWait), poll: holdoff.Poll, pause: holdoff.Pause, client: &http.Client{Transport: tr, CheckRedirect: source.SameOrigin}, stall: transfer.StallTimeout, limit: loadLimit(cfg.ConfigDir),
+	lk := link.New(link.Tuned(func(tr *http.Transport) { tr.ResponseHeaderTimeout = 30 * time.Second }))
+	c := &Cache{cfg: cfg, db: db, board: holdoff.New(cfg.Libraries.StreamsWait), poll: holdoff.Poll, pause: holdoff.Pause, client: &http.Client{Transport: lk, CheckRedirect: source.SameOrigin}, stall: transfer.StallTimeout, limit: loadLimit(cfg.ConfigDir),
 		queued: map[source.Ref]bool{}, wanted: map[source.Ref]bool{}, excluded: map[source.Ref]bool{}, givenUp: map[source.Ref]time.Time{}, online: map[string]bool{}, top: map[string][]source.Track{}, partial: map[string]bool{},
 		lists: map[listKey]listing{}, written: map[listKey]uint64{}, topAt: map[string]uint64{}, albums: map[listKey]map[string]albumRead{}, syncs: map[string]int{}, synced: map[string]bool{}, misses: map[source.Ref]miss{}, recheckTick: holdoff.RecheckTick,
 		wake: make(chan struct{}, 1), probing: make(chan struct{}, 1),

@@ -1,7 +1,6 @@
-// Package link is the transport of every request a YouTube Music library
-// makes. It survives a change of network (a VPN, another Wi-Fi, resume from
-// suspend), after which pooled connections stay silent until TCP gives up
-// many minutes later, and it holds requests back after a 429.
+// Package link is how the app talks to a server: its connections survive a
+// change of network (a VPN, another Wi-Fi, resume from suspend), after which
+// pooled ones stay silent until TCP gives up many minutes later.
 package link
 
 import (
@@ -14,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -35,6 +35,11 @@ const (
 	stallAfter  = 10 * time.Second
 	// tick is how often a request in flight looks for both.
 	tick = time.Second
+
+	// An HTTP/2 connection that brought nothing this long is pinged, and closed
+	// when no answer comes in time.
+	pingAfter   = 5 * time.Second
+	pingTimeout = 5 * time.Second
 
 	// Holds after a 429: what Retry-After may ask for, and the wait without
 	// one, the first time and when the next request is refused too.
@@ -99,6 +104,12 @@ type Link struct {
 	stall        time.Duration
 	// trust replaces the system's certificates in tests.
 	trust *tls.Config
+	// tune sets what a pool needs beyond the defaults.
+	tune func(*http.Transport)
+	// holding says requests are held back after a 429; posts are the paths
+	// of POSTs that change nothing.
+	holding bool
+	posts   []string
 
 	// checking is held while the address is read and compared, so that an
 	// older reading can't follow a newer one.
@@ -128,14 +139,30 @@ type hold struct {
 }
 
 // New returns a Link on the network as it is now.
-func New() *Link { return NewAt(localAddress) }
+func New(opts ...Option) *Link { return NewAt(localAddress, opts...) }
 
 // NewAt is New with its own way to read the address.
-func NewAt(address func() Address) *Link {
+func NewAt(address func() Address, opts ...Option) *Link {
 	l := &Link{address: address, now: time.Now, silent: silentAfter, stall: stallAfter, tick: tick, holds: map[string]hold{}}
+	for _, o := range opts {
+		o(l)
+	}
 	l.seen, l.gen = l.address(), l.newGeneration()
 	return l
 }
+
+// Option sets up a new Link.
+type Option func(*Link)
+
+// Tuned has tune set up every connection pool.
+func Tuned(tune func(*http.Transport)) Option { return func(l *Link) { l.tune = tune } }
+
+// HoldOn429 holds requests back after a service said there were too many.
+func (l *Link) HoldOn429() { l.holding = true }
+
+// ResendPosts names paths whose POSTs change nothing, so that they may be sent
+// again like a GET.
+func (l *Link) ResendPosts(paths ...string) { l.posts = paths }
 
 func (l *Link) newGeneration() *generation {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -150,8 +177,15 @@ func (l *Link) newPool() *http.Transport {
 	if l.trust != nil {
 		tr.TLSClientConfig = l.trust
 	}
+	if l.tune != nil {
+		l.tune(tr)
+	}
+	Tune(tr)
 	return tr
 }
+
+// CloseIdleConnections drops the pooled connections nothing uses.
+func (l *Link) CloseIdleConnections() { l.current().tr.CloseIdleConnections() }
 
 // translated holds the made-up IPv4 addresses of a host on an IPv6-only
 // network (464XLAT), the same on each of them.
@@ -310,27 +344,11 @@ func RetryAfter(h http.Header) (time.Duration, bool) {
 	return time.Duration(secs) * time.Second, true
 }
 
-// readEndpoints are the InnerTube calls that change nothing. A request that
-// may have arrived is sent again only if it is one of them.
-var readEndpoints = []string{"/browse", "/search", "/next", "/player", "/account/account_menu"}
-
-func repeatable(req *http.Request) bool {
+func (l *Link) repeatable(req *http.Request) bool {
 	if req.Method == http.MethodGet || req.Method == http.MethodHead {
 		return true
 	}
-	if req.GetBody == nil {
-		return false
-	}
-	name, ok := strings.CutPrefix(req.URL.Path, "/youtubei/v1")
-	if !ok {
-		return false
-	}
-	for _, e := range readEndpoints {
-		if name == e {
-			return true
-		}
-	}
-	return false
+	return req.GetBody != nil && slices.Contains(l.posts, req.URL.Path)
 }
 
 // RoundTrip implements http.RoundTripper. A request cut off before its reply
@@ -339,19 +357,21 @@ func repeatable(req *http.Request) bool {
 func (l *Link) RoundTrip(req *http.Request) (*http.Response, error) {
 	l.Check()
 	key := holdKey(req.URL.Hostname())
-	if wait := l.held(key); wait > 0 && source.UrgencyOf(req.Context()) < source.Due {
+	if wait := l.held(key); l.holding && wait > 0 && source.UrgencyOf(req.Context()) < source.Due {
 		if req.Body != nil {
 			req.Body.Close()
 		}
 		return nil, &HeldError{After: wait}
 	}
-	for again := repeatable(req) && req.Context().Value(onceKey{}) == nil; ; again = false {
+	for again := l.repeatable(req) && req.Context().Value(onceKey{}) == nil; ; again = false {
 		resp, err := l.send(req, again)
 		if err == nil {
-			l.note(key, resp)
+			if l.holding {
+				l.note(key, resp)
+			}
 			return resp, nil
 		}
-		if !again || !errors.Is(err, errMoved) && !errors.Is(err, errQuiet) {
+		if !again || !errors.Is(err, errMoved) && !errors.Is(err, errQuiet) && !errors.Is(err, errGone) {
 			return nil, err
 		}
 		if req.GetBody != nil {

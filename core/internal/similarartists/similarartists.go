@@ -55,7 +55,7 @@ const (
 )
 
 // ErrBackingOff means a service failed lately and isn't asked for now.
-var ErrBackingOff = errors.New("similar artists: waiting after a failed request")
+var ErrBackingOff = fmt.Errorf("similar artists: waiting after a failed request: %w", source.ErrBusy)
 
 var uuid = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
@@ -179,7 +179,8 @@ func (c *Client) id(ctx context.Context, name string) (string, error) {
 	}
 	id, err := c.cfg.MBID(ctx, name)
 	if err != nil {
-		if ctx.Err() == nil {
+		// A busy MusicBrainz is held back where it is asked.
+		if ctx.Err() == nil && !errors.Is(err, source.ErrBusy) {
 			c.lookup.fail(0)
 		}
 		return "", err
@@ -241,6 +242,10 @@ func (c *Client) get(ctx context.Context, u string) (body []byte, asked time.Dur
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
+		failed := fmt.Errorf("HTTP %d", resp.StatusCode)
+		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable {
+			failed = fmt.Errorf("HTTP %d: %w", resp.StatusCode, source.ErrBusy)
+		}
 		headers := []string{"Retry-After"}
 		if resp.StatusCode == http.StatusTooManyRequests {
 			headers = append(headers, "X-RateLimit-Reset-In")
@@ -248,10 +253,10 @@ func (c *Client) get(ctx context.Context, u string) (body []byte, asked time.Dur
 		for _, h := range headers {
 			if n, err := strconv.ParseInt(resp.Header.Get(h), 10, 64); err == nil && n > 0 {
 				// Clamped before multiplying, which would overflow.
-				return nil, time.Duration(min(n, int64(maxBackoff/time.Second))) * time.Second, fmt.Errorf("HTTP %d", resp.StatusCode)
+				return nil, time.Duration(min(n, int64(maxBackoff/time.Second))) * time.Second, failed
 			}
 		}
-		return nil, 0, fmt.Errorf("HTTP %d", resp.StatusCode)
+		return nil, 0, failed
 	}
 	body, err = source.ReadCapped(resp.Body, maxReply)
 	return body, 0, err

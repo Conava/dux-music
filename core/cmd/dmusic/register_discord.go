@@ -1,7 +1,9 @@
 package main
 
 import (
+	"cmp"
 	"context"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,33 +22,63 @@ const (
 	// sent again.
 	discordSeekDrift = 2 * time.Second
 	coverLookupWait  = 20 * time.Second
-	coverRetryWait   = 30 * time.Second
+	// A failed lookup is made again after coverRetryWait, doubling to
+	// coverRetryMax. A lookup itself sits out a busy MusicBrainz.
+	coverRetryWait = 5 * time.Second
+	coverRetryMax  = 30 * time.Second
+	// maxKnownCovers bounds the found covers remembered.
+	maxKnownCovers = 500
+	// topicDiscordCover says a cover was found that a preview may lack.
+	topicDiscordCover = "discordCover"
 )
 
-// discordCover is a public cover URL for t, "" when there is none: from its library's server, or else looked up
-// online once the artists feature started.
+// discordCover is a public cover URL for t, "" when there is none: from a host everybody's covers are on, else
+// from its library's server if the settings say so, else looked up online once the artists feature started.
 func discordCover(ctx context.Context, d *daemon, t source.Track, fromServer bool) (string, error) {
-	if fromServer {
-		src, err := d.Libraries.Get(t.Library)
-		if err != nil {
-			return "", nil
-		}
-		pc, ok := src.(source.PublicCover)
-		if !ok {
-			return "", nil
-		}
-		return pc.PublicCoverURL(ctx, t)
+	// nil when the library is gone
+	src, _ := d.Libraries.Get(t.Library)
+	if url, done, err := coverFromSource(ctx, src, t, fromServer); done {
+		return url, err
 	}
 	svc := artistService.Load()
 	// MusicBrainz hears nothing before the notice is confirmed
 	if svc == nil || !d.Settings.Get().ServicesSeen {
 		return "", nil
 	}
-	albumArtist := t.AlbumArtist
-	if albumArtist == "" {
-		albumArtist = t.Artist
+	// the card or its preview waits for this one
+	return svc.CoverURL(source.WithPriority(ctx, source.PriorityForeground), albumArtist(t), t.Album)
+}
+
+// coverFromSource is the cover src itself has for the card; done is false when it is to be looked up online.
+func coverFromSource(ctx context.Context, src source.Source, t source.Track, fromServer bool) (url string, done bool, err error) {
+	if shared, ok := src.(source.SharedHostCover); ok {
+		url, err = shared.PublicCoverURL(ctx, t)
+		return url, fromServer || url != "" || err != nil, err
 	}
-	return svc.CoverURL(ctx, albumArtist, t.Album)
+	if !fromServer {
+		return "", false, nil
+	}
+	if pc, ok := src.(source.PublicCover); ok {
+		url, err = pc.PublicCoverURL(ctx, t)
+	}
+	return url, true, err
+}
+
+func albumArtist(t source.Track) string { return cmp.Or(t.AlbumArtist, t.Artist) }
+
+// albumKey names what a found cover belongs to, "" for a track without an album.
+func albumKey(t source.Track, fromServer bool) string {
+	if fromServer {
+		if t.AlbumID == "" {
+			return ""
+		}
+		return "server\x00" + t.Library + "\x00" + t.AlbumID
+	}
+	if t.Album == "" {
+		return ""
+	}
+	// a library's own host may have it, see coverFromSource
+	return t.Library + "\x00" + strings.ToLower(albumArtist(t)+"\x00"+t.Album)
 }
 
 // presence mirrors the playing track to Discord while the setting is on.
@@ -69,6 +101,10 @@ type presence struct {
 	image    string // cover URL for imageFor
 	imageFor string // cover key the image belongs to; set once its lookup ended
 	looking  string // cover key being looked up
+	// known are the covers found, by album key.
+	known map[string]string
+	// found tells the windows that a cover was found.
+	found func()
 
 	// libraryName reads a library's name; it runs without mu.
 	libraryName func(id string) string
@@ -200,6 +236,10 @@ func (p *presence) send() {
 	if p.library != "" {
 		fields["library"] = p.library
 	}
+	key := p.coverKey()
+	if url := p.known[albumKey(*t, p.fromServer)]; url != "" && (p.imageFor != key || p.image == "") {
+		p.image, p.imageFor = url, key
+	}
 	p.client.Set(discord.Activity{
 		Details:   template.Format(p.text.Details, fields),
 		State:     template.Format(p.text.State, fields),
@@ -209,7 +249,6 @@ func (p *presence) send() {
 		End:       end,
 		Status:    p.text.Status,
 	})
-	key := p.coverKey()
 	if !p.cover || p.lookup == nil || p.imageFor == key || p.looking == key {
 		return
 	}
@@ -229,7 +268,7 @@ func (p *presence) findCover(key string, t source.Track, fromServer bool) {
 		return
 	}
 	var url string
-	for logged := false; ; {
+	for pause, logged := coverRetryWait, false; ; pause = min(2*pause, coverRetryMax) {
 		var err error
 		ctx, cancel := context.WithTimeout(context.Background(), coverLookupWait)
 		url, err = p.lookup(ctx, t, fromServer)
@@ -241,22 +280,48 @@ func (p *presence) findCover(key string, t source.Track, fromServer bool) {
 			logged = true
 			log.Infof("discord presence: cover lookup: %v", err)
 		}
-		time.Sleep(coverRetryWait)
+		time.Sleep(pause)
 		if !p.stillLooking(key) {
 			return
 		}
 	}
+	p.remember(t, fromServer, url)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.looking == key {
 		p.looking = ""
 	}
-	if p.coverKey() != key {
+	// remember may have put it on the card already
+	if p.coverKey() != key || p.imageFor == key {
 		return
 	}
 	p.image, p.imageFor = url, key
 	if p.client != nil && !p.start.IsZero() {
 		p.send()
+	}
+}
+
+// remember keeps a found cover for the rest of its album, shows it on a card that lacks it and tells the windows.
+func (p *presence) remember(t source.Track, fromServer bool, url string) {
+	album := albumKey(t, fromServer)
+	if url == "" || album == "" {
+		return
+	}
+	p.mu.Lock()
+	if p.known[album] == url {
+		p.mu.Unlock()
+		return
+	}
+	if p.known == nil || len(p.known) >= maxKnownCovers {
+		p.known = map[string]string{}
+	}
+	p.known[album] = url
+	if p.client != nil && !p.start.IsZero() && p.shownImage() == "" && albumKey(*p.last.Track, p.fromServer) == album {
+		p.send()
+	}
+	p.mu.Unlock()
+	if p.found != nil {
+		p.found()
 	}
 }
 
@@ -292,8 +357,10 @@ func (p *presence) close() {
 func init() {
 	addFeatureFunc(func() feature {
 		p := &presence{}
+		card := p
 		return feature{
 			register: func(r *ipc.Registry, d *daemon) {
+				r.Topics(topicDiscordCover)
 				r.Group("discord", func(ctx context.Context, w *ipc.ConnWriter, req ipc.Request) {
 					ctx, cancel := context.WithTimeout(ctx, coverLookupWait)
 					defer cancel()
@@ -306,17 +373,19 @@ func init() {
 						w.RespondError(req.ID, err.Error())
 						return
 					}
+					card.remember(t, fromServer, url)
 					w.Respond(req.ID, map[string]string{"image": url})
 				}, ipc.MethodSpec{Name: "discord.cover", Desc: "The public cover URL the Discord card would show for an album, empty for the logo",
 					Params: []ipc.ParamSpec{ipc.Opt("albumArtist", ""), ipc.Opt("artist", ""), ipc.Req("album", ""),
 						ipc.Opt("fromServer", "true|false: ask the track's library instead of MusicBrainz"),
-						ipc.Opt("library", "the track's library, with fromServer"), ipc.Opt("albumId", ""), ipc.Opt("coverId", "")}, Read: true})
+						ipc.Opt("library", "the track's library; YouTube Music's own covers are always used"), ipc.Opt("albumId", ""), ipc.Opt("coverId", "")}, Read: true})
 			},
 			start: func(d *daemon) error {
 				p.lookup = func(ctx context.Context, t source.Track, fromServer bool) (string, error) {
 					return discordCover(ctx, d, t, fromServer)
 				}
 				p.present = discord.Running
+				p.found = func() { d.Bus.Publish(topicDiscordCover, map[string]any{}) }
 				p.libraryName = func(id string) string {
 					ctx, cancel := context.WithTimeout(d.Ctx, time.Second)
 					defer cancel()

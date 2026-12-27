@@ -71,6 +71,9 @@ func (s *Source) coverURL(coverID string, size int) (string, error) {
 	return fmt.Sprintf("%s=w%d-h%d-l90-rj", u.String(), size, size), nil
 }
 
+// SharedCoverHost marks the covers as YouTube's own, see source.SharedHostCover.
+func (s *Source) SharedCoverHost() {}
+
 // PublicCoverURL is the thumbnail's own address: YouTube Music's covers need no sign-in.
 func (s *Source) PublicCoverURL(_ context.Context, t source.Track) (string, error) {
 	if t.CoverID == "" {
@@ -119,3 +122,5 @@ func (s *Source) Cover(ctx context.Context, coverID string, size int) (string, e
 		return data, ct, nil
 	})
 }
+
+var _ source.SharedHostCover = (*Source)(nil)

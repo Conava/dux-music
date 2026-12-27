@@ -265,6 +265,8 @@ func (c *conn) send(ctx context.Context, timeout time.Duration, req map[string]a
 // answering the same IPC in-process.
 type process struct {
 	builtin bool
+	// pid is mpv's, 0 for the engine.
+	pid int
 	// signal reaches mpv's process; nil for the engine, which ends with conn.
 	signal func(os.Signal) error
 	conn   *conn
@@ -441,7 +443,7 @@ func startProcess(ctx context.Context, binary, socket string, extra, env []strin
 	if err := StartLocked(cmd); err != nil {
 		return nil, fmt.Errorf("start mpv: %w", err)
 	}
-	p := &process{signal: cmd.Process.Signal, socket: socket, exited: make(chan struct{})}
+	p := &process{pid: cmd.Process.Pid, signal: cmd.Process.Signal, socket: socket, exited: make(chan struct{})}
 	go func() {
 		p.exitErr = cmd.Wait()
 		close(p.exited)

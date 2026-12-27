@@ -17,6 +17,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 const (
@@ -345,4 +347,24 @@ func TestTheCacheIsBounded(t *testing.T) {
 	assert.Len(t, left, 3)
 	assert.NoFileExists(t, filepath.Join(dir, "old0.json"), "the oldest goes")
 	assert.FileExists(t, filepath.Join(dir, "id-"+radiohead+".json"))
+}
+
+// A busy answer is one to ask again after: it says so, and a busy MusicBrainz
+// doesn't hold back the lookups here.
+func TestABusyAnswerSaysSo(t *testing.T) {
+	r := newRig(t, t.TempDir())
+	calls := 0
+	r.cfg.MBID = func(context.Context, string) (string, error) { calls++; return "", source.ErrBusy }
+	for _, name := range []string{"A", "B"} {
+		_, err := r.SimilarArtists(context.Background(), name, "")
+		require.ErrorIs(t, err, source.ErrBusy)
+	}
+	assert.Equal(t, 2, calls)
+
+	r.lb.status = 503
+	_, err := r.SimilarArtists(context.Background(), "", radiohead)
+	require.ErrorIs(t, err, source.ErrBusy)
+	_, err = r.SimilarArtists(context.Background(), "", nirvana)
+	require.ErrorIs(t, err, ErrBackingOff)
+	require.ErrorIs(t, err, source.ErrBusy)
 }

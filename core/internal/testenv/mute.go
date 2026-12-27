@@ -29,6 +29,9 @@ func (c mutable) Write(p []byte) (int, error) {
 	return c.Conn.Write(p)
 }
 
+// NetConn is the connection that is being muted.
+func (c mutable) NetConn() net.Conn { return c.Conn }
+
 // MuteListener accepts connections that Mute can silence.
 type MuteListener struct {
 	net.Listener

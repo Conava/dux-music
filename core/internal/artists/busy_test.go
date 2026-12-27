@@ -2,80 +2,183 @@ package artists
 
 import (
 	"context"
-	"fmt"
+	"io"
 	"net/http"
-	"net/http/httptest"
-	"strconv"
-	"sync/atomic"
+	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
-// A busy MusicBrainz is left alone for the time it names, or for a wait that
-// doubles with each busy answer in a row.
+// shedding is a MusicBrainz that refuses as often as told and notes what was
+// asked and when.
+type shedding struct {
+	mu         sync.Mutex
+	refuse     int
+	retryAfter string
+	asked      []string
+	at         []time.Time
+}
+
+func (f *shedding) RoundTrip(r *http.Request) (*http.Response, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.asked, f.at = append(f.asked, r.URL.Query().Get("query")), append(f.at, time.Now())
+	resp := &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("{}")), Request: r}
+	if f.refuse != 0 {
+		f.refuse--
+		resp.StatusCode = http.StatusServiceUnavailable
+		if f.retryAfter != "" {
+			resp.Header.Set("Retry-After", f.retryAfter)
+		}
+	}
+	return resp, nil
+}
+
+func (f *shedding) set(refuse int, retryAfter string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.refuse, f.retryAfter = refuse, retryAfter
+}
+
+func (f *shedding) sent() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.asked...)
+}
+
+func shed(t *testing.T, dir string) (*Service, *shedding) {
+	f := &shedding{}
+	s := New(Config{Secrets: noSecrets{}, CacheDir: dir, Online: func() bool { return true },
+		Get: func(string) (source.Source, error) { return &fakeLib{}, nil }})
+	s.online.http = &http.Client{Transport: f}
+	s.online.ep = Endpoints{MusicBrainz: "http://mb.invalid", CoverArt: "http://caa.invalid"}
+	return s, f
+}
+
+func background(s *Service, name string) error {
+	_, err := s.MusicBrainzID(context.Background(), name, nil)
+	return err
+}
+
+func waitedFor(t *testing.T) context.Context {
+	ctx, cancel := context.WithTimeout(source.WithPriority(context.Background(), source.PriorityForeground), 20*time.Second)
+	t.Cleanup(cancel)
+	return ctx
+}
+
+// A busy MusicBrainz is left alone for about the time it names, a little longer
+// with each refusal in a row, and ever longer only when it names none.
 func TestABusyMusicBrainzIsLeftAlone(t *testing.T) {
-	var hits atomic.Int32
-	var busy atomic.Bool
-	var retryAfter atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits.Add(1)
-		if busy.Load() {
-			if s := retryAfter.Load(); s > 0 {
-				w.Header().Set("Retry-After", strconv.Itoa(int(s)))
+	dir := t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		s, f := shed(t, dir)
+		step := func(name string, after time.Duration, wantSent bool) {
+			t.Helper()
+			time.Sleep(after)
+			before := len(f.sent())
+			err := background(s, "Band")
+			assert.Equal(t, wantSent, len(f.sent()) > before, name)
+			if !wantSent {
+				require.ErrorIs(t, err, source.ErrBusy, name)
 			}
-			w.WriteHeader(http.StatusServiceUnavailable)
-			return
 		}
-		_, _ = w.Write([]byte(`{}`))
-	}))
-	t.Cleanup(srv.Close)
-	s := New(Config{Secrets: noSecrets{}, CacheDir: t.TempDir()})
-	now := time.Unix(1_000_000, 0)
-	s.online.now = func() time.Time { return now }
-	s.online.mbGap = 0
-	s.online.ep = Endpoints{MusicBrainz: srv.URL, CoverArt: srv.URL}
 
-	albums := 0
-	ask := func(after time.Duration) (sent bool, err error) {
-		now = now.Add(after)
-		albums++
-		before := hits.Load()
-		_, err = s.CoverURL(context.Background(), "Band", fmt.Sprint("Album ", albums))
-		return hits.Load() > before, err
-	}
-	step := func(name string, after time.Duration, wantSent, wantErr bool) {
-		t.Helper()
-		sent, err := ask(after)
-		assert.Equal(t, wantSent, sent, name)
-		if wantErr {
-			require.Error(t, err, name)
-		} else {
-			require.NoError(t, err, name)
+		f.set(-1, "1")
+		step("the first refusal", 0, true)
+		step("not at the named second", 1900*time.Millisecond, false)
+		step("but soon after two", 600*time.Millisecond, true)
+		step("the second is a little longer", 2900*time.Millisecond, false)
+		step("and ends", 800*time.Millisecond, true)
+		for range 10 {
+			time.Sleep(36 * time.Second)
+			step("never much over thirty seconds", 0, true)
 		}
-	}
+		step("but that long after many", 29*time.Second, false)
 
-	busy.Store(true)
-	step("the first busy answer", 0, true, true)
-	step("nothing is sent right after", time.Second, false, true)
-	step("asked again after the wait", mbBackoff, true, true)
-	step("the next wait is longer", mbBackoff, false, true)
-	step("and ends", mbBackoff, true, true)
+		f.set(1, "120")
+		step("a long named time", 8*time.Second, true)
+		step("is kept", 119*time.Second, false)
+		step("to its end", 26*time.Second, true)
 
-	retryAfter.Store(120)
-	step("a named time", 4*mbBackoff, true, true)
-	step("is kept", 119*time.Second, false, true)
-	step("to its end", time.Second, true, true)
+		f.set(2, "")
+		step("after an answer", time.Second, true)
+		step("no named time waits long", 9*time.Second, false)
+		step("ten seconds", time.Second, true)
+		step("doubled", 19*time.Second, false)
+		step("to twenty", time.Second, true)
 
-	retryAfter.Store(86400)
-	step("an endless one", 120*time.Second+mbBackoffMax, true, true)
-	busy.Store(false)
-	step("is capped", mbBackoffMax, true, false)
+		f.set(1, "86400")
+		step("an endless time", time.Second, true)
+		step("is capped", mbBackoffMax-time.Second, false)
+		step("at five minutes and the jitter", mbBackoffMax/5+time.Second, true)
+	})
+}
 
-	busy.Store(true)
-	retryAfter.Store(0)
-	step("after an answer", time.Second, true, true)
-	step("the wait starts short again", mbBackoff, true, true)
+// A request somebody waits for sits out the hold and asks again, within its own
+// time, never faster than once a second.
+func TestAWaitedRequestSitsOutABusyAnswer(t *testing.T) {
+	dir := t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		s, f := shed(t, dir)
+		f.set(2, "1")
+		require.Error(t, background(s, "Band"))
+
+		_, err := s.CoverURL(waitedFor(t), "Band", "Record")
+		require.NoError(t, err)
+		require.Len(t, f.at, 3)
+		assert.GreaterOrEqual(t, f.at[1].Sub(f.at[0]), mbFloor)
+		assert.GreaterOrEqual(t, f.at[2].Sub(f.at[1]), mbFloor)
+
+		f.set(-1, "1")
+		start := time.Now()
+		_, err = s.CoverURL(waitedFor(t), "Band", "Other")
+		require.Error(t, err)
+		assert.LessOrEqual(t, time.Since(start), 20*time.Second)
+		for i := 4; i < len(f.at); i++ {
+			assert.GreaterOrEqual(t, f.at[i].Sub(f.at[i-1]), time.Second)
+		}
+	})
+}
+
+func TestBackgroundRequestsGiveWayToAWaitedOne(t *testing.T) {
+	dir := t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		s, f := shed(t, dir)
+		require.NoError(t, background(s, "First"))
+		var done sync.WaitGroup
+		done.Go(func() { assert.NoError(t, background(s, "Later")) })
+		synctest.Wait()
+		done.Go(func() {
+			_, err := s.MusicBrainzID(waitedFor(t), "Waited", nil)
+			assert.NoError(t, err)
+		})
+		done.Wait()
+		assert.Equal(t, []string{`artist:"First"`, `artist:"Waited"`, `artist:"Later"`}, f.sent())
+	})
+}
+
+// The picture of the artist page that is open is waited for, a tile's is not.
+func TestTheOpenArtistPageWaitsForItsPicture(t *testing.T) {
+	dir := t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		s, f := shed(t, dir)
+		f.set(1, "1")
+		require.Error(t, background(s, "Band"))
+		_, _, err := s.Image(context.Background(), "srv", "ar1", "Tile", "", 0)
+		require.ErrorIs(t, err, source.ErrBusy)
+
+		_, err = s.Info(context.Background(), "srv", "ar2")
+		require.NoError(t, err)
+		_, _, err = s.Image(context.Background(), "srv", "ar2", "Page", "", 0)
+		assert.EqualError(t, err, "no image", "asked, and nobody has one")
+		assert.Contains(t, f.sent(), `artist:"Page"`)
+		assert.NotContains(t, f.sent(), `artist:"Tile"`)
+	})
 }

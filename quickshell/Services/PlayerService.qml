@@ -1163,6 +1163,11 @@ Singleton {
             notice(I18n.tr("Paused because the output disconnected", "snackbar when the playing output goes away"));
             return;
         }
+        // the daemon sends one per library until a song of it moves on again
+        if (e.code === "notResponding") {
+            notice(I18n.tr("%1 isn't responding", "snackbar when a server stops sending a song, %1 is the library").arg(CatalogService.libraryName(e.library)));
+            return;
+        }
         if (_namedFailure(e.code)) {
             notice(Phrases.reason(e.code, e.message));
             return;

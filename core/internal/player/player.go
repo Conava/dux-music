@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/netip"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 
 	"github.com/Conava/dux-music/core/internal/holdoff"
+	"github.com/Conava/dux-music/core/internal/link"
 	"github.com/Conava/dux-music/core/internal/loudness"
 	"github.com/Conava/dux-music/core/internal/source"
 )
@@ -546,6 +548,9 @@ type Player struct {
 	// crossfade starts its second mpv with them too.
 	mpvArgs     []string
 	scriptProbe scriptProbe
+	// holds says whether a process has a connection from a gone address.
+	holds func(pid int, gone func(netip.Addr) bool) bool
+	stall stallWatch
 	// start starts an mpv process (startProcess).
 	start func(ctx context.Context, binary, socket string, extra, env []string) (*process, error)
 	// retiring are backends that are still ending (retire).
@@ -603,6 +608,8 @@ func New(cfg Config) *Player {
 		passPause:   holdoff.Pause,
 		replyAfter:  playReplyAfter,
 		start:       startProcess,
+		holds:       link.Holds,
+		stall:       stallWatch{told: map[string]bool{}},
 		saves:       make(chan savedState, 1),
 	}
 }
@@ -625,6 +632,7 @@ func (p *Player) Run(ctx context.Context) {
 			notify = p.proc.conn.notify
 			exited = p.proc.exited
 		}
+		p.armStall()
 		fadeNotify, fadeExited := p.fadeChans()
 		select {
 		case <-ctx.Done():
@@ -646,6 +654,10 @@ func (p *Player) Run(ctx context.Context) {
 			p.onFadeEvents()
 		case <-fadeExited:
 			p.endFade()
+		case <-p.stall.tick:
+			p.stall.tick = nil
+			p.drainEvents()
+			p.checkStall(ctx)
 		case <-p.glideTick:
 			p.glideTick = nil
 			p.drainEvents()

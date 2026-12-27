@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"math/rand/v2"
+	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -28,6 +29,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/keyring"
 	"github.com/Conava/dux-music/core/internal/library"
+	"github.com/Conava/dux-music/core/internal/link"
 	"github.com/Conava/dux-music/core/internal/loudness"
 	"github.com/Conava/dux-music/core/internal/netproxy"
 	"github.com/Conava/dux-music/core/internal/pendingmarks"
@@ -156,6 +158,10 @@ func runDaemon() (*relaunch, error) {
 	}
 	// Before anything makes an HTTP client.
 	proxies := startProxy(prefs.Get())
+	// What the other requests of the daemon go over.
+	if tr, ok := http.DefaultTransport.(*http.Transport); ok {
+		link.Tune(tr)
+	}
 	defer netproxy.Default.Close()
 	store, err := library.Open(ctx, filepath.Join(dataDir, "library.db"))
 	if err != nil {
@@ -284,11 +290,7 @@ func runDaemon() (*relaunch, error) {
 			return nil, err
 		}
 	}
-	go library.WatchNetwork(ctx, func() {
-		for _, f := range d.onNetwork {
-			f()
-		}
-	})
+	go link.Watch(ctx, networkEvents(ctx), readNetwork, d.networkChanged)
 	close(ready)
 	log.Infof("dmusic daemon ready (ipc=%s)", srv.SocketPath())
 	restore.apply(ctx, pl, ui)
@@ -328,6 +330,26 @@ func runDaemon() (*relaunch, error) {
 		}
 	}
 	return next.Load(), nil
+}
+
+// How the daemon hears of the network; tests replace them.
+var (
+	networkEvents = link.Events
+	readNetwork   = link.ReadNetwork
+)
+
+// networkChanged follows a change of network that link.Watch saw.
+func (d *daemon) networkChanged(c link.Change) {
+	if c.Moved || c.Dropped > 0 {
+		for _, f := range d.onNetwork {
+			f()
+		}
+	}
+	ctx, cancel := context.WithTimeout(d.Ctx, 10*time.Second)
+	defer cancel()
+	if err := d.Player.Reconnect(ctx, c.Moved, c.Gone); err != nil && d.Ctx.Err() == nil {
+		log.Warnf("playback after a change of network: %v", err)
+	}
 }
 
 // applyRestore finishes a staged restore. One that can't be prepared changes

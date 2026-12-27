@@ -1,8 +1,9 @@
 # The connection settings of a server library (the one Connection row, a second address, refused over plain http, the
-# header dialog), playback going on at the second address when the first server dies, and a server whose certificate
-# is accepted by its fingerprint in the Add library dialog. The queue is saved on the server, and one another device
-# left there is offered on the continue card and taken over by its button. On a network it wasn't confirmed on, a plain
-# first address is held back, which the second address row says, with a button that uses it there. Needs SERVER=1 and openssl.
+# header dialog), playback going on at the second address when the first server dies, a server that stops sending,
+# and a server whose certificate is accepted by its fingerprint in the Add library dialog. The queue is saved on the
+# server, and one another device left there is offered on the continue card and taken over by its button. On a network
+# it wasn't confirmed on, a plain first address is held back, which the second address row says, with a button that
+# uses it there. Needs SERVER=1 and openssl.
 failed=0
 fact() { # fact NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then
@@ -78,6 +79,17 @@ wait_until "playback goes on at the second address" 30 eval '[ "$(playing)" = pl
 fact "playing from the second address" "$(playing)" playing
 
 rpc player.stop '{}' >/dev/null
+# a server that answers everything but never sends the song
+silent=$(rpc browse.tracks "{\"library\":\"$lib\",\"limit\":3}" | jsonq 'd["tracks"][2]["id"]')
+name=$(rpc libraries.list '{}' | jsonq "[l['name'] for l in d if l['id'] == '$lib'][0]")
+touch "$W/server/silent"
+rpc player.play "{\"tracks\":\"$lib:$silent\"}" >/dev/null
+toast() { ask shown "$name isn't responding"; }
+wait_until "the window says that the server isn't responding" 30 eval '[ "$(toast)" -ge 1 ]'
+shot server-not-responding
+fact "playback stops instead of waiting" "$(playing)" stopped
+rm "$W/server/silent"
+rpc libraries.retry "{\"library\":\"$lib\"}" >/dev/null
 
 # another server, whose certificate nobody signed
 ui settings libraries

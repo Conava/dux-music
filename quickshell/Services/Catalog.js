@@ -617,6 +617,20 @@ function track(t) {
     };
 }
 
+// What discord.cover asks with for a track. The daemon knows an album by its id inside the library.
+function coverParams(t, fromServer) {
+    const albumId = t.albumId ?? "";
+    return {
+        "albumArtist": t.albumArtist ?? "",
+        "artist": t.artist ?? "",
+        "album": t.album ?? "",
+        "fromServer": fromServer,
+        "library": t.library ?? "",
+        "albumId": albumId.slice(albumId.indexOf(":") + 1),
+        "coverId": t.coverId ?? ""
+    };
+}
+
 function album(a) {
     return {
         "library": a.library,

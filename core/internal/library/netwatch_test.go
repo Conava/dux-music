@@ -3,36 +3,16 @@ package library
 import (
 	"context"
 	"testing"
-	"time"
 
-	"github.com/godbus/dbus/v5"
 	"github.com/stretchr/testify/assert"
-
-	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
-// Watching the network and whether it is metered.
-func TestMeteredAndNetworkWatch(t *testing.T) {
+// Whether the connection is metered.
+func TestMeteredWatch(t *testing.T) {
 	for _, tt := range []struct {
 		name string
 		run  func(t *testing.T)
 	}{
-		// godbus closes the signal channel when the bus goes away; the watcher must
-		// end instead of spinning on it.
-		{"ends with the bus", func(t *testing.T) {
-			signals := make(chan *dbus.Signal)
-			close(signals)
-			done := make(chan struct{})
-			go func() {
-				watch(context.Background(), signals, func() {})
-				close(done)
-			}()
-			select {
-			case <-done:
-			case <-time.After(testenv.Wait):
-				t.Fatal("the watcher kept running on a closed channel")
-			}
-		}},
 		// One watch serves every follower: nobody is told before the first answer, a
 		// change reaches all of them until their context ends, and reading never waits.
 		{"serves every follower", func(t *testing.T) {

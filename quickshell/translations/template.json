@@ -301,6 +301,13 @@
     "comment": ""
   },
   {
+    "term": "%1 isn't responding",
+    "translation": "",
+    "context": "snackbar when a server stops sending a song, %1 is the library",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "%1 kHz",
     "translation": "",
     "context": "equalizer band | sample rate",
@@ -5929,13 +5936,6 @@
     "comment": ""
   },
   {
-    "term": "Makes the server address public on the profile.",
-    "translation": "",
-    "context": "discord server cover description",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Manual adjustment",
     "translation": "",
     "context": "lyrics menu slider moving a track's lyrics earlier or later by hand",
@@ -6072,6 +6072,13 @@
     "term": "More like recent plays",
     "translation": "",
     "context": "home shelf, before it names what it is similar to",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "More reliable, but shows the server address on the profile.",
+    "translation": "",
+    "context": "discord server cover description",
     "reference": "",
     "comment": ""
   },

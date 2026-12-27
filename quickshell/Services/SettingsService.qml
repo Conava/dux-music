@@ -154,17 +154,12 @@ Singleton {
     // the compositor's window corner radius in px; -1 when unknown
     property int compositorRadius: -1
 
+    // the card found a cover that an earlier answer may have lacked
+    signal discordCoverFound
+
     // the cover the Discord card shows for a track's album; "" for the logo, also when the lookup fails
     function discordCover(track, fromServer, then) {
-        DaemonBridge.request("discord.cover", {
-            "albumArtist": track.albumArtist ?? "",
-            "artist": track.artist ?? "",
-            "album": track.album ?? "",
-            "fromServer": fromServer,
-            "library": track.library ?? "",
-            "albumId": track.albumId ?? "",
-            "coverId": track.coverId ?? ""
-        }, null, r => then(r.image ?? ""), () => then(""));
+        DaemonBridge.request("discord.cover", Catalog.coverParams(track, fromServer), null, r => then(r.image ?? ""), () => then(""));
     }
 
     function setSetting(name, value) {
@@ -645,6 +640,7 @@ Singleton {
             if (e.switchedOff)
                 DaemonBridge.notice(I18n.tr("YouTube Music history turned off", "toast when the app stops reporting plays by itself"));
         });
+        DaemonBridge.subscribeTopic("discordCover", () => root.discordCoverFound());
         DaemonBridge.subscribeTopic("lyricsProviders", list => root.lyricsProviders = list);
         DaemonBridge.subscribeTopic("scrobble", s => root._applyScrobble(s));
         DaemonBridge.subscribeTopic("markFiles", e => {

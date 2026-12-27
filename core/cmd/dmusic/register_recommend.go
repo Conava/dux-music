@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strings"
 	"sync/atomic"
-	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
 	"github.com/spf13/cobra"
@@ -413,25 +412,13 @@ func knownGenres(may asking, client func() *artists.Service) func(context.Contex
 		if c == nil || !may.listenBrainz() {
 			return nil, false, nil
 		}
-		for try := 1; ; try++ {
-			if err := spend(1); err != nil {
-				return nil, false, err
-			}
-			found, err := c.Genres(ctx, names, may.listenBrainz)
-			if err == nil || try == 2 {
-				return found, err == nil, err
-			}
-			// MusicBrainz is often busy for a moment.
-			select {
-			case <-time.After(busyPause):
-			case <-ctx.Done():
-				return nil, false, ctx.Err()
-			}
+		if err := spend(1); err != nil {
+			return nil, false, err
 		}
+		found, err := c.Genres(ctx, names, may.listenBrainz)
+		return found, err == nil, err
 	}
 }
-
-const busyPause = 5 * time.Second
 
 const (
 	// listedPlaylists are read of a library on a day at most.
