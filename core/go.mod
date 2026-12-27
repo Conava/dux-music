@@ -1,6 +1,6 @@
 module github.com/Conava/dux-music/core
 
-go 1.27.0
+go 1.27.5
 
 require (
 	github.com/duxlabs-dev/dux-go v1.6.3-0.20261216025238-4c34faf8f642
@@ -18,10 +18,10 @@ require (
 	github.com/thesyncim/gopus v0.2.2
 	go.senan.xyz/taglib v0.15.0
 	golang.org/x/image v0.46.0
-	golang.org/x/net v0.57.0
-	golang.org/x/sync v0.23.0
-	golang.org/x/sys v0.48.0
-	golang.org/x/text v0.42.0
+	golang.org/x/net v0.65.0
+	golang.org/x/sync v0.25.0
+	golang.org/x/sys v0.51.0
+	golang.org/x/text v0.45.0
 	modernc.org/sqlite v1.60.1
 	software.sslmate.com/src/go-pkcs12 v0.8.0
 )
@@ -53,7 +53,7 @@ require (
 	github.com/tetratelabs/wazero v1.11.1-0.20260428013916-2bbd517b7633 // indirect
 	github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
-	golang.org/x/crypto v0.54.0 // indirect
+	golang.org/x/crypto v0.61.0 // indirect
 	golang.org/x/exp v0.0.0-20231006140011-7918f672742d // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 	modernc.org/libc v1.77.1 // indirect

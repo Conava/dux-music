@@ -72,7 +72,7 @@ Dux Music is a music player for Linux in the look and feel of [Dux Shell](https:
 - **Yours to arrange.** Home shelves, page columns, custom pages and the navigation all change to fit how you listen.
 - **Bring playlists along.** Import a Spotify account export or a CSV list, check the uncertain matches, and sort playlists into folders.
 - **Backup.** Settings, sources, playlists, favorites and history go into one file, by hand or on a schedule, and come back whole or in parts, with undo. Logins stay out.
-- **Connected.** Chromecast, DLNA and Sonos, ListenBrainz and Last.fm scrobbling, hearts to ListenBrainz, Discord Rich Presence, MPRIS, an HTTP or SOCKS5 proxy and a `dmusic` command for every action.
+- **Connected.** Chromecast, DLNA and Sonos (the last two need a `cast-helper` version that isn't released yet), ListenBrainz and Last.fm scrobbling, hearts to ListenBrainz, Discord Rich Presence, MPRIS, an HTTP or SOCKS5 proxy and a `dmusic` command for every action.
 - **English and German,** following the system language or chosen in Settings > General.
 
 The [full feature list](docs/FEATURES.md) has the details, the keyboard shortcuts and the text template syntax.
@@ -168,7 +168,7 @@ Logs go to `~/.local/state/dmusic/`: `daemon.log` for the player, `ui.log` for t
 ## Requirements
 
 - [dux-qt-runtime](https://github.com/duxlabs-dev/dux-qt-runtime). Without it, `make` builds it from the submodule into `dmusic`, which needs CMake, Ninja and its [build dependencies](https://github.com/duxlabs-dev/dux-qt-runtime/blob/master/BUILD.md#dependencies).
-- Go 1.27 to build.
+- Go 1.27.5 or newer to build.
 - [mpv](https://mpv.io) 0.38 or newer, recommended. Without it a built-in player plays the common formats, with no ALAC, WavPack, APE or Musepack, crossfade, speed control, equalizer or several outputs.
 
 Optional, picked up when installed:
@@ -180,25 +180,31 @@ Optional, picked up when installed:
 | ffmpeg | Loudness and silence measurement, lyrics timing |
 | yt-dlp | YouTube Music tracks YouTube won't stream directly |
 | Deno | Lets yt-dlp read YouTube's player |
-| [dux-cast](https://github.com/Conava/dux-cast)'s `cast-helper` 0.2.0 or newer | Casting to a Chromecast, and with a newer version to DLNA and Sonos devices |
+| [dux-cast](https://github.com/Conava/dux-cast)'s `cast-helper` 0.2.0 or newer | Casting to a Chromecast; DLNA and Sonos need a version that isn't released yet |
 | Discord desktop client | Rich Presence |
 | A CJK font such as Noto Sans CJK | Chinese, Japanese and Korean titles |
 
 ## Privacy and online services
 
-Dux Music talks to the servers you add and, for the features below, to a few services. Settings > Privacy turns them off one by one or all at once, or links to the page that does. Discord Rich Presence and its album cover are on in a new installation and send nothing before the setup or the notice about online services is confirmed.
+Dux Music talks to the servers you add and, for the features below, to a few services. Settings > Privacy turns them off one by one or all at once, or links to the page that does. Nothing goes to the lyrics, artist, suggestion or Discord services before the setup or the notice about online services is confirmed.
 
 | Service | When | What is sent | Why |
 |---|---|---|---|
-| Your Subsonic or Jellyfin server | While the source exists | Your login and requests; to (Open)Subsonic also the queue of that server's tracks and the position (Sync play queue, on by default) | Browse, stream, sync, scrobble and continue on another device |
-| YouTube Music | Once you add it | Requests, with your session when signed in | Library, Home shelves, search, suggestions while typing and streams |
-| MusicBrainz, Wikidata, Wikipedia, fanart.tv (with your own key) | Opening an artist | The artist's name | Biography and pictures |
-| ListenBrainz, MusicBrainz | Similar artists for suggestions, after the notice about online services is confirmed (on by default) | The artist's MusicBrainz id, or the name to look it up | Suggestions |
+| Your Subsonic or Jellyfin server | While the source exists | Your login, requests and the plays of its tracks; to (Open)Subsonic also the queue of that server's tracks and the position (Sync play queue, on by default) | Browse, stream, sync, scrobble and continue on another device |
+| YouTube Music | Once you add it | Requests, with your session when signed in; searches and streams go without it | Library, Home shelves, search, suggestions while typing and streams |
+| YouTube Music | Improved discovery (on in a new installation, after the notice) | Titles and artists of local and server songs, and followed artists of files and servers | Finding new music |
+| Services of followed artists | Check for new releases (on by default, after the notice) | Requests for each followed artist's releases | New releases |
+| MusicBrainz, Wikidata, Wikipedia, fanart.tv (with your own key) | Artist information (on by default, after the notice) | The artist's name | Biography and pictures |
+| ListenBrainz, MusicBrainz | Similar artists for suggestions (on by default, after the notice) | The artist's MusicBrainz id or name | Suggestions and genres |
+| LRCLIB, Better Lyrics, LyricsPlus, Unison, KuGou, YouTube Music | Lyrics (on by default, after the notice) | Title, artist and length of the playing, next and cached tracks | Synced lyrics |
+| ListenBrainz, Last.fm | Once you connect an account | The tracks you play; hearted tracks with Send hearts to ListenBrainz (off by default) | Scrobbling and hearts |
 | YouTube Music history | When turned on (off by default) | Which parts of which songs were heard, with your session | Plays in your YouTube history |
-| Lyrics providers | Playing a track (on by default) | Title, artist and length | Synced lyrics |
-| ListenBrainz, Last.fm | Once you connect an account | The tracks you play | Scrobbling |
-| Discord (on this device) | While Discord runs (on in a new installation) | The playing track's title, artist and album | Rich Presence |
-| MusicBrainz, Cover Art Archive | While Discord runs, for Rich Presence's album cover | Artist and album; YouTube Music tracks use their own public cover instead | The cover on the Discord card |
+| AiSList on GitHub | With a YouTube Music source | A download of the public list | Known AI songs |
+| YouTube Music, without your session | With a YouTube Music source | The video id of a shown track, the interface language and the country | AI labels |
+| SponsorBlock | Skip parts without music (off by default) | The first four characters of a hash of the video id | Skipping talk in music videos |
+| Cast device on your network | While casting | Title, artist, album and the stream address, which for a server includes its sign-in | Playing on the device |
+| Discord (on this device) | While Discord runs (on in a new installation, after the notice) | The playing track's title, artist and album, and the cover's public address | Rich Presence |
+| MusicBrainz, Cover Art Archive | While Discord runs, or for the preview in Settings, for the album cover | Artist and album; YouTube Music tracks use their own public cover instead | The cover on the Discord card |
 
 Passwords and sign-in tokens stay in the system keyring. Sign in to YouTube Music uses a browser window with a temporary profile, so that login survives a logout in the everyday browser. A login shared from a browser ends with a logout there. Only the account's cookies are kept. The [privacy details](docs/PRIVACY.md) list every address and case.
 

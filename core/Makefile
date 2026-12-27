@@ -8,10 +8,11 @@ EMBED_DIR=internal/shellembed/dist
 
 GO=go
 GOLANGCI_LINT=github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0
+GOVULNCHECK=golang.org/x/vuln/cmd/govulncheck@v1.11.0
 
 # A source tarball has no .git; scripts/source-tarball.sh writes its VERSION and COMMIT into this file.
 -include ../version.mk
-BASE_VERSION=$(or $(shell git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//'),0.1.0)
+BASE_VERSION=$(or $(shell git describe --tags --match 'v[0-9]*' --abbrev=0 2>/dev/null | sed 's/^v//'),0.1.0)
 COMMIT_COUNT=$(shell git rev-list --count HEAD 2>/dev/null || echo "0")
 COMMIT_HASH=$(shell git rev-parse --short=8 HEAD 2>/dev/null || echo "unknown")
 VERSION?=$(BASE_VERSION)+git$(COMMIT_COUNT).$(COMMIT_HASH)
@@ -28,7 +29,7 @@ FLOCK := $(if $(shell command -v flock 2>/dev/null),flock $(BUILD_DIR)/.lock)
 
 BUILD_LDFLAGS=-ldflags='-s -w -X main.Version=$(VERSION) -X main.BuildTime=$(BUILD_TIME) -X main.Commit=$(COMMIT)'
 
-.PHONY: all build _build dev _dev qtruntime clean-qtruntime sync-shell _sync-shell clean test test-race test-stress cover fmt vet lint deps help
+.PHONY: all build _build dev _dev qtruntime clean-qtruntime sync-shell _sync-shell clean test test-race test-stress cover fmt vet lint vuln deps help
 
 all: build
 
@@ -130,10 +131,14 @@ lint: vet
 	@$(GO) mod tidy -diff || { echo "go.mod/go.sum not tidy (run go mod tidy in core)"; exit 1; }
 	CGO_ENABLED=0 $(GO) run $(GOLANGCI_LINT) run --allow-parallel-runners
 
+# Fails only for a vulnerability the code calls, not for one in a package or module it merely holds.
+vuln:
+	CGO_ENABLED=0 $(GO) run $(GOVULNCHECK) ./...
+
 deps:
 	$(GO) mod tidy
 	$(GO) mod download
 
 help:
-	@echo "Targets: build dev qtruntime clean-qtruntime sync-shell clean test test-race test-stress cover fmt vet lint deps"
+	@echo "Targets: build dev qtruntime clean-qtruntime sync-shell clean test test-race test-stress cover fmt vet lint vuln deps"
 	@echo "QTRUNTIME=1 embeds the dux-qt-runtime library from the submodule; QTRUNTIME=0 needs an installed dux-qt-runtime"

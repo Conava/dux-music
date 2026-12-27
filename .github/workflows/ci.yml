@@ -92,14 +92,32 @@ jobs:
             /var/cache/go/mod
           key: go-${{ matrix.name }}-${{ hashFiles('core/go.sum') }}-${{ github.sha }}
 
+  # Its own job, so it delays no other, with the Go version releases are built with.
+  vuln:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+
+      - run: make -C core vuln
+
   # The one status master requires. always(), because a skipped required check counts as passed.
   check:
-    needs: [suite]
+    needs: [suite, vuln]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Every job passed
         env:
-          RESULT: ${{ needs.suite.result }}
-        run: '[ "$RESULT" = success ]'
+          SUITE: ${{ needs.suite.result }}
+          VULN: ${{ needs.vuln.result }}
+        run: '[ "$SUITE" = success ] && [ "$VULN" = success ]'
