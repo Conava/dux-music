@@ -368,7 +368,7 @@
   {
     "term": "%1 with %2",
     "context": "%1 with %2",
-    "reference": "Modules/LyricsView.qml:577",
+    "reference": "Modules/LyricsView.qml:581",
     "comment": "lyrics source and the others its lyrics were combined with, %2 can be a list of names"
   },
   {
@@ -1310,7 +1310,7 @@
   {
     "term": "Automatic",
     "context": "Automatic",
-    "reference": "Common/UiLabels.qml:357, Modules/CoverDialog.qml:67, Modules/LyricsView.qml:536",
+    "reference": "Common/UiLabels.qml:357, Modules/CoverDialog.qml:67, Modules/LyricsView.qml:540",
     "comment": "Automatic | option picked automatically"
   },
   {
@@ -3608,7 +3608,7 @@
   {
     "term": "Embedded lyrics",
     "context": "Embedded lyrics",
-    "reference": "Modules/LyricsView.qml:550",
+    "reference": "Modules/LyricsView.qml:554",
     "comment": "lyrics source: stored inside the music file itself"
   },
   {
@@ -4082,7 +4082,7 @@
   {
     "term": "Follow playback",
     "context": "Follow playback",
-    "reference": "Modules/LyricsView.qml:688",
+    "reference": "Modules/LyricsView.qml:692",
     "comment": "resume automatic scrolling of lyrics"
   },
   {
@@ -4748,7 +4748,7 @@
   {
     "term": "Latin letters",
     "context": "Latin letters",
-    "reference": "Modules/LyricsView.qml:623, Modules/Settings/LyricsSettings.qml:88",
+    "reference": "Modules/LyricsView.qml:627, Modules/Settings/LyricsSettings.qml:88",
     "comment": "switch showing a reading in Latin letters below lyrics in other scripts"
   },
   {
@@ -4856,7 +4856,7 @@
   {
     "term": "Line-synced",
     "context": "Line-synced",
-    "reference": "Modules/LyricsView.qml:566",
+    "reference": "Modules/LyricsView.qml:570",
     "comment": "lyrics timing of a source"
   },
   {
@@ -4916,7 +4916,7 @@
   {
     "term": "Loading lyrics",
     "context": "Loading lyrics",
-    "reference": "Modules/KaraokeStage.qml:302, Modules/LyricsView.qml:709, Modules/NowPlayingView.qml:38",
+    "reference": "Modules/KaraokeStage.qml:302, Modules/LyricsView.qml:713, Modules/NowPlayingView.qml:38",
     "comment": "lyrics loading indicator"
   },
   {
@@ -4982,7 +4982,7 @@
   {
     "term": "Lyrics file",
     "context": "Lyrics file",
-    "reference": "Modules/LyricsView.qml:548",
+    "reference": "Modules/LyricsView.qml:552",
     "comment": "lyrics source: a file next to the track"
   },
   {
@@ -4994,13 +4994,13 @@
   {
     "term": "Lyrics of another version",
     "context": "Lyrics of another version",
-    "reference": "Modules/LyricsView.qml:591",
+    "reference": "Modules/LyricsView.qml:595",
     "comment": "automatic lyrics: they belong to another recording of the song, so they show without timing"
   },
   {
     "term": "Lyrics provider",
     "context": "Lyrics provider",
-    "reference": "Modules/LyricsView.qml:476",
+    "reference": "Modules/LyricsView.qml:480",
     "comment": "button choosing which provider's lyrics a track uses"
   },
   {
@@ -5036,7 +5036,7 @@
   {
     "term": "Manual adjustment",
     "context": "Manual adjustment",
-    "reference": "Modules/LyricsView.qml:632",
+    "reference": "Modules/LyricsView.qml:636",
     "comment": "lyrics menu slider moving a track's lyrics earlier or later by hand"
   },
   {
@@ -5054,7 +5054,7 @@
   {
     "term": "Matches the audio, not changed",
     "context": "Matches the audio, not changed",
-    "reference": "Modules/LyricsView.qml:587",
+    "reference": "Modules/LyricsView.qml:591",
     "comment": "automatic lyrics: their timing was right"
   },
   {
@@ -5216,13 +5216,13 @@
   {
     "term": "Moved %1 s and stretched to match the audio",
     "context": "Moved %1 s and stretched to match the audio",
-    "reference": "Modules/LyricsView.qml:586",
+    "reference": "Modules/LyricsView.qml:590",
     "comment": "automatic lyrics: what was done to their timing, %1 is signed seconds"
   },
   {
     "term": "Moved %1 s to match the audio",
     "context": "Moved %1 s to match the audio",
-    "reference": "Modules/LyricsView.qml:587",
+    "reference": "Modules/LyricsView.qml:591",
     "comment": "automatic lyrics: what was done to their timing, %1 is signed seconds"
   },
   {
@@ -5702,19 +5702,19 @@
   {
     "term": "Not changed",
     "context": "Not changed",
-    "reference": "Modules/LyricsView.qml:595",
+    "reference": "Modules/LyricsView.qml:599",
     "comment": "automatic lyrics: the user's lyrics file shows as it is"
   },
   {
     "term": "Not changed, no sure match",
     "context": "Not changed, no sure match",
-    "reference": "Modules/LyricsView.qml:589",
+    "reference": "Modules/LyricsView.qml:593",
     "comment": "automatic lyrics: the audio match was too weak to judge their timing"
   },
   {
     "term": "Not changed, not measured",
     "context": "Not changed, not measured",
-    "reference": "Modules/LyricsView.qml:593",
+    "reference": "Modules/LyricsView.qml:597",
     "comment": "automatic lyrics: their timing wasn't compared with the audio"
   },
   {
@@ -8468,7 +8468,7 @@
   {
     "term": "Stretched to match the audio",
     "context": "Stretched to match the audio",
-    "reference": "Modules/LyricsView.qml:586",
+    "reference": "Modules/LyricsView.qml:590",
     "comment": "automatic lyrics: what was done to their timing"
   },
   {
@@ -8534,7 +8534,7 @@
   {
     "term": "Syllable-synced",
     "context": "Syllable-synced",
-    "reference": "Modules/LyricsView.qml:562",
+    "reference": "Modules/LyricsView.qml:566",
     "comment": "lyrics timing of a source"
   },
   {
@@ -9326,7 +9326,7 @@
   {
     "term": "Unsynced",
     "context": "Unsynced",
-    "reference": "Modules/LyricsView.qml:370, Modules/LyricsView.qml:568",
+    "reference": "Modules/LyricsView.qml:374, Modules/LyricsView.qml:572",
     "comment": "lyrics have no timestamps | lyrics timing of a source"
   },
   {
@@ -9668,7 +9668,7 @@
   {
     "term": "Word-synced",
     "context": "Word-synced",
-    "reference": "Modules/LyricsView.qml:564",
+    "reference": "Modules/LyricsView.qml:568",
     "comment": "lyrics timing of a source"
   },
   {
@@ -9806,7 +9806,7 @@
   {
     "term": "s",
     "context": "s",
-    "reference": "Modules/LyricsView.qml:637, Modules/Settings/PlaybackSettings.qml:45, Modules/Setup/PlaybackStep.qml:105",
+    "reference": "Modules/LyricsView.qml:641, Modules/Settings/PlaybackSettings.qml:45, Modules/Setup/PlaybackStep.qml:105",
     "comment": "unit suffix for seconds"
   },
   {

@@ -135,12 +135,16 @@ Item {
         restoreMode: Binding.RestoreNone
     }
 
-    // follows the running position at the display's frame rate where the bar moves far enough between two of the
-    // position's own ticks to show; a frame redraws the whole window
-    FrameAnimation {
+    // follows the running position where the bar moves far enough between two of the position's own ticks to show
+    PacedMotion {
         id: frames
         running: !root.still && root.shown && PlayerService.positionRunning && root.length > 0 && root.width / root.length * PlayerService.positionRate * PlayerMetrics.positionTick / 1000 >= 1
         onTriggered: root.playerValue = root.ratioOf(PlayerService.livePosition())
+    }
+
+    PacedMotion {
+        running: wave.isPlaying && wave.visible && Theme.animationsEnabled
+        onTriggered: seconds => wave.phase = (wave.phase + wave.phaseSpeed * seconds) % (2 * Math.PI)
     }
 
     PositionHold {
@@ -202,6 +206,8 @@ Item {
         lineWidth: root.lineWidth
         wavelength: root.wavelength
         phaseSpeed: root.waveSpeed
+        // its own timer would repaint between the shared ticks that move the phase above
+        tickInterval: 2147483647
         roundEnds: root.slider
         showPlayhead: !root.slider
         // M3WaveProgress eases its amplitude itself; when the wave ends it keeps moving until it is flat. currentAmp

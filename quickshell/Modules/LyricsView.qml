@@ -342,11 +342,15 @@ FocusScope {
     FrameAnimation {
         id: clock
         running: root.controller.enabled && root.ready && root.controller.synced && root.playing && root.needsClock
-        onTriggered: {
-            root.now = root.controller.currentTime();
-            root.controller.arrive();
-        }
+        // every frame, so a line lights on its cue
+        onTriggered: root.controller.arrive()
         onRunningChanged: root.now = root.controller.currentTime()
+    }
+
+    // the fill has a soft edge, which hides its steps
+    PacedMotion {
+        running: clock.running
+        onTriggered: root.now = root.controller.currentTime()
     }
 
     LyricsMeasure {

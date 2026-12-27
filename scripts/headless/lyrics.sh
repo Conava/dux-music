@@ -3,6 +3,7 @@
 # and keys, in the full view's area and the side panel. A duet's overlapping lines stay lit and in view together, a line
 # without an end doesn't, a short side panel keeps the newest of them in view, and playback never scrolls back up.
 # Late in long lyrics with wrapped lines, the current line is in the middle after the view opens again and after other lyrics arrive.
+# Paused, the open lyrics draw nothing.
 # The first line starts after a long intro and a blank LRC line opens a gap at 0:21.
 source "$(dirname "$SCENARIO")/lyricsfixture.sh"
 # a duet whose lines overlap, one long line over short ones, a line without an end and two long ones at once
@@ -94,9 +95,11 @@ settle 2
 
 at 4 intro-ring
 at 8.1 word-fill
+fact "paused in a word-timed line, nothing is drawn" "$(idleframes 1000)" 0
 at 16 line-timed
 at 19 rtl-fill
 at 25 gap-ring
+fact "paused in a break, nothing is drawn" "$(idleframes 1000)" 0
 
 look light
 at 8.1 light-fill

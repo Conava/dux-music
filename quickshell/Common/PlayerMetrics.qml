@@ -240,6 +240,8 @@ Singleton {
     // the most of the view's width the voices' names take
     readonly property real karaokeLegendShare: 0.45
     readonly property int positionTick: 250
+    // seconds between two steps of slow motion on a fast display
+    readonly property real motionPace: 1 / 60
     // a small position correction fades out over about this long (ms) instead of jumping
     readonly property int positionEase: 600
     // the daemon reports a new track's position once it has played a second; until then the position runs
