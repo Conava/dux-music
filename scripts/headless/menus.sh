@@ -74,11 +74,11 @@ grim -g "$art" "$W/out/art-after.png"
 expect "tile after its menu" "$(idle "$W/out/art-after.png")" idle
 
 # The tile, its play button and its ⋮ each take a Tab, and all three show the buttons. The count relies on the first
-# tile being among the first 14 stops of the Albums page.
+# tile being among the first 18 stops of the Albums page.
 go tracks
 go albums
 shown=0
-for i in $(seq 1 14); do
+for i in $(seq 1 18); do
     wtype -k Tab
     settle 0.5 150
     grim -g "$art" "$W/out/art-tab.png"
@@ -89,7 +89,7 @@ expect "Tab stops showing the buttons" "$shown" 3
 # Shift+Tab walks the same three stops backwards: from the next tile it lands on the ⋮, then the play button, then the tile
 go tracks
 go albums
-for i in $(seq 1 14); do
+for i in $(seq 1 18); do
     wtype -k Tab
     settle 0.5 150
     grim -g "$art" "$W/out/art-tab.png"
@@ -193,7 +193,7 @@ pointer m 1400 1000
 sleep 0.5
 first="300,262 300x40"
 grim -g "$first" "$W/out/first-idle.png"
-for i in $(seq 1 14); do
+for i in $(seq 1 18); do
     key -k Tab
     grim -g "$first" "$W/out/first.png"
     cmp -s "$W/out/first-idle.png" "$W/out/first.png" || break
@@ -210,7 +210,7 @@ rpc queue.clear '{}' >/dev/null
 
 go tracks
 go albums
-for i in $(seq 1 14); do
+for i in $(seq 1 18); do
     key -k Tab
     grim -g "$art" "$W/out/art-tab.png"
     [ "$(idle "$W/out/art-tab.png")" = shown ] && break
