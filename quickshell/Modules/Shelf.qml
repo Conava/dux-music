@@ -495,8 +495,9 @@ Column {
         case "playlists":
             return UiConfig.playlistsRoute() === "collection" ? ["collection", "", "playlists"] : ["playlists", ""];
         case "recommendation":
-        case "suggested":
             return null;
+        case "suggested":
+            return releaseLibrary !== "" ? ["serviceShelf", releaseLibrary + "/new-from-artists"] : null;
         case "serviceShelf":
             if (exploreLibrary !== "")
                 return ["explore", exploreLibrary];

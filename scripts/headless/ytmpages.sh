@@ -325,7 +325,8 @@ offset() { ask offset | tr -d '\n'; }
 offset_is() { near "$(offset)" "$1"; }
 svc() { echo "{\"id\":\"$1\",\"type\":\"serviceShelf\",\"hidden\":false,\"placement\":\"auto\",\"options\":{\"shelf\":\"$1\",\"layout\":\"grid\",\"size\":\"l\"}}"; }
 local_json() { echo "{\"id\":\"$1\",\"type\":\"$1\",\"hidden\":false,\"placement\":\"auto\",\"options\":{\"layout\":\"grid\",\"size\":\"l\"}}"; }
-ui surface home "{\"zones\":{\"shelves\":[$(local_json recentlyAdded),$(local_json favoriteTracks),$(svc mixes)]}}"
+own_new='{"id":"own-new","type":"suggested","hidden":false,"placement":"auto","options":{"shelf":"newReleases","layout":"grid","size":"l"}}'
+ui surface home "{\"zones\":{\"shelves\":[$(local_json recentlyAdded),$(local_json favoriteTracks),$own_new,$(svc mixes)]}}"
 go home
 settle 2
 shelves_filled() { [ "$(ask shelves | awk '$1 == "serviceShelf" && $3 > 0' | wc -l)" = 1 ]; }
@@ -359,7 +360,7 @@ for entry in "New from followed artists|new-from-artists" "Mixes for you|mixes" 
             cursor=$(jsonq 'd.get("cursor", "")' <<<"$more")
         done
     fi
-    if [ "$id" = mixes ]; then
+    if [ "$id" != discover ]; then
         see_all "$title"
     else
         left=$(offset)
