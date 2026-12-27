@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -137,4 +139,36 @@ func TestDroppedLibraryLeavesTheDraw(t *testing.T) {
 			assert.Empty(t, got, "a draw with no library left ends")
 		})
 	}
+}
+
+func TestCallsOfNextTakeTurns(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		busy, most, id := 0, 0, 0
+		s := New([]Pool{{Name: "slow", Total: 1000, Fetch: func(_ context.Context, _ int) ([]source.Track, error) {
+			busy++
+			most = max(most, busy)
+			time.Sleep(time.Second)
+			busy--
+			id++
+			return []source.Track{{Library: "slow", ID: fmt.Sprint(id)}}, nil
+		}}}, rand.New(rand.NewPCG(1, 2)))
+		got := make(chan source.Track, 2)
+		for range 2 {
+			go func() {
+				out, err := s.Next(t.Context(), 1)
+				if assert.NoError(t, err) && assert.Len(t, out, 1) {
+					got <- out[0]
+				}
+			}()
+		}
+		synctest.Wait()
+		short, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
+		defer cancel()
+		start := time.Now()
+		_, err := s.Next(short, 1)
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		assert.Less(t, time.Since(start), 100*time.Millisecond, "a caller that gives up doesn't wait for the other's fetch")
+		assert.NotEqual(t, <-got, <-got)
+		assert.Equal(t, 1, most, "fetches at once")
+	})
 }

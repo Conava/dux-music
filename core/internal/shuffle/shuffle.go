@@ -50,16 +50,19 @@ func (p *pool) left() int {
 	return max(p.Total-p.taken, 0)
 }
 
-// Shuffler hands out each track at most once per session. It is not safe for
-// concurrent use, except DropLibrary.
+// Shuffler hands out each track at most once per session. Calls of Next take
+// turns; DropLibrary never waits for one.
 type Shuffler struct {
+	// turn holds one token. A channel, so that a caller whose context ends
+	// doesn't wait for another one's slow fetch.
+	turn  chan struct{}
 	rng   *rand.Rand
 	pools []*pool
 	seen  map[source.Ref]bool
 }
 
 func New(pools []Pool, rng *rand.Rand) *Shuffler {
-	s := &Shuffler{rng: rng, seen: map[source.Ref]bool{}}
+	s := &Shuffler{turn: make(chan struct{}, 1), rng: rng, seen: map[source.Ref]bool{}}
 	for _, p := range pools {
 		if p.Total > 0 {
 			s.pools = append(s.pools, &pool{Pool: p})
@@ -82,6 +85,12 @@ func (s *Shuffler) DropLibrary(lib string) {
 // up. It fails only when nothing came back because a library couldn't be
 // asked; the next call asks it again.
 func (s *Shuffler) Next(ctx context.Context, n int) ([]source.Track, error) {
+	select {
+	case s.turn <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	defer func() { <-s.turn }()
 	var out []source.Track
 	var fetchErr error
 	defer func() {
