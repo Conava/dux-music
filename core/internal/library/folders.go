@@ -28,6 +28,23 @@ func (s *Store) Folder(ctx context.Context, libID string, roots []string, gone m
 	if q.Path == "" && q.Search != "" {
 		return s.searchRoots(ctx, libID, roots, names, q.Search, page)
 	}
+	if q.Path == "" && q.All {
+		seen := map[string]bool{}
+		for _, root := range roots {
+			files, err := s.filesBelow(ctx, libID, root)
+			if err != nil {
+				return page, err
+			}
+			slices.SortFunc(files, func(a, b folderFile) int { return compareInFolders(a.rel, b.rel) })
+			for _, f := range files {
+				if !seen[f.id] {
+					seen[f.id] = true
+					page.Refs = append(page.Refs, source.Ref{Library: libID, ID: f.id})
+				}
+			}
+		}
+		return page, nil
+	}
 	if q.Path == "" {
 		for i, root := range roots {
 			files, err := s.filesBelow(ctx, libID, root)

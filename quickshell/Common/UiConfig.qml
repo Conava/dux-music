@@ -825,7 +825,7 @@ UiLabels {
 
     readonly property var statsRanges: [7, 14, 30]
     readonly property int statsDays: statsRanges.indexOf(SettingsData.statsDays) >= 0 ? SettingsData.statsDays : 7
-    readonly property int sourceCount: CatalogService.libraries.filter(l => l.enabled).length
+    readonly property int sourceCount: enabledSources.length
     readonly property bool hasFolderSource: CatalogService.libraries.some(l => l.enabled && CatalogService.hasCapability(l.id, "folders"))
     // `sections` of Library's tabs as they show beside the pages of navEntries
     function resolveLibraryTabs(sections: var, navEntries: var): var {

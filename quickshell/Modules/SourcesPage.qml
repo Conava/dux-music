@@ -7,8 +7,9 @@ import qs.DCommon.Widgets
 import qs.Widgets
 import "../Services/Catalog.js" as Catalog
 
-// The Sources tab of the Library page: every enabled source, and behind a local one the folders its tracks lie in. It
-// stands where the other tabs have their BrowseList, so it answers what BrowsePage asks of one.
+// The Sources tab of the Library page: every enabled source, and behind a local one the folders its tracks lie in; with
+// a single local source, those folders alone. It stands where the other tabs have their BrowseList, so it answers what
+// BrowsePage asks of one.
 Item {
     id: root
     objectName: "sourcesPage"
@@ -51,6 +52,13 @@ Item {
             Router.pageScroll = scroll;
     }
 
+    // the only source when it is a local one: no list stands above its folders
+    readonly property string only: UiConfig.foldersOnly ? UiConfig.enabledSources[0].id : ""
+    onOnlyChanged: {
+        if (library !== only)
+            showHome();
+    }
+
     // the folder shown; "" and "" is the list of sources, a library with "" its top folders
     property string library: ""
     property string path: ""
@@ -79,13 +87,14 @@ Item {
             "path": single ? own[0]?.path ?? "" : "",
             "name": sourceName
         };
-        return [
+        const below = [top].concat(single ? own.slice(1) : own);
+        return only !== "" ? below : [
             {
                 "library": "",
                 "path": "",
                 "name": I18n.tr("Sources", "the music sources: page, settings tab, section, Library tab, folder path")
-            },
-            top].concat(single ? own.slice(1) : own);
+            }
+        ].concat(below);
     }
     readonly property var playContext: library === "" ? {
         "type": "tracks"
@@ -144,9 +153,9 @@ Item {
         });
     }
 
-    function showSources(): void {
+    function showHome(): void {
         open({
-            "library": "",
+            "library": only,
             "path": ""
         });
     }
@@ -158,7 +167,7 @@ Item {
             return;
         }
         if (!sources.some(l => l.id === library)) {
-            showSources();
+            showHome();
             return;
         }
         if (path !== "")
@@ -169,9 +178,9 @@ Item {
         }, reply => {
             if (asked !== generation)
                 return;
-            // the folder is gone: back to the sources
+            // the folder is gone: back to the start
             if (reply.error) {
-                showSources();
+                showHome();
                 return;
             }
             if (path === "" && query === "") {
@@ -359,7 +368,7 @@ Item {
 
                     PlayButtons {
                         anchors.left: parent.left
-                        visible: root.path !== "" && root.query === "" && root.folders.length + root.tracks.length > 0
+                        visible: (root.path !== "" || root.only !== "") && root.query === "" && root.folders.length + root.tracks.length > 0
                         onPlay: shuffle => root.run(shuffle ? "shuffle" : "play", {
                                 "library": root.library,
                                 "path": root.path,

@@ -702,14 +702,56 @@ settle_scan "Long Player" "Short Player" "On Stage" Collected
 go home
 clicknamed Library
 settle 1.5
-expect "a single local source has the Sources tab, for its folders" "$(tabs_in_order | grep -c sources)" 1
-clickunder pageTabs Sources
-settle 2
-expect "the Sources tab shows" "$(ask props SourcesPage tab)" '["sources"]'
-shot sources-top
-clickunder sourcesPage "$(rpc libraries.list '{}' | jsonq '[l["name"] for l in d if l["kind"] == "local"][0]')"
+# one source, on this computer: the tab is Folders and shows its folders, no card to get through first
+tab() { [ -n "$(ask namedUnder pageTabs "$1")" ]; }
+clickunder pageTabs Folders
 listed() { [ -n "$(ask namedAll "$1")" ]; }
 wait_until "the source's folders" 20 listed "0 Shelf, 1 folder"
+settle 1
+expect "the tab shows the folders, not a card" "$(ask props SourcesPage tab) $(ask rects sourceCard)" '["sources"] '
+expect "no tab is called Sources" "$(tab Sources && echo shown)" ""
+shot folders-tab
+clicknamed "0 Shelf, 1 folder"
+wait_until "the shelf's folders" 20 listed "Kind Artist, 4 folders"
+settle 1
+wtype -k BackSpace
+wait_until "Backspace to go up" 20 listed "0 Shelf, 1 folder"
+settle 1
+wtype -k BackSpace
+settle 1.5
+expect "Backspace at the top leads into no list" "$(ask rects sourceCard)$(listed "0 Shelf, 1 folder" && echo ' folders')" " folders"
+# a second source brings the cards back, on the page left open; removing it takes them away again
+mkdir -p "$W/second/Two"
+cp "$shelf/Short Player/1.flac" "$W/second/Two/1.flac"
+second=$(rpc libraries.add "{\"kind\":\"local\",\"name\":\"Second\",\"folders\":[\"$W/second\"]}" | jsonq 'd["id"]')
+cards_are() { [ "$(ask rects sourceCard | grep -c .)" = "$1" ]; }
+wait_until "two source cards" 30 cards_are 2
+expect "with two sources the tab is Sources" "$(tab Sources && echo shown)" shown
+settle 1
+shot sources-two
+rpc libraries.remove "{\"library\":\"$second\"}" >/dev/null
+wait_until "the folders again" 30 listed "0 Shelf, 1 folder"
+expect "one source again, no card" "$(ask rects sourceCard)" ""
+expect "and the tab is Folders" "$(tab Folders && echo shown)" shown
+# several folders in the one source: its top lists them, with play for all of them
+roots=$(rpc libraries.list '{}' | jsonq '__import__("json").dumps([l for l in d if l["id"] == "'"$local_lib"'"][0]["config"]["folders"])')
+rpc libraries.update "{\"library\":\"$local_lib\",\"folders\":$(python3 -I -c 'import json, sys; print(json.dumps(json.loads(sys.argv[1]) + [sys.argv[2]]))' "$roots" "$W/second")}" >/dev/null
+# the folder shown stays; the source's name now leads up to the list of its folders
+local_name=$(rpc libraries.list '{}' | jsonq '[l["name"] for l in d if l["id"] == "'"$local_lib"'"][0]')
+crumb() { [ "$(ask namedUnder sourcesPage "$local_name" | grep -c .)" -ge 1 ] && [ "$(ask props SourcesPage single)" = "[false]" ]; }
+wait_until "the step up" 30 crumb
+settle 1
+clickunder sourcesPage "$local_name"
+wait_until "the second folder at the top" 30 listed "second, 1 folder"
+settle 1
+shot folders-roots
+total=$(rpc browse.tracks "{\"library\":\"$local_lib\",\"limit\":1}" | jsonq 'd["total"]')
+queued() { [ "$(rpc queue.list '{}' | jsonq 'len(d["items"])')" = "$total" ]; }
+clickunder sourcesPage Play
+wait_until "Play to take every folder's tracks" 15 queued
+dp pause >/dev/null 2>&1
+rpc libraries.update "{\"library\":\"$local_lib\",\"folders\":$roots}" >/dev/null
+wait_until "the one folder again" 30 listed "0 Shelf, 1 folder"
 settle 1
 shot folders-top
 clicknamed "0 Shelf, 1 folder"

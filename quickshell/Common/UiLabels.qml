@@ -8,6 +8,10 @@ import "Layouts.js" as Layouts
 
 // The words and icons for what UiConfig offers, which extends this so callers reach both under one name.
 Singleton {
+    readonly property var enabledSources: CatalogService.libraries.filter(l => l.enabled)
+    // one source and that one local: Library's Sources tab shows its folders and is named after them
+    readonly property bool foldersOnly: enabledSources.length === 1 && CatalogService.hasCapability(enabledSources[0].id, "folders")
+
     // a page section: the playlists' locations, or a media type
     function sectionLabel(type) {
         switch (type) {
@@ -39,7 +43,7 @@ Singleton {
         case "playlists":
             return I18n.tr("Playlists", "playlists: page, section, library feature");
         case "sources":
-            return I18n.tr("Sources", "the music sources: page, settings tab, section, Library tab, folder path");
+            return foldersOnly ? I18n.tr("Folders", "library kind option") : I18n.tr("Sources", "the music sources: page, settings tab, section, Library tab, folder path");
         case "genres":
             return I18n.tr("Genres", "navigation destination");
         }

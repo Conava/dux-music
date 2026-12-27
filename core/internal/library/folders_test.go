@@ -92,6 +92,14 @@ func TestBrowsingFolders(t *testing.T) {
 	assert.Equal(s, []string{"/m/Music/100% hits/z1.flac", "/m/Music/Rock/Live/y1.flac", "/m/Music/Rock/x1.flac",
 		"/m/Music/tab\there/t1.flac", "/m/Music/b2.flac", "/m/Music/b10.flac"}, refs)
 
+	s.Step("every track of the source, root by root, a track below two roots once")
+	refs = nil
+	for _, r := range list(source.FolderQuery{All: true}).Refs {
+		refs = append(refs, r.ID)
+	}
+	assert.Equal(s, []string{"/m/Music/100% hits/z1.flac", "/m/Music/Rock/Live/y1.flac", "/m/Music/Rock/x1.flac",
+		"/m/Music/tab\there/t1.flac", "/m/Music/b2.flac", "/m/Music/b10.flac", "/n/Music/n1.flac", "/single.flac"}, refs)
+
 	s.Step("a search below a folder finds tracks and folders")
 	page = list(source.FolderQuery{Path: "Music", Search: "live"})
 	assert.Empty(s, page.Tracks)
