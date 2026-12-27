@@ -18,6 +18,8 @@ Item {
     // a button of the owner's in the first row's end corner: the width it takes and its middle from the top
     property real cornerWidth: 0
     property real cornerCentre: 0
+    // the rows' fill, a step from whatever the list stands on
+    property color rowColor: PlayerMetrics.listRowColor
     // the options sheet is this list's own: Router.editing belongs to the page beside it
     property bool editing: false
     readonly property string route: Router.route
@@ -458,7 +460,7 @@ Item {
                 width: queueList.width
                 implicitHeight: info !== "" ? PlayerMetrics.listRowTwoLineHeight : PlayerMetrics.listRowHeight
                 listView: queueList
-                surfaceColor: PlayerMetrics.listRowColor
+                surfaceColor: root.rowColor
                 isSelected: root.selecting ? selected : current
                 isHovered: hovered || menu.opened
                 firstInGroup: index === 0 || root.stopsBefore(index)

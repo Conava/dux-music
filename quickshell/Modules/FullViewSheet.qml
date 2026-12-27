@@ -178,6 +178,7 @@ Item {
             // it moves with the sheet, which it stays in until that is gone
             open: root.visible
             current: Router.lastViewPane
+            onCard: true
         }
     }
 }

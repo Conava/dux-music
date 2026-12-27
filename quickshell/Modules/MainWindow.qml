@@ -180,7 +180,7 @@ DFloatingWindow {
     minimumSize: Qt.size(PlayerMetrics.windowMinWidth, PlayerMetrics.windowMinHeight)
     implicitWidth: PlayerMetrics.windowWidth
     implicitHeight: screen ? Math.min(PlayerMetrics.windowHeight, screen.height - PlayerMetrics.screenMargin) : PlayerMetrics.windowHeight
-    surfaceColor: Theme.withAlpha(Theme.blend(Theme.hostRecessSurface, ArtColors.surface, body.fullReveal), Theme.floatingWindowTransparency)
+    surfaceColor: Theme.withAlpha(Theme.blend(Theme.hostRecessSurface, ArtColors.windowSurface, body.fullReveal), Theme.floatingWindowTransparency)
     visible: true
     onClosed: window.closeRequested()
     // Hidden has no control to restore a maximized window
@@ -676,7 +676,7 @@ DFloatingWindow {
                     readonly property color from: source.color.a > 0 ? source.color : ArtColors.cardColor
 
                     // turns into the window's own surface as it grows and thins out all the way, so it never ends in a jump
-                    color: Theme.blend(from, Theme.withAlpha(ArtColors.surface, from.a), body.fullReveal)
+                    color: Theme.blend(from, Theme.withAlpha(ArtColors.windowSurface, from.a), body.fullReveal)
                     // over the fading source this adds up to one layer of its colour, not two
                     readonly property real under: pages.opacity * body.sourceFade
                     opacity: (under < 1 ? (1 - under) / (1 - color.a * under) : 0) * (1 - body.fullReveal * body.fullReveal)

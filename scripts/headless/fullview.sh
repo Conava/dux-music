@@ -7,7 +7,8 @@
 # the sheet from the player's toggles, closed by the lit toggle, the dimmed player, the handle, a drag and Escape, its
 # focus, and the queue's wheel and row drag in it; a resize between the forms moves nothing. Then lyrics with nothing to
 # show, a track without an album, right to left, light and Ambient mode, the Customize menu with its cards by mouse and
-# keys, lyrics off and Settings > Now playing with its Player and Full view pages.
+# keys, lyrics off and Settings > Now playing with its Player and Full view pages. In light, the window, the panel
+# and a queue row differ in colour, with and without the cover's colours.
 failed=0
 SETTLE=1.2
 fact() { echo "$*" >>"$W/out/facts.txt"; }
@@ -972,4 +973,49 @@ wtype "lyrics panels"
 settle 2
 holds "settings: searching for \"lyrics panels\" finds the layout" "$(ask settingsResults | grep -qx "nowplaying Full view layout" && echo 1)" "$(ask settingsResults | tr '\n' ';')"
 
-exit $failed
+# 12. Light: the card stands out from the window and a queue row from the card, with and without cover colours
+# pixel NAME X Y: "R G B" of that window point in a capture
+pixel() { magick "$W/out/$1.png" -format '%[fx:int(255*p{'"$2,$3"'}.r)] %[fx:int(255*p{'"$2,$3"'}.g)] %[fx:int(255*p{'"$2,$3"'}.b)]' info:; }
+# apart "R G B" "R G B": 1 when a channel differs enough to see the edge
+apart() { awk -v a="$1" -v b="$2" 'BEGIN { split(a, x); split(b, y); for (i = 1; i <= 3; i++) { d = x[i] - y[i]; if (d >= 5 || d <= -5) seen = 1 } print seen + 0 }'; }
+expand false
+settle
+covered="$W/music/Cover Test/Colours"
+mkdir -p "$covered"
+magick -size 600x600 -seed 3 "plasma:#f59e0b-#dc2626" -blur 0x24 "$covered/cover.png"
+for i in 1 2 3; do
+    ffmpeg -loglevel error -f lavfi -i anullsrc=r=44100:cl=mono -i "$covered/cover.png" -map 0 -map 1 -t 60 -c:v copy \
+        -disposition:v attached_pic -metadata title="Colour $i" -metadata artist="Cover Test" -metadata album="Colours" \
+        -metadata track="$i" "$covered/$i.flac"
+done
+rpc libraries.scan "{\"library\":\"$(dp ipc libraries.list | python3 -I -c 'import json, sys; d = json.load(sys.stdin); d = d.get("result", d) if isinstance(d, dict) else d; print(d[0]["id"])')\"}" >/dev/null
+covers_known() { [ -n "$(ask albumId Colours | tr -d '\n')" ]; }
+wait_until "the covered album" 20 covers_known
+dp play "$covered" >/dev/null
+sleep 1
+dp seek 5 >/dev/null
+dp pause >/dev/null
+ui closeSettings
+ui look light
+patch '{"layout":"side","ambient":false}'
+expand true
+settle
+[ "$(panes)" = queue ] || { [ -n "$(panes)" ] && for pane in $(panes); do toggle "$pane"; done; toggle queue; }
+for mode in off nowPlaying app; do
+    ui artColorMode "$mode"
+    settle 3
+    cap "light-surfaces-$mode"
+    read -r cx cy _ _ < <(rectw fullQueue)
+    # the second row, the first one that isn't playing
+    read -r rx ry rw rh < <(ask controlsIn fullQueue | awk '$4 > 300 { print $2, $3, $4, $5 }' | sort -k2,2n | sed -n 2p)
+    window=$(pixel "light-surfaces-$mode" 8 "$((ry + rh / 2))")
+    card=$(pixel "light-surfaces-$mode" "$((cx + 4))" "$((ry + rh / 2))")
+    row=$(pixel "light-surfaces-$mode" "$((rx + rw / 2))" "$((ry + 6))")
+    [ "$mode" = off ] && plain=$(ask artColor accent) || holds "light, cover colours $mode: they come from the cover" "$([ "$(ask artColor accent)" != "$plain" ] && echo 1)" "accent $(ask artColor accent), without $plain"
+    holds "light, cover colours $mode: the card stands out from the window" "$(apart "$window" "$card")" "window $window, card $card"
+    holds "light, cover colours $mode: a queue row stands out from the card" "$(apart "$card" "$row")" "card $card, row $row"
+done
+ui artColorMode off
+ui look dark
+settle
+exit "$failed"

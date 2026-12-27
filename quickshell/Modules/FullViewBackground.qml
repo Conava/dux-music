@@ -5,7 +5,7 @@ import QtQuick.Effects
 import qs.Common
 import qs.Services
 
-// The playing cover, decoded small and blurred behind the full view, under a scrim of the view's surface. The blur is
+// The playing cover, decoded small and blurred behind the full view, under a scrim of the window's tone. The blur is
 // rendered when a cover lands or the player pauses, not while the view moves; the effect and both images exist only
 // while this item does. While paused the blur deepens and the scrim thickens a step.
 Item {
@@ -21,7 +21,7 @@ Item {
     // the same mismatch also shifts the cover's tone toward the surface's, so the blur keeps its hue under the scrim
     readonly property real toneMax: 0.6
     readonly property real mismatchGain: 1.5
-    readonly property real mismatch: cover === "" ? 0 : Math.min(1, mismatchGain * Math.abs(Qt.color(PlayerService.coverColor(ArtColors.track)).hslLightness - ArtColors.surface.hslLightness))
+    readonly property real mismatch: cover === "" ? 0 : Math.min(1, mismatchGain * Math.abs(Qt.color(PlayerService.coverColor(ArtColors.track)).hslLightness - ArtColors.windowSurface.hslLightness))
 
     readonly property real pausedBlurMultiplier: 0.5
     readonly property real pausedScrimStep: 0.1
@@ -103,6 +103,6 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: Theme.withAlpha(ArtColors.surface, Math.min(1, PlayerMetrics.fullBlurScrimAlpha + root.pausedScrimStep * root.depth + (root.scrimMax - PlayerMetrics.fullBlurScrimAlpha) * root.mismatch))
+        color: Theme.withAlpha(ArtColors.windowSurface, Math.min(1, PlayerMetrics.fullBlurScrimAlpha + root.pausedScrimStep * root.depth + (root.scrimMax - PlayerMetrics.fullBlurScrimAlpha) * root.mismatch))
     }
 }

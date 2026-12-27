@@ -260,7 +260,7 @@
   {
     "term": "%1 left",
     "context": "%1 left",
-    "reference": "Modules/QueueList.qml:295, Modules/QueueList.qml:320",
+    "reference": "Modules/QueueList.qml:297, Modules/QueueList.qml:322",
     "comment": "time left in the queue, %1 is a duration"
   },
   {
@@ -818,7 +818,7 @@
   {
     "term": "Add to playlist…",
     "context": "Add to playlist…",
-    "reference": "Common/UiLabels.qml:435, Common/UiLabels.qml:502, Modules/QueueList.qml:208, Modules/SelectionBar.qml:131",
+    "reference": "Common/UiLabels.qml:435, Common/UiLabels.qml:502, Modules/QueueList.qml:210, Modules/SelectionBar.qml:131",
     "comment": "track menu action"
   },
   {
@@ -848,13 +848,13 @@
   {
     "term": "Added automatically",
     "context": "Added automatically",
-    "reference": "Modules/QueueList.qml:467, Modules/RowEnd.qml:359",
+    "reference": "Modules/QueueList.qml:469, Modules/RowEnd.qml:359",
     "comment": "queue row: a track the queue continued with"
   },
   {
     "term": "Added manually",
     "context": "Added manually",
-    "reference": "Modules/QueueList.qml:467, Modules/RowEnd.qml:368",
+    "reference": "Modules/QueueList.qml:469, Modules/RowEnd.qml:368",
     "comment": "queue row: a track put in with play next or add to queue"
   },
   {
@@ -1460,7 +1460,7 @@
   {
     "term": "Blocked",
     "context": "Blocked",
-    "reference": "Modules/ItemMenu.qml:120, Modules/MediaTile.qml:70, Modules/MiniQueue.qml:85, Modules/QueueList.qml:467, Modules/TrackMenu.qml:284, Modules/TrackRow.qml:116",
+    "reference": "Modules/ItemMenu.qml:120, Modules/MediaTile.qml:70, Modules/MiniQueue.qml:85, Modules/QueueList.qml:469, Modules/TrackMenu.qml:284, Modules/TrackRow.qml:116",
     "comment": "state of a blocked song | toast after a song is blocked"
   },
   {
@@ -1958,7 +1958,7 @@
   {
     "term": "Clear queue",
     "context": "Clear queue",
-    "reference": "Modules/QueueList.qml:226",
+    "reference": "Modules/QueueList.qml:228",
     "comment": "queue menu action that empties the queue"
   },
   {
@@ -1970,7 +1970,7 @@
   {
     "term": "Clear selection",
     "context": "Clear selection",
-    "reference": "Modules/QueueList.qml:270, Modules/SelectionBar.qml:68",
+    "reference": "Modules/QueueList.qml:272, Modules/SelectionBar.qml:68",
     "comment": "selection bar action"
   },
   {
@@ -3362,7 +3362,7 @@
   {
     "term": "Don't stop",
     "context": "Don't stop",
-    "reference": "Modules/QueueList.qml:670, Modules/TrackMenu.qml:234",
+    "reference": "Modules/QueueList.qml:672, Modules/TrackMenu.qml:234",
     "comment": "queue row action that clears stop after this track"
   },
   {
@@ -3548,7 +3548,7 @@
   {
     "term": "Edit queue rows",
     "context": "Edit queue rows",
-    "reference": "Modules/QueueList.qml:203",
+    "reference": "Modules/QueueList.qml:205",
     "comment": "queue menu action that opens the queue's edit mode"
   },
   {
@@ -4616,7 +4616,7 @@
   {
     "term": "Keep playing",
     "context": "Keep playing",
-    "reference": "Modules/QueueList.qml:214, Modules/Settings/DevicesSettings.qml:148, Modules/Settings/PlaybackSettings.qml:140",
+    "reference": "Modules/QueueList.qml:216, Modules/Settings/DevicesSettings.qml:148, Modules/Settings/PlaybackSettings.qml:140",
     "comment": "on-disconnect option: the other outputs keep playing | playback setting and queue menu toggle: similar songs follow when the queue runs out"
   },
   {
@@ -5102,7 +5102,7 @@
   {
     "term": "More",
     "context": "More",
-    "reference": "Modules/AlbumPage.qml:102, Modules/ArtistPage.qml:475, Modules/FolderEntry.qml:153, Modules/MediaTile.qml:272, Modules/NowPlayingView.qml:181, Modules/NowPlayingZone.qml:354, Modules/PlaylistPage.qml:310, Modules/QueueList.qml:341, Modules/RowEnd.qml:396, Modules/SourcesPage.qml:589",
+    "reference": "Modules/AlbumPage.qml:102, Modules/ArtistPage.qml:475, Modules/FolderEntry.qml:153, Modules/MediaTile.qml:272, Modules/NowPlayingView.qml:181, Modules/NowPlayingZone.qml:354, Modules/PlaylistPage.qml:310, Modules/QueueList.qml:343, Modules/RowEnd.qml:396, Modules/SourcesPage.qml:589",
     "comment": "track row menu button"
   },
   {
@@ -5822,7 +5822,7 @@
   {
     "term": "Now playing",
     "context": "Now playing",
-    "reference": "Modules/QueueList.qml:693, Modules/Settings/CoverColorRow.qml:10, Modules/Settings/SettingsTabs.qml:55",
+    "reference": "Modules/QueueList.qml:695, Modules/Settings/CoverColorRow.qml:10, Modules/Settings/SettingsTabs.qml:55",
     "comment": "Now playing | settings sidebar tab label"
   },
   {
@@ -6692,7 +6692,7 @@
   {
     "term": "Queue cleared",
     "context": "Queue cleared",
-    "reference": "Modules/QueueList.qml:123",
+    "reference": "Modules/QueueList.qml:125",
     "comment": "toast after clearing the queue"
   },
   {
@@ -6848,7 +6848,7 @@
   {
     "term": "Remove",
     "context": "Remove",
-    "reference": "Modules/KeepButton.qml:107, Modules/QueueList.qml:360, Modules/SearchPopup.qml:316, Modules/ServiceSetupCard.qml:97, Modules/Settings/DownloadedTracks.qml:198, Modules/Settings/DownloadsSettings.qml:278, Modules/Settings/DownloadsSettings.qml:540, Modules/Settings/DownloadsSettings.qml:570, Modules/Settings/LibraryPage.qml:39, Modules/Settings/LibraryPage.qml:533, Modules/Setup/LibrariesStep.qml:22, Modules/Setup/LibrariesStep.qml:105, Modules/ShelfEditFrame.qml:184, Widgets/DInstanceRow.qml:247",
+    "reference": "Modules/KeepButton.qml:107, Modules/QueueList.qml:362, Modules/SearchPopup.qml:316, Modules/ServiceSetupCard.qml:97, Modules/Settings/DownloadedTracks.qml:198, Modules/Settings/DownloadsSettings.qml:278, Modules/Settings/DownloadsSettings.qml:540, Modules/Settings/DownloadsSettings.qml:570, Modules/Settings/LibraryPage.qml:39, Modules/Settings/LibraryPage.qml:533, Modules/Setup/LibrariesStep.qml:22, Modules/Setup/LibrariesStep.qml:105, Modules/ShelfEditFrame.qml:184, Widgets/DInstanceRow.qml:247",
     "comment": "Remove | button that removes an item | home edit mode: remove a shelf"
   },
   {
@@ -7634,13 +7634,13 @@
   {
     "term": "Select",
     "context": "Select",
-    "reference": "Modules/QueueList.qml:556, Modules/TrackMenu.qml:266, Modules/TrackRow.qml:361",
+    "reference": "Modules/QueueList.qml:558, Modules/TrackMenu.qml:266, Modules/TrackRow.qml:361",
     "comment": "track menu action that starts selecting tracks | track row checkbox"
   },
   {
     "term": "Select all",
     "context": "Select all",
-    "reference": "Modules/QueueList.qml:352, Modules/SelectionBar.qml:85",
+    "reference": "Modules/QueueList.qml:354, Modules/SelectionBar.qml:85",
     "comment": "selection bar action"
   },
   {
@@ -7652,7 +7652,7 @@
   {
     "term": "Select none",
     "context": "Select none",
-    "reference": "Modules/QueueList.qml:352, Modules/SelectionBar.qml:85",
+    "reference": "Modules/QueueList.qml:354, Modules/SelectionBar.qml:85",
     "comment": "selection bar action"
   },
   {
@@ -8378,7 +8378,7 @@
   {
     "term": "Stops here",
     "context": "Stops here",
-    "reference": "Modules/QueueList.qml:649",
+    "reference": "Modules/QueueList.qml:651",
     "comment": "queue divider after the track playback stops at"
   },
   {
@@ -9110,7 +9110,7 @@
   {
     "term": "Turn off repeat first.",
     "context": "Turn off repeat first.",
-    "reference": "Modules/QueueList.qml:218",
+    "reference": "Modules/QueueList.qml:220",
     "comment": "queue menu, why Keep playing is disabled"
   },
   {

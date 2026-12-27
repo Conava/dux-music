@@ -238,6 +238,7 @@ FullViewLayout {
             width: root.paired ? root.pairWidth : root.loneWidth
             height: parent.height
             open: pane.open
+            onCard: true
             samples: root.samplePanes
             // until it is the one that shows, it would take the clicks of the other under it
             enabled: pane.open && (root.paired || pane.share > 0)

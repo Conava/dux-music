@@ -7,6 +7,7 @@ import qs.Common
 import qs.Services
 import "Scheme.js" as Scheme
 import "../DCommon/Common/Hct.js" as Hct
+import "../DCommon/Common/Tonal.js" as Tonal
 
 // Colors from the current album art (the cover's dominant color from the daemon), laid over whatever palette
 // is active (shell or app).
@@ -118,13 +119,19 @@ Singleton {
     readonly property color accentTrack: Theme.withAlpha(accent, PlayerMetrics.accentTrackAlpha)
     // the title's colour: the art's accent, or tertiary without art colours
     property color highlight: nowPlaying?.primary ?? (available ? Theme.primary : Theme.tertiary)
-    property color cardColor: nowPlaying ? Theme.withAlpha(nowPlaying.surfaceContainer, Theme.floatingWindowForegroundAlpha) : Theme.foregroundColor(Theme.cardSurface, true)
-    // a card on a pane (the side panel)
-    property color chipColor: nowPlaying ? Theme.withAlpha(nowPlaying.surfaceContainerHigh, Theme.floatingWindowForegroundAlpha) : Theme.foregroundColor(Theme.chipSurface, true)
+    // the art scheme's surfaces on the shell's ladder, which on light ones puts the card over the window
+    readonly property var ladder: nowPlaying ? Tonal.surfaceLadder(Qt.color(nowPlaying.surface), Qt.color(nowPlaying.surfaceContainerLow), Qt.color(nowPlaying.surfaceContainer), Qt.color(nowPlaying.surfaceContainerHigh), Qt.color(nowPlaying.surfaceContainerHighest)) : Theme.surfaceLadder
+    readonly property bool lightSurfaces: nowPlaying ? Tonal.isLight(Qt.color(nowPlaying.surface)) : Theme.lightSurfaces
+    property color cardColor: nowPlaying ? Theme.withAlpha(ladder.card, Theme.floatingWindowForegroundAlpha) : Theme.foregroundColor(Theme.cardSurface, true)
+    // a card on a pane or on a card: the side panel, the full view's queue rows
+    property color chipColor: nowPlaying ? Theme.withAlpha(ladder.chip, Theme.floatingWindowForegroundAlpha) : Theme.foregroundColor(Theme.chipSurface, true)
     property color text: nowPlaying?.surfaceText ?? Theme.surfaceText
-    property color textVariant: nowPlaying?.surfaceVariantText ?? Theme.surfaceVariantText
+    // muted and accent text are too weak on the light window tone, as Theme.hostTextVariant has it
+    property color textVariant: lightSurfaces ? text : nowPlaying?.surfaceVariantText ?? Theme.surfaceVariantText
+    readonly property color accentText: lightSurfaces ? text : accent
 
-    property color surface: nowPlaying?.surface ?? Theme.surface
+    // the full view's window, a step below its cards like the pages'
+    property color windowSurface: lightSurfaces ? Tonal.dropTone(ladder.host, Tonal.LIGHT_RECESS_DROP) : ladder.host
 
     Fade on accent {}
     Fade on onAccent {}
@@ -137,7 +144,7 @@ Singleton {
     Fade on chipColor {}
     Fade on text {}
     Fade on textVariant {}
-    Fade on surface {}
+    Fade on windowSurface {}
 
     function appScheme(isLight) {
         return schemeOf(isLight);

@@ -193,7 +193,7 @@ Loader {
         StyledText {
             text: I18n.tr("Playing on %1", "playback device button tooltip").arg(PlayerService.castDeviceName)
             font.pixelSize: Theme.fontSizeSmall
-            color: ArtColors.accent
+            color: ArtColors.accentText
             elide: Text.ElideRight
             wrapMode: Text.NoWrap
             horizontalAlignment: root.centered ? Text.AlignHCenter : Text.AlignLeft

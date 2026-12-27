@@ -15,6 +15,8 @@ Item {
     property bool moving: false
     // {lyrics, queue}: the settings preview's stand-ins
     property var samples: null
+    // the panes stand on a card or a sheet of the card's colour, so their rows take the tone inside it
+    property bool onCard: false
 
     enabled: open
     opacity: open ? 1 : 0
@@ -51,6 +53,8 @@ Item {
 
     Component {
         id: queuePane
-        QueueList {}
+        QueueList {
+            rowColor: root.onCard && ArtColors.lightSurfaces ? ArtColors.chipColor : PlayerMetrics.listRowColor
+        }
     }
 }
