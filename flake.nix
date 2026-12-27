@@ -91,7 +91,7 @@
               (builtins.substring 4 2 longDate)
               (builtins.substring 6 2 longDate)
             ];
-          baseVersion = "0.1.0-beta1";
+          baseVersion = "0.1.0";
           version =
             let
               dateSuffix = "+date=" + mkDate (self.lastModifiedDate or "19700101");

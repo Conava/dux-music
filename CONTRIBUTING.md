@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping with Dux Music. It is in beta (0.1.0-beta1), so expect things to move fast.
+Thanks for helping with Dux Music. It is in beta (0.1.0), so expect things to move fast.
 
 ## Before you start
 

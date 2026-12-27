@@ -56,7 +56,7 @@
   </screenshots>
 
   <releases>
-    <release version="0.1.0-beta1" date="2026-12-22" type="development" />
+    <release version="0.1.0" date="2026-12-22" />
     <release version="0.0.1-alpha" date="2026-10-25" type="development" />
   </releases>
 </component>
