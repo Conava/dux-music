@@ -184,20 +184,23 @@ if [ -n "${YTM:-}" ]; then
     synced() { [ "$(rpc libraries.list '{}' | jsonq '[l.get("synced", False) for l in d if l["kind"] == "ytmusic"][0]')" = True ]; }
     wait_until "the first sync" 120 synced
 
-    # a shelf tile of an album on Home, the service's answer for its page held back
+    # a shelf tile of an album on Home, the service's answer for its page held back; the shelves of a source just added
+    # push the others down as they come
     go home
-    for kind in album; do
-        shown() { [ -n "$(ask tilePoint "$kind" "")" ]; }
-        wait_until "a $kind tile on Home" 30 shown
-        read -r _ _ id _ < <(ask tilePoint "$kind" "")
-        echo "${id#*:}" >"$W/ytm/hold"
-        tile_click "ytm $kind tile" "$kind" "$kind"
-        shot "instant-ytm-$kind"
-        rm -f "$W/ytm/hold"
-        settle 1.5
-        ui back
-        settle 1.5
-    done
+    still() {
+        local was
+        was=$(ask tilePoint album "Night Signals")
+        [ -n "$was" ] && sleep 2 && [ "$(ask tilePoint album "Night Signals")" = "$was" ]
+    }
+    wait_until "the album's tile on Home to stay in place" 60 still
+    read -r _ _ id _ < <(ask tilePoint album "Night Signals")
+    echo "${id#*:}" >"$W/ytm/hold"
+    tile_click "ytm album tile" album album "Night Signals"
+    shot "instant-ytm-album"
+    rm -f "$W/ytm/hold"
+    settle 1.5
+    ui back
+    settle 1.5
 
     # the library page's buttons open their lists at once, their data held
     ui open library "$lib"

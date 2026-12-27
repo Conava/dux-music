@@ -238,6 +238,19 @@ fact "no service shelf draws" "$(service_shelves)" 0
 fact "the setup card stays" "$(cards)" 1
 shot anon-home
 fact "nothing the account would carry reached the service" "$(ytstate '"sessionInAnonymous" in d["calls"]')" False
+# the card stands at the mixes' place, below the fold
+card_y() { ask rect serviceSetupLogIn | cut -d' ' -f2; }
+read -r wx wy <<<"$(winat)"
+pointer "m $((wx + 800)) $((wy + 500))"
+last=
+for _ in $(seq 15); do
+    [ "$(card_y)" = "$last" ] && break
+    last=$(card_y)
+    pointer "w 10"
+    settle 1
+done
+# a press while the page still settles at its end only stops it
+settle 2
 clickrect serviceSetupLogIn
 wait_until "the library's Log in step" 15 in_settings "Paste cookies"
 fact "Log in is the library's: Without account shows only as its state" "$(ask shown "Without account")" 1

@@ -28,19 +28,30 @@ sleep 2
 go tracks
 shot keys-start
 
-# Shuffle all, at 200,185: the click leaves it focused
-click 200 185
-settle 1.5
+shuffleAll() {
+    local wx wy x y w h
+    read -r wx wy < <(winat)
+    read -r x y w h _ < <(ask rect headerShuffle)
+    click "$((wx + x + w / 2))" "$((wy + y + h / 2))"
+    settle 1.5
+}
+
+# the click leaves Shuffle all focused
+shuffleAll
 expect "playing after the click" "$(state)" "playing"
 key -k space
 expect "space after a click pauses" "$(state)" "paused"
 
-key -k Tab
+# Shift+Tab goes to the back button, so Space leaves the page and doesn't resume
+route=$(ask route)
+key -M shift -k Tab -m shift
 key -k space
 expect "space on a Tab-focused button is the button's" "$(state)" "paused"
+[ "$(ask route)" != "$route" ] && n=left || n=stayed
+expect "space presses the Tab-focused button" "$n" "left"
+go tracks
 # a click takes the focus back from the Tab-focused button
-click 200 185
-settle 1.5
+shuffleAll
 
 dp pause >/dev/null
 sleep 0.5

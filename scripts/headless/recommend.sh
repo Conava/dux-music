@@ -185,7 +185,7 @@ clickrect reportPlaysRow
 wait_until "reporting to be off" 10 setting_is reportPlays False
 
 # 3. a history of made-up artists: four played in part lately, eight liked long ago, twenty never heard
-expect "a Home from before gets no new shelf by itself" "$(ask homeShelves | tr ' ' '\n' | grep -c '^suggested')" 0
+expect "a Home nobody changed holds no suggestions beyond the default two" "$(ask homeShelves | tr ' ' '\n' | grep '^suggested' | tr '\n' ' ')" "suggested:newReleases suggested:discover "
 artists=(Glasshouse Tidewater "Paper Lanterns" "Amber Fields" "Mira Quell" "Low Harbour" "Northbound Static" "Velvet Pines" "Salt Meridian" "Copper Finch"
     "Hollow Coast" "Juniper Vale" "Quiet Engines" "Marble Sundays" "Fern Atlas" "Lumen Drift" "Orchard Nine" "Silver Causeway" "Winter Arcade" "Yellow Bureau"
     "Chalk Harbor" "Dovetail" "Echo Orchard" "Faded Maps" "Granite Choir" "Hazel Radio" "Indigo Porch" "Kite Season" "Linen Skies" "Moth Parade" "Neon Heron" "Oak Signal")

@@ -44,8 +44,8 @@ music/get_search_suggestions completes any text with " online" and " live" (GET 
 Skies by the artist Quartz Static, whose id the list holds (AI_LISTED). Searching "velvet" finds the artist Velvet Static (AI_LEARNED, on no
 list), its album Velvet Skies and its three songs, all AI_LABELLED: the labels alone show the artist as AI. A POST to next with a "fields" query is the AI label
 check: it answers the masked reply of the ANDROID_MUSIC client, with the badge on AI_LABELLED videos, after the milliseconds
-of the sibling file "aidelay"; Marsh Drift and Reed Drift (AI_LABELLED) close the Discover Mix, after more than a dozen others, and Cobalt Rune (AI_LABELLED) is on no page; GET /aislist/blocklist.txt is the blocklist (AI_LISTED and made-up ids). GET /state counts
-"aiLabel" (checks), "aiLabelWithSession" (checks that carried a session) and "aiList" (list downloads).
+of the sibling file "aidelay"; Marsh Drift and Reed Drift (AI_LABELLED) close the Discover Mix, after more than a dozen others, and Cobalt Rune (AI_LABELLED) by Cobalt Static (AI_UNASKED) is reached by no page, only by searching "cobalt"; GET /aislist/blocklist.txt is the blocklist (AI_LISTED and made-up ids). GET /state counts
+"aiLabel" (checks, and "aiLabel:<video id>" per song), "aiLabelWithSession" (checks that carried a session) and "aiList" (list downloads).
 """
 import base64
 import hashlib
@@ -79,6 +79,8 @@ PLAYS = ["1.2B", "865M", "42M", "7.3M", "512K", "98K", "12,345", "870"]
 
 AI_LISTED = "UCheadlessQuartzStatic01"
 AI_LEARNED = "UCheadlessVelvet0001"
+# an artist on no list whose one song only a search for "cobalt" reaches
+AI_UNASKED = "UCheadlessCobalt00001"
 AI_LABELLED = {"headlessAI1", "headlessAI4", "headlessAI5", "headlessAI6", "headlessAI7", "headlessAI8", "headlessAI9",
                "headlessAIA", "headlessAIB"}
 AI_LABEL_URL = "//support.google.com/youtube/answer/15447836?hl=en"
@@ -90,7 +92,7 @@ AI_TRACKS = [("headlessAI1", "Quartz Bloom", "UCheadlessAurora0001", "MPREb_head
              ("headlessAI5", "Zephyr Bloom", "UCheadlessAurora0001", "MPREb_headlessNightGarden", 49),
              ("headlessAI6", "Marsh Drift", "UCheadlessAurora0001", "MPREb_headlessNightGarden", 51),
              ("headlessAI7", "Reed Drift", "UCheadlessAurora0001", "MPREb_headlessNightGarden", 53),
-             ("headlessAI8", "Cobalt Rune", "UCheadlessAurora0001", "MPREb_headlessNightGarden", 55),
+             ("headlessAI8", "Cobalt Rune", AI_UNASKED, "MPREb_headlessCobalt", 55),
              ("headlessAI9", "Velvet Hour", AI_LEARNED, "MPREb_headlessVelvet", 57),
              ("headlessAIA", "Velvet Tide", AI_LEARNED, "MPREb_headlessVelvet", 59),
              ("headlessAIB", "Velvet Veil", AI_LEARNED, "MPREb_headlessVelvet", 61)]
@@ -222,9 +224,12 @@ def add_ai():
                           "subscribers": "9.9K"}
     artists[AI_LEARNED] = {"id": AI_LEARNED, "name": "Velvet Static", "key": "ai2", "songs": "OLAK5uy_songsai2headless",
                            "subscribers": "1.2K"}
+    artists[AI_UNASKED] = {"id": AI_UNASKED, "name": "Cobalt Static", "key": "ai3", "songs": "OLAK5uy_songsai3headless",
+                           "subscribers": "310"}
     for bid, title, aid, key in (("MPREb_headlessQuartzGlass", "Quartz Glass", ARTISTS[0][0], "aq1"),
                                  ("MPREb_headlessQuartzSkies", "Quartz Skies", AI_LISTED, "aq2"),
-                                 ("MPREb_headlessVelvet", "Velvet Skies", AI_LEARNED, "aq3")):
+                                 ("MPREb_headlessVelvet", "Velvet Skies", AI_LEARNED, "aq3"),
+                                 ("MPREb_headlessCobalt", "Cobalt Skies", AI_UNASKED, "aq4")):
         albums[bid] = {"key": key, "id": bid, "title": title, "artist": aid, "year": 2025, "tracks": [],
                        "audio": "OLAK5uy_" + key + "headless", "type": "Album"}
     for n, (vid, title, aid, bid, secs) in enumerate(AI_TRACKS, 1):
@@ -1574,6 +1579,7 @@ class Handler(BaseHTTPRequestHandler):
         vid = str(body.get("videoId", ""))
         with lock:
             calls["aiLabel"] = calls.get("aiLabel", 0) + 1
+            calls["aiLabel:" + vid] = calls.get("aiLabel:" + vid, 0) + 1
             if carries_session(self.headers):
                 calls["aiLabelWithSession"] = calls.get("aiLabelWithSession", 0) + 1
         if client.get("clientName") != "ANDROID_MUSIC" or not re.fullmatch(r"[A-Za-z0-9_-]{11}", vid):

@@ -1,4 +1,4 @@
-# Starting something shows it at once. Against the fake YouTube Music, whose stream lookups (the "slow" file) and
+# Starting something shows it at once, and a shelf that gains an album keeps the tiles it has. Against the fake YouTube Music, whose stream lookups (the "slow" file) and
 # album browses (the "hold" file) can be held back, a tile's play button moves the playing plate, the bar, the queue
 # and the context to the new pick within SEEN_MAX (400 ms), with the loading state on. Legs: the first start with
 # nothing ever loaded and its tracks still unknown (the bar shows the album itself, no track marked, no heart); a
@@ -87,13 +87,25 @@ wait_until "the first sync" 120 synced
 ui surface home '{"zones":{"shelves":[{"id":"new","type":"suggested","hidden":false,"placement":"auto","options":{"shelf":"newReleases","layout":"grid","size":"m"}}]}}'
 go home
 wait_until "the service shelves" 60 shelf_filled
-wait_until "the new releases" 60 tile_shown "New Light 3"
+# the releases are read one artist at a time, and each one can reorder the shelf
+tiles() { [ "$(ask props MediaTile label | jsonq 'len(d)')" = "$1" ]; }
+wait_until "all the new releases" 90 tiles 14
 settle 2
 shot pick-home
 queue_len() { ask pickState | jsonq 'len(d["queue"])'; }
 rows_at_least() { [ "$(ask props TrackRow track | jsonq 'len(d)')" -ge "$1" ]; }
 rows_marked() { ask props TrackRow isCurrent | jsonq 'd.count(True)'; }
 notices_say() { ask notices | grep -c "$1"; }
+
+# 0. a shelf that gains an album keeps the tiles it has: a new one under a resting pointer has no play button yet,
+# and a click there opens the album instead
+artist="{\"library\":\"$(library)\",\"artist\":\"Jade Orchard\"}"
+rpc blocked.addArtist "$artist" >/dev/null
+wait_until "the blocked artist's release to leave" 30 tiles 13
+tile=$(ask tileObject "New Light 8")
+rpc blocked.removeArtist "$artist" >/dev/null
+wait_until "the release to come back" 30 tiles 14
+[ -n "$tile" ] && [ "$(ask tileObject "New Light 8")" = "$tile" ] || fail "the shelf rebuilt its tiles when it gained an album"
 
 # 1. the very first start, nothing ever loaded, its album's tracks held back: the album shows as playing, loading
 echo NewLight01 >"$W/ytm/hold"

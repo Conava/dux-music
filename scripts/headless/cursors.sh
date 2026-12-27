@@ -22,10 +22,15 @@ hover() {
     pointer m "$1" "$2"
     sleep 0.5
 }
-# Where the gap is depends on the column widths, so cross the whole stretch it can be in
+# The resize handle is in the gap before the Artist column's title
 cross_gap() {
-    for x in $(seq 900 4 1200); do
-        pointer m "$x" 224
+    local wx wy x y x0
+    read -r wx wy < <(winat)
+    read -r x0 y < <(ask trackHeader | python3 -I -c 'import json, sys
+c = next(c for c in json.load(sys.stdin)["cells"] if c["key"] == "artist")
+print(c["x"], c["y"])')
+    for x in $(seq "$((x0 - 60))" 4 "$((x0 + 8))"); do
+        pointer m "$((wx + x))" "$((wy + y))"
         sleep 0.05
     done
     sleep 0.3
@@ -37,8 +42,11 @@ check_all() {
     blank
     cross_gap
     expect "$1 column gap" "$from" 30
+    local wx wy bx by bw bh
+    read -r wx wy < <(winat)
+    read -r bx by bw bh _ < <(ask rect headerShuffle)
     blank
-    hover 200 185
+    hover "$((wx + bx + bw / 2))" "$((wy + by + bh / 2))"
     expect "$1 button" "$from" 4
 }
 

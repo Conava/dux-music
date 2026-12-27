@@ -32,7 +32,9 @@ row_ids() { ask props TrackRow track | python3 -I -c 'import json, sys; print(so
 search_tracks() { rpc catalog.search "{\"query\":\"$1\"}" | jsonq 'sorted(t["id"] for r in d for t in r.get("tracks", []))'; }
 search_albums() { rpc catalog.search "{\"query\":\"$1\"}" | jsonq 'sorted(a["name"] for r in d for a in r.get("albums", []))'; }
 search_artists() { rpc catalog.search "{\"query\":\"$1\"}" | jsonq 'sorted(a["name"] for r in d for a in r.get("artists", []))'; }
-labels() { ytstate "d['calls'].get('aiLabel', 0)"; }
+# how often each of the quartz songs was asked about; the app's own suggestions ask about other songs meanwhile
+quartz_asks() { ytstate "' '.join(str(d['calls'].get('aiLabel:headlessAI%d' % n, 0)) for n in (1, 2, 3, 4))"; }
+most_asks() { ytstate "max(v for k, v in d['calls'].items() if k.startswith('aiLabel:'))"; }
 labelled_rows() { row_ids | grep -c "headlessAI1"; }
 no_labelled_rows() { [ "$(labelled_rows)" -eq 0 ]; }
 some_labelled_rows() { [ "$(labelled_rows)" -ge 1 ]; }
@@ -70,7 +72,6 @@ fact "the saved library holds the labelled song (it isn't in Quartz searches)" "
 
 # 1. the full search, cold: every sample of the rows, while the checks run and after, lacks the labelled song and the
 # listed artist's, and no row that was shown leaves
-before=$(labels)
 ui go search
 settle 1
 ui focusSearch
@@ -98,8 +99,7 @@ print(gone)
 P
 )" 0
 fact "the other song is shown at the end" "$(tail -n 1 "$samples" | grep -c headlessAI2)" 1
-asked=$(($(labels) - before))
-fact "a check was asked per unlisted online track, once" "$asked" 3
+fact "a check was asked per unlisted online track, once" "$(quartz_asks)" "1 1 0 1"
 fact "no check carried a session" "$(ytstate "d['calls'].get('aiLabelWithSession', 0)")" 0
 
 # 2. the daemon's answers: the labelled song, the listed artist, its song and album are left out
@@ -107,7 +107,8 @@ echo 0 >"$W/ytm/aidelay"
 fact "search leaves out the labelled and the listed artist's song, not the saved labelled one" "$(search_tracks quartz)" "['headlessAI2', 'headlessAI4']"
 fact "search leaves out the listed artist's album" "$(search_albums quartz)" "['Quartz Glass']"
 fact "search leaves out the listed artist" "$(search_artists quartz)" "[]"
-fact "a repeat asks no check again" "$(($(labels) - before))" "$asked"
+fact "a repeat asks no check again" "$(quartz_asks)" "1 1 0 1"
+fact "no song was asked about twice" "$(most_asks)" 1
 fact "the saved labelled song is in Favorites' library list still" "$(rpc browse.tracks "{\"library\":\"$lib\",\"limit\":500}" | jsonq '"headlessAI4" in [t["id"] for t in d["tracks"]]')" True
 
 # 3. off shows everything again, on hides it again, without a restart

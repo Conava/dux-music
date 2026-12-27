@@ -1,6 +1,7 @@
 package recommend
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -1307,7 +1308,7 @@ func TestTheDaemonAsksABusyServiceAgain(t *testing.T) {
 	var asked atomic.Int32
 	l := newListener(t, 60, Online{Artists: func(_ context.Context, _, _ string, spend Spend) ([]Similar, bool, error) {
 		asked.Add(1)
-		return nil, false, source.ErrBusy
+		return nil, false, cmp.Or(spend(1), source.ErrBusy)
 	}})
 	l.imports(l.shop.order[:300], 6, 3)
 	ctx, cancel := context.WithCancel(t.Context())

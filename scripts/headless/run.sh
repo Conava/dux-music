@@ -2060,6 +2060,11 @@ cat >>"$W/tree/shell.qml" <<'Q'
             const item = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && String(i).startsWith("PageTint"));
             return item ? "shown " + item.tint.hsvSaturation.toFixed(2) : "";
         }
+        // which object the visible tile titled TITLE is, so a scenario sees it replaced
+        function tileObject(title: string): string {
+            const tile = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && String(i).startsWith("MediaTile") && i.item?.title === title);
+            return tile ? String(tile) : "";
+        }
         // the titles of the visible tiles that carry the playing plate, separated by ";"
         function playingTiles(): string {
             const out = [];
@@ -2200,7 +2205,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
             const walk = item => {
                 if (!item || !item.visible)
                     return;
-                if (item.baseWidth !== undefined && item.contentMinWidth !== undefined) {
+                if (item.baseWidth !== undefined) {
                     const p = item.parent.mapToItem(root, item.x, item.y);
                     out.push([item.objectName || "button", p.x, p.y, item.width, item.height].map(v => typeof v === "number" ? Math.round(v * 100) / 100 : v).join(" "));
                 }

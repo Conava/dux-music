@@ -165,13 +165,15 @@ ui back
 wait_until "the Playlists page" 10 ask_is "playlists/" route
 settle 2
 
+# without its own entry Playlists is a tab of Library
+ui navPages "home favorites collection"
 go collection
 settle 2
-# the rail's entry comes first
-clicknamed Playlists 2
+clickunder pageTabs Playlists
 settle 2
 fact "the Library tab leads with folders" "$(yes named "Folder Road trips, 1 playlist")" yes
 shot folder-library-tab
+ui navPages "home favorites playlists collection"
 
 go playlists
 ui pageOptions playlists '{"layout":"grid"}'

@@ -444,7 +444,7 @@ Column {
     }
     readonly property int fittingColumns: Math.max(1, Math.floor((countWidth.width + Theme.spacingS) / (PlayerMetrics.listColumnMinWidth + Theme.spacingS)))
     readonly property int listColumns: ranked ? Math.min(PlayerMetrics.rankedColumns, fittingColumns) : shelf.options.columns === "auto" ? fittingColumns : 1
-    // counts, not sliced arrays: a width step then adds or removes the tiles at the end and rebuilds none
+    // counts, not sliced arrays; the tiles read them through a RowModel, so one under a resting pointer keeps its buttons
     readonly property int listCount: listed ? Math.min(items.length, listLimit * listColumns) : 0
     // a lead tile as tall as the two rows of small tiles beside it; a shelf too narrow for both gives the lead less
     readonly property real smallTileWidth: PlayerMetrics.tileSizeS + PlayerMetrics.tileInset * 2
@@ -659,7 +659,9 @@ Column {
         visible: used
         height: used ? root.tileWidth + PlayerMetrics.tileInset * 2 + root.captionHeight : 0
         spacing: Theme.spacingXS
-        model: used ? root.carouselCount : 0
+        model: RowModel {
+            rows: carouselList.used ? root.carouselCount : 0
+        }
         opacity: root.reveal
         header: root.waiting ? carouselWait : null
 
@@ -693,7 +695,9 @@ Column {
         visible: used
         height: used ? root.smallColumnHeight : 0
         spacing: Theme.spacingXS
-        model: used ? root.leadColumns : 0
+        model: RowModel {
+            rows: leadList.used ? root.leadColumns : 0
+        }
         // each delegate holds tiles of its own, so there is nothing for a pool to hand on
         reuseItems: false
         opacity: root.reveal
@@ -763,7 +767,9 @@ Column {
         Component.onCompleted: built = wanted
 
         Repeater {
-            model: Math.min(flow.built, root.items.length)
+            model: RowModel {
+                rows: Math.min(flow.built, root.items.length)
+            }
 
             MediaTile {
                 required property int index

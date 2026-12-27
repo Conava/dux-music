@@ -314,6 +314,13 @@ settle 1
 click "$((wx + rx + 3))" "$((wy + ry + 3))"
 settle 1
 expect "floating: a click in the corner, outside the pill's curve" "$(ask viewOpen)" false
+# that click goes to the page under the pill, where it can start another queue
+dp play "$W/music/Lyric Test" >/dev/null
+sleep 1
+dp pause >/dev/null
+rpc player.seek '{"position":20}' >/dev/null
+sleep 1
+before=$(status position)
 # the keyboard: Tab reaches the pill, the arrows leave the position alone, Enter opens the full view
 ui focusSearch
 # each Tab waits for the focus to move, so a late key can't carry it past the pill unseen
