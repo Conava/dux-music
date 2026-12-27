@@ -320,7 +320,7 @@ func (b *Batch) PutTrack(ctx context.Context, t IndexedTrack, cover string) erro
 			silence_end = CASE WHEN `+sameAudio+` THEN tracks.silence_end END`,
 		b.libID, t.ID, t.Path, t.Title, t.Artist, t.ArtistID, t.Album, t.AlbumID, t.AlbumArtist,
 		t.TrackNo, t.DiscNo, t.Year, t.Genre, t.Duration, t.Size, t.MTime, b.gen, t.RGTrack, t.RGAlbum,
-		t.Composer, t.Format, t.Bitrate, t.AlbumArtistTagged, t.AlbumTagged, t.Compilation, t.DiscTitle, t.ReleaseType, t.OriginalYear, matchKey(t.Track), t.MTime/1e9)
+		t.Composer, t.Format, t.Bitrate, t.AlbumArtistTagged, t.AlbumTagged, t.Compilation, t.DiscTitle, t.ReleaseType, t.OriginalYear, matchKey(t.Track), source.Date(t.MTime/1e9))
 	if err != nil {
 		return fmt.Errorf("index %s: %w", t.Path, err)
 	}

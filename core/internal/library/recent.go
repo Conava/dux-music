@@ -60,12 +60,14 @@ func (m *Manager) Recent(ctx context.Context, limit int) ([]RecentEntry, error) 
 // songs noted in playlists.
 func (s *Store) additions(ctx context.Context) ([]addition, error) {
 	const on = " JOIN libraries l ON l.id = x.library_id AND l.enabled = 1 "
+	// rows stored by an earlier version may hold a date source.Date refuses
+	dated := func(col string) string { return "iif(" + col + " BETWEEN 1 AND unixepoch() + 86400, " + col + ", 0)" }
 	// a song without a date of its own has its album's
 	rows, err := s.db.QueryContext(ctx, `SELECT x.library_id, x.album_id, x.id,
-			coalesce(nullif(x.added, 0), a.added, 0), coalesce(a.position, 0), coalesce(a.listed, 0)
+			coalesce(nullif(`+dated("x.added")+`, 0), `+dated("a.added")+`, 0), coalesce(a.position, 0), coalesce(a.listed, 0)
 		FROM tracks x`+on+`LEFT JOIN albums a ON a.library_id = x.library_id AND a.id = x.album_id
-		WHERE x.added > 0 OR a.listed = 1
-		UNION ALL SELECT x.library_id, x.id, '', x.added, x.position, 1 FROM albums x`+on+`
+		WHERE `+dated("x.added")+` > 0 OR a.listed = 1
+		UNION ALL SELECT x.library_id, x.id, '', `+dated("x.added")+`, x.position, 1 FROM albums x`+on+`
 		WHERE x.listed = 1 AND NOT EXISTS (SELECT 1 FROM tracks t WHERE t.library_id = x.library_id AND t.album_id = x.id)`)
 	if err != nil {
 		return nil, err
@@ -84,7 +86,7 @@ func (s *Store) additions(ctx context.Context) ([]addition, error) {
 	}
 	notes, err := s.db.QueryContext(ctx, `SELECT x.library_id, x.track_id, x.added, x.track, coalesce(t.album_id, '')
 		FROM playlist_added x`+on+`LEFT JOIN tracks t ON t.library_id = x.library_id AND t.id = x.track_id
-		WHERE x.added > 0`)
+		WHERE `+dated("x.added")+` > 0`)
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +180,7 @@ func mixRecent(entries []recent, limit int) []recent {
 		}
 		pick := -1
 		for i, q := range queues {
-			if taken[i] < len(q) && (i == newest || q[taken[i]].at == 0) && (pick < 0 || taken[i] < taken[pick]) {
+			if taken[i] < len(q) && (i == newest || q[taken[i]].at <= 0) && (pick < 0 || taken[i] < taken[pick]) {
 				pick = i
 			}
 		}

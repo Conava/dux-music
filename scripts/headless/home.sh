@@ -6,7 +6,8 @@
 # (Recently added and Recently played as lists in columns, Most played ranked in columns of five, one column on a narrow
 # window), and a lead tile has its two rows of small tiles beside it with 41, 3, 2 and 1 items, also on a narrow window.
 # The page top stays in place when Home scrolls, History's Statistics button opens the statistics and the Playlists
-# title opens Library on its Playlists tab. Fails when either breaks.
+# title opens Library on its Playlists tab. A failed Recently added request hides the shelf and its page offers Try
+# again. Fails when either breaks.
 failed=0
 fact() {
     echo "$1" >>"$W/out/facts.txt"
@@ -33,6 +34,21 @@ resize() {
     settle 2
 }
 
+window_gone() { ! ask route; }
+no_socket() { [ -z "$(ls "$XDG_RUNTIME_DIR"/dmusic*.sock 2>/dev/null)" ]; }
+# the daemon and the window start again: nothing is cached anywhere but in the files
+start_again() {
+    settle 3 300
+    dp quit >/dev/null 2>&1
+    wait_until "the window to quit" 20 window_gone
+    wait_until "the daemon to quit" 20 no_socket
+    dp show -c "$W/tree" >>"$W/out/show.log" 2>&1 &
+    wait_for_daemon
+    wait_until "the window" 30 ask route
+    hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
+    hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
+    settle 2
+}
 hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
 resize 1600 1000
 go home
@@ -346,21 +362,6 @@ if [ -n "${YTM:-}" ]; then
     ui resetSurface home
     settle 1.5
 
-    window_gone() { ! ask route; }
-    no_socket() { [ -z "$(ls "$XDG_RUNTIME_DIR"/dmusic*.sock 2>/dev/null)" ]; }
-    # the daemon and the window start again: nothing is cached anywhere but in the files
-    start_again() {
-        settle 3 300
-        dp quit >/dev/null 2>&1
-        wait_until "the window to quit" 20 window_gone
-        wait_until "the daemon to quit" 20 no_socket
-        dp show -c "$W/tree" >>"$W/out/show.log" 2>&1 &
-        wait_for_daemon
-        wait_until "the window" 30 ask route
-        hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
-        hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
-        settle 2
-    }
     # a shelf that was empty last time reserves nothing at the next start, so nothing moves when the answer comes
     touch "$W/ytm/nofollow"
     ui surface home '{"zones":{"shelves":[]}}'
@@ -695,5 +696,25 @@ clicktile album "Whole Album"
 settle 2
 expect "page: a click on an album opens it" "$(ask route | cut -d/ -f1)" album
 shot recent-album
+
+# a failed request: the shelf takes no room, the page says so, and Try again asks again. The window starts anew, with
+# nothing loaded, while a table the list reads is missing.
+table() { python3 -I -c 'import sqlite3, sys
+db = sqlite3.connect(sys.argv[1], timeout=10)
+db.execute("ALTER TABLE %s RENAME TO %s" % (sys.argv[2], sys.argv[3]))' "$XDG_DATA_HOME/dmusic/library.db" "$1" "$2"; }
+table playlist_added playlist_gone
+start_again
+go home
+settle 1.5
+expect "failed: the shelf takes no room" "$(ask shelfGeometry | grep -c '^added ')" 0
+ui open albums recent
+settle 1.5
+expect "failed: the page says so" "$(ask mainShown "Couldn't load Recently added")" 1
+shot recent-failed
+table playlist_gone playlist_added
+clicknamed "Try again"
+settle 2
+expect "failed: Try again loads the list" "$(ask mainShown "New Song")" 1
+shot recent-retried
 
 [ "$failed" = 0 ]

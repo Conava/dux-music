@@ -151,6 +151,7 @@ func (b *Batch) putServerAlbum(ctx context.Context, a source.Album, keepMark, li
 	if !validID(a.ID) {
 		return nil
 	}
+	a.Added = source.Date(a.Added)
 	position := 0
 	if listed && b.listing {
 		b.albumAt++
@@ -187,6 +188,7 @@ func (b *Batch) PutServerTrack(ctx context.Context, t source.Track, keepMark boo
 	if !validID(t.ID) {
 		return nil
 	}
+	t.Added = source.Date(t.Added)
 	var rgTrack, rgAlbum *float64
 	if t.ReplayGain != nil {
 		rgTrack, rgAlbum = t.ReplayGain.Track, t.ReplayGain.Album

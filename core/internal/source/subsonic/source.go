@@ -290,7 +290,7 @@ func unixTime(iso string) int64 {
 	if err != nil {
 		return 0
 	}
-	return t.Unix()
+	return source.Date(t.Unix())
 }
 
 func (s *Source) albums(list []AlbumEntry) []source.Album {

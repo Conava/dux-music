@@ -39,7 +39,7 @@ func (s *Store) OrderFavorites(ctx context.Context, libID string, listed source.
 		if _, err := tx.ExecContext(ctx, `UPDATE marks SET position = ?1,
 			hearted_at = CASE WHEN ?2 > 0 THEN ?2 WHEN ?3 AND hearted_at = 0 AND position = 0 THEN ?4 ELSE hearted_at END
 			WHERE library_id = ?5 AND kind = ?6 AND id = ?7 AND favorite = 1`,
-			i+1, t.FavoritedAt, had, now, libID, source.ItemTrack, t.ID); err != nil {
+			i+1, source.Date(t.FavoritedAt), had, now, libID, source.ItemTrack, t.ID); err != nil {
 			return err
 		}
 	}
@@ -69,7 +69,7 @@ func (s *Store) dateFavorites(ctx context.Context, libID string, tracks []source
 	}
 	for i := range tracks {
 		h := hearts[tracks[i].ID]
-		tracks[i].FavoritedAt, tracks[i].FavoritePosition = h.at, h.position
+		tracks[i].FavoritedAt, tracks[i].FavoritePosition = source.Date(h.at), h.position
 	}
 	return rows.Err()
 }

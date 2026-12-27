@@ -1315,6 +1315,15 @@ func (r Registry) Kinds() []string {
 	return kinds
 }
 
+// Date is a time from a tag or a server, in unix seconds: 0, no date, before
+// 1970 and more than a day ahead, so it can't hold the top of a list.
+func Date(unix int64) int64 {
+	if unix < 0 || unix > time.Now().Unix()+24*3600 {
+		return 0
+	}
+	return unix
+}
+
 // Clean makes text from tags or a server safe to store and show: no control
 // characters, bounded length.
 func Clean(s string) string {

@@ -24,6 +24,8 @@ Item {
     property string cursor: ""
     property bool loading: false
     property bool failed: false
+    // no answer to show at all
+    readonly property bool loadFailed: recent ? CatalogService.recentFailed : failed
     // a new shelf drops the answers asked for the one before
     property int generation: 0
     readonly property real tileWidth: PlayerMetrics.gridCellWidth
@@ -190,7 +192,7 @@ Item {
             width: grid.width
 
             Row {
-                visible: (root.loading || root.recent && !CatalogService.recentLoaded) && root.entries.length === 0
+                visible: (root.loading || root.recent && !CatalogService.recentLoaded && !root.loadFailed) && root.entries.length === 0
                 spacing: Theme.spacingM
                 topPadding: Theme.spacingL
 
@@ -209,14 +211,14 @@ Item {
 
             EmptyState {
                 width: parent.width
-                visible: root.recent && CatalogService.recentLoaded && root.entries.length === 0
+                visible: root.recent && CatalogService.recentLoaded && !root.loadFailed && root.entries.length === 0
                 iconName: "library_music"
                 title: I18n.tr("No music", "home empty state title when no library is set up")
             }
 
             EmptyState {
                 width: parent.width
-                visible: root.failed && root.entries.length === 0
+                visible: root.loadFailed && root.entries.length === 0
                 iconName: "cloud_off"
                 text: I18n.tr("Couldn't load %1", "toast when a library's albums or tracks can't be loaded, %1 is the library").arg(root.title)
                 actionText: I18n.tr("Try again", "library action that checks an unavailable library again")

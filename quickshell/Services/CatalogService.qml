@@ -58,6 +58,7 @@ Singleton {
     // Recently added as the daemon orders it, [{type, item}]; asked for once something shows it
     property var recentList: []
     property bool recentLoaded: false
+    property bool recentFailed: false
     property bool _recentWanted: false
     property int _recentSeq: 0
     // "library:id" of cached tracks, for libraries that are unavailable right now
@@ -421,8 +422,9 @@ Singleton {
     // the newest hearts first, every source taking its turn where one gives no date
     readonly property var datedFavorites: Catalog.mixDated(favoriteTrackList, t => t.library, t => t.favoritedAt, t => t.favoritePosition)
 
+    // also asks again after a failure
     function wantRecent() {
-        if (_recentWanted)
+        if (_recentWanted && !recentFailed)
             return;
         _recentWanted = true;
         Qt.callLater(root._fetchRecent);
@@ -1549,6 +1551,7 @@ Singleton {
         if (!_recentWanted)
             return;
         const seq = ++_recentSeq;
+        recentFailed = false;
         DaemonBridge.request("browse.recent", {
             "limit": recentMax
         }, null, r => {
@@ -1563,6 +1566,9 @@ Singleton {
                     "item": root.hasCapability(e.album.library, "onlineCatalog") ? Catalog.liveAlbum(e.album, e.album.library) : Catalog.album(e.album)
                 });
             root.recentLoaded = true;
+        }, () => {
+            if (seq === root._recentSeq)
+                root.recentFailed = true;
         });
     }
 

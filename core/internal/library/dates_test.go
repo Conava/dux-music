@@ -148,6 +148,10 @@ func TestFavoriteDates(t *testing.T) {
 	require.NoError(t, s.SetMark(ctx, "srv", source.ItemTrack, "a", &off, nil))
 	require.NoError(t, s.SetMark(ctx, "srv", source.ItemTrack, "a", &on, nil))
 	assert.Greater(t, at("a"), int64(900), "taken off and set again, it is new")
+
+	listed.Tracks = []source.Track{{ID: "a", FavoritedAt: time.Now().Unix() + 30*day}}
+	require.NoError(t, s.OrderFavorites(ctx, "srv", listed, 900))
+	assert.LessOrEqual(t, at("a"), time.Now().Unix()+5, "a date well ahead is none")
 }
 
 // threeLists has three playlists and can hold the read of the second.

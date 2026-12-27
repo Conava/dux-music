@@ -3,7 +3,9 @@ package library
 import (
 	"context"
 	"fmt"
+	"math"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -169,4 +171,68 @@ func TestRecentlyAddedShowsWhatCameInTogether(t *testing.T) {
 			assert.Equal(t, c.want, recentOf(t, c.albums, c.notes, c.off...))
 		})
 	}
+}
+
+// A date before 1970 or well in the future is no date.
+func TestRecentlyAddedTakesImpossibleDatesAsNone(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(ctx, dbPath(t))
+	require.NoError(t, err)
+	t.Cleanup(func() { s.Close() })
+	require.NoError(t, s.AddLibrary(ctx, source.Library{ID: "l", Kind: "local", Name: "l", Enabled: true}))
+	require.NoError(t, s.AddLibrary(ctx, source.Library{ID: "s", Kind: "subsonic", Name: "s", Enabled: true}))
+	now := time.Now().Unix()
+	ahead := now + 30*day
+
+	local, err := s.Begin(ctx, "l", 1)
+	require.NoError(t, err)
+	for id, mtime := range map[string]int64{"old": -5e9, "ahead": ahead * 1e9, "real": 10 * day * 1e9} {
+		require.NoError(t, local.PutTrack(ctx, IndexedTrack{Track: source.Track{ID: id, Title: id, AlbumID: id}, Path: "/" + id, MTime: mtime}, ""))
+	}
+	require.NoError(t, local.Commit())
+	server := s.BeginCatalog("s", 1, 0)
+	for id, at := range map[string]int64{"ancient": -62135596800, "later": ahead} {
+		require.NoError(t, server.PutServerAlbum(ctx, source.Album{ID: id, Name: id, Added: at}, true))
+		require.NoError(t, server.PutServerTrack(ctx, source.Track{ID: id, Title: id, AlbumID: id, Added: at}, true))
+	}
+	require.NoError(t, server.Commit())
+
+	check := func(when string) {
+		entries, err := s.Recent(ctx, 10)
+		require.NoError(t, err)
+		dates := map[string]int64{}
+		for _, e := range entries {
+			require.NotNil(t, e.Track, when)
+			dates[e.Track.ID] = e.Track.Added
+		}
+		assert.Len(t, dates, 5, when)
+		assert.Equal(t, int64(10*day), dates["real"], when)
+		for _, id := range []string{"old", "ahead", "ancient"} {
+			assert.LessOrEqual(t, dates[id], now+60, when+": "+id)
+			assert.GreaterOrEqual(t, dates[id], int64(0), when+": "+id)
+		}
+		assert.LessOrEqual(t, dates["later"], now+60, when)
+	}
+	check("as stored now")
+
+	// rows an earlier version stored
+	for _, q := range []string{
+		"UPDATE tracks SET added = -62135596800 WHERE id IN ('old', 'ancient')",
+		"UPDATE albums SET added = -62135596800 WHERE id IN ('old', 'ancient')",
+		fmt.Sprintf("UPDATE tracks SET added = %d WHERE id IN ('ahead', 'later')", ahead),
+		fmt.Sprintf("UPDATE albums SET added = %d WHERE id IN ('ahead', 'later')", ahead),
+	} {
+		_, err := s.db.ExecContext(ctx, q)
+		require.NoError(t, err)
+	}
+	check("as stored before")
+}
+
+func TestMixRecentTakesAnyDate(t *testing.T) {
+	entries := []recent{
+		{addition: addition{lib: "a", track: "negative", at: -5}},
+		{addition: addition{lib: "a", track: "dated", at: 5}},
+		{addition: addition{lib: "b", track: "min", at: math.MinInt64}},
+	}
+	assert.Len(t, mixRecent(entries, 10), 3)
 }

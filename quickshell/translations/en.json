@@ -128,13 +128,13 @@
   {
     "term": "%1 can't delete playlists",
     "context": "%1 can't delete playlists",
-    "reference": "Services/CatalogService.qml:341",
+    "reference": "Services/CatalogService.qml:342",
     "comment": "why deleting is disabled, %1 is the server library"
   },
   {
     "term": "%1 can't reorder playlists",
     "context": "%1 can't reorder playlists",
-    "reference": "Services/CatalogService.qml:345",
+    "reference": "Services/CatalogService.qml:346",
     "comment": "why reordering is disabled, %1 is the server library"
   },
   {
@@ -158,19 +158,19 @@
   {
     "term": "%1 doesn't support editing playlists",
     "context": "%1 doesn't support editing playlists",
-    "reference": "Services/CatalogService.qml:343",
+    "reference": "Services/CatalogService.qml:344",
     "comment": "why playlist editing is disabled, %1 is the server library"
   },
   {
     "term": "%1 doesn't support favorites",
     "context": "%1 doesn't support favorites",
-    "reference": "Services/CatalogService.qml:310",
+    "reference": "Services/CatalogService.qml:311",
     "comment": "why the heart is disabled, %1 is the library"
   },
   {
     "term": "%1 doesn't support star ratings",
     "context": "%1 doesn't support star ratings",
-    "reference": "Services/CatalogService.qml:314",
+    "reference": "Services/CatalogService.qml:315",
     "comment": "why the stars are disabled, %1 is the library"
   },
   {
@@ -224,13 +224,13 @@
   {
     "term": "%1 is still unavailable",
     "context": "%1 is still unavailable",
-    "reference": "Services/CatalogService.qml:999",
+    "reference": "Services/CatalogService.qml:1001",
     "comment": "snackbar after a retry, %1 is the library"
   },
   {
     "term": "%1 is unavailable",
     "context": "%1 is unavailable",
-    "reference": "Services/CatalogService.qml:297",
+    "reference": "Services/CatalogService.qml:298",
     "comment": "why a track can't play, %1 is its library"
   },
   {
@@ -260,7 +260,7 @@
   {
     "term": "%1 manages this playlist's cover.",
     "context": "%1 manages this playlist's cover.",
-    "reference": "Services/CatalogService.qml:337",
+    "reference": "Services/CatalogService.qml:338",
     "comment": "cover dialog note for server playlists without custom covers"
   },
   {
@@ -326,7 +326,7 @@
   {
     "term": "%1 skipped: their source doesn't support this",
     "context": "%1 skipped: their source doesn't support this",
-    "reference": "Services/CatalogService.qml:370",
+    "reference": "Services/CatalogService.qml:371",
     "comment": "snackbar after acting on a mixed selection, %1 is a count"
   },
   {
@@ -2210,7 +2210,7 @@
   {
     "term": "Couldn't add to the queue",
     "context": "Couldn't add to the queue",
-    "reference": "Modules/Router.qml:738, Services/CatalogService.qml:1050, Services/PlayerService.qml:679, Services/PlayerService.qml:773, Services/PlaylistService.qml:637",
+    "reference": "Modules/Router.qml:738, Services/CatalogService.qml:1052, Services/PlayerService.qml:679, Services/PlayerService.qml:773, Services/PlaylistService.qml:637",
     "comment": "toast when adding tracks to the play queue fails"
   },
   {
@@ -2336,7 +2336,7 @@
   {
     "term": "Couldn't change the source",
     "context": "Couldn't change the source",
-    "reference": "Modules/Settings/LibraryPage.qml:149, Modules/Settings/LibraryPage.qml:164, Modules/Settings/LibraryPage.qml:200, Modules/Settings/PrivacyCards.qml:324, Services/CatalogService.qml:961, Services/CatalogService.qml:990",
+    "reference": "Modules/Settings/LibraryPage.qml:149, Modules/Settings/LibraryPage.qml:164, Modules/Settings/LibraryPage.qml:200, Modules/Settings/PrivacyCards.qml:324, Services/CatalogService.qml:963, Services/CatalogService.qml:992",
     "comment": "toast when turning a source on or off fails"
   },
   {
@@ -2492,7 +2492,7 @@
   {
     "term": "Couldn't load %1",
     "context": "Couldn't load %1",
-    "reference": "Modules/ExplorePage.qml:133, Modules/ServiceShelfPage.qml:221, Modules/ServiceShelfPage.qml:256, Services/CatalogService.qml:242",
+    "reference": "Modules/ExplorePage.qml:133, Modules/ServiceShelfPage.qml:223, Modules/ServiceShelfPage.qml:258, Services/CatalogService.qml:243",
     "comment": "toast when a library's albums or tracks can't be loaded, %1 is the library"
   },
   {
@@ -2564,7 +2564,7 @@
   {
     "term": "Couldn't load the source",
     "context": "Couldn't load the source",
-    "reference": "Services/CatalogService.qml:242",
+    "reference": "Services/CatalogService.qml:243",
     "comment": "toast when a source that no longer exists can't be loaded"
   },
   {
@@ -2648,7 +2648,7 @@
   {
     "term": "Couldn't reach %1",
     "context": "Couldn't reach %1",
-    "reference": "Services/CatalogService.qml:997",
+    "reference": "Services/CatalogService.qml:999",
     "comment": "toast when retrying an unavailable library fails, %1 is the library"
   },
   {
@@ -2756,7 +2756,7 @@
   {
     "term": "Couldn't remove the source",
     "context": "Couldn't remove the source",
-    "reference": "Services/CatalogService.qml:1042",
+    "reference": "Services/CatalogService.qml:1044",
     "comment": "toast when removing a source fails"
   },
   {
@@ -2828,7 +2828,7 @@
   {
     "term": "Couldn't save the favorite",
     "context": "Couldn't save the favorite",
-    "reference": "Services/CatalogService.qml:633",
+    "reference": "Services/CatalogService.qml:635",
     "comment": "toast when setting or clearing a favorite fails"
   },
   {
@@ -2840,7 +2840,7 @@
   {
     "term": "Couldn't save the rating",
     "context": "Couldn't save the rating",
-    "reference": "Services/CatalogService.qml:675",
+    "reference": "Services/CatalogService.qml:677",
     "comment": "toast when setting a star rating fails"
   },
   {
@@ -2852,13 +2852,13 @@
   {
     "term": "Couldn't save the source",
     "context": "Couldn't save the source",
-    "reference": "Services/CatalogService.qml:934",
+    "reference": "Services/CatalogService.qml:936",
     "comment": "toast when editing a source's name, folders or server fails"
   },
   {
     "term": "Couldn't scan %1",
     "context": "Couldn't scan %1",
-    "reference": "Services/CatalogService.qml:1531",
+    "reference": "Services/CatalogService.qml:1533",
     "comment": "toast when a library scan fails, %1 is the library"
   },
   {
@@ -2870,7 +2870,7 @@
   {
     "term": "Couldn't search %1",
     "context": "Couldn't search %1",
-    "reference": "Modules/CatalogSearchPage.qml:152, Modules/SearchPage.qml:312, Services/CatalogService.qml:732",
+    "reference": "Modules/CatalogSearchPage.qml:152, Modules/SearchPage.qml:312, Services/CatalogService.qml:734",
     "comment": "toast when searching a library fails, %1 is the library"
   },
   {
@@ -2882,7 +2882,7 @@
   {
     "term": "Couldn't search the source",
     "context": "Couldn't search the source",
-    "reference": "Services/CatalogService.qml:732",
+    "reference": "Services/CatalogService.qml:734",
     "comment": "toast when searching a source that no longer exists fails"
   },
   {
@@ -2936,7 +2936,7 @@
   {
     "term": "Couldn't start the scan",
     "context": "Couldn't start the scan",
-    "reference": "Services/CatalogService.qml:1036",
+    "reference": "Services/CatalogService.qml:1038",
     "comment": "toast when a library scan can't start"
   },
   {
@@ -3758,7 +3758,7 @@
   {
     "term": "Favorites",
     "context": "Favorites",
-    "reference": "Common/Phrases.qml:218, Common/UiLabels.qml:239, Common/UiLabels.qml:300, Modules/Settings/DownloadsSettings.qml:484, Modules/Settings/OfflineRuleDialog.qml:48, Modules/Settings/SaveRuleDialog.qml:108, Services/CatalogService.qml:273",
+    "reference": "Common/Phrases.qml:218, Common/UiLabels.qml:239, Common/UiLabels.qml:300, Modules/Settings/DownloadsSettings.qml:484, Modules/Settings/OfflineRuleDialog.qml:48, Modules/Settings/SaveRuleDialog.qml:108, Services/CatalogService.qml:274",
     "comment": "favorite tracks: page, cache mode, library feature"
   },
   {
@@ -3986,7 +3986,7 @@
   {
     "term": "Folders",
     "context": "Folders",
-    "reference": "Modules/Settings/LibraryPage.qml:352, Services/CatalogService.qml:257",
+    "reference": "Modules/Settings/LibraryPage.qml:352, Services/CatalogService.qml:258",
     "comment": "library kind option"
   },
   {
@@ -4574,7 +4574,7 @@
   {
     "term": "Jellyfin",
     "context": "Jellyfin",
-    "reference": "Services/CatalogService.qml:261",
+    "reference": "Services/CatalogService.qml:262",
     "comment": "library kind option"
   },
   {
@@ -4838,7 +4838,7 @@
   {
     "term": "Loading",
     "context": "Loading",
-    "reference": "Modules/ArtistReleasesPage.qml:147, Modules/ArtistSongsPage.qml:217, Modules/ExplorePage.qml:125, Modules/NowPlayingElement.qml:302, Modules/PlaylistPickList.qml:197, Modules/PlaylistSharingDialog.qml:32, Modules/SearchPage.qml:598, Modules/ServiceShelfPage.qml:204, Modules/ServiceShelfPage.qml:246, Modules/Settings/DownloadedTracks.qml:208",
+    "reference": "Modules/ArtistReleasesPage.qml:147, Modules/ArtistSongsPage.qml:217, Modules/ExplorePage.qml:125, Modules/NowPlayingElement.qml:302, Modules/PlaylistPickList.qml:197, Modules/PlaylistSharingDialog.qml:32, Modules/SearchPage.qml:598, Modules/ServiceShelfPage.qml:206, Modules/ServiceShelfPage.qml:248, Modules/Settings/DownloadedTracks.qml:208",
     "comment": "something still waiting for data: the play button, a list"
   },
   {
@@ -4880,7 +4880,7 @@
   {
     "term": "Log in to subscribe.",
     "context": "Log in to subscribe.",
-    "reference": "Services/CatalogService.qml:312",
+    "reference": "Services/CatalogService.qml:313",
     "comment": "why Subscribe to an artist is disabled in a library without an account"
   },
   {
@@ -5414,7 +5414,7 @@
   {
     "term": "No favorites",
     "context": "No favorites",
-    "reference": "Services/CatalogService.qml:273",
+    "reference": "Services/CatalogService.qml:274",
     "comment": "library feature missing"
   },
   {
@@ -5474,7 +5474,7 @@
   {
     "term": "No music",
     "context": "No music",
-    "reference": "Modules/BrowseList.qml:699, Modules/HomePage.qml:317, Modules/ServiceShelfPage.qml:214",
+    "reference": "Modules/BrowseList.qml:699, Modules/HomePage.qml:317, Modules/ServiceShelfPage.qml:216",
     "comment": "home empty state title when no library is set up"
   },
   {
@@ -5492,7 +5492,7 @@
   {
     "term": "No playlists",
     "context": "No playlists",
-    "reference": "Modules/BrowseList.qml:441, Services/CatalogService.qml:273",
+    "reference": "Modules/BrowseList.qml:441, Services/CatalogService.qml:274",
     "comment": "browse page empty state | library feature missing"
   },
   {
@@ -5510,7 +5510,7 @@
   {
     "term": "No scrobbling",
     "context": "No scrobbling",
-    "reference": "Services/CatalogService.qml:273",
+    "reference": "Services/CatalogService.qml:274",
     "comment": "library feature missing"
   },
   {
@@ -5546,7 +5546,7 @@
   {
     "term": "No star ratings",
     "context": "No star ratings",
-    "reference": "Services/CatalogService.qml:273",
+    "reference": "Services/CatalogService.qml:274",
     "comment": "library feature missing"
   },
   {
@@ -5966,7 +5966,7 @@
   {
     "term": "Only tracks from %1 can be added",
     "context": "Only tracks from %1 can be added",
-    "reference": "Modules/PlaylistPickList.qml:203, Services/CatalogService.qml:319",
+    "reference": "Modules/PlaylistPickList.qml:203, Services/CatalogService.qml:320",
     "comment": "why a server playlist cannot take the picked tracks, %1 is the server library"
   },
   {
@@ -6032,7 +6032,7 @@
   {
     "term": "Open the playlist again to load the rest.",
     "context": "Open the playlist again to load the rest.",
-    "reference": "Services/CatalogService.qml:349",
+    "reference": "Services/CatalogService.qml:350",
     "comment": "why a playlist can't be edited after some of its tracks couldn't be loaded"
   },
   {
@@ -6410,7 +6410,7 @@
   {
     "term": "Playlists",
     "context": "Playlists",
-    "reference": "Common/UiLabels.qml:40, Common/UiLabels.qml:255, Modules/PinTargetSheet.qml:31, Services/BackupService.qml:68, Services/CatalogService.qml:273",
+    "reference": "Common/UiLabels.qml:40, Common/UiLabels.qml:255, Modules/PinTargetSheet.qml:31, Services/BackupService.qml:68, Services/CatalogService.qml:274",
     "comment": "part of a backup | playlists: page, section, library feature"
   },
   {
@@ -7424,7 +7424,7 @@
   {
     "term": "Scrobbling",
     "context": "Scrobbling",
-    "reference": "Modules/Settings/LibraryPage.qml:464, Modules/Settings/PrivacyCards.qml:291, Modules/Settings/SettingsTabs.qml:79, Services/CatalogService.qml:273",
+    "reference": "Modules/Settings/LibraryPage.qml:464, Modules/Settings/PrivacyCards.qml:291, Modules/Settings/SettingsTabs.qml:79, Services/CatalogService.qml:274",
     "comment": "scrobbling: feature and settings tab"
   },
   {
@@ -8282,7 +8282,7 @@
   {
     "term": "Star ratings",
     "context": "Star ratings",
-    "reference": "Services/CatalogService.qml:273",
+    "reference": "Services/CatalogService.qml:274",
     "comment": "library feature"
   },
   {
@@ -8414,7 +8414,7 @@
   {
     "term": "Subsonic",
     "context": "Subsonic",
-    "reference": "Services/CatalogService.qml:259",
+    "reference": "Services/CatalogService.qml:260",
     "comment": "library kind option"
   },
   {
@@ -8906,7 +8906,7 @@
   {
     "term": "This playlist belongs to another user on %1",
     "context": "This playlist belongs to another user on %1",
-    "reference": "Services/CatalogService.qml:339",
+    "reference": "Services/CatalogService.qml:340",
     "comment": "why a server playlist cannot be edited, %1 is the server library"
   },
   {
@@ -9062,7 +9062,7 @@
   {
     "term": "Try again",
     "context": "Try again",
-    "reference": "Modules/AlbumPage.qml:236, Modules/ArtistPage.qml:758, Modules/ArtistReleasesPage.qml:158, Modules/ArtistSongsPage.qml:229, Modules/CatalogSearchPage.qml:153, Modules/ExplorePage.qml:134, Modules/PlaylistPage.qml:272, Modules/ServiceShelfPage.qml:222, Modules/ServiceShelfPage.qml:257, Modules/Settings/AccountsFailed.qml:20, Modules/Settings/LibraryDialog.qml:607, Modules/Settings/LibraryDialog.qml:610, Modules/Settings/LibraryPage.qml:509, Modules/Settings/ServerSignIn.qml:575, Modules/Settings/SessionSignIn.qml:484, Modules/Settings/SessionSignIn.qml:607",
+    "reference": "Modules/AlbumPage.qml:236, Modules/ArtistPage.qml:758, Modules/ArtistReleasesPage.qml:158, Modules/ArtistSongsPage.qml:229, Modules/CatalogSearchPage.qml:153, Modules/ExplorePage.qml:134, Modules/PlaylistPage.qml:272, Modules/ServiceShelfPage.qml:224, Modules/ServiceShelfPage.qml:259, Modules/Settings/AccountsFailed.qml:20, Modules/Settings/LibraryDialog.qml:607, Modules/Settings/LibraryDialog.qml:610, Modules/Settings/LibraryPage.qml:509, Modules/Settings/ServerSignIn.qml:575, Modules/Settings/SessionSignIn.qml:484, Modules/Settings/SessionSignIn.qml:607",
     "comment": "library action that checks an unavailable library again"
   },
   {
@@ -9404,7 +9404,7 @@
   {
     "term": "Wait until the playlist has loaded.",
     "context": "Wait until the playlist has loaded.",
-    "reference": "Services/CatalogService.qml:350",
+    "reference": "Services/CatalogService.qml:351",
     "comment": "why a playlist can't be edited while its tracks are still coming in"
   },
   {
@@ -9614,7 +9614,7 @@
   {
     "term": "YouTube Music",
     "context": "YouTube Music",
-    "reference": "Services/CatalogService.qml:263",
+    "reference": "Services/CatalogService.qml:264",
     "comment": "library kind option"
   },
   {
