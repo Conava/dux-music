@@ -23,7 +23,7 @@ Range header with 403 and a "&range=a-b" query with that slice, as googlevideo d
 line) that answer with the age gate. The sibling files "slow" and "slowmedia" hold milliseconds (at most 10000) that
 the player endpoint and every media response wait before they answer.
 While the sibling file "readme.json" exists (only readme.sh writes it), the first browse replaces the catalog with the
-recorded one it holds, and /cover/KEY and /image/mixart?pic=KEY serve the picture DIR/covers/KEY.jpg.
+one it holds, and /cover/KEY and /image/mixart?pic=KEY serve the picture DIR/covers/KEY.jpg.
 While the sibling file "nolist" exists, account/accounts_list names no account.
 While the sibling file "accounts" exists, a request is signed in only with a SID it lists, one "SID HANDLE NAME" per
 line, and the account menu names that account. While the sibling file "switcher" exists, the session holds three
@@ -296,9 +296,10 @@ def cover_key(url):
 
 
 def apply_readme():
-    """Replaces the catalog with the "ytmusic" part of readme.json, the recorded fixture of scripts/headless/readme/:
+    """Replaces the catalog with the "ytmusic" part of readme.json, the fixture in scripts/headless/readme/:
     mixes, the Discover Mix, followed artists' releases, explore shelves, moods and genres, liked songs and playlists.
-    Release years move with the calendar, so New from followed artists keeps them. Songs play the first song's audio."""
+    Release years of new releases move with the calendar, so New from followed artists keeps them. Songs play the first
+    song's audio."""
     global MIX_PAGE
     readme_applied[0] = True
     with open(README) as f:
@@ -324,14 +325,14 @@ def apply_readme():
         if bid is None:
             n = len(albums) + 1
             bid = f"MPREb_readme{n:05d}"
-            albums[bid] = {"key": cover_key(cover), "id": bid, "title": title, "artist": aid, "year": year + shift if year else YEAR,
+            albums[bid] = {"key": cover_key(cover), "id": bid, "title": title, "artist": aid, "year": year or YEAR,
                            "tracks": [], "audio": f"OLAK5uy_readme{n:05d}", "type": kind}
             artists[aid].setdefault("pic", cover)
         return bid
 
     def song(t):
         vid = f"readme{len(tracks) + 1:05d}"
-        bid = album(t["artist"], t["album"], t["cover"], kind="Single" if t["album"] == t["title"] else "Album") if t.get("album") else None
+        bid = album(t["artist"], t["album"], t["cover"], t.get("year"), "Single" if t["album"] == t["title"] else "Album") if t.get("album") else None
         tracks[vid] = {"id": vid, "title": t["title"], "album": bid, "artist": artist(t["artist"]), "seconds": t["seconds"],
                        "no": 1, "plays": PLAYS[len(tracks) % len(PLAYS)], "media": media}
         if bid:
@@ -344,7 +345,7 @@ def apply_readme():
     def releases(entries):
         out = []
         for r in entries:
-            bid = album(r["artist"], r["title"], r["cover"], r.get("year"), r["type"])
+            bid = album(r["artist"], r["title"], r["cover"], r.get("year") and r["year"] + shift, r["type"])
             if not albums[bid]["tracks"]:
                 song({"title": r["title"], "artist": r["artist"], "album": r["title"], "seconds": 180, "cover": r["cover"]})
             out.append(bid)
@@ -714,7 +715,7 @@ def songs_playlist_page(aid, offset):
 
 def mix_cover(kind, pid=""):
     """The cover of a mix: YouTube encodes the mix kind as field 6, sub-field 1 of the r parameter. In the readme mode
-    "pic" names the recorded picture."""
+    "pic" names the fixture's picture."""
     raw = b"\x10\xc8\x01\x18\xc8\x01\x32\x02\x08" + bytes([kind])
     r = base64.urlsafe_b64encode(raw).decode().rstrip("=")
     pic = f"&pic={READ['mix:' + pid][1]}" if "mix:" + pid in READ else ""

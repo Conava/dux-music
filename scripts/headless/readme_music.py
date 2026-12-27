@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The music of readme.sh, from the recorded fixture readme/music.json: real tags and cover art, silent audio; and
+"""The music of readme.sh, from the fixture readme/music.json: real tags and cover art, silent audio; and
 the generated index of large.sh.
 
 usage: readme_music.py build FIXTURE LIBRARY YTM CACHE
@@ -25,7 +25,7 @@ import sys
 import urllib.parse
 import urllib.request
 
-HOSTS = {"yt3.googleusercontent.com", "lh3.googleusercontent.com", "i.ytimg.com", "music.youtube.com"}
+HOSTS = {"yt3.googleusercontent.com", "yt3.ggpht.com", "lh3.googleusercontent.com", "i.ytimg.com", "music.youtube.com"}
 MAX_PICTURE = 5 << 20
 
 
@@ -84,7 +84,7 @@ def silent(seconds, cover, tags, out):
     cmd = ["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono"]
     if cover:
         cmd += ["-i", cover, "-map", "0", "-map", "1", "-c:v", "copy", "-disposition:v", "attached_pic"]
-    cmd += ["-t", str(int(min(max(seconds, 60), 420)))]
+    cmd += ["-t", str(int(min(seconds, 1200)))]
     for k, v in tags.items():
         cmd += ["-metadata", f"{k}={v}"]
     subprocess.run(cmd + [out], check=True, stdin=subprocess.DEVNULL, timeout=120)

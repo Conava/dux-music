@@ -1,8 +1,9 @@
 # headless-timeout: 900
 # The README's screenshots: YTM=1 make headless SCENARIO=scripts/headless/readme.sh
-# The music is recorded once from a real YouTube Music account into readme/music.json: its "library" becomes silent
-# files with the real tags and covers, its "ytmusic" part is what the fake server's readme mode shows. Covers are
-# downloaded on the first run into ~/.cache/dmusic-readme. The hero-dark and hero-light images are not made here.
+# The music in readme/music.json is well-known albums and songs, put together from YouTube Music's public pages
+# without an account: its "library" becomes silent files with the real tags and covers, its "ytmusic" part is what the
+# fake server's readme mode shows. Covers are downloaded on the first run into ~/.cache/dmusic-readme.
+# The hero-dark and hero-light images are not made here.
 docs=$HEADLESS_REPO/docs/screenshots
 fixture=$(dirname "$LIB")/readme/music.json
 final=$W/out/final
@@ -64,24 +65,29 @@ tracks=$(dp ipc browse.tracks library="$library")
 sel() { # JSON refs of the tracks by these artists
     echo "$tracks" | json "json.dumps([{'library': t['library'], 'id': t['id']} for t in sorted($T, key=lambda t: t['title']) if t['artist'] in $1])"
 }
-pick() { echo "$tracks" | json "json.dumps([{'library': t['library'], 'id': t['id']} for t in $T][$1 % len($T)])"; }
-rpc localPlaylists.create "{\"name\":\"Evening drive\",\"tracks\":$(sel "['Bob Seger & The Silver Bullet Band','Toto','Steve Miller Band','Lynyrd Skynyrd','Kansas','Def Leppard','AC/DC']")}" >/dev/null
-rpc localPlaylists.create "{\"name\":\"Sunday morning\",\"tracks\":$(sel "['Billy Joel','Fleetwood Mac','Creedence Clearwater Revival','Huey Lewis & The News']")}" >/dev/null
-# the highlighted playlist wears BRAT's green, which tints its page
-pop=$(rpc localPlaylists.create "{\"name\":\"Pop rotation\",\"tracks\":$(sel "['Charli xcx','Taylor Swift','Ariana Grande','Lola Young','Michael Jackson','The B-52\\'s']")}" | json 'd["id"]')
-brat=$(echo "$tracks" | json "[t['id'] for t in $T if t['album'] == 'BRAT'][0]")
-rpc localPlaylists.setCover "{\"id\":\"$pop\",\"cover\":{\"type\":\"art\",\"library\":\"$library\",\"id\":\"$brat\"}}" >/dev/null
+rpc localPlaylists.create "{\"name\":\"Evening drive\",\"tracks\":$(sel "['Dire Straits','Eagles','Toto','The Police','Supertramp']")}" >/dev/null
+rpc localPlaylists.create "{\"name\":\"Sunday morning\",\"tracks\":$(sel "['Fleetwood Mac','Stevie Wonder','Olivia Dean','The Beatles']")}" >/dev/null
+# the highlighted playlist wears one bright cover, which tints its page
+pop=$(rpc localPlaylists.create "{\"name\":\"Pop rotation\",\"tracks\":$(sel "['Dua Lipa','Harry Styles','ABBA','Michael Jackson','Whitney Houston']")}" | json 'd["id"]')
+tint=$(echo "$tracks" | json "[t['id'] for t in $T if t['album'] == 'Future Nostalgia'][0]")
+rpc localPlaylists.setCover "{\"id\":\"$pop\",\"cover\":{\"type\":\"art\",\"library\":\"$library\",\"id\":\"$tint\"}}" >/dev/null
 
 ui artColorMode off
 
-# marks: kind, index into the track list, then the method and its value
-mark() { rpc "$3" "{\"library\":\"$library\",\"kind\":\"$1\",\"id\":\"$(echo "$tracks" | json "[t['id'] for t in $T][$2 % len($T)]")\",\"$4\":$5}" >/dev/null; }
-for i in 1 4 7 9 13 16 19 22 26 31 38 44 51; do mark track "$i" marks.setFavorite favorite true; done
-for i in 0 2 5 8 10 12 15 18 21 25 28 33 40 47 52; do mark track "$i" marks.setRating rating $((3 + i % 3)); done
+# marks by title: favorites and ratings
+id_of() { echo "$tracks" | json "[t['id'] for t in $T if t['title'] == \"$1\"][0]"; }
+mark() { rpc "$2" "{\"library\":\"$library\",\"kind\":\"track\",\"id\":\"$(id_of "$1")\",\"$3\":$4}" >/dev/null; }
+favorites=("Bohemian Rhapsody" "Dreams" "Time" "Billie Jean" "Stairway to Heaven" "Dancing Queen" "Higher Ground" "Africa"
+    "So Far Away" "Back In Black" "Here Comes The Sun" "Hotel California" "Levitating")
+for t in "${favorites[@]}"; do mark "$t" marks.setFavorite favorite true; done
+n=0
+for t in "${favorites[@]}" "Money" "The Chain" "Thriller" "Rosanna" "As It Was" "Message In A Bottle" "Money For Nothing"; do
+    mark "$t" marks.setRating rating $((3 + n++ % 3))
+done
 
-# play counts and the history: each track is played past the half
-for i in 40 33 27 20 14 8 3 50 11; do
-    rpc player.play "{\"tracks\":[$(pick "$i")]}" >/dev/null
+# play counts and the history: each track is played past the half; the last one is the newest
+for t in "Money" "Africa" "Dancing Queen" "Billie Jean" "Hotel California" "Levitating" "Black Dog" "As It Was" "Bohemian Rhapsody"; do
+    rpc player.play "{\"tracks\":[{\"library\":\"$library\",\"id\":\"$(id_of "$t")\"}]}" >/dev/null
     sleep 1.5
     dp seek 150 >/dev/null
     sleep 1
