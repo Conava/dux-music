@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/Conava/dux-music/core/internal/loudness"
 	"github.com/Conava/dux-music/core/internal/source"
@@ -29,7 +30,7 @@ func artistRefs(data []byte, name, id string) []source.ArtistRef {
 }
 
 var trackCols = `t.library_id, t.id, t.path, t.title, t.artist, t.artist_id, t.album, t.album_id, t.album_artist,
-	t.track_no, t.disc_no, t.year, t.genre, t.duration, a.cover, t.missing, ` + markCols(source.ItemTrack, "t") + `, ` +
+	t.track_no, t.disc_no, t.year, t.genre, t.duration, a.cover, a.cover_id, t.cover, t.missing, ` + markCols(source.ItemTrack, "t") + `, ` +
 	artistsCol(source.ItemTrack, "t") + `, t.composer, t.format, t.bitrate, t.added, t.cover_id,
 	t.play_count, t.last_played, t.rg_track_gain, t.rg_album_gain, t.video, t.disc_title,
 	coalesce(nullif(a.original_year, 0), t.original_year)`
@@ -40,12 +41,13 @@ const tracksFrom = ` FROM tracks t
 
 func (s *Store) scanTrack(rows interface{ Scan(...any) error }) (IndexedTrack, error) {
 	var t IndexedTrack
-	var cover sql.NullString
+	var cover, albumPicture sql.NullString
+	var picture string
 	var missing bool
 	var artists []byte
 	var coverID string
 	err := rows.Scan(&t.Library, &t.ID, &t.Path, &t.Title, &t.Artist, &t.ArtistID, &t.Album, &t.AlbumID,
-		&t.AlbumArtist, &t.TrackNo, &t.DiscNo, &t.Year, &t.Genre, &t.Duration, &cover, &missing, &t.Favorite, &t.Rating, &artists,
+		&t.AlbumArtist, &t.TrackNo, &t.DiscNo, &t.Year, &t.Genre, &t.Duration, &cover, &albumPicture, &picture, &missing, &t.Favorite, &t.Rating, &artists,
 		&t.Composer, &t.Format, &t.Bitrate, &t.Added, &coverID, &t.PlayCount, &t.LastPlayed, &t.RGTrack, &t.RGAlbum, &t.Video, &t.DiscTitle, &t.OriginalYear)
 	mainID := ""
 	if t.Artist == t.AlbumArtist {
@@ -53,7 +55,8 @@ func (s *Store) scanTrack(rows interface{ Scan(...any) error }) (IndexedTrack, e
 	}
 	t.Artists = artistRefs(artists, t.Artist, mainID)
 	t.CoverID = coverID
-	if cover.String != "" {
+	// A file's own picture goes before the album's cover, under the album's id when they are equal.
+	if cover.String != "" && (picture == "" || coverID == albumPicture.String) {
 		t.CoverID = t.AlbumID
 	}
 	// A local file carries its gain; a server's is lost when it transcodes.
@@ -282,14 +285,35 @@ func (s *Store) ItemName(ctx context.Context, libID, kind, id string) string {
 	return name
 }
 
-// Cover returns the stored cover file of an album, if any.
-func (s *Store) Cover(ctx context.Context, libID, albumID string) (string, error) {
+// Cover returns the stored cover file of an album or of a track's picture, if any.
+func (s *Store) Cover(ctx context.Context, libID, id string) (string, error) {
 	var cover string
-	err := s.db.QueryRowContext(ctx, "SELECT cover FROM albums WHERE library_id = ? AND id = ?", libID, albumID).Scan(&cover)
+	q := "SELECT cover FROM albums WHERE library_id = ? AND id = ?"
+	if strings.HasPrefix(id, source.PictureID) {
+		q = "SELECT cover FROM tracks WHERE library_id = ? AND cover_id = ? AND cover <> '' LIMIT 1"
+	}
+	err := s.db.QueryRowContext(ctx, q, libID, id).Scan(&cover)
+	if errors.Is(err, sql.ErrNoRows) && strings.HasPrefix(id, source.PictureID) {
+		// No track holds that picture any more: the one that did shows its own now, else its album's.
+		err = s.db.QueryRowContext(ctx, `SELECT coalesce(nullif(t.cover, ''), a.cover, '') FROM old_pictures o
+			LEFT JOIN tracks t ON t.library_id = o.library_id AND t.id = o.track_id
+			LEFT JOIN albums a ON a.library_id = o.library_id AND a.id = coalesce(t.album_id, o.album_id)
+			WHERE o.library_id = ? AND o.id = ?`, libID, id).Scan(&cover)
+	}
 	if errors.Is(err, sql.ErrNoRows) || err == nil && cover == "" {
-		return "", fmt.Errorf("cover %s: %w", albumID, source.ErrNotFound)
+		return "", fmt.Errorf("cover %s: %w", id, source.ErrNotFound)
 	}
 	return cover, err
+}
+
+// LocalCovers are the cover ids the local tracks among ids show now.
+func (s *Store) LocalCovers(ctx context.Context, libID string, ids []string) (map[string]string, error) {
+	list, err := s.queryTracks(ctx, "t.library_id = ?1 AND t.path <> '' AND t.id IN (SELECT value FROM json_each(?2))", libID, jsonIDs(ids))
+	out := make(map[string]string, len(list))
+	for _, t := range list {
+		out[t.ID] = t.CoverID
+	}
+	return out, err
 }
 
 // RandomTracks returns up to limit tracks in random order.

@@ -3,7 +3,8 @@
 # albums with bright, dark, colored and missing covers and one-track albums, then checks the sheets on Home's shelves
 # (three tile sizes, mixed kinds) and on album and playlist rows, that every cover of a shelf keeps one size whatever
 # its kind, and the kind in the accessible name. Close-ups of each kind at each size, light and dark, go to
-# out/cover-*.png. Last, two track rows wait for a picture over an emptied one: they draw the placeholder.
+# out/cover-*.png. Then two track rows wait for a picture over an emptied one: they draw the placeholder. Last, an album
+# whose files hold two different pictures shows each song's own in a list and in the player (out/own-covers-*.png).
 failed=0
 fact() {
     echo "$1" >>"$W/out/facts.txt"
@@ -270,5 +271,35 @@ print("drawn" if hi - lo > 40 else "bare")' "$W/out/$1.png" "$scale" $(winat) "$
 }
 expect "the placeholder is drawn" "$(pixel cover-loading)" drawn
 kill "$server"
+
+# Added after everything above, which counts on the albums it made.
+dir="$music/Ivy Stone/Two Faces"
+mkdir -p "$dir"
+n=0
+for colours in "#22c55e-#052e16" "#f97316-#431407"; do
+    n=$((n + 1))
+    magick -size 600x600 -seed "$n" "plasma:$colours" -blur 0x20 "$W/face.png"
+    ffmpeg -loglevel error -f lavfi -i anullsrc=r=44100:cl=mono -i "$W/face.png" -map 0 -map 1 -t 60 -c:v copy \
+        -disposition:v attached_pic -metadata title="Face $n" -metadata artist="Ivy Stone" -metadata album="Two Faces" \
+        -metadata track="$n" "$dir/$n.flac" </dev/null || exit 1
+done
+rpc libraries.scan "{\"library\":\"$library\"}" >/dev/null
+# faces: each song's cover as "album" or "own", by track number
+faces() {
+    dp ipc browse.tracks library="$library" | jsonq '" ".join("own" if t["coverId"].startswith("pic-") else "album" if t["coverId"] == t["albumId"] else "?" for t in sorted((d["tracks"] if isinstance(d, dict) else d), key=lambda t: t["trackNo"]) if t["album"] == "Two Faces")'
+}
+both() { [ "$(faces | wc -w)" = 2 ]; }
+wait_until "the two pictures" 60 both
+expect "one song has the album's cover, the other its own" "$(faces)" "album own"
+two=$(dp ipc browse.tracks library="$library" | jsonq 'json.dumps([{"library": t["library"], "id": t["id"]} for t in sorted((d["tracks"] if isinstance(d, dict) else d), key=lambda t: t["trackNo"]) if t["album"] == "Two Faces"])')
+# the second song first: it plays with its own picture, the queue lists the other after it
+pl_faces=$(rpc localPlaylists.create "{\"name\":\"Two Faces\",\"tracks\":$(echo "$two" | jsonq 'json.dumps(d[::-1])')}" | jsonq 'd["id"]')
+rpc localPlaylists.play "{\"id\":\"$pl_faces\"}" >/dev/null
+expand true
+settle 3
+shot own-covers-player
+ui element queue view
+settle 3
+shot own-covers-list
 
 [ "$failed" = 0 ]

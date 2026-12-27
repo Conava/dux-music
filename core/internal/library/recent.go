@@ -239,7 +239,7 @@ func (s *Store) hydrate(ctx context.Context, entries []recent) ([]RecentEntry, e
 			}
 			t := e.noted
 			a = source.Album{Library: e.lib, ID: e.album, Name: t.Album, Artist: cmp.Or(t.AlbumArtist, t.Artist),
-				ArtistID: t.ArtistID, Artists: t.Artists, Year: t.Year, CoverID: t.CoverID}
+				ArtistID: t.ArtistID, Artists: t.Artists, Year: t.Year, CoverID: t.AlbumCoverID()}
 		}
 		// off the album list the index holds only some of its songs
 		if !e.listed {

@@ -2,7 +2,9 @@ package library
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -167,7 +169,7 @@ func (b *Batch) RegroupFolder(ctx context.Context, dir string, groups []AlbumGro
 // own, else one of the albums its tracks came from (from). A cover it
 // replaces goes to ReplacedCovers.
 func (b *Batch) putGroupAlbum(ctx context.Context, g AlbumGroup, from, fresh []string) error {
-	before, err := b.albumCover(ctx, g.ID)
+	before, _, err := b.albumPicture(ctx, g.ID)
 	if err != nil {
 		return err
 	}
@@ -175,26 +177,38 @@ func (b *Batch) putGroupAlbum(ctx context.Context, g AlbumGroup, from, fresh []s
 	for _, id := range slices.Concat(from, fresh) {
 		args = append(args, id)
 	}
-	marks := func(n int) string { return strings.Repeat(", ?", n) }
-	_, err = b.exec(ctx, `INSERT INTO albums (library_id, id, name, artist, artist_id, year, cover, added)
-		SELECT ?1, ?2, ?3, ?4, ?5, coalesce(max(year), 0),
-			coalesce((SELECT cover FROM albums WHERE library_id = ?1 AND id IN (?2`+marks(len(from))+`) AND cover <> ''
-				ORDER BY id IN (''`+marks(len(fresh))+`) DESC, id = ?2 DESC LIMIT 1), ''),
+	// Numbered, as pick names the same ids twice.
+	marks := func(first, n int) string {
+		var list strings.Builder
+		for i := range n {
+			fmt.Fprintf(&list, ", ?%d", first+i)
+		}
+		return list.String()
+	}
+	inFrom, inFresh := marks(6, len(from)), marks(6+len(from), len(fresh))
+	// The cover and the id of its picture come from the same row.
+	pick := func(col string) string {
+		return `coalesce((SELECT ` + col + ` FROM albums WHERE library_id = ?1 AND id IN (?2` + inFrom + `) AND cover <> ''
+				ORDER BY id IN (''` + inFresh + `) DESC, id = ?2 DESC, id LIMIT 1), '')`
+	}
+	_, err = b.exec(ctx, `INSERT INTO albums (library_id, id, name, artist, artist_id, year, cover, cover_id, added)
+		SELECT ?1, ?2, ?3, ?4, ?5, coalesce(max(year), 0), `+pick("cover")+`, `+pick("cover_id")+`,
 			coalesce(min(nullif(added, 0)), 0)
 		FROM tracks WHERE library_id = ?1 AND album_id = ?2
 		ON CONFLICT (library_id, id) DO UPDATE SET name = excluded.name, artist = excluded.artist,
 			artist_id = excluded.artist_id, year = excluded.year,
 			cover = CASE WHEN excluded.cover <> '' THEN excluded.cover ELSE albums.cover END,
+			cover_id = CASE WHEN excluded.cover <> '' THEN excluded.cover_id ELSE albums.cover_id END,
 			added = CASE WHEN albums.added = 0 THEN excluded.added ELSE min(albums.added, excluded.added) END`, args...)
 	if err != nil {
 		return err
 	}
-	after, err := b.albumCover(ctx, g.ID)
+	after, _, err := b.albumPicture(ctx, g.ID)
 	if err != nil {
 		return err
 	}
-	if before != "" && before != after {
-		b.replaced = append(b.replaced, before)
+	if before != after {
+		b.replace(before)
 	}
 	// The album is real again: a move away from it is over.
 	if _, err := b.exec(ctx, "DELETE FROM album_moves WHERE library_id = ? AND old_id = ?", b.libID, g.ID); err != nil {
@@ -203,26 +217,64 @@ func (b *Batch) putGroupAlbum(ctx context.Context, g AlbumGroup, from, fresh []s
 	return b.putArtists(ctx, source.ItemAlbum, g.ID, g.Artists)
 }
 
-func (b *Batch) albumCover(ctx context.Context, id string) (string, error) {
-	rows, err := b.query(ctx, "SELECT cover FROM albums WHERE library_id = ? AND id = ?", b.libID, id)
+// albumPicture is an album's cover file and the id of the picture in it.
+func (b *Batch) albumPicture(ctx context.Context, id string) (cover, picture string, err error) {
+	rows, err := b.query(ctx, "SELECT cover, cover_id FROM albums WHERE library_id = ? AND id = ?", b.libID, id)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	var cover string
 	if rows.Next() {
-		err = rows.Scan(&cover)
+		err = rows.Scan(&cover, &picture)
 	}
-	return cover, errors.Join(err, rows.Close())
+	return cover, picture, errors.Join(err, rows.Close())
 }
 
-// ReplacedCovers lists the covers the regrouping took off an album, which
-// may leave a cached copy no album uses.
+// PickAlbumPictures gives the albums of this batch that have no cover file of
+// their own the picture of one of their tracks: the one they show while a
+// track still holds it, else the first track's. cacheDir holds the cached
+// pictures; a cover outside it is a file of the user's and stays.
+func (b *Batch) PickAlbumPictures(ctx context.Context, cacheDir string) error {
+	return b.atomically(ctx, func() error {
+		for _, album := range slices.Sorted(maps.Keys(b.albums)) {
+			cover, id, err := b.albumPicture(ctx, album)
+			if err != nil {
+				return err
+			}
+			if cover != "" && filepath.Dir(cover) != cacheDir {
+				continue
+			}
+			var file, picture string
+			err = b.each(ctx, func(rows *sql.Rows) error { return rows.Scan(&file, &picture) },
+				`SELECT cover, cover_id FROM tracks WHERE library_id = ? AND album_id = ? AND cover <> ''
+				ORDER BY cover_id <> ?, disc_no, track_no, path LIMIT 1`, b.libID, album, id)
+			if err != nil {
+				return err
+			}
+			// Without any id, the cover is from an index that didn't record it: keep it until a file says more.
+			if file == cover || file == "" && id == "" {
+				continue
+			}
+			if _, err := b.exec(ctx, "UPDATE albums SET cover = ?, cover_id = ? WHERE library_id = ? AND id = ?",
+				file, picture, b.libID, album); err != nil {
+				return err
+			}
+			b.replace(cover)
+		}
+		return nil
+	})
+}
+
+// ReplacedCovers lists the cover files taken off a track or an album, which
+// may leave a cached copy nothing uses.
 func (b *Batch) ReplacedCovers() []string { return b.replaced }
 
-// CoverInUse says whether an album of a library has cover as its cover.
+// CoverInUse says whether a track or an album of a library shows the file cover.
 func (s *Store) CoverInUse(ctx context.Context, libID, cover string) (bool, error) {
 	var used bool
-	err := s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM albums WHERE library_id = ? AND cover = ?)", libID, cover).Scan(&used)
+	// A track's picture is named after its id, which has the index.
+	id := strings.TrimSuffix(filepath.Base(cover), filepath.Ext(cover))
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM albums WHERE library_id = ?1 AND cover = ?2)
+		OR EXISTS (SELECT 1 FROM tracks WHERE library_id = ?1 AND cover_id = ?3 AND cover = ?2)`, libID, cover, id).Scan(&used)
 	return used, err
 }
 

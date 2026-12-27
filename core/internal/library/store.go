@@ -233,6 +233,22 @@ var migrations = []string{
 	// file rewritten later keeps it, mtime moves.
 	`ALTER TABLE tracks ADD COLUMN added INTEGER NOT NULL DEFAULT 0;
 	UPDATE tracks SET added = mtime / 1000000000 WHERE mtime > 0;`,
+
+	// A local file's own picture: its cached copy, its id in cover_id (an
+	// album's cover_id is the id of the picture in its cover). mtime 0 rereads
+	// the local files that are there for it.
+	`ALTER TABLE tracks ADD COLUMN cover TEXT NOT NULL DEFAULT '';
+	CREATE INDEX tracks_picture ON tracks (library_id, cover_id) WHERE cover <> '';
+	UPDATE tracks SET mtime = 0 WHERE path <> '' AND missing = 0;`,
+
+	// The picture ids tracks no longer have, and whose they were.
+	`CREATE TABLE old_pictures (
+		library_id TEXT NOT NULL REFERENCES libraries(id) ON DELETE CASCADE,
+		id         TEXT NOT NULL,
+		track_id   TEXT NOT NULL,
+		album_id   TEXT NOT NULL,
+		PRIMARY KEY (library_id, id)
+	);`,
 }
 
 // natural_order is a collation for file names: digit runs compare as numbers, so

@@ -315,6 +315,24 @@ func (s *Store) mosaic(ctx context.Context, id string) ([]CoverRef, error) {
 	return out, rows.Err()
 }
 
+// coverItems is a playlist's items as far as their covers go, in order.
+func (s *Store) coverItems(ctx context.Context, id string) ([]source.Track, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT library_id, track_id, cover_id FROM items WHERE playlist_id = ? ORDER BY pos", id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []source.Track
+	for rows.Next() {
+		var t source.Track
+		if err := rows.Scan(&t.Library, &t.ID, &t.CoverID); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
 // Get returns a playlist with its tracks as stored.
 func (s *Store) Get(ctx context.Context, id string) (Playlist, error) {
 	list, err := s.List(ctx)

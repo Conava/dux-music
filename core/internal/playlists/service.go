@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -84,7 +85,54 @@ func (s *Service) Get(ctx context.Context, id string) (Playlist, error) {
 		return p, err
 	}
 	s.Libraries.Refresh(ctx, p.Tracks)
+	p.Mosaic = mosaicOf(p.Tracks)
 	return p, nil
+}
+
+// List is the playlists, their mosaics made of the covers the songs show now:
+// a rescan can give an indexed song another one than it was added with.
+func (s *Service) List(ctx context.Context) ([]Playlist, error) {
+	list, err := s.Store.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		items, err := s.Store.coverItems(ctx, list[i].ID)
+		if err != nil {
+			return nil, err
+		}
+		ids := map[string][]string{}
+		for _, t := range items {
+			ids[t.Library] = append(ids[t.Library], t.ID)
+		}
+		now := map[string]map[string]string{}
+		for lib, list := range ids {
+			if now[lib], err = s.Libraries.Store().LocalCovers(ctx, lib, list); err != nil {
+				return nil, err
+			}
+		}
+		for n, t := range items {
+			if cover, ok := now[t.Library][t.ID]; ok {
+				items[n].CoverID = cover
+			}
+		}
+		list[i].Mosaic = mosaicOf(items)
+	}
+	return list, nil
+}
+
+// mosaicOf is the first covers among tracks, each once.
+func mosaicOf(tracks []source.Track) []CoverRef {
+	out := []CoverRef{}
+	for _, t := range tracks {
+		c := CoverRef{Library: t.Library, CoverID: t.CoverID}
+		if c.CoverID != "" && !slices.Contains(out, c) {
+			if out = append(out, c); len(out) == mosaic {
+				break
+			}
+		}
+	}
+	return out
 }
 
 // reason is one of the ipc.Edit reasons, empty for an add by hand.

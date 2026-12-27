@@ -48,6 +48,15 @@ func leadingInt(s string) int {
 	return n
 }
 
+// pictureNo counts from 1 to the front cover among a file's pictures, else to
+// the first; 0 without any.
+func pictureNo(images []taglib.ImageDesc) int {
+	if len(images) == 0 {
+		return 0
+	}
+	return max(slices.IndexFunc(images, func(d taglib.ImageDesc) bool { return d.Type == "Front Cover" }), 0) + 1
+}
+
 // readTrack reads tags, duration and ReplayGain values. Files without tags
 // still index, named after the file.
 func readTrack(path string) (library.IndexedTrack, error) {
@@ -56,7 +65,7 @@ func readTrack(path string) (library.IndexedTrack, error) {
 		return library.IndexedTrack{}, err
 	}
 	tags, props := meta.tags, meta.props
-	it := library.IndexedTrack{Path: path}
+	it := library.IndexedTrack{Path: path, PictureNo: pictureNo(props.Images)}
 	t := source.Track{
 		Title:       first(tags, taglib.Title),
 		Artist:      first(tags, taglib.Artist),

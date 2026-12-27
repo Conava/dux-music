@@ -302,6 +302,19 @@ type TrackPage struct {
 	Estimated bool `json:"-"`
 }
 
+// PictureID starts the cover id of a local track's own picture, where it
+// differs from its album's.
+const PictureID = "pic-"
+
+// AlbumCoverID is the cover id to show t's album with, for an entry made from
+// one of its tracks.
+func (t Track) AlbumCoverID() string {
+	if strings.HasPrefix(t.CoverID, PictureID) {
+		return t.AlbumID
+	}
+	return t.CoverID
+}
+
 // CoverArt fetches cover art for a CoverID into a local file and returns its
 // path, so the UI never sees a token-bearing URL.
 type CoverArt interface {

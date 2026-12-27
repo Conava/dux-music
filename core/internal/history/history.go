@@ -644,7 +644,7 @@ func (s *Store) Top(ctx context.Context, kind string, limit int, recent bool) ([
 		switch kind {
 		case source.ItemAlbum:
 			c.Album = &source.Album{Library: t.Library, ID: it.ref.ID, Name: t.Album, Artist: t.AlbumArtist,
-				Year: t.Year, Genre: t.Genre, CoverID: t.CoverID, PlayCount: it.n, LastPlayed: it.last}
+				Year: t.Year, Genre: t.Genre, CoverID: t.AlbumCoverID(), PlayCount: it.n, LastPlayed: it.last}
 		case source.ItemArtist:
 			c.Artist = &Artist{Library: it.lib, ID: it.ref.ID, Name: it.ref.Name}
 		default:

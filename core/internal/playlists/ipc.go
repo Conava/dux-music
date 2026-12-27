@@ -51,7 +51,7 @@ func handle(ctx context.Context, w *ipc.ConnWriter, req ipc.Request, svc *Servic
 	ok := func(err error) { ipc.ReplyOK(w, req.ID, err) }
 	switch req.Method {
 	case "localPlaylists.list":
-		ipc.Reply(w, req.ID)(svc.Store.List(ctx))
+		ipc.Reply(w, req.ID)(svc.List(ctx))
 	case "localPlaylists.get":
 		ipc.Reply(w, req.ID)(svc.Get(ctx, id))
 	case "localPlaylists.create":

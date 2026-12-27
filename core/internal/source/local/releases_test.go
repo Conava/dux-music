@@ -131,6 +131,7 @@ func TestUpgradeWithAnUnpluggedDriveLosesNothing(t *testing.T) {
 		"UPDATE albums SET release_type = ''",
 		"ALTER TABLE marks DROP COLUMN hearted_at", "ALTER TABLE marks DROP COLUMN position",
 		"ALTER TABLE albums DROP COLUMN position", "ALTER TABLE tracks DROP COLUMN added", "DROP TABLE playlist_added",
+		"DROP INDEX tracks_picture", "ALTER TABLE tracks DROP COLUMN cover", "DROP TABLE old_pictures",
 	}
 	matchKeys := []string{"DROP INDEX tracks_match", "ALTER TABLE tracks DROP COLUMN match_key", "DROP TABLE copy_picks"}
 	for _, from := range []struct {

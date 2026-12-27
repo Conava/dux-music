@@ -5,6 +5,8 @@ package local
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -414,7 +416,7 @@ func (s *Source) index(ctx context.Context, files, gone, scope []string, progres
 	if err := batch.Commit(); err != nil {
 		return stats, err
 	}
-	covered := make(map[string]bool)
+	folder := map[string]folderCover{}
 	kept := make(map[string]bool, len(files))
 	for i, path := range files {
 		beat(ctx)
@@ -459,13 +461,16 @@ func (s *Source) index(ctx context.Context, files, gone, scope []string, progres
 		}
 		t.Library = s.lib.ID
 		t.ID = hashID(path)
-		cover := ""
-		if !covered[t.AlbumID] {
-			cover = s.findCover(path, t.AlbumID)
-			covered[t.AlbumID] = cover != ""
+		t.PictureFile, t.CoverID = s.savePicture(path, t.PictureNo)
+		dir := filepath.Dir(path)
+		cover, ok := folder[dir]
+		if !ok {
+			cover = findCover(dir)
+			folder[dir] = cover
 		}
+		t.AlbumPicture = cover.picture
 		t.Size, t.MTime = stamp[0], stamp[1]
-		read = append(read, readFile{path: path, track: &t, cover: cover})
+		read = append(read, readFile{path: path, track: &t, cover: cover.file})
 		kept[path] = true
 	}
 	if err := write(); err != nil {
@@ -477,6 +482,9 @@ func (s *Source) index(ctx context.Context, files, gone, scope []string, progres
 		return stats, err
 	}
 	regrouped, err := s.regroup(ctx, batch)
+	if err == nil {
+		err = batch.PickAlbumPictures(ctx, s.coverDir)
+	}
 	if err != nil {
 		batch.Abort()
 		return stats, err
@@ -675,35 +683,65 @@ func (s *Source) MarkedFiles(ctx context.Context) ([]tagwrite.Item, error) {
 	return out, nil
 }
 
-// findCover prefers a cover file next to the track, then embedded art copied
-// into the cache.
-func (s *Source) findCover(path, albumID string) string {
-	dir := filepath.Dir(path)
-	for _, name := range folderCovers {
-		p := filepath.Join(dir, name)
-		if info, err := os.Stat(p); err == nil && info.Mode().IsRegular() {
-			return p
-		}
+// savePicture copies the file's embedded picture into the cache, named after
+// its content so equal pictures are stored once. Both are empty without one.
+func (s *Source) savePicture(path string, no int) (file, id string) {
+	if no == 0 {
+		return "", ""
 	}
-	img, err := taglib.ReadImage(path)
+	img, err := taglib.ReadImageOptions(path, no-1)
 	if err != nil || len(img) == 0 || len(img) > source.MaxCover {
-		return ""
+		return "", ""
 	}
 	ext := ".jpg"
-	if http.DetectContentType(img) == "image/png" {
+	switch kind := http.DetectContentType(img); {
+	case kind == "image/png":
 		ext = ".png"
+	case !strings.HasPrefix(kind, "image/"):
+		return "", ""
+	}
+	id = pictureID(img)
+	file = filepath.Join(s.coverDir, id+ext)
+	if info, err := os.Stat(file); err == nil && info.Size() == int64(len(img)) {
+		return file, id
 	}
 	if err := os.MkdirAll(s.coverDir, 0o700); err != nil {
-		return ""
+		return "", ""
 	}
-	out := filepath.Join(s.coverDir, albumID+ext)
-	if err := os.WriteFile(out, img, 0o600); err != nil {
-		return ""
+	if err := os.WriteFile(file, img, 0o600); err != nil {
+		return "", ""
 	}
-	return out
+	return file, id
 }
 
-// dropCovers deletes the cached copies of covers no album uses any more.
+func pictureID(img []byte) string {
+	h := sha256.Sum256(img)
+	return source.PictureID + hex.EncodeToString(h[:8])
+}
+
+// folderCover is a cover file and the id of its picture.
+type folderCover struct{ file, picture string }
+
+// findCover is the cover file of a folder, empty without one. It goes before
+// the embedded pictures of an album that has no cover yet.
+func findCover(dir string) folderCover {
+	for _, name := range folderCovers {
+		p := filepath.Join(dir, name)
+		info, err := os.Stat(p)
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		if info.Size() <= source.MaxCover {
+			if img, err := os.ReadFile(p); err == nil {
+				return folderCover{p, pictureID(img)}
+			}
+		}
+		return folderCover{file: p}
+	}
+	return folderCover{}
+}
+
+// dropCovers deletes the cached copies of covers nothing uses any more.
 func (s *Source) dropCovers(ctx context.Context, covers []string) {
 	for _, c := range covers {
 		if filepath.Dir(c) != s.coverDir {

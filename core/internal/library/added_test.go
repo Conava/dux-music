@@ -17,7 +17,7 @@ func TestSongDatesStartFromTheFiles(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "library.db")
 	// the schema before tracks.added
-	old, err := OpenDB(ctx, path, migrations[:len(migrations)-1])
+	old, err := OpenDB(ctx, path, migrations[:16])
 	require.NoError(t, err)
 	_, err = old.ExecContext(ctx, `INSERT INTO libraries (id, kind, name) VALUES ('a', 'local', 'a');
 		INSERT INTO tracks (library_id, id, path, title, artist, artist_id, album, album_id, album_artist, size, mtime, scan_gen)

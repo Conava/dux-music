@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Conava/dux-music/core/internal/source"
@@ -30,6 +31,12 @@ type IndexedTrack struct {
 	Compilation       bool
 	// The album facts this file is tagged with; see albumTags.
 	ReleaseType string
+	// PictureNo counts from 1 to the file's embedded picture to show; 0 is none.
+	PictureNo int
+	// PictureFile is the cached copy of that picture and Track.CoverID its id.
+	PictureFile string
+	// AlbumPicture is the id of the picture in the album cover PutTrack gets.
+	AlbumPicture string
 }
 
 // FileStamps returns path → (size, mtime) for a library, to skip unchanged
@@ -163,7 +170,7 @@ type Batch struct {
 	// swept is set once Sweep has dropped the unseen tracks, removed counts them.
 	swept   bool
 	removed int
-	// replaced are covers putGroupAlbum took off an album.
+	// replaced are cover files taken off a track or an album.
 	replaced []string
 	// The albums and artists a local file batch wrote or took a track from,
 	// and the tracks it removed: all a partial scan can have orphaned.
@@ -287,22 +294,34 @@ func (b *Batch) KeepMissing(ctx context.Context, dir string) error {
 const sameAudio = "tracks.duration = excluded.duration AND abs(tracks.size - excluded.size) <= 65536"
 
 func (b *Batch) PutTrack(ctx context.Context, t IndexedTrack, cover string) error {
+	var old retired
 	err := b.each(ctx, func(rows *sql.Rows) error {
-		var album, artist string
-		err := rows.Scan(&album, &artist)
+		var album, artist, file, picture string
+		err := rows.Scan(&album, &artist, &file, &picture)
 		b.albums.add(album)
 		b.artists.add(artist)
+		if file != t.PictureFile {
+			b.replace(file)
+			old = retired{id: picture, track: t.ID, album: album}
+		}
 		return err
-	}, "SELECT album_id, artist_id FROM tracks WHERE library_id = ? AND id = ?", b.libID, t.ID)
+	}, "SELECT album_id, artist_id, cover, cover_id FROM tracks WHERE library_id = ? AND id = ?", b.libID, t.ID)
+	if err == nil {
+		err = b.retire(ctx, old)
+	}
 	if err != nil {
 		return err
+	}
+	pictureID := ""
+	if t.PictureFile != "" {
+		pictureID = t.CoverID
 	}
 	b.albums.add(t.AlbumID)
 	b.artists.add(t.ArtistID)
 	_, err = b.exec(ctx, `INSERT INTO tracks (library_id, id, path, title, artist, artist_id, album, album_id,
 			album_artist, track_no, disc_no, year, genre, duration, size, mtime, scan_gen, rg_track_gain, rg_album_gain,
-			composer, format, bitrate, album_artist_tagged, album_tagged, compilation, disc_title, release_type, original_year, match_key, added, regroup_from)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')
+			composer, format, bitrate, album_artist_tagged, album_tagged, compilation, disc_title, release_type, original_year, match_key, added, cover, cover_id, regroup_from)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')
 		ON CONFLICT (library_id, id) DO UPDATE SET path = excluded.path, title = excluded.title,
 			artist = excluded.artist, artist_id = excluded.artist_id, album = excluded.album,
 			album_id = excluded.album_id, album_artist = excluded.album_artist, track_no = excluded.track_no,
@@ -313,6 +332,7 @@ func (b *Batch) PutTrack(ctx context.Context, t IndexedTrack, cover string) erro
 			album_artist_tagged = excluded.album_artist_tagged, album_tagged = excluded.album_tagged,
 			compilation = excluded.compilation, disc_title = excluded.disc_title, release_type = excluded.release_type,
 			original_year = excluded.original_year, match_key = excluded.match_key,
+			cover = excluded.cover, cover_id = excluded.cover_id,
 			added = coalesce(nullif(tracks.added, 0), excluded.added), regroup_from = coalesce(tracks.regroup_from, tracks.album_id),
 			loudness_gain = CASE WHEN `+sameAudio+` THEN tracks.loudness_gain END,
 			loudness_state = CASE WHEN `+sameAudio+` THEN tracks.loudness_state ELSE '' END,
@@ -320,7 +340,7 @@ func (b *Batch) PutTrack(ctx context.Context, t IndexedTrack, cover string) erro
 			silence_end = CASE WHEN `+sameAudio+` THEN tracks.silence_end END`,
 		b.libID, t.ID, t.Path, t.Title, t.Artist, t.ArtistID, t.Album, t.AlbumID, t.AlbumArtist,
 		t.TrackNo, t.DiscNo, t.Year, t.Genre, t.Duration, t.Size, t.MTime, b.gen, t.RGTrack, t.RGAlbum,
-		t.Composer, t.Format, t.Bitrate, t.AlbumArtistTagged, t.AlbumTagged, t.Compilation, t.DiscTitle, t.ReleaseType, t.OriginalYear, matchKey(t.Track), source.Date(t.MTime/1e9))
+		t.Composer, t.Format, t.Bitrate, t.AlbumArtistTagged, t.AlbumTagged, t.Compilation, t.DiscTitle, t.ReleaseType, t.OriginalYear, matchKey(t.Track), source.Date(t.MTime/1e9), t.PictureFile, pictureID)
 	if err != nil {
 		return fmt.Errorf("index %s: %w", t.Path, err)
 	}
@@ -336,12 +356,14 @@ func (b *Batch) PutTrack(ctx context.Context, t IndexedTrack, cover string) erro
 	if err := b.putArtists(ctx, source.ItemAlbum, t.AlbumID, t.AlbumArtists); err != nil {
 		return err
 	}
-	_, err = b.exec(ctx, `INSERT INTO albums (library_id, id, name, artist, artist_id, year, cover, added)
-		VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT added FROM tracks WHERE library_id = ? AND id = ?))
+	// The same file name may hold another picture than before, so its id follows the name.
+	_, err = b.exec(ctx, `INSERT INTO albums (library_id, id, name, artist, artist_id, year, cover, cover_id, added)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT added FROM tracks WHERE library_id = ? AND id = ?))
 		ON CONFLICT (library_id, id) DO UPDATE SET year = max(albums.year, excluded.year),
+			cover_id = CASE WHEN excluded.cover <> '' AND albums.cover IN ('', excluded.cover) THEN excluded.cover_id ELSE albums.cover_id END,
 			cover = CASE WHEN albums.cover = '' THEN excluded.cover ELSE albums.cover END,
 			added = CASE WHEN albums.added = 0 THEN excluded.added ELSE min(albums.added, excluded.added) END`,
-		b.libID, t.AlbumID, t.Album, t.AlbumArtist, t.ArtistID, t.Year, cover, b.libID, t.ID)
+		b.libID, t.AlbumID, t.Album, t.AlbumArtist, t.ArtistID, t.Year, cover, t.AlbumPicture, b.libID, t.ID)
 	return err
 }
 
@@ -428,6 +450,37 @@ func (b *Batch) Finish(ctx context.Context, scope ...string) (int, error) {
 	return removed, nil
 }
 
+// replace notes a cover file that may no longer be used.
+func (b *Batch) replace(cover string) {
+	if cover != "" {
+		b.replaced = append(b.replaced, cover)
+	}
+}
+
+// deleteCovered runs a delete that returns cover files, and notes them.
+func (b *Batch) deleteCovered(ctx context.Context, q string, args ...any) error {
+	return b.each(ctx, func(rows *sql.Rows) error {
+		var cover string
+		err := rows.Scan(&cover)
+		b.replace(cover)
+		return err
+	}, q+" RETURNING cover", args...)
+}
+
+// retired is a picture id a track no longer has.
+type retired struct{ id, track, album string }
+
+// retire keeps whose picture an id was: history, the queue and playlists may
+// still hold it, and Cover resolves it through this.
+func (b *Batch) retire(ctx context.Context, r retired) error {
+	if !strings.HasPrefix(r.id, source.PictureID) {
+		return nil
+	}
+	_, err := b.exec(ctx, "INSERT OR REPLACE INTO old_pictures (library_id, id, track_id, album_id) VALUES (?, ?, ?, ?)",
+		b.libID, r.id, r.track, r.album)
+	return err
+}
+
 // clean drops whatever in the library is left without a track.
 func (b *Batch) clean(ctx context.Context) error {
 	artists := `DELETE FROM artists WHERE library_id = ?1 AND id NOT IN (SELECT artist_id FROM tracks WHERE library_id = ?1)
@@ -439,8 +492,10 @@ func (b *Batch) clean(ctx context.Context) error {
 	if b.leaveFavorites {
 		albums += " AND id NOT IN (SELECT id FROM marks WHERE library_id = ?1 AND kind = 'album' AND favorite = 1)"
 	}
+	if err := b.deleteCovered(ctx, albums, b.libID); err != nil {
+		return err
+	}
 	for _, q := range []string{
-		albums,
 		"DELETE FROM item_artists WHERE library_id = ?1 AND kind = 'track' AND item_id NOT IN (SELECT id FROM tracks WHERE library_id = ?1)",
 		"DELETE FROM item_artists WHERE library_id = ?1 AND kind = 'album' AND item_id NOT IN (SELECT id FROM albums WHERE library_id = ?1)",
 		artists,
@@ -460,13 +515,14 @@ func (b *Batch) cleanTouched(ctx context.Context) error {
 	}
 	var albums []string
 	err := b.each(ctx, func(rows *sql.Rows) error {
-		var id, artist string
-		err := rows.Scan(&id, &artist)
+		var id, artist, cover string
+		err := rows.Scan(&id, &artist, &cover)
+		b.replace(cover)
 		albums = append(albums, id)
 		b.artists.add(artist)
 		return err
 	}, `DELETE FROM albums WHERE library_id = ?1 AND id IN (SELECT value FROM json_each(?2))
-		AND NOT EXISTS (SELECT 1 FROM tracks t WHERE t.library_id = ?1 AND t.album_id = albums.id) RETURNING id, artist_id`,
+		AND NOT EXISTS (SELECT 1 FROM tracks t WHERE t.library_id = ?1 AND t.album_id = albums.id) RETURNING id, artist_id, cover`,
 		b.libID, jsonIDs(slices.Collect(maps.Keys(b.albums))))
 	if err != nil {
 		return err
@@ -512,16 +568,21 @@ func (b *Batch) Unseen(ctx context.Context) (n int, err error) {
 func (b *Batch) Sweep(ctx context.Context, scope ...string) error {
 	b.swept = true
 	var paths []string
+	var pictures []retired
 	del := func(where string, args ...any) error {
 		return b.each(ctx, func(rows *sql.Rows) error {
-			var p, id, album, artist string
-			err := rows.Scan(&p, &id, &album, &artist)
+			var p, id, album, artist, file, picture string
+			err := rows.Scan(&p, &id, &album, &artist, &file, &picture)
+			b.replace(file)
+			if file != "" {
+				pictures = append(pictures, retired{id: picture, track: id, album: album})
+			}
 			paths = append(paths, p)
 			b.gone = append(b.gone, id)
 			b.albums.add(album)
 			b.artists.add(artist)
 			return err
-		}, "DELETE FROM tracks WHERE "+where+" RETURNING path, id, album_id, artist_id", args...)
+		}, "DELETE FROM tracks WHERE "+where+" RETURNING path, id, album_id, artist_id, cover, cover_id", args...)
 	}
 	spare := b.spared()
 	return b.atomically(ctx, func() error {
@@ -536,6 +597,11 @@ func (b *Batch) Sweep(ctx context.Context, scope ...string) error {
 			}
 		}
 		b.removed += len(paths)
+		for _, r := range pictures {
+			if err := b.retire(ctx, r); err != nil {
+				return err
+			}
+		}
 		for _, dir := range folders(paths) {
 			if _, err := b.exec(ctx, "UPDATE tracks SET regroup_from = coalesce(regroup_from, album_id) WHERE "+inFolder,
 				folderKey(dir), b.libID); err != nil {
