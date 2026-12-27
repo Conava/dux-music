@@ -110,11 +110,17 @@ func TestAFolderIsFollowed(t *testing.T) {
 			}
 
 			st.Step("added, changed and removed files are reported")
-			writeWAV(st.T, c, tags("A3", "Ann", "Ex", "3"))
-			writeWAV(st.T, a, tags("A1 (live)", "Ann", "Ex", "1"))
+			// Moved in whole: a look at a file between its write and its new time
+			// would report it twice.
+			fresh := t.TempDir()
+			newA, newC := filepath.Join(fresh, "a.wav"), filepath.Join(fresh, "c.wav")
+			writeWAV(st.T, newC, tags("A3", "Ann", "Ex", "3"))
+			writeWAV(st.T, newA, tags("A1 (live)", "Ann", "Ex", "1"))
 			// A rewrite within the same mtime tick and size would look unchanged.
 			later := time.Now().Add(time.Minute)
-			require.NoError(st, os.Chtimes(a, later, later))
+			require.NoError(st, os.Chtimes(newA, later, later))
+			require.NoError(st, os.Rename(newC, c))
+			require.NoError(st, os.Rename(newA, a))
 			require.NoError(st, os.Remove(b))
 			got := library.Delta{}
 			require.Eventually(st, func() bool {
