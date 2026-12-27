@@ -411,6 +411,9 @@ func TestLinksAndSetupQuestions(t *testing.T) {
 			return indexedFolder{fakeServer{lib: l}}, nil
 		},
 		"broken": func(source.Library, source.Env) (source.Source, error) { return nil, errors.New("no") },
+		"many": func(l source.Library, _ source.Env) (source.Source, error) {
+			return accountServer{fakeServer{lib: l}}, nil
+		},
 	}, source.Env{Secrets: sinkSecrets{}})
 	t.Cleanup(m.Close)
 	require.NoError(s, m.Load(ctx))
@@ -437,17 +440,21 @@ func TestLinksAndSetupQuestions(t *testing.T) {
 	assert.Error(s, err)
 
 	s.Step("a kind with accounts lists them")
-	m.registry["many"] = func(l source.Library, _ source.Env) (source.Source, error) {
-		return accountServer{fakeServer{lib: l}}, nil
-	}
 	accounts, err := m.Accounts(ctx, "many", map[string]any{}, nil)
 	require.NoError(s, err)
 	assert.Equal(s, []source.AccountChoice{{Name: "Kim"}}, accounts)
 
 	s.Step("another player changes which lists can play")
 	var told []any
-	m.SetPublish(func(topic string, data any) { told = append(told, data) })
+	// Load still publishes the libraries in the background.
+	m.SetPublish(func(_ string, data any) {
+		if ev, ok := data.(map[string]any); ok && ev["type"] == "indexChanged" {
+			told = append(told, data)
+		}
+	})
+	m.mu.Lock()
 	m.sources["plain1"] = unavailableServer{fakeServer{lib: source.Library{ID: "plain1"}}}
+	m.mu.Unlock()
 	m.SetPlayable([]string{"flac"})
 	assert.Equal(s, []any{map[string]any{"type": "indexChanged", "library": "plain1"}}, told)
 	assert.Equal(s, []string{"flac"}, m.playableList())
