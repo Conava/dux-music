@@ -173,6 +173,67 @@ func (s slowToClose) Close() error {
 	return nil
 }
 
+// slowServer answers a ping with what was so when it was asked, once let go.
+type slowServer struct {
+	fakeServer
+	pings chan chan struct{}
+}
+
+func (s slowServer) Ping(context.Context) (source.ServerInfo, error) {
+	down := s.down.Load()
+	answer := make(chan struct{})
+	s.pings <- answer
+	<-answer
+	if down {
+		return source.ServerInfo{}, errors.New("connection refused")
+	}
+	return source.ServerInfo{}, nil
+}
+
+// The server comes back while a check that found it gone still runs: Retry
+// has to ask again, not leave that check's answer standing.
+func TestARetryDuringACheckAsksAgain(t *testing.T) {
+	ctx := context.Background()
+	store, err := Open(ctx, dbPath(t))
+	require.NoError(t, err)
+	t.Cleanup(func() { store.Close() })
+	require.NoError(t, store.AddLibrary(ctx, source.Library{ID: "srv", Kind: "fake", Name: "Server", Enabled: true}))
+	var down atomic.Bool
+	down.Store(true)
+	pings := make(chan chan struct{}, 2)
+	m := NewManager(store, source.Registry{"fake": func(l source.Library, _ source.Env) (source.Source, error) {
+		return &slowServer{fakeServer{lib: l, down: &down}, pings}, nil
+	}}, source.Env{})
+	t.Cleanup(m.Close)
+	require.NoError(t, m.Load(ctx))
+	m.awaitAll(ctx)
+	retry := func() <-chan Info {
+		out := make(chan Info, 1)
+		go func() {
+			info, err := m.Retry(ctx, "srv")
+			assert.NoError(t, err)
+			out <- info
+		}()
+		return out
+	}
+
+	first := retry()
+	stale := <-pings
+	down.Store(false)
+	second := retry()
+	// Time for the second one to find the first still running.
+	time.Sleep(50 * time.Millisecond)
+	close(stale)
+	<-first
+	select {
+	case answer := <-pings:
+		close(answer)
+	case <-time.After(testenv.Wait):
+		t.Fatal("the server wasn't asked again")
+	}
+	assert.True(t, (<-second).Available)
+}
+
 // What a failure says about a server, and holds on a rate-limited one.
 func TestServerHealthAndHolds(t *testing.T) {
 	for _, tt := range []struct {

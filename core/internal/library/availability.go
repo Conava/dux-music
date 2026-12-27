@@ -332,23 +332,27 @@ func (m *Manager) retry(ctx context.Context, id string) {
 	m.PublishChanges(ctx)
 }
 
-// check rebuilds a library that failed to build and pings its server.
+// check rebuilds a library that failed to build and pings its server. It
+// returns once a check that began after the call has ended, or ctx has.
 func (m *Manager) check(ctx context.Context, lib source.Library) {
 	m.await(ctx, lib.ID)
-	m.mu.Lock()
-	if m.checking[lib.ID] {
-		m.mu.Unlock()
+	upTo, ok := m.takeCheck(ctx, lib.ID)
+	if !ok {
 		return
 	}
-	m.checking[lib.ID] = true
+	defer m.endCheck(ctx, lib.ID, upTo)
+	// The wait may have outlasted an edit.
+	lib, err := m.library(ctx, lib.ID)
+	if err != nil {
+		if ctx.Err() == nil {
+			log.Warnf("library %s: can't check: %v", lib.ID, err)
+		}
+		return
+	}
+	m.mu.RLock()
 	_, failed := m.errs[lib.ID]
 	src, built := m.sources[lib.ID]
-	m.mu.Unlock()
-	defer func() {
-		m.mu.Lock()
-		delete(m.checking, lib.ID)
-		m.mu.Unlock()
-	}()
+	m.mu.RUnlock()
 	if failed || !built {
 		m.build(lib)
 		m.mu.RLock()
@@ -397,4 +401,42 @@ func (m *Manager) check(ctx context.Context, lib source.Library) {
 	}
 	m.servers[lib.ID] = srv
 	m.work.Go(func() { m.catalogCheck(lib.ID, src, back) })
+}
+
+// takeCheck waits for the turn to check a library. Checks run one at a time,
+// so an older answer never replaces a newer one. False means there is nothing
+// left to do: a check that began after this call has ended, or ctx did. upTo
+// is for endCheck: the calls this check answers.
+func (m *Manager) takeCheck(ctx context.Context, id string) (upTo uint64, ok bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.asked[id]++
+	mine := m.asked[id]
+	for running := m.checking[id]; running != nil; running = m.checking[id] {
+		m.mu.Unlock()
+		select {
+		case <-running:
+		case <-ctx.Done():
+		}
+		m.mu.Lock()
+		if ctx.Err() != nil {
+			return 0, false
+		}
+	}
+	if m.answered[id] >= mine {
+		return 0, false
+	}
+	m.checking[id] = make(chan struct{})
+	return m.asked[id], true
+}
+
+// endCheck gives the turn back. A check cut off by its ctx answers nobody.
+func (m *Manager) endCheck(ctx context.Context, id string, upTo uint64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if ctx.Err() == nil {
+		m.answered[id] = upTo
+	}
+	close(m.checking[id])
+	delete(m.checking, id)
 }

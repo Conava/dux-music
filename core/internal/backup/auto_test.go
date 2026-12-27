@@ -240,3 +240,24 @@ func TestLinks(t *testing.T) {
 		assert.False(t, isMount(link), "a plain folder, wherever the link to it is")
 	})
 }
+
+// Opening a history with auto_vacuum off rewrites it in the background, so the
+// copy of one must have it on, or its bytes would differ from run to run. The
+// history itself is only read.
+func TestTheCopyOfAHistoryIsNotRewrittenWhenOpened(t *testing.T) {
+	for _, mode := range []string{"NONE", "INCREMENTAL"} {
+		t.Run(mode, func(t *testing.T) {
+			d := newDirs(t)
+			addPlays(t, d, "a")
+			exec(t, d.historyDB(), "PRAGMA journal_mode = DELETE")
+			exec(t, d.historyDB(), "PRAGMA auto_vacuum = "+mode+"; VACUUM")
+			before := read(t, d.historyDB())
+			copied := filepath.Join(t.TempDir(), "history.db")
+			require.NoError(t, snapshotHistory(ctx, d.historyDB(), t.TempDir(), copied))
+			autoVacuum, err := queryCount(ctx, copied, "PRAGMA auto_vacuum")
+			require.NoError(t, err)
+			assert.Equal(t, 2, autoVacuum, "incremental, which OpenDB leaves alone")
+			assert.True(t, before == read(t, d.historyDB()), "the history was written to")
+		})
+	}
+}

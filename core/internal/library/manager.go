@@ -136,9 +136,13 @@ type Manager struct {
 	// pacers space out the downloads of each library.
 	pacers map[string]*holdoff.Pacer
 	// held are the libraries whose service gives no streams for now.
-	held     map[string]*streamHold
-	tried    map[string]time.Time
-	checking map[string]bool
+	held  map[string]*streamHold
+	tried map[string]time.Time
+	// checking holds each running check of a library, closed when it ends.
+	// asked counts the calls for one, answered how many of them a check has
+	// answered.
+	checking        map[string]chan struct{}
+	asked, answered map[string]uint64
 	// reported is each library's status as last published; noticed marks
 	// libraries whose skipped tracks were already announced.
 	reported  map[string]string
@@ -222,7 +226,9 @@ func NewManager(store *Store, registry source.Registry, env source.Env, builtin 
 		copyHolds:         make(map[string]*copyHold),
 		pacers:            make(map[string]*holdoff.Pacer),
 		tried:             make(map[string]time.Time),
-		checking:          make(map[string]bool),
+		checking:          make(map[string]chan struct{}),
+		asked:             make(map[string]uint64),
+		answered:          make(map[string]uint64),
 		reported:          make(map[string]string),
 		noticed:           make(map[string]bool),
 		servers:           make(map[string]source.ServerInfo),
@@ -498,7 +504,7 @@ func (m *Manager) Get(id string) (source.Source, error) {
 	m.mu.RLock()
 	src, ok := m.sources[id]
 	_, failed := m.errs[id]
-	due := (failed || m.down[id] || m.unseenRefusalLocked(id, src)) && !m.checking[id] && time.Since(m.tried[id]) >= retryEvery
+	due := (failed || m.down[id] || m.unseenRefusalLocked(id, src)) && m.checking[id] == nil && time.Since(m.tried[id]) >= retryEvery
 	m.mu.RUnlock()
 	switch {
 	case due && failed:

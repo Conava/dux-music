@@ -1904,3 +1904,50 @@ func TestAWalkBringsTheIndexUpToTheServer(t *testing.T) {
 		})
 	}
 }
+
+// A recheck, as after a change of network, can build a library that Add is
+// still building. Add then replaces that source under the recheck's ping, so
+// Add's own check has to run for the first sync to start.
+func TestAnAddedLibrarySyncsThroughARecheck(t *testing.T) {
+	ctx := context.Background()
+	store, err := Open(ctx, dbPath(t))
+	require.NoError(t, err)
+	t.Cleanup(func() { store.Close() })
+	server := newCatalogServer(1)
+	server.ping = make(chan struct{})
+	// built counts the builds of the library once it is in the store.
+	var built atomic.Int32
+	adding, add := make(chan struct{}), make(chan struct{})
+	m := NewManager(store, source.Registry{"fake": func(l source.Library, _ source.Env) (source.Source, error) {
+		// Add's own build is the first of those; the one before tries the config.
+		if libs, _ := store.Libraries(ctx); len(libs) == 1 && built.Add(1) == 1 {
+			close(adding)
+			<-add
+		}
+		server.set(func() { server.lib = l })
+		return &struct{ *catalogServer }{server}, nil
+	}}, source.Env{Secrets: noSecrets{}})
+	t.Cleanup(m.Close)
+	synced := make(chan string, 4)
+	m.StartCatalogs(ctx, CatalogHooks{Sync: func(id string) { synced <- id }})
+
+	added := make(chan error, 1)
+	go func() {
+		_, err := m.Add(ctx, "fake", "Server", map[string]any{"url": "http://a"}, nil)
+		added <- err
+	}()
+	<-adding
+	go m.Recheck(ctx)
+	require.Eventually(t, func() bool { return built.Load() == 2 }, testenv.Wait, time.Millisecond)
+	close(add)
+	require.NoError(t, <-added)
+	// Time for Add's check to find the recheck still running.
+	time.Sleep(50 * time.Millisecond)
+	close(server.ping)
+
+	select {
+	case <-synced:
+	case <-time.After(testenv.Wait):
+		t.Fatal("the first sync was never started")
+	}
+}

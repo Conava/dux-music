@@ -508,10 +508,20 @@ func current(b *Bridge) *proc {
 	return b.proc
 }
 
-// following waits until the player has been told where the receiver is.
-func following(t testing.TB, pl *fakePlayer) {
+// castTo casts to device and waits until the player follows the fake helper's
+// answer, which would otherwise land on top of what the test says next.
+func castTo(t testing.TB, b *Bridge, pl *fakePlayer, device string) {
 	t.Helper()
-	require.Eventually(t, func() bool { u, _ := pl.seen(); return len(u) > 0 }, testenv.Wait, 10*time.Millisecond)
+	before, _ := pl.seen()
+	require.NoError(t, b.Play(context.Background(), device))
+	require.Eventually(t, func() bool { u, _ := pl.seen(); return len(u) > len(before) }, testenv.Wait, 10*time.Millisecond)
+}
+
+// answered waits until the fake helper's session for a new bridge's first queue
+// is in, so it can't replace what the test says next.
+func answered(t testing.TB, b *Bridge) {
+	t.Helper()
+	require.Eventually(t, func() bool { b.mu.Lock(); defer b.mu.Unlock(); return b.sess != nil }, testenv.Wait, 10*time.Millisecond)
 }
 
 func TestACastFromStartToTakeover(t *testing.T) {
@@ -569,8 +579,7 @@ func TestACastFromStartToTakeover(t *testing.T) {
 	assert.False(s, b.Status().Casting)
 
 	s.Step("stopping a cast stops the receiver and leaves no idle helper")
-	require.NoError(s, b.Play(context.Background(), "tv1"))
-	following(s, pl)
+	castTo(s, b, pl, "tv1")
 	n = len(commands())
 	require.NoError(s, b.StopCast(context.Background(), true))
 	_, detach = pl.seen()
@@ -580,8 +589,7 @@ func TestACastFromStartToTakeover(t *testing.T) {
 	assert.Nil(s, current(b))
 
 	s.Step("a receiver that refuses before the cast got going ends it too")
-	require.NoError(s, b.Play(context.Background(), "tv1"))
-	following(s, pl)
+	castTo(s, b, pl, "tv1")
 	b.mu.Lock()
 	b.started = false
 	b.mu.Unlock()
@@ -651,8 +659,7 @@ func TestTheHelperLivesWhileItIsNeeded(t *testing.T) {
 	require.Eventually(s, func() bool { n := current(b); return n != nil && n != p }, testenv.Wait, 5*time.Millisecond)
 
 	s.Step("a player stop after the cast ended doesn't stop the one kept for the list")
-	require.NoError(s, b.Play(context.Background(), "tv1"))
-	following(s, pl)
+	castTo(s, b, pl, "tv1")
 	b.onEvent(current(b), event{Event: "state", Session: nil})
 	require.False(s, b.Status().Casting)
 	b.Stop()

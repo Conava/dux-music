@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/player"
-	"github.com/Conava/dux-music/core/internal/source"
 )
 
 func (j *journey) addServer(s *server, songs int) string {
@@ -109,12 +108,18 @@ func TestJourneyBlockedSongsAndArtistsStayOut(t *testing.T) {
 	assert.Contains(t, list, "artist\t"+other)
 
 	j.cmd("shuffle", "library", "Home")
-	queue := request[player.QueueSnapshot](j, "queue.list", nil)
-	var left []source.Track
+	// One song is allowed. Keep playing queues it a second time, which shows that
+	// the continuation leaves the blocked ones out too.
+	var queue player.QueueSnapshot
+	j.until("the queue continues", func() bool {
+		queue = request[player.QueueSnapshot](j, "queue.list", nil)
+		return len(queue.Items) > 1
+	})
+	require.Len(t, queue.Items, 2)
 	for _, it := range queue.Items {
-		left = append(left, it.Track)
+		assert.Equal(t, blocked.Artist, it.Track.Artist, "not by the blocked artist")
+		assert.NotEqual(t, blocked.ID, it.Track.ID, "not the blocked song")
 	}
-	assert.Len(t, left, 1, "one song of the artist that isn't blocked")
 
 	assert.Contains(t, j.cmd("unblock", "song", lib, blocked.ID), "Unblocked")
 	assert.Contains(t, j.cmd("unblock", "artist", other), "Unblocked "+other)

@@ -523,6 +523,9 @@ func snapshotHistory(ctx context.Context, src, work, dst string) error {
 	if err := snapshot(ctx, src, tmp); err != nil {
 		return err
 	}
+	if err := autoVacuumOn(ctx, tmp); err != nil {
+		return err
+	}
 	// The copy may be of an older version's database.
 	if err := openers["history/history.db"](ctx, tmp); err != nil {
 		return err
@@ -538,6 +541,28 @@ func snapshotHistory(ctx context.Context, src, work, dst string) error {
 		}
 	}
 	return snapshot(ctx, tmp, dst)
+}
+
+// autoVacuumOn turns auto_vacuum on in a copy that has it off. Opening it would
+// otherwise rewrite it in the background, and whether that finished would change
+// its bytes. Never for a database in use: setting the mode writes to it.
+func autoVacuumOn(ctx context.Context, path string) error {
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	// The mode and the VACUUM that applies it have to share a connection.
+	db.SetMaxOpenConns(1)
+	var mode int
+	if err := db.QueryRowContext(ctx, "PRAGMA auto_vacuum").Scan(&mode); err != nil || mode != 0 {
+		return err
+	}
+	if _, err := db.ExecContext(ctx, "PRAGMA auto_vacuum = INCREMENTAL"); err != nil {
+		return err
+	}
+	_, err = db.ExecContext(ctx, "VACUUM")
+	return err
 }
 
 // LibraryDamage is why library.db can't be read, nil when it can or the

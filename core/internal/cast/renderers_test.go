@@ -45,7 +45,7 @@ func TestCastToEachKindOfDevice(t *testing.T) {
 			}
 			pl.items = []player.Item{{UID: 1, Track: source.Track{Library: "srv", ID: "x", Title: "X"}}}
 			require.NoError(t, b.Play(context.Background(), tc.device))
-			require.Eventually(t, func() bool { return lastCmd(commands) == "queue" }, testenv.Wait, 10*time.Millisecond)
+			answered(t, b)
 			c := commands()
 			assert.Equal(t, tc.device, c[len(c)-1]["device"])
 			assert.Contains(t, c[len(c)-1]["items"].([]any)[0].(map[string]any)["url"], "t=token", "the helper gets the stream")
@@ -75,9 +75,9 @@ func TestCastToEachKindOfDevice(t *testing.T) {
 func TestTheErrorNamesADeviceThatDidntConnect(t *testing.T) {
 	for phase, want := range map[string]string{"starting": "dlna:2", "authorizing": "dlna:2", "casting": ""} {
 		t.Run(phase, func(t *testing.T) {
-			b, _, commands := newBridge(t, "9")
+			b, _, _ := newBridge(t, "9")
 			require.NoError(t, b.Play(context.Background(), "dlna:2"))
-			require.Eventually(t, func() bool { return lastCmd(commands) == "queue" }, testenv.Wait, 10*time.Millisecond)
+			answered(t, b)
 			b.mu.Lock()
 			p := b.proc
 			b.mu.Unlock()

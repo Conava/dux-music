@@ -123,8 +123,7 @@ func TestWhatARunningCastIsTold(t *testing.T) {
 		{UID: 8, Track: source.Track{Library: "loc", ID: "b", CoverID: "broken"}},
 		{UID: 9, Track: source.Track{Library: "gone", ID: "c", CoverID: "c3"}},
 	}
-	require.NoError(s, b.Play(context.Background(), "tv1"))
-	following(s, pl)
+	castTo(s, b, pl, "tv1")
 
 	s.Step("covers")
 	require.Eventually(s, func() bool { return len(cmdsOf(commands, "queue")) == 1 }, testenv.Wait, 10*time.Millisecond)
