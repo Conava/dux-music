@@ -178,11 +178,11 @@ expect_near() { # expect_near NAME ACTUAL WANTED: within one device pixel
         fail "$1: wanted $3, got $2"
     fi
 }
-home_shelves() { # home_shelves LAYOUT SIZE TYPE...
+home_shelves() { # home_shelves LAYOUT SIZE TYPE...; "library" is the shelf of every album, one-track ones included
     local rows="" t layout=$1 size=$2
     shift 2
     for t in "$@"; do
-        rows="$rows${rows:+,}{\"id\":\"$t\",\"type\":\"$t\",\"hidden\":false,\"placement\":\"auto\",\"options\":{\"layout\":\"$layout\",\"size\":\"$size\"}}"
+        rows="$rows${rows:+,}{\"id\":\"$t\",\"type\":\"$t\",\"hidden\":false,\"placement\":\"auto\",\"options\":{\"layout\":\"$layout\",\"size\":\"$size\"$([ "$t" = library ] && echo ",\"source\":\"$library\"")}}"
     done
     ui surface home "{\"zones\":{\"shelves\":[$rows]}}"
     go home
@@ -192,14 +192,14 @@ home_shelves() { # home_shelves LAYOUT SIZE TYPE...
 for mode in dark light; do
     look "$mode"
     for size in s m l; do
-        home_shelves carousel "$size" recentlyAdded favoriteTracks playlists
+        home_shelves carousel "$size" library favoriteTracks playlists
         name="home-$mode-$size"
         shot "$name"
         check_covers "$name" track single album playlist
         closeups "$name"
         hover_check "$name"
     done
-    home_shelves list s recentlyAdded playlists
+    home_shelves list s library playlists
     shot "rows-$mode-s"
     check_covers "rows-$mode-s" single playlist
     closeups "rows-$mode-s"
@@ -225,7 +225,7 @@ for density in compact spacious; do
     ui pref density "\"$density\""
     for mode in dark light; do
         look "$mode"
-        home_shelves carousel s recentlyAdded favoriteTracks playlists
+        home_shelves carousel s library favoriteTracks playlists
         name="density-$density-$mode"
         shot "$name"
         check_covers "$name" track single album playlist
@@ -236,7 +236,7 @@ done
 ui pref density '"default"'
 
 # the kind is part of the accessible name
-home_shelves carousel m recentlyAdded favoriteTracks playlists
+home_shelves carousel m library favoriteTracks playlists
 labels=$(ask props MediaTile label)
 for want in "Lone Single, Single, Ed Frost" "Bright Day, Album, Ada Vale"; do
     case "$labels" in *"$want"*) fact "ok   accessible name: $want" ;; *) fail "accessible name lacks '$want': $labels" ;; esac

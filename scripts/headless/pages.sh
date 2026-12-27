@@ -711,12 +711,16 @@ settle 2
 expect "the Sources tab shows" "$(ask props SourcesPage tab)" '["sources"]'
 shot sources-top
 clickunder sourcesPage "$(rpc libraries.list '{}' | jsonq '[l["name"] for l in d if l["kind"] == "local"][0]')"
-settle 2
+listed() { [ -n "$(ask namedAll "$1")" ]; }
+wait_until "the source's folders" 20 listed "0 Shelf, 1 folder"
+settle 1
 shot folders-top
 clicknamed "0 Shelf, 1 folder"
-settle 1.5
+wait_until "the shelf's folders" 20 listed "Kind Artist, 4 folders"
+settle 1
 clicknamed "Kind Artist, 4 folders"
-settle 1.5
+wait_until "the artist's folders" 20 listed "Long Player, 4 tracks"
+settle 1
 expect "one folder per release" "$(ask namedAll "Long Player, 4 tracks" | count)" 1
 shot folders-artist
 clicknamed "Long Player, 4 tracks"
