@@ -15,6 +15,7 @@ Item {
     readonly property var answer: StatsService.statsAnswers[days] ?? null
     property var stats: null
     readonly property bool empty: stats !== null && stats.plays === 0
+    readonly property bool notRecording: SettingsService.settings.recordHistory === false
     readonly property bool shown: visible && Window.visibility !== Window.Minimized && Window.visibility !== Window.Hidden
     readonly property string title: UiConfig.pageLabel("stats")
     readonly property CountWidth columnWidth: CountWidth {
@@ -215,9 +216,15 @@ Item {
             LayoutMirroring.enabled: I18n.isRtl
             LayoutMirroring.childrenInherit: true
 
+            RecordingOff {
+                width: parent.width
+                visible: root.notRecording
+                iconName: root.empty ? "insights" : ""
+            }
+
             EmptyState {
                 width: parent.width
-                visible: root.empty
+                visible: root.empty && !root.notRecording
                 iconName: "insights"
                 text: I18n.tr("No plays in the last %1 days.", "statistics empty state").arg(root.stats?.days ?? root.days)
             }

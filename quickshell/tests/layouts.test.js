@@ -657,7 +657,10 @@ console.log("layouts: ok");
 {
     const stored = sections => L.pageOptions(L.effective({ "lists": { "overrides": { "collection": { "sections": sections } } } }), "collection", "").sections;
     const fresh = L.pageOptions(L.effective({}), "collection", "").sections;
-    const shown = (sections, pages, sources) => L.libraryTabs(sections, pages, sources).filter(s => !s.hidden).map(s => s.type);
+    const shown = (sections, pages, sources, folders) => L.libraryTabs(sections, pages, sources, folders).filter(s => !s.hidden).map(s => s.type);
+    // one local source: its folders are reached from here, so the tab shows; one the user hid stays hidden
+    assert.deepStrictEqual(shown(fresh, ["home"], 1, true), ["tracks", "albums", "artists", "playlists", "sources"]);
+    assert.deepStrictEqual(shown(L.withTab(fresh, "sources", true), ["home"], 1, true), ["tracks", "albums", "artists", "playlists"]);
     assert.deepStrictEqual(shown(fresh, ["home", "favorites", "playlists", "collection"], 1), ["tracks", "albums", "artists"]);
     assert.deepStrictEqual(shown(fresh, ["home", "collection", "favorites"], 2), ["tracks", "albums", "artists", "playlists", "sources"]);
     assert.deepStrictEqual(shown(fresh, ["tracks", "albums"], 1), ["artists", "playlists"]);

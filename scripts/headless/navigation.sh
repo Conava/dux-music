@@ -329,4 +329,26 @@ alt Right
 alt Right
 expect "forward lights Albums for the album opened from Albums" "$(lit)" "page:albums"
 
+# a message of its own waits while an Undo is offered: it neither takes the button nor deletes what the Undo holds back
+kept() { rpc localPlaylists.list '{}' | python3 -I -c 'import json, sys; print(sum(p["name"] == sys.argv[1] for p in json.load(sys.stdin)["result"]))' "$1"; }
+toasted() { [ "$(ask mainShown "Downloaded 3 tracks" | tr -d '\n')" -gt 0 ]; }
+undone=$(playlist "Keep me")
+sleep 1
+ui deletePlaylist "$undone"
+ui toast "Downloaded 3 tracks"
+settle 0.5 150
+expect "an unrelated message leaves the Undo" "$([ -n "$(ask namedAll Undo)" ] && echo offered || echo gone)" offered
+expect "and the deletion stays held" "$(kept "Keep me")" 1
+clicknamed Undo
+wait_until "the waiting message after Undo" 3 toasted
+expect "Undo keeps the playlist" "$(kept "Keep me")" 1
+sleep 5
+late=$(playlist "Delete me")
+sleep 1
+ui deletePlaylist "$late"
+ui toast "Downloaded 3 tracks"
+wait_until "the waiting message once the Undo toast ends" 9 toasted
+sleep 0.5
+expect "the deletion is committed when its toast ends" "$(kept "Delete me")" 0
+
 [ "$failed" = 0 ]

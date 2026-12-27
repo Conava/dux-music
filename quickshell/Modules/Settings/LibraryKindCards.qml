@@ -33,6 +33,7 @@ Row {
                 "kind": serverKinds[0],
                 "icon": "dns",
                 "label": I18n.tr("Server", "add library dialog, kind card for a music server"),
+                "note": I18n.tr("Navidrome, Subsonic, Jellyfin", "add library dialog, the servers the Server card stands for"),
                 "taken": false
             });
         for (const k of OnlineCatalogService.sessionKinds) {
@@ -81,7 +82,7 @@ Row {
         enabled: !modelData.taken
         surfaceColor: SettingsMetrics.rowColor
         Accessible.name: text
-        Accessible.description: modelData.taken ? takenLabel.text : ""
+        Accessible.description: modelData.taken ? takenLabel.text : modelData.note ?? ""
 
         Column {
             id: cardContent
@@ -116,6 +117,16 @@ Row {
                 font.pixelSize: Theme.fontSizeLarge
                 font.weight: Theme.fontWeightMedium
                 color: Theme.surfaceText
+                wrapMode: Text.WordWrap
+                horizontalAlignment: Text.AlignLeft
+            }
+
+            StyledText {
+                width: parent.width
+                visible: text !== "" && !card.modelData.taken
+                text: card.modelData.note ?? ""
+                font.pixelSize: Theme.fontSizeMedium
+                color: Theme.surfaceVariantText
                 wrapMode: Text.WordWrap
                 horizontalAlignment: Text.AlignLeft
             }

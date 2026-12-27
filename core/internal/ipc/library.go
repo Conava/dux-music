@@ -291,9 +291,11 @@ func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 				return
 			}
 		}
+		signsIn := false
 		if ticket != "" {
 			existing, err := deps.Libraries.Library(ctx, lib)
 			if err == nil {
+				signsIn, _ = existing.Config[source.ConfigAnonymous].(bool)
 				_, err = applySession(deps, ticket, existing.Kind, config, secrets, false)
 			}
 			if err != nil {
@@ -308,6 +310,9 @@ func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 		updated, err := deps.Libraries.Update(ctx, lib, Str(p, "name"), config, secrets)
 		if err == nil && ticket != "" {
 			sessions.drop(ticket)
+		}
+		if err == nil && signsIn {
+			updated = syncAfterSignIn(ctx, deps, updated)
 		}
 		answer(w, req.ID)(updated, err)
 	case "libraries.setEnabled":
@@ -384,10 +389,30 @@ func setOptions(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 		w.RespondError(req.ID, "syncFavorites, hideAI, syncQueue or preferSongs is required")
 		return
 	}
-	send, err := deps.Libraries.SetOptions(ctx, lib, o)
+	if err := applyOptions(ctx, deps, lib, o); err != nil {
+		respondErr(w, req.ID, err)
+		return
+	}
+	infos, err := deps.Libraries.List(ctx)
 	if err != nil {
 		respondErr(w, req.ID, err)
 		return
+	}
+	for _, info := range infos {
+		if info.ID == lib {
+			w.Respond(req.ID, info)
+			return
+		}
+	}
+	w.RespondError(req.ID, "source "+lib+" not found")
+}
+
+// applyOptions stores a library's options. Sync favorites switched on sends
+// the hearts set while it was off and reads the service's likes.
+func applyOptions(ctx context.Context, deps Deps, lib string, o library.Options) error {
+	send, err := deps.Libraries.SetOptions(ctx, lib, o)
+	if err != nil {
+		return err
 	}
 	fav := true
 	for _, m := range send {
@@ -410,18 +435,22 @@ func setOptions(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 			}
 		}()
 	}
-	infos, err := deps.Libraries.List(ctx)
-	if err != nil {
-		respondErr(w, req.ID, err)
-		return
+	return nil
+}
+
+// syncAfterSignIn switches Sync favorites on for a library that was used
+// without an account, where the add had switched it off: there was no service
+// to take the hearts. A source that keeps no favorites stays as it is.
+func syncAfterSignIn(ctx context.Context, deps Deps, lib source.Library) source.Library {
+	on := true
+	if err := applyOptions(ctx, deps, lib.ID, library.Options{SyncFavorites: &on}); err != nil {
+		log.Warnf("sync the favorites of %s: %v", lib.Name, err)
+		return lib
 	}
-	for _, info := range infos {
-		if info.ID == lib {
-			w.Respond(req.ID, info)
-			return
-		}
+	if fresh, err := deps.Libraries.Library(ctx, lib.ID); err == nil {
+		return fresh
 	}
-	w.RespondError(req.ID, "source "+lib+" not found")
+	return lib
 }
 
 // applySession lays a sign-in ticket over the config and secrets of an add

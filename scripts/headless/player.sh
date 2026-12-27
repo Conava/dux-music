@@ -143,11 +143,29 @@ close_menu() {
     wtype -k Escape
     wait_until "the pill's menu to leave" 5 ask_is 0 menusShown
 }
-fixed="repeat goToArtist goToAlbum addToPlaylist sleep speed device details"
+fixed="repeat volume goToArtist goToAlbum addToPlaylist sleep speed device details"
 open_menu
 expect "floating: the ⋮ menu is the fixed list" "$ids" "$fixed"
 grim "$W/out/floating-menu.png"
 close_menu
+# Volume is in the ⋮: it names the level and opens the other players' volume panel, all by keyboard
+level() { rpc player.status '{}' | python3 -I -c 'import json, sys; print(round(json.load(sys.stdin)["result"]["volume"]))'; }
+loud=$(level)
+open_menu
+expect "floating: the volume entry names the level" "$(ask menuEntries | python3 -I -c 'import json, sys; print(next((e["text"] for e in json.load(sys.stdin) if e["id"] == "volume"), ""))')" "Volume: $loud%"
+wtype -k Down
+wtype -k Down
+wtype -k Return
+panel_shown() { [ -n "$(ask rect volumePanel)" ]; }
+wait_until "the volume panel" 5 panel_shown
+settle 1
+grim "$W/out/floating-volume.png"
+wtype -k Left
+quieter() { [ "$(level)" -lt "$loud" ]; }
+wait_until "the arrow to turn it down" 5 quieter
+wtype -k Escape
+panel_gone() { ! panel_shown; }
+wait_until "Escape to close the panel" 5 panel_gone
 # the panel toggle in the window header opens the view the panel showed last, and closes it
 expect "floating: the header has the panel toggle" "$([ -n "$(ask rect headerPanel)" ] && echo 1)" 1
 clickrect headerPanel

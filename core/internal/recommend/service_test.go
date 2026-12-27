@@ -1218,9 +1218,9 @@ func TestAShelfThatCantBeFilledIsTriedOnceADay(t *testing.T) {
 	l.home()
 	plan := planOf(ShelfDiscover)
 	items := l.home()[ShelfDiscover].Items
-	require.Len(t, items, 8)
+	require.Len(t, items, 16, "two songs of each artist, still short of discoverSize")
 	assert.False(t, l.svc.fillable(plan, items, l.svc.now()))
-	assert.True(t, l.svc.fillable(plan, items[:7], l.svc.now()), "one was taken away")
+	assert.True(t, l.svc.fillable(plan, items[:15], l.svc.now()), "one was taken away")
 	l.pass(day)
 	assert.True(t, l.svc.fillable(plan, items, l.svc.now()))
 }

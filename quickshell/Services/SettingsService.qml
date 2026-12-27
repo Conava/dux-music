@@ -71,6 +71,8 @@ Singleton {
     property string reportPlaysReason: ""
     // the notice about online services was seen; true until the daemon says otherwise
     property bool servicesSeen: true
+    // false while the daemon refuses online search: switched off, or the question about online services is open
+    property bool searchAllowed: true
 
     function has(name) {
         return settings[name] !== undefined;
@@ -555,6 +557,8 @@ Singleton {
         trayKnown = s.showTrayIcon !== undefined;
         if (status.systemVolume !== undefined)
             systemVolume = status.systemVolume === true;
+        if (status.onlineSearch !== undefined)
+            searchAllowed = status.onlineSearch === true;
         if (status.ffmpeg !== undefined)
             ffmpeg = status.ffmpeg === true;
         if (status.sleepInhibit !== undefined)

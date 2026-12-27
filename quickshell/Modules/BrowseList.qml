@@ -394,7 +394,7 @@ Item {
     }
 
     function sortBy(key) {
-        const next = key === options.sort ? {
+        const next = key === (options.sort ?? (type === "artists" ? "name" : "title")) ? {
             "sort": key,
             "descending": !options.descending
         } : {
@@ -538,7 +538,20 @@ Item {
 
     // what stands above the list and scrolls away with it
     // Shuffle all and the sort button, which the page's header takes over while it has room
-    readonly property TrackList sortList: shown as TrackList
+    readonly property var sortList: itemSorted ? itemSort : shown as TrackList
+    // albums and artists have no column headers, so the Sort by button is what orders them
+    readonly property bool itemSorted: type === "albums" || type === "artists"
+    readonly property QtObject itemSort: QtObject {
+        readonly property var sortEntries: UiConfig.sortChoices(root.type).map(key => ({
+                    "key": key,
+                    "label": UiConfig.sortLabel(key)
+                }))
+        readonly property string sortKey: root.savedView && root.options.sort === "random" ? "" : root.options.sort ?? (root.type === "artists" ? "name" : "title")
+        readonly property bool descending: root.options.descending === true
+        readonly property bool sortMenu: root.items.length > 0
+        signal sortRequested(string key)
+        onSortRequested: key => root.sortBy(key)
+    }
     readonly property bool shuffleShown: type === "tracks" && items.length > 0 && options.shuffleButton !== false
     property bool actionsInPageHeader: false
 

@@ -12,6 +12,14 @@ WindowDialog {
 
     readonly property bool wanted: Router.setupDecided && !Router.setupOpen && CatalogService.libraries.length > 0 && !SettingsService.servicesSeen
 
+    Connections {
+        target: Router
+
+        function onServicesAsked() {
+            root.opened = true;
+        }
+    }
+
     title: I18n.tr("Online Services & Data Collection", "setup step title: online services and the listening history")
     onWantedChanged: if (wanted)
         opened = true

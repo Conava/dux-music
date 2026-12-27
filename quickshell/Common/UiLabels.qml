@@ -268,7 +268,7 @@ Singleton {
         case "suggested":
             return I18n.tr("Recommendations", "home shelf kind: the app's own suggestions");
         case "keepListening":
-            return I18n.tr("Keep listening", "home shelf: albums and playlists that were started and not finished");
+            return I18n.tr("Jump back in", "home shelf: albums and playlists that were started and not finished");
         case "because":
             return I18n.tr("More like a recent favorite", "home shelf, before it names what it is similar to");
         case "forgotten":

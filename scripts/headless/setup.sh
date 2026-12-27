@@ -605,7 +605,7 @@ shelf_before=$(ask homeShelves | cut -d' ' -f1-3)
 fact "Home's shelves start in the setup's order" "$shelf_before" "search continue suggested:keepListening"
 drag_row shelf-continue shelf-keepListening
 wait_until "the shelf drop" 10 is "search suggested:keepListening continue" shelf_head
-fact "dragging Continue listening below Keep listening reorders Home" "$(shelf_head)" "search suggested:keepListening continue"
+fact "dragging Continue listening below Jump back in reorders Home" "$(shelf_head)" "search suggested:keepListening continue"
 shot pages-dragged
 dragged_nav=$(ask navEntries)
 dragged_home=$(ask homeShelves)

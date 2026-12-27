@@ -2,13 +2,13 @@
 # YouTube Music without an account against the fake server (fakeytmusic.py in its anonymous mode, which answers 401
 # to any request carrying a session): the Log in step offers Without account, which adds the library at once and
 # stores no session; its Add pages step offers its navigation entry and Search only, and
-# the entry switched off there leaves the navigation; search (group and full page), the artist, album
+# the entry switched off there leaves the navigation; search (group and full page, and what an empty result says with online search off), the artist, album
 # and playlist pages, radio, Explore and playback work; the heart stays in the app and reaches no service, a save rule on
 # favorites writes its file, an offline rule keeps a public playlist, and an album, a playlist and an artist are saved
 # as files; Home shows no service shelf but the setup card, whose Log in opens the library's sign-in; Subscribe is dimmed and says why; then a login from that card turns the
-# same library into the account's: it syncs, keeps its id and its earlier heart (Sync favorites stays off, and turning it
-# on sends the heart), and Subscribe reaches the service. The Artists page has no Subscriptions section before the login, and
-# shows the account's subscriptions after it, with Sync favorites still off.
+# same library into the account's: it syncs, keeps its id and, with Sync favorites on, sends its
+# earlier heart, and Subscribe reaches the service. The Artists page has no Subscriptions section before the login, and
+# shows the account's subscriptions after it.
 # Needs YTM=1; run it with both backends (DMUSIC_BACKEND=builtin).
 failed=0
 fact() { # fact NAME ACTUAL WANTED
@@ -119,6 +119,23 @@ wait_until "the full search page" 10 ask_is "catalogSearch/$lib/tracks" route
 wait_until "songs on the full search page" 30 propq_is True CatalogSearchPage items 'len(d[0]) >= 3'
 settle 1
 shot anon-search-page
+
+# with YouTube Music search off an empty result says so and leads to the switch
+rpc settings.set '{"onlineSearch":false}' >/dev/null
+ui go search
+ui focusSearch
+wtype -M ctrl -k a -m ctrl
+wtype zzqx
+search_off() { [ "$(ask mainShown "YouTube Music search is off." | tr -d '\n')" -gt 0 ]; }
+wait_until "the empty result to say search is off" 15 search_off
+settle 1
+shot anon-search-off
+clickrect searchOffSettings
+wait_until "the Privacy page" 10 ask_is online settingsPage
+settle 1.5
+ui closeSettings
+rpc settings.set '{"onlineSearch":true}' >/dev/null
+wait_until "the hint to go" 10 ask_is 0 mainShown "YouTube Music search is off."
 
 # 3. an artist page: top songs, its albums and the dimmed Subscribe button
 aurora=UCheadlessAurora0001
@@ -272,8 +289,9 @@ fact "it is no longer without account" "$(libfield '"anonymous" in l["config"]')
 fact "it knows its account" "$(libfield 'l["config"].get("account")')" Headless
 fact "it syncs and can subscribe" "$(libfield 'sorted({"scan", "subscribe", "playlistEdit", "homeShelves"} & set(l["capabilities"]))')" "['homeShelves', 'playlistEdit', 'scan', 'subscribe']"
 fact "the earlier heart stays" "$(favorite)" True
-fact "it is not sent unasked" "$(ytstate '"headless401" in d["liked"]')" False
-fact "Sync favorites is offered, off" "$(libfield 'l.get("syncFavorites")')" False
+wait_until "the earlier heart at the service" 30 state_is '"headless401" in d["liked"]'
+fact "the login sends the earlier heart" "$(ytstate '"headless401" in d["liked"]')" True
+fact "Sync favorites is on" "$(libfield 'l.get("syncFavorites")')" True
 fact "the session is not in the library list" "$(rpc libraries.list '{}' | grep -c SAPISID)" 0
 shot anon-library-signed-in
 ui closeSettings
@@ -282,11 +300,7 @@ wait_until "the service shelf" 120 filled
 fact "no setup card once it is the account's" "$(cards)" 0
 shot anon-home-signed-in
 go artists
-wait_until "the account's subscriptions with Sync favorites off" 60 subs_are "['Aurora Vale']"
-# Sync favorites is off after a login, so the earlier heart stays in the app; turning it on sends it
-rpc libraries.setOptions "{\"library\":\"$lib\",\"syncFavorites\":true}" >/dev/null
-wait_until "the earlier heart at the service" 30 state_is '"headless401" in d["liked"]'
-fact "turning Sync favorites on sends the earlier heart" "$(ytstate '"headless401" in d["liked"]')" True
+wait_until "the account's subscriptions" 60 subs_are "['Aurora Vale']"
 fact "the Subscriptions section stays with the sync on" "$(subs)" "['Aurora Vale']"
 shot anon-artists-signed-in
 ui open artist "$lib:$aurora"

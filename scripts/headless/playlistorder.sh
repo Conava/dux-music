@@ -360,9 +360,11 @@ gone=$(cut -d, -f2 <<<"$now")
 left=$(cut -d, -f1,3- <<<"$now")
 remove_row 2
 wait_until "the removal before a move" 8 ask_is "$left" playlistOrder "$pl"
-drag 1 4 own-move-held
-moved=$(python3 -I -c 'import sys; a = sys.argv[1].split(","); a.insert(3, a.pop(0)); print(",".join(a))' "$left")
-expect "the move after a removal" "$(ask playlistOrder "$pl")" "$moved"
+# moved with a key: a drag with its pauses can outlast the Undo toast on a loaded machine
+moved=$(python3 -I -c 'import sys; a = sys.argv[1].split(","); a.insert(1, a.pop(0)); print(",".join(a))' "$left")
+wclick "$(($(row 1 4) + 50))" "$(row 1 5)"
+wtype -M ctrl -k Down -m ctrl
+wait_until "the move after a removal" 8 ask_is "$moved" playlistOrder "$pl"
 undo
 wait_until "the track back at the end" 8 ask_is "$moved,$gone" playlistOrder "$pl"
 settle 1

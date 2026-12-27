@@ -379,10 +379,12 @@ Singleton {
             SettingsData.layout = restored;
         editing = false;
         // an Undo offered meanwhile would bring a change back; a held-back deletion isn't one and keeps its Undo
+        if (noticeUndo && _undoInEdit && !_pendingCommit)
+            _clearNotice();
         if (undone)
             notify(I18n.tr("Changes undone", "toast after Cancel in a page's edit mode"));
-        else if (noticeUndo && _undoInEdit && !_pendingCommit)
-            _clearNotice();
+        else
+            _showWaiting();
     }
 
     function openEntry(entry) {
@@ -682,6 +684,13 @@ Singleton {
         promptRequested(title, initial, confirmText, callback, label ?? "");
     }
 
+    signal servicesAsked
+
+    // the question about online services again, after it was closed without an answer
+    function askServices() {
+        servicesAsked();
+    }
+
     function openSettings(page) {
         settingsRequested(page);
     }
@@ -793,7 +802,10 @@ Singleton {
     }
 
     function notify(text) {
-        _settle(null);
+        if (_undoOffered) {
+            _waiting = () => notify(text);
+            return;
+        }
         noticeUndo = null;
         noticeActionLabel = "";
         notice = text;
@@ -803,7 +815,10 @@ Singleton {
 
     // A toast with a button that runs `run`, e.g. Open folder.
     function notifyAction(text, label, run) {
-        _settle(null);
+        if (_undoOffered) {
+            _waiting = () => notifyAction(text, label, run);
+            return;
+        }
         notice = text;
         noticeUndo = run;
         _undoInEdit = false;
@@ -835,6 +850,17 @@ Singleton {
         _pendingCommit = null;
         _clearNotice();
         run?.();
+        _showWaiting();
+    }
+
+    // a message that arrives while an Undo is offered waits for that toast to end; only the last one is kept
+    readonly property bool _undoOffered: noticeUndo !== null && noticeActionLabel === ""
+    property var _waiting: null
+
+    function _showWaiting() {
+        const show = _waiting;
+        _waiting = null;
+        show?.();
     }
 
     function _clearNotice() {
@@ -875,6 +901,7 @@ Singleton {
         onTriggered: {
             root._clearNotice();
             root._settle(null);
+            root._showWaiting();
         }
     }
 

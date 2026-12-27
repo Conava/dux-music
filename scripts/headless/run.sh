@@ -406,6 +406,11 @@ cat >>"$W/tree/shell.qml" <<'Q'
             case "next":
                 PlayerService.next();
                 return true;
+            case "play":
+                PlayerService.playTracks(tracks().slice(Number(arg), Number(arg) + 1), 0, {
+                    "type": "tracks"
+                });
+                return true;
             case "prev":
                 PlayerService.previous();
                 return true;
@@ -895,6 +900,10 @@ cat >>"$W/tree/shell.qml" <<'Q'
         }
         function deletePlaylist(id: string): void {
             Router.deletePlaylist(id);
+        }
+        // a message nobody asked for, as a finished download's
+        function toast(text: string): void {
+            Router.notify(text);
         }
         // a new custom page as the first navigation entry, open in edit mode with no history
         function editFirstView(): void {

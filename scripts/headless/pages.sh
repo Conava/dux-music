@@ -702,10 +702,7 @@ settle_scan "Long Player" "Short Player" "On Stage" Collected
 go home
 clicknamed Library
 settle 1.5
-expect "no Sources tab with one source" "$(tabs_in_order | grep -c sources)" 0
-# the user turns it on
-ui pageOptions collection '{"sections":[{"type":"tracks"},{"type":"albums"},{"type":"artists"},{"type":"sources"}]}'
-settle 1.5
+expect "a single local source has the Sources tab, for its folders" "$(tabs_in_order | grep -c sources)" 1
 clickunder pageTabs Sources
 settle 2
 expect "the Sources tab shows" "$(ask props SourcesPage tab)" '["sources"]'

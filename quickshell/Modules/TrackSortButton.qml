@@ -5,12 +5,13 @@ import QtQml
 import qs.Common
 import qs.DCommon.Widgets
 
-// The sort control of a track list that has no column header: the direction flips on a click, the key comes from
+// The sort control of a list that has no column header: the direction flips on a click, the key comes from
 // the menu. Both go through the list's sortRequested, like the header cells. Hidden while the list shows its header.
 DSplitButton {
     id: root
 
-    property TrackList list: null
+    // a TrackList, or what stands for one: sortEntries, sortKey, descending, sortMenu, sortRequested
+    property var list: null
     readonly property string current: list?.sortEntries.find(e => e.key === list.sortKey)?.label ?? ""
     // wide enough for the longest key label, so the button keeps its size when the key changes
     property real labelWidth: 0

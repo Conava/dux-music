@@ -6,7 +6,7 @@ import qs.Common
 Item {
     id: root
 
-    property TrackList list: null
+    property var list: null
     // space above the row, and the height of the buttons' line
     property real topPadding: 0
     property real buttonHeight: Theme.buttonHeightS

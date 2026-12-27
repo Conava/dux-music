@@ -320,7 +320,7 @@ var playCmd = &cobra.Command{
 			return err
 		}
 		if reply.Skipped > 0 {
-			fmt.Fprintf(os.Stderr, "skipped %d files whose tags couldn't be read\n", reply.Skipped)
+			fmt.Fprintf(os.Stderr, "skipped %s whose tags couldn't be read\n", count(reply.Skipped, "file", "files"))
 		}
 		if jsonOutput {
 			return printJSON(reply)
@@ -523,7 +523,7 @@ var queueSaveCmd = &cobra.Command{
 		if jsonOutput {
 			return printJSON(p)
 		}
-		fmt.Printf("saved %s as playlist %s (%d tracks)\n", strconv.Quote(p.Name), p.ID, p.TrackCount)
+		fmt.Printf("saved %s as playlist %s (%s)\n", strconv.Quote(p.Name), p.ID, count(p.TrackCount, "track", "tracks"))
 		return nil
 	},
 }
@@ -538,4 +538,15 @@ var quitCmd = &cobra.Command{
 		}
 		return nil
 	},
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
+}
+
+func count(n int, one, many string) string {
+	return fmt.Sprintf("%d %s", n, plural(n, one, many))
 }

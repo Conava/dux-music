@@ -238,13 +238,6 @@
     "comment": ""
   },
   {
-    "term": "%1 files written, %2 failed",
-    "translation": "",
-    "context": "ratings written to files",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "%1 folders",
     "translation": "",
     "context": "folder count, plural",
@@ -469,6 +462,13 @@
     "comment": ""
   },
   {
+    "term": "%1, %2 failed",
+    "translation": "",
+    "context": "ratings written to files, %1 is a count such as 20 files written, %2 a number",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "%1, %2 filters",
     "translation": "",
     "context": "headphone correction, %1 is its name, %2 the number of filters",
@@ -570,6 +570,13 @@
     "term": "1 favorite",
     "translation": "",
     "context": "favorite count, singular",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "1 file written",
+    "translation": "",
+    "context": "ratings written to files",
     "reference": "",
     "comment": ""
   },
@@ -1256,6 +1263,13 @@
     "term": "Already used by %1",
     "translation": "",
     "context": "why a keyboard shortcut can't be used, %1 is the other shortcut",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Also Navidrome, Gonic, Airsonic and others.",
+    "translation": "",
+    "context": "add server dialog, note under the Subsonic type",
     "reference": "",
     "comment": ""
   },
@@ -4333,16 +4347,16 @@
     "comment": ""
   },
   {
-    "term": "Exported %1 tracks",
+    "term": "Exported %1",
     "translation": "",
-    "context": "snackbar after a playlist export",
+    "context": "snackbar after a playlist export, %1 is a count such as 20 tracks",
     "reference": "",
     "comment": ""
   },
   {
-    "term": "Exported %1 tracks. %2 without a local file were skipped.",
+    "term": "Exported %1. Skipped %2 without a local file.",
     "translation": "",
-    "context": "snackbar after a playlist export",
+    "context": "snackbar after a playlist export, %1 is a count such as 20 tracks, %2 a number",
     "reference": "",
     "comment": ""
   },
@@ -5208,9 +5222,9 @@
     "comment": ""
   },
   {
-    "term": "Imported. %1 tracks not found.",
+    "term": "Imported. %1 not found.",
     "translation": "",
-    "context": "snackbar after a playlist import, %1 is a count",
+    "context": "snackbar after a playlist import, %1 is a count such as 20 tracks",
     "reference": "",
     "comment": ""
   },
@@ -5369,6 +5383,13 @@
     "comment": ""
   },
   {
+    "term": "Jump back in",
+    "translation": "",
+    "context": "home shelf: albums and playlists that were started and not finished",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Karaoke",
     "translation": "",
     "context": "full view button and the view it opens: large synced lyrics for singing along",
@@ -5379,13 +5400,6 @@
     "term": "Keep",
     "translation": "",
     "context": "dialog button that keeps a cached track",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Keep listening",
-    "translation": "",
-    "context": "home shelf: albums and playlists that were started and not finished",
     "reference": "",
     "comment": ""
   },
@@ -5656,6 +5670,13 @@
     "comment": ""
   },
   {
+    "term": "Listening history is off.",
+    "translation": "",
+    "context": "History and Statistics while plays aren't recorded",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Listening to %1",
     "translation": "",
     "context": "discord card preview heading, %1 is the app name",
@@ -5876,6 +5897,13 @@
     "term": "Matching %1 of %2 songs",
     "translation": "",
     "context": "import progress, both are counts",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Matching 1 song",
+    "translation": "",
+    "context": "import progress",
     "reference": "",
     "comment": ""
   },
@@ -6177,6 +6205,13 @@
     "term": "Name already in use",
     "translation": "",
     "context": "toast when a folder is renamed to another folder's name | toast when an equalizer preset name is taken",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Navidrome, Subsonic, Jellyfin",
+    "translation": "",
+    "context": "add library dialog, the servers the Server card stands for",
     "reference": "",
     "comment": ""
   },
@@ -9002,7 +9037,7 @@
     "comment": ""
   },
   {
-    "term": "Sends title, artist, album and length to lyrics providers.",
+    "term": "Sends title, artist and length to lyrics providers.",
     "translation": "",
     "context": "online lyrics setting description",
     "reference": "",
@@ -10696,6 +10731,13 @@
     "comment": ""
   },
   {
+    "term": "Turn on listening history first.",
+    "translation": "",
+    "context": "why the suggestion activity switch is disabled",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Turn on online services first.",
     "translation": "",
     "context": "why a setting of an online service is disabled",
@@ -11301,6 +11343,13 @@
     "term": "YouTube Music in search",
     "translation": "",
     "context": "setting: show the online catalog's results in search",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "YouTube Music search is off.",
+    "translation": "",
+    "context": "search page empty result: the online results are switched off",
     "reference": "",
     "comment": ""
   },

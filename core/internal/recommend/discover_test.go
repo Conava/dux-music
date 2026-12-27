@@ -3,7 +3,6 @@ package recommend
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 
@@ -239,6 +238,28 @@ func TestDiscoverDropsWhatWasHeartedOnlyWhenNoOneIsLooking(t *testing.T) {
 	assert.NotContains(s, titles(), "old")
 }
 
+// A shelf drawn again in an open window, by a setting or by answers coming in,
+// reads what was hearted since: only what stays on screen may keep its heart.
+func TestDiscoverDrawnAgainTakesNothingHeartedSince(t *testing.T) {
+	var songs []source.Track
+	l := discovering(t, 0, &songs)
+	songs = strangers(12)
+	l.discover()
+	c := found("new 1", "stranger 1")
+	c.Library = "l"
+	l.shop.favorites.Tracks = append(l.shop.favorites.Tracks, c)
+	l.svc.Changed(false)
+
+	l.svc.redrawDiscover = true
+	require.NoError(t, l.svc.remake(t.Context()))
+	var titles []string
+	for _, it := range l.home()[ShelfDiscover].Items {
+		titles = append(titles, it.Track.Title)
+	}
+	assert.NotContains(t, titles, "new 1")
+	assert.Len(t, titles, 11)
+}
+
 func TestSwitchingImprovedDiscoveryDrawsDiscoverAnewTheSameDay(t *testing.T) {
 	allowed := false
 	var songs []source.Track
@@ -328,14 +349,28 @@ func TestDiscoverTakesItsExtraSongsAfterTheOtherShelves(t *testing.T) {
 	}
 }
 
-func TestRefreshesDontPileUpAnArtistsSongs(t *testing.T) {
-	var songs []source.Track
-	l := discovering(t, 8, &songs)
-	first := l.home()[ShelfDiscover]
-	require.Len(t, first.Items, 8, "one song of each artist")
-	for range 3 {
-		next := l.refresh()[ShelfDiscover]
-		assert.Len(t, next.Items, 8)
-		assert.Len(t, slices.Compact(slices.Sorted(slices.Values(artistsOn(next)))), 8)
+// One song of each artist while others are left; a second one only where the
+// list would otherwise stay under discoverSize, and never a third.
+func TestDiscoverTakesASecondSongOfAnArtistOnlyWhenShort(t *testing.T) {
+	for name, c := range map[string]struct{ artists, songs, each int }{
+		"few artists":    {artists: 8, songs: 16, each: 2},
+		"enough artists": {artists: 30, songs: discoverSize, each: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var songs []source.Track
+			l := discovering(t, c.artists, &songs)
+			shelf := l.home()[ShelfDiscover]
+			for range 4 {
+				require.Len(t, shelf.Items, c.songs)
+				per := map[string]int{}
+				for _, a := range artistsOn(shelf) {
+					per[a]++
+				}
+				for artist, n := range per {
+					assert.Equal(t, c.each, n, artist)
+				}
+				shelf = l.refresh()[ShelfDiscover]
+			}
+		})
 	}
 }

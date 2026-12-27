@@ -801,10 +801,10 @@ function withSources(section) {
 }
 
 // Library's tabs as they show. A tab the user hasn't set follows the window: a page with its own entry in the
-// navigation (navPages) isn't a tab as well, and Sources shows from two sources on.
-function libraryTabs(sections, navPages, sources) {
+// navigation (navPages) isn't a tab as well, and Sources shows from two sources on, or for one with folders to browse.
+function libraryTabs(sections, navPages, sources, folders) {
     const out = sections.map(s => s.options.auto !== true ? s : Object.assign({}, s, {
-            "hidden": s.type === "sources" ? sources < 2 : navPages.indexOf(s.type) >= 0
+            "hidden": s.type === "sources" ? sources < 2 && !folders : navPages.indexOf(s.type) >= 0
         }));
     if (out.length > 0 && out.every(s => s.hidden))
         out[0] = Object.assign({}, out[0], {

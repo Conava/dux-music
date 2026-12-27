@@ -186,7 +186,7 @@ Optional, picked up when installed:
 
 ## Privacy and online services
 
-Dux Music talks to the servers you add and, for the features below, to a few services. Settings > Privacy turns them off one by one or all at once, or links to the page that does. A new installation sends nothing for them before the question in the setup or the notice about online services is answered.
+Dux Music talks to the servers you add and, for the features below, to a few services. Settings > Privacy turns them off one by one, or links to the page that does, and its Use online services switch turns them off all at once. Hide known AI songs is not part of that switch and keeps fetching its list while it is on. A new installation sends nothing for them before the question in the setup or the notice about online services is answered.
 
 | Service | When | What is sent | Why |
 |---|---|---|---|

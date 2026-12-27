@@ -39,6 +39,8 @@ Item {
     readonly property bool playable: libraryId !== "" && !(ended && tracks.length === 0)
     // "play" or "shuffle" once the remaining pages are in
     property string pendingPlay: ""
+    readonly property int picks: PlayerService.picks
+    onPicksChanged: pendingPlay = ""
     // a new list (artist or sort) drops the answers asked for the one before
     property int generation: 0
     readonly property var context: ({

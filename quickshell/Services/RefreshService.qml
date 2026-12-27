@@ -6,16 +6,18 @@ import Quickshell
 import qs.Common
 import "Refresh.js" as Refresh
 
-// The refresh button of Home and of an online library's page. The shelves of the page hear started() and keep it
-// busy, through hold(), until their answers are in.
+// The refresh button of Home, of an online library's page and of a suggestion shelf's page. The shelves of the page
+// hear started() and keep its button busy, through hold(), until their answers are in.
 Singleton {
     id: root
 
     // what Home's favorite shelves show a sample of, drawn with each window and each refresh of Home: {seed, at in ms}
     property var favorites: _draw()
-    readonly property bool busy: _pending > 0
-    property int _pending: 0
-    readonly property var _run: Refresh.newRun()
+    readonly property var _runs: Refresh.newRuns()
+    // the pages whose button waits
+    property var _waiting: []
+    // the run hold() belongs to, the page last pressed
+    property string _page: ""
 
     // library: the page's online library, "" is Home; seed varies what the services list
     signal started(string library, int seed)
@@ -27,11 +29,20 @@ Singleton {
         };
     }
 
+    function _key(library, shelf) {
+        return shelf ? "shelf:" + shelf : library;
+    }
+
+    function busy(library, shelf) {
+        return _waiting.includes(_key(library, shelf));
+    }
+
     // shelf: only this one of the app's own, on its page
     function start(library, shelf) {
-        if (busy)
+        if (busy(library, shelf))
             return;
-        _drop();
+        _page = _key(library, shelf);
+        Refresh.begin(_runs, _page, Date.now());
         const done = hold();
         const draw = _draw();
         SuggestionService.renewed();
@@ -47,21 +58,28 @@ Singleton {
         done(true);
     }
 
-    // done(ok), to be called once for each hold
+    // done(ok), to be called once for each hold; only while start() runs
     function hold() {
-        const release = Refresh.hold(_run);
-        _pending = _run.pending;
+        const release = Refresh.hold(_runs, _page, _runs[_page]);
         return ok => {
             const failed = release(ok);
-            root._pending = root._run.pending;
+            root._sync();
             if (failed)
-                DaemonBridge.notice(I18n.tr("Couldn't refresh", "toast when new suggestions can't be loaded"));
+                root._tell();
         };
     }
 
-    function _drop() {
-        Refresh.drop(_run);
-        _pending = 0;
+    function _tell() {
+        DaemonBridge.notice(I18n.tr("Couldn't refresh", "toast when new suggestions can't be loaded"));
+    }
+
+    function _sync() {
+        _waiting = Object.keys(_runs);
+        const next = Refresh.deadline(_runs);
+        if (next === 0)
+            return limit.stop();
+        limit.interval = Math.max(1, next - Date.now());
+        limit.restart();
     }
 
     // another account's answers are dropped, and nothing is left to wait for
@@ -69,14 +87,19 @@ Singleton {
         target: OnlineCatalogService
 
         function onForgetting() {
-            root._drop();
+            for (const page in root._runs)
+                delete root._runs[page];
+            root._sync();
         }
     }
 
-    // a lost answer doesn't keep the button for good
+    // a slow or lost answer doesn't keep the button; a late one still lands in its shelf
     Timer {
-        interval: OnlineCatalogService.homeShelfTimeout + 1000
-        running: root.busy
-        onTriggered: root._drop()
+        id: limit
+        onTriggered: {
+            if (Refresh.expire(root._runs, Date.now()))
+                root._tell();
+            root._sync();
+        }
     }
 }

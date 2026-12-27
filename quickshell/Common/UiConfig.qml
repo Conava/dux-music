@@ -826,9 +826,10 @@ UiLabels {
     readonly property var statsRanges: [7, 14, 30]
     readonly property int statsDays: statsRanges.indexOf(SettingsData.statsDays) >= 0 ? SettingsData.statsDays : 7
     readonly property int sourceCount: CatalogService.libraries.filter(l => l.enabled).length
+    readonly property bool hasFolderSource: CatalogService.libraries.some(l => l.enabled && CatalogService.hasCapability(l.id, "folders"))
     // `sections` of Library's tabs as they show beside the pages of navEntries
     function resolveLibraryTabs(sections: var, navEntries: var): var {
-        return Layouts.libraryTabs(sections, navEntries.filter(e => e.kind === "page").map(e => e.target), sourceCount);
+        return Layouts.libraryTabs(sections, navEntries.filter(e => e.kind === "page").map(e => e.target), sourceCount, hasFolderSource);
     }
     readonly property var librarySections: resolveLibraryTabs(pageOptions("collection", "").sections, windowNavigation)
     // Library's shown tabs in order; through a string, so a layout write that leaves them alone doesn't rebuild the tabs

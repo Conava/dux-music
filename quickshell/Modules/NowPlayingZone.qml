@@ -147,6 +147,10 @@ RowLayout {
             "icon": UiConfig.elementIcon(type)
         };
         switch (type) {
+        case "volume":
+            entry.text += ": " + Math.round(PlayerService.volume * 100) + "%";
+            entry.icon = PlayerService.muted || PlayerService.volume === 0 ? "volume_off" : PlayerService.volume < 0.5 ? "volume_down" : "volume_up";
+            break;
         case "shuffle":
             entry.active = PlayerService.shuffle;
             break;

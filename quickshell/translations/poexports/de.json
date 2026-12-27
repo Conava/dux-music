@@ -101,9 +101,6 @@
   "%1 files written": {
     "%1 files written": "%1 Dateien geschrieben"
   },
-  "%1 files written, %2 failed": {
-    "%1 files written, %2 failed": "%1 Dateien geschrieben, %2 fehlgeschlagen"
-  },
   "%1 folders": {
     "%1 folders": "%1 Ordner"
   },
@@ -200,6 +197,9 @@
   "%1, %2": {
     "%1, %2": "%1, %2"
   },
+  "%1, %2 failed": {
+    "%1, %2 failed": "%1, %2 fehlgeschlagen"
+  },
   "%1, %2 filters": {
     "%1, %2 filters": "%1, %2 Filter"
   },
@@ -244,6 +244,9 @@
   },
   "1 favorite": {
     "1 favorite": "1 Favorit"
+  },
+  "1 file written": {
+    "1 file written": "1 Datei geschrieben"
   },
   "1 folder": {
     "1 folder": "1 Ordner"
@@ -538,6 +541,9 @@
   },
   "Already used by %1": {
     "Already used by %1": "Bereits belegt: %1"
+  },
+  "Also Navidrome, Gonic, Airsonic and others.": {
+    "Also Navidrome, Gonic, Airsonic and others.": "Auch Navidrome, Gonic, Airsonic und andere."
   },
   "Also in": {
     "Also in": "Auch in"
@@ -1856,11 +1862,11 @@
   "Export theme": {
     "Export theme": "Design exportieren"
   },
-  "Exported %1 tracks": {
-    "Exported %1 tracks": "%1 Titel exportiert"
+  "Exported %1": {
+    "Exported %1": "%1 exportiert"
   },
-  "Exported %1 tracks. %2 without a local file were skipped.": {
-    "Exported %1 tracks. %2 without a local file were skipped.": "%1 Titel exportiert. %2 ohne lokale Datei wurden übersprungen."
+  "Exported %1. Skipped %2 without a local file.": {
+    "Exported %1. Skipped %2 without a local file.": "%1 exportiert. %2 ohne lokale Datei übersprungen."
   },
   "Exported to %1": {
     "Exported to %1": "Nach %1 exportiert"
@@ -2231,8 +2237,8 @@
   "Imported 1 playlist": {
     "Imported 1 playlist": "1 Playlist importiert"
   },
-  "Imported. %1 tracks not found.": {
-    "Imported. %1 tracks not found.": "Importiert. %1 Titel nicht gefunden."
+  "Imported. %1 not found.": {
+    "Imported. %1 not found.": "Importiert. %1 nicht gefunden."
   },
   "Import…": {
     "Import…": "Importieren …"
@@ -2300,14 +2306,14 @@
   "Jellyfin": {
     "Jellyfin": "Jellyfin"
   },
+  "Jump back in": {
+    "Jump back in": "Wieder reinhören"
+  },
   "Karaoke": {
     "Karaoke": "Karaoke"
   },
   "Keep": {
     "Keep": "Behalten"
-  },
-  "Keep listening": {
-    "Keep listening": "Weiter anhören"
   },
   "Keep playing": {
     "Keep playing": "Weiterspielen"
@@ -2423,6 +2429,9 @@
   "Listening history": {
     "Listening history": "Hörverlauf"
   },
+  "Listening history is off.": {
+    "Listening history is off.": "Der Hörverlauf ist ausgeschaltet."
+  },
   "Listening to %1": {
     "Listening to %1": "Hört %1"
   },
@@ -2518,6 +2527,9 @@
   },
   "Matching %1 of %2 songs": {
     "Matching %1 of %2 songs": "Titel %1 von %2 wird zugeordnet"
+  },
+  "Matching 1 song": {
+    "Matching 1 song": "1 Titel wird abgeglichen"
   },
   "Maximize": {
     "Maximize": "Maximieren"
@@ -2647,6 +2659,9 @@
   },
   "Name already in use": {
     "Name already in use": "Name bereits vergeben"
+  },
+  "Navidrome, Subsonic, Jellyfin": {
+    "Navidrome, Subsonic, Jellyfin": "Navidrome, Subsonic, Jellyfin"
   },
   "Navigation": {
     "Navigation": "Navigation"
@@ -3857,8 +3872,8 @@
   "Sends the track to Discord, artist and album to MusicBrainz.": {
     "Sends the track to Discord, artist and album to MusicBrainz.": "Sendet den Titel an Discord, Künstler und Album an MusicBrainz."
   },
-  "Sends title, artist, album and length to lyrics providers.": {
-    "Sends title, artist, album and length to lyrics providers.": "Sendet Titel, Künstler, Album und Länge an Liedtextanbieter."
+  "Sends title, artist and length to lyrics providers.": {
+    "Sends title, artist and length to lyrics providers.": "Sendet Titel, Künstler und Länge an Liedtext-Anbieter."
   },
   "Sent automatically when the connection is restored.": {
     "Sent automatically when the connection is restored.": "Wird gesendet, sobald die Verbindung wieder steht."
@@ -4583,6 +4598,9 @@
   "Turn on artist info first.": {
     "Turn on artist info first.": "Zuerst Künstlerinfos einschalten."
   },
+  "Turn on listening history first.": {
+    "Turn on listening history first.": "Zuerst den Hörverlauf einschalten."
+  },
   "Turn on online services first.": {
     "Turn on online services first.": "Zuerst Online-Dienste einschalten."
   },
@@ -4843,6 +4861,9 @@
   },
   "YouTube Music in search": {
     "YouTube Music in search": "YouTube Music in der Suche"
+  },
+  "YouTube Music search is off.": {
+    "YouTube Music search is off.": "Die YouTube-Music-Suche ist ausgeschaltet."
   },
   "YouTube refused this connection": {
     "YouTube refused this connection": "YouTube hat diese Verbindung abgelehnt"

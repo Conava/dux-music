@@ -192,7 +192,7 @@ Item {
             visible: root.own
             buttonSize: Theme.buttonHeightS
             iconSize: Theme.iconSize
-            busy: RefreshService.busy
+            busy: RefreshService.busy("", root.ownShelf)
             tooltipText: I18n.tr("Refresh suggestions", "tooltip of the button that loads new suggestions")
             onClicked: RefreshService.start("", root.ownShelf)
         }

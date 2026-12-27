@@ -27,6 +27,8 @@ Singleton {
         })
     property bool queueEdited: false
     property int queueIndex: -1
+    // counts what was picked to play, so a Play still waiting for its list can give way
+    property int picks: 0
     // the player's own track wins: player and queue events can arrive in either order
     readonly property var current: CatalogService.track(_placeholder ?? _statusTrack ?? queue[queueIndex] ?? null)
     readonly property string currentKey: current && _placeholder === null ? Catalog.key(current) : ""
@@ -180,6 +182,7 @@ Singleton {
             "type": context.type,
             "id": context.id ?? ""
         }, track ? Catalog.key(track) : "");
+        picks++;
         playContext = context;
         queueEdited = false;
         ended = false;

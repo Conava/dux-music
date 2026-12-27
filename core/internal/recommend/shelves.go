@@ -559,7 +559,8 @@ func (k *maker) freshSongs(near map[string]likeness, takes func(source.Track, []
 
 // fillDiscover puts what no library holds first and lets it make up the shelf,
 // artists hardly known leading. The libraries' own songs stand in only while
-// there are fewer than discoverSize others.
+// there are fewer than discoverSize others, and a second song of an artist only
+// while there are fewer than that altogether.
 func (b *board) fillDiscover(p shelfPlan, kept []Item, isNew func(Item) bool, hardlyKnown func(candidate) bool, fresh, held []candidate) []Item {
 	var out, own []Item
 	for _, it := range kept {
@@ -577,7 +578,13 @@ func (b *board) fillDiscover(p shelfPlan, kept []Item, isNew func(Item) bool, ha
 	for _, it := range own {
 		b.put(it, b.m.artistsOf(it), map[string]int{})
 	}
-	return b.fill(p, append(out, own...), held)
+	out = b.fill(p, append(out, own...), held)
+	if len(out) >= p.size {
+		return out
+	}
+	p.perArtist = 2
+	out = b.fill(p, b.fill(p, out, fresh), held)
+	return append(filter(out, isNew), filter(out, func(it Item) bool { return !isNew(it) })...)
 }
 
 // isNew says whether no library holds an item's song.

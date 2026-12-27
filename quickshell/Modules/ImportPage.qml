@@ -146,7 +146,7 @@ Item {
             text: {
                 if (root.phase === "")
                     return I18n.tr("No import running", "import page without an import");
-                return I18n.tr("Matching %1 of %2 songs", "import progress, both are counts").arg(root.job.done ?? 0).arg(root.job.total ?? 0);
+                return root.job.total === 1 ? I18n.tr("Matching 1 song", "import progress") : I18n.tr("Matching %1 of %2 songs", "import progress, both are counts").arg(root.job.done ?? 0).arg(root.job.total ?? 0);
             }
             font.pixelSize: Theme.fontSizeMedium
             color: Theme.surfaceText

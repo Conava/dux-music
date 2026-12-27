@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Refresh.js"), "utf8").replace(".pragma library", "");
-const R = new Function(source + "; return { sample, vary, newRun, hold, drop };")();
+const R = new Function(source + "; return { sample, vary, runs: newRuns, begin, hold, expire, deadline, holdLimit };")();
 
 const song = (n, favoritedAt) => ({ library: "l", id: "l:" + n, favoritedAt: favoritedAt ?? 0 });
 const songs = count => Array.from({ length: count }, (_, i) => song(i));
@@ -58,23 +58,48 @@ const order = list => list.map(e => e.item.id);
     assert.deepStrictEqual(ids(out), before.concat(["l:new"]));
 }
 
-// the run ends with its last hold, and says once that something failed; a hold of a run given up on counts nothing
+// a page's run ends with its last hold, and says once that something failed; a hold of a run given up on counts nothing
 {
-    const run = R.newRun();
-    const first = R.hold(run), second = R.hold(run);
+    const runs = R.runs();
+    const run = R.begin(runs, "", 0);
+    const first = R.hold(runs, "", run), second = R.hold(runs, "", run);
     assert.strictEqual(first(false), false);
     assert.strictEqual(first(true), false, "counted once");
-    assert.strictEqual(run.pending, 1);
+    assert.ok("" in runs);
     assert.strictEqual(second(true), true);
-    assert.strictEqual(run.pending, 0);
+    assert.ok(!("" in runs));
 
-    const late = R.hold(run);
-    R.drop(run);
-    assert.strictEqual(run.pending, 0);
-    const next = R.hold(run);
+    const late = R.hold(runs, "", R.begin(runs, "", 0));
+    delete runs[""];
+    const next = R.begin(runs, "", 0);
+    const wait = R.hold(runs, "", next);
     assert.strictEqual(late(false), false);
-    assert.strictEqual(run.pending, 1, "the next run still waits");
-    assert.strictEqual(next(true), false, "and nothing of the one before failed");
+    assert.ok("" in runs, "the next run still waits");
+    assert.strictEqual(wait(true), false, "and nothing of the one before failed");
+}
+
+// a slow answer keeps only its own page's button busy, and that for 20 s at most; a failure known by then is said
+{
+    assert.strictEqual(R.holdLimit, 20000);
+    const runs = R.runs();
+    const home = R.begin(runs, "", 1000);
+    const slow = R.hold(runs, "", home);
+    const lib = R.begin(runs, "ytm", 3000);
+    R.hold(runs, "ytm", lib)(true);
+    assert.ok("" in runs, "Home waits");
+    assert.ok(!("ytm" in runs), "the other page is free");
+
+    R.hold(runs, "", home)(false);
+    R.hold(runs, "ytm", R.begin(runs, "ytm", 5000));
+    assert.strictEqual(R.deadline(runs), 21000);
+    assert.strictEqual(R.expire(runs, 20999), false);
+    assert.ok("" in runs);
+    assert.strictEqual(R.expire(runs, 21000), true);
+    assert.deepStrictEqual(Object.keys(runs), ["ytm"]);
+    assert.strictEqual(slow(true), false, "a late answer counts for no run");
+    assert.strictEqual(R.deadline(runs), 25000);
+    assert.strictEqual(R.expire(runs, 25000), false);
+    assert.strictEqual(R.deadline(runs), 0);
 }
 
 console.log("refresh: ok");

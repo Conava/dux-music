@@ -91,7 +91,7 @@ Item {
             fetch();
     }
 
-    readonly property bool off: SettingsService.settings.onlineSearch === false
+    readonly property bool off: SettingsService.settings.onlineSearch === false || !SettingsService.searchAllowed
     onOffChanged: restart()
 
     function fetch() {
@@ -163,7 +163,7 @@ Item {
             text: I18n.tr("Turn on YouTube Music in search first.", "why the online search page is empty")
             actionText: I18n.tr("Settings", "navigation rail entry")
             actionIcon: "settings"
-            onActionClicked: Router.openSettings("online")
+            onActionClicked: !SettingsService.servicesSeen && !SettingsService.searchAllowed ? Router.askServices() : Router.openSettings("online")
         }
 
         EmptyState {

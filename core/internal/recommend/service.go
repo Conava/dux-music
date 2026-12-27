@@ -500,6 +500,18 @@ func (s *Service) remake(ctx context.Context) error {
 	s.mu.Lock()
 	// Discover is checked against what was played by now, which takes a new read.
 	whole := m == nil || s.home == nil || m.generation != h.Generation() || s.homeSlot != slotName(now) || s.sift && s.dirty
+	// Songs drawn onto Discover anew must not have been hearted since the model
+	// was read; only those already on screen keep their place.
+	if !whole && s.dirty && (s.redrawDiscover || s.again[ShelfDiscover]) {
+		s.mu.Unlock()
+		generation := h.Generation()
+		if m, err = s.read(ctx, h, now); err != nil {
+			return err
+		}
+		m.generation = generation
+		s.model.Store(m)
+		s.mu.Lock()
+	}
 	if !whole && s.redrawDiscover {
 		s.redrawDiscover = false
 		s.mu.Unlock()
@@ -1158,10 +1170,10 @@ func (k *maker) stay(ctx context.Context, b *board, items []Item) []keptItem {
 // are taken last.
 func (k *maker) topUp(ctx context.Context, b *board, p shelfPlan, items, replaced []Item) []Item {
 	shown := keysOf(items)
-	artists := map[string]bool{}
+	artists := map[string]int{}
 	for _, it := range items {
 		for _, a := range k.m.artistsOf(it) {
-			artists[a] = true
+			artists[a]++
 		}
 	}
 	// It only makes up for what the shelf lost in size.
@@ -1171,7 +1183,7 @@ func (k *maker) topUp(ctx context.Context, b *board, p shelfPlan, items, replace
 			key := it.key()
 			if len(items) >= upTo || shown[key] || !elsewhere && (b.items[key] || b.seeds[key]) ||
 				p.id == ShelfDiscover && it.Track != nil && k.m.had(*it.Track) ||
-				!repeats && slices.ContainsFunc(k.m.artistsOf(it), func(a string) bool { return artists[a] }) {
+				slices.ContainsFunc(k.m.artistsOf(it), func(a string) bool { return !repeats && artists[a] > 0 || p.id == ShelfDiscover && artists[a] >= 2 }) {
 				continue
 			}
 			// One at a time, since stay counts whatever it is given.
@@ -1179,7 +1191,7 @@ func (k *maker) topUp(ctx context.Context, b *board, p shelfPlan, items, replace
 				items = append(items, Item(kept))
 				shown[key] = true
 				for _, a := range k.m.artistsOf(it) {
-					artists[a] = true
+					artists[a]++
 				}
 			}
 		}

@@ -156,6 +156,28 @@ fact "Play queues every song from the first row" "$(rpc player.status '{}' | jso
 fact "the queue is the list in order" "$(rpc queue.list '{}' | jsonq '[i["track"]["id"] for i in d["items"]]')" "$by_plays"
 dp pause >/dev/null 2>&1
 
+# a Play still waiting for its list gives way to a song picked meanwhile
+violet=UCheadlessViolet0003
+now_playing() { rpc player.status '{}' | jsonq 'd["track"]["id"]'; }
+echo songsar3 >"$W/ytm/hold"
+ui open artistSongs "$lib:$violet"
+wait_until "Violet Ember's songs page" 15 ask_is "artistSongs/$lib:$violet" route
+settle 1
+clicknamed Play
+# the click lands before the pick is made
+settle 1
+before=$(now_playing)
+ui act play 0
+picked() { [ "$(now_playing)" != "$before" ]; }
+wait_until "the pick" 15 picked
+pick=$(now_playing)
+rm "$W/ytm/hold"
+violet_rows() { [ "$(row_ids)" != "[]" ]; }
+wait_until "Violet Ember's songs" 20 violet_rows
+settle 3
+fact "a song picked while Play waits for the list stays" "$(now_playing)" "$pick"
+dp pause >/dev/null 2>&1
+
 # 3a. the Artists page leads with the artists followed on the service: a Subscriptions section above the list, every
 # followed artist once, also those without an album in the library. Its title opens all of them, a tile opens the
 # artist and Back returns, Subscribe and Unsubscribe change the section at once, filtering the page steps it

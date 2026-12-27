@@ -670,7 +670,7 @@ Singleton {
             const created = Catalog.localPlaylist(result.playlist, null);
             root.playlists = root.playlists.filter(o => o.id !== created.id).concat([created]);
             if (result.missed > 0)
-                DaemonBridge.notice(I18n.tr("Imported. %1 tracks not found.", "snackbar after a playlist import, %1 is a count").arg(result.missed));
+                DaemonBridge.notice(I18n.tr("Imported. %1 not found.", "snackbar after a playlist import, %1 is a count such as 20 tracks").arg(Phrases.tracks(result.missed)));
             done?.(created.id);
         }, () => {
             root._importing--;
@@ -764,9 +764,9 @@ Singleton {
             "path": path
         }, I18n.tr("Couldn't export the playlist", "toast when writing a playlist file fails"), result => {
             if (result.skipped > 0)
-                DaemonBridge.notice(I18n.tr("Exported %1 tracks. %2 without a local file were skipped.", "snackbar after a playlist export").arg(result.written).arg(result.skipped));
+                DaemonBridge.notice(I18n.tr("Exported %1. Skipped %2 without a local file.", "snackbar after a playlist export, %1 is a count such as 20 tracks, %2 a number").arg(Phrases.tracks(result.written)).arg(result.skipped));
             else
-                DaemonBridge.notice(I18n.tr("Exported %1 tracks", "snackbar after a playlist export").arg(result.written));
+                DaemonBridge.notice(I18n.tr("Exported %1", "snackbar after a playlist export, %1 is a count such as 20 tracks").arg(Phrases.tracks(result.written)));
         });
     }
 

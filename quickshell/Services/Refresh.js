@@ -39,33 +39,56 @@ function vary(entries, shelf, seed) {
     return entries.slice(from).concat(entries.slice(0, from));
 }
 
-// What a press of the button waits for. A hold belongs to its generation, so one released late doesn't count down
-// the next run.
-function newRun() {
-    return {
-        "generation": 0,
+// What a press of a page's button waits for, by page. A run is its own object, so a hold released late counts
+// down no later run.
+const holdLimit = 20000;
+
+function newRuns() {
+    return {};
+}
+
+function begin(runs, page, now) {
+    const run = {
         "pending": 0,
-        "failed": false
+        "failed": false,
+        "until": now + holdLimit
     };
+    runs[page] = run;
+    return run;
 }
 
 // done(ok), counting once; true when it ended the run with something failed
-function hold(run) {
-    const generation = run.generation;
+function hold(runs, page, run) {
     run.pending++;
     let held = true;
     return ok => {
-        if (!held || generation !== run.generation)
+        if (!held || runs[page] !== run)
             return false;
         held = false;
         run.failed = run.failed || ok === false;
-        return --run.pending === 0 && run.failed;
+        if (--run.pending > 0)
+            return false;
+        delete runs[page];
+        return run.failed;
     };
 }
 
-// gives up on everything waited for
-function drop(run) {
-    run.generation++;
-    run.pending = 0;
-    run.failed = false;
+// gives up on the runs past their limit; true when one of them had something failed
+function expire(runs, now) {
+    let failed = false;
+    for (const page in runs) {
+        if (runs[page].until > now)
+            continue;
+        failed = failed || runs[page].failed;
+        delete runs[page];
+    }
+    return failed;
+}
+
+// when the next run is given up on, 0 with none
+function deadline(runs) {
+    let next = 0;
+    for (const page in runs)
+        next = next === 0 ? runs[page].until : Math.min(next, runs[page].until);
+    return next;
 }

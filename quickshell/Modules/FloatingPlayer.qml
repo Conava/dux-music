@@ -43,7 +43,7 @@ Item {
     })
     // the ⋮ menu: a fixed list, with the heart and shuffle while the row has no room for them, and the lyrics and
     // queue while the window has no header to hold their toggle
-    readonly property var menuTypes: [fitted.heart ? "" : "favorite", fitted.shuffle ? "" : "shuffle", "repeat", "goToArtist", "goToAlbum", "addToPlaylist", "sleep", "speed", "device", "details", StyleSource.windowHeader ? "" : "sidePanel"].filter(t => t !== "")
+    readonly property var menuTypes: [fitted.heart ? "" : "favorite", fitted.shuffle ? "" : "shuffle", "repeat", "volume", "goToArtist", "goToAlbum", "addToPlaylist", "sleep", "speed", "device", "details", StyleSource.windowHeader ? "" : "sidePanel"].filter(t => t !== "")
     readonly property var menuInstances: menuTypes.map(type => ({
                 "id": "menu-" + type,
                 "type": type,

@@ -10,7 +10,9 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,6 +21,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/browsersession"
 	"github.com/Conava/dux-music/core/internal/library"
+	"github.com/Conava/dux-music/core/internal/pendingmarks"
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/testenv"
 )
@@ -130,6 +133,7 @@ func firefoxProfile(t testing.TB, root, dir string, cookies map[string]string) {
 }
 
 type signInRig struct {
+	likes   *likedOnServer
 	r       *Registry
 	secrets *memSecrets
 	libs    *library.Manager
@@ -154,7 +158,17 @@ func newSignInRig(t testing.TB) *signInRig {
 		cookies, _ := env.Secrets.Get(lib.ID, source.SecretCookies)
 		return &soloSource{sessionSource{plainSource: plainSource{lib: lib}, cookies: cookies}}, nil
 	}
-	libs := library.NewManager(store, source.Registry{"fake": factory, "solo": solo}, source.Env{Secrets: secrets})
+	// fan keeps favorites on its server once signed in, and only in the app without an account
+	likes := &likedOnServer{}
+	fan := func(lib source.Library, env source.Env) (source.Source, error) {
+		cookies, _ := env.Secrets.Get(lib.ID, source.SecretCookies)
+		session := sessionSource{plainSource: plainSource{lib: lib}, cookies: cookies}
+		if anonymous, _ := lib.Config[source.ConfigAnonymous].(bool); anonymous {
+			return &appHearts{session}, nil
+		}
+		return &fanSource{session, likes}, nil
+	}
+	libs := library.NewManager(store, source.Registry{"fake": factory, "solo": solo, "fan": fan}, source.Env{Secrets: secrets})
 	t.Cleanup(libs.Close)
 	require.NoError(t, libs.Load(ctx))
 
@@ -173,7 +187,7 @@ func newSignInRig(t testing.TB) *signInRig {
 	r := NewRegistry()
 	RegisterLibraries(r, deps)
 	RegisterSignIn(r, deps, func() browsersession.Env { return env })
-	return &signInRig{r: r, secrets: secrets, libs: libs, tmp: tmp, env: &env, deps: deps}
+	return &signInRig{r: r, secrets: secrets, libs: libs, tmp: tmp, env: &env, deps: deps, likes: likes}
 }
 
 // The sign-in step offers the browser rows only where a profile can be read,
@@ -241,6 +255,7 @@ func TestSessionSignInKeepsCookiesInTheDaemon(t *testing.T) {
 
 	kinds := result[[]map[string]any](t, do("libraries.sessionKinds", nil))
 	assert.Equal(t, []map[string]any{{"kind": "fake", "signInUrl": "https://music.example.com/signin?x=1", "defaultName": "Fake Music", "shortName": "Fake Music", "single": false, "anonymous": true, "browsers": true},
+		{"kind": "fan", "signInUrl": "https://music.example.com/signin?x=1", "defaultName": "Fake Music", "shortName": "Fake Music", "single": false, "anonymous": true, "browsers": true},
 		{"kind": "solo", "signInUrl": "https://music.example.com/signin?x=1", "defaultName": "Fake Music", "shortName": "Fake Music", "single": false, "anonymous": true, "browsers": true}}, kinds)
 
 	profiles := result[[]map[string]any](t, do("libraries.browserSessions", map[string]any{"kind": "fake"}))
@@ -351,13 +366,63 @@ func TestAddWithoutAnAccountThenSignIn(t *testing.T) {
 	assert.NotContains(s, added.Config, "username")
 	assert.Empty(s, rig.secrets.m[added.ID], "no session is stored")
 
-	s.Step("signing in later keeps the library and its hearts in the app")
+	s.Step("signing in later keeps the library; a source without server favorites keeps its hearts in the app")
 	updated := result[source.Library](s, call(s, rig.r, "libraries.update", map[string]any{"library": added.ID, "session": imp["ticket"]}))
 	assert.Equal(s, added.ID, updated.ID)
 	assert.NotContains(s, updated.Config, "anonymous")
 	assert.Equal(s, "@id-3", updated.Config["username"])
 	assert.Equal(s, false, updated.Config["syncFavorites"])
 	assert.Contains(s, rig.secrets.m[added.ID][source.SecretCookies], "SID=sid-3")
+}
+
+type likedOnServer struct {
+	mu  sync.Mutex
+	got []string
+}
+
+func (l *likedOnServer) all() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.Clone(l.got)
+}
+
+type appHearts struct{ sessionSource }
+
+func (*appHearts) FilterCapabilities(caps []string) []string {
+	return append(caps, source.CapFavorites)
+}
+
+type fanSource struct {
+	sessionSource
+	likes *likedOnServer
+}
+
+func (s *fanSource) SetFavorite(_ context.Context, kind, id string, fav bool) error {
+	s.likes.mu.Lock()
+	defer s.likes.mu.Unlock()
+	s.likes.got = append(s.likes.got, fmt.Sprintf("%s:%s:%t", kind, id, fav))
+	return nil
+}
+
+func (s *fanSource) Favorites(context.Context) (source.SearchResult, error) {
+	return source.SearchResult{}, nil
+}
+
+// Signing in a library used without an account gives it what an add with the
+// account has: Sync favorites on, and the hearts set in the app sent.
+func TestSignInAfterUseWithoutAccountSyncsFavorites(t *testing.T) {
+	s := testenv.NewSteps(t)
+	rig := newSignInRig(t)
+	rig.deps.Marks = pendingmarks.Open(filepath.Join(t.TempDir(), "marks.json"))
+	added := result[source.Library](s, call(s, rig.r, "libraries.add", map[string]any{"kind": "fan", "name": "", "anonymous": true}))
+	marks := func(w *ConnWriter, req Request) { handleMarks(rig.deps.Ctx, w, req, *rig.deps) }
+	ask(s, marks, "marks.setFavorite", map[string]any{"library": added.ID, "kind": "album", "id": "a1", "favorite": true})
+
+	imp := result[map[string]string](s, call(s, rig.r, "libraries.importSession", map[string]any{"kind": "fan", "cookies": "SID=sid-3; SAPISID=sapi-3"}))
+	updated := result[source.Library](s, call(s, rig.r, "libraries.update", map[string]any{"library": added.ID, "session": imp["ticket"]}))
+	assert.Equal(s, true, updated.Config["syncFavorites"])
+	require.Eventually(s, func() bool { return len(rig.likes.all()) > 0 }, testenv.Wait, 10*time.Millisecond)
+	assert.Equal(s, []string{"album:a1:true"}, rig.likes.all())
 }
 
 // Each refusal carries the code the window words it by, and no reply echoes a

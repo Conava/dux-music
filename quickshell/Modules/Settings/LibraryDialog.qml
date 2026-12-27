@@ -492,6 +492,16 @@ WindowDialog {
         }
     }
 
+    StyledText {
+        width: parent.width
+        visible: root.step === "server" && root.kind === "subsonic"
+        text: I18n.tr("Also Navidrome, Gonic, Airsonic and others.", "add server dialog, note under the Subsonic type")
+        font.pixelSize: Theme.fontSizeMedium
+        color: Theme.surfaceVariantText
+        wrapMode: Text.WordWrap
+        horizontalAlignment: Text.AlignLeft
+    }
+
     ServerSignIn {
         id: signIn
         visible: root.step === "server"

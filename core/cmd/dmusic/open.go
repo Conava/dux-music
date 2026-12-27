@@ -42,7 +42,7 @@ var openCmd = &cobra.Command{
 		}
 		paths, skipped := openTargets(args)
 		if skipped > 0 {
-			fmt.Fprintf(os.Stderr, "skipped %d entries that aren't local audio files\n", skipped)
+			fmt.Fprintf(os.Stderr, "skipped %s that %s local audio\n", count(skipped, "entry", "entries"), plural(skipped, "isn't", "aren't"))
 		}
 		if len(paths) == 0 {
 			return errors.New("nothing to play")

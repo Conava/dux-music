@@ -279,7 +279,7 @@ expect "a shelf without data isn't there" "$(ask shelves | grep -c '^suggested:t
 expect "Discover has songs only" "$(rpc recs.home '{}' | jsonq 'sorted({i["kind"] for s in d["shelves"] if s["id"] == "discover" for i in s["items"]})')" "['track']"
 expect "and none that is a favorite or was played" "$(rpc recs.home '{}' | jsonq '[i["title"] for s in d["shelves"] if s["id"] == "discover" for i in s["items"] if i.get("favorite") or i.get("playCount")]')" "[]"
 check_text() { [ "$(ask mainShown "$1")" -ge 1 ]; }
-wait_until "the shelves on screen" 5 check_text "Keep listening"
+wait_until "the shelves on screen" 5 check_text "Jump back in"
 for repeated in "Played lately" "Similar" "Not played yet" "Not played lately"; do
     expect "no card repeats its shelf: $repeated" "$(ask mainShown "$repeated" | tr -d '\n')" 0
 done

@@ -165,6 +165,18 @@ wait_until "the button to be free after the account's answers were dropped" 20 i
 rm "$W/ytm/hold"
 wait_until "Home's shelves" 60 all_filled 2
 
+# a slow shelf: the other pages' buttons are free, Home's frees itself after 20 s
+sleep 30
+held_click
+ui open library "$lib"
+wait_until "the library page" 15 ask_is "library/$lib" route
+settle 1
+expect "another page's button isn't blocked" "$(busy)" false
+go home
+expect "Home's still waits" "$(busy)" true
+wait_until "the button to be free while its shelf is still held" 25 idle
+rm "$W/ytm/hold"
+
 # the daemon's command
 drawn() { rpc recs.home '{}' | jsonq '[i["id"] for s in d["shelves"] if s["id"] == "discover" for i in s["items"]]'; }
 before=$(drawn)

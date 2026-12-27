@@ -89,7 +89,7 @@ Item {
 
     // online libraries are searched apart from the local ones, once typing has paused
     readonly property var catalogLibraries: OnlineCatalogService.catalogLibraries
-    readonly property bool catalogActive: catalogLibraries.length > 0 && queryLong && !SearchPopup.isLink(query) && SettingsService.settings.onlineSearch !== false && shownSections.indexOf("catalog") >= 0
+    readonly property bool catalogActive: catalogLibraries.length > 0 && queryLong && !SearchPopup.isLink(query) && SettingsService.settings.onlineSearch !== false && SettingsService.searchAllowed && shownSections.indexOf("catalog") >= 0
     property var catalogResults: []
     property bool catalogLoading: false
     // an account change or the AI filter switched makes the online results ask again
@@ -566,6 +566,30 @@ Item {
                 font.pixelSize: Theme.fontSizeMedium
                 color: Theme.surfaceVariantText
                 horizontalAlignment: Text.AlignHCenter
+            }
+
+            // else a song that isn't saved looks like one the service doesn't have
+            Column {
+                width: parent.width
+                visible: root.empty && root.query !== "" && !SearchPopup.isLink(root.query) && OnlineServices.searchable && !(UiConfig.onlineSearchOn && SettingsService.searchAllowed)
+                spacing: Theme.spacingM
+
+                StyledText {
+                    width: parent.width
+                    text: I18n.tr("YouTube Music search is off.", "search page empty result: the online results are switched off")
+                    font.pixelSize: Theme.fontSizeMedium
+                    color: Theme.surfaceVariantText
+                    horizontalAlignment: Text.AlignHCenter
+                }
+
+                DButton {
+                    objectName: "searchOffSettings"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: I18n.tr("Settings", "navigation rail entry")
+                    backgroundColor: Theme.secondaryContainer
+                    textColor: Theme.onSecondaryContainer
+                    onClicked: !SettingsService.servicesSeen && !SettingsService.searchAllowed ? Router.askServices() : Router.openSettings("online")
+                }
             }
 
             Repeater {

@@ -22,7 +22,7 @@ Column {
     readonly property string infoServices: infoNames.length < 2 ? infoNames.join("") : I18n.tr("%1 and %2", "the last two names of a list, %1 is the names before").arg(infoNames.slice(0, -1).join(", ")).arg(infoNames[infoNames.length - 1])
     readonly property string onlineFirst: I18n.tr("Turn on online services first.", "why a setting of an online service is disabled")
     readonly property string serviceFirst: I18n.tr("Add a YouTube Music source first.", "why a setting of the online service is hidden")
-    readonly property string lyricsSent: I18n.tr("Sends title, artist, album and length to lyrics providers.", "online lyrics setting description")
+    readonly property string lyricsSent: I18n.tr("Sends title, artist and length to lyrics providers.", "online lyrics setting description")
     readonly property string artistInfoSent: SettingsService.artistInfoKnown ? I18n.tr("Sends artist names to %1.", "artist info setting description, %1 lists online services").arg(infoServices) : PlayerService.unavailableText
 
     readonly property string skipSent: I18n.tr("Asks SponsorBlock about played music videos.", "skip parts without music setting description")
@@ -131,14 +131,15 @@ Column {
 
         SettingsToggleRow {
             objectName: root.rowName("choiceDiscovery", "discoveryRow")
-            enabled: root.online
+            // only an online catalog can be searched
+            enabled: root.online && OnlineServices.searchable
             visible: SettingsService.has("discoverAllSources")
             unavailableReason: PlayerService.unavailableText
             iconName: "travel_explore"
             text: I18n.tr("Improved discovery", "setting: use every source to find new music online")
             keywords: "discover recommendations suggestions"
-            description: root.online ? I18n.tr("Looks up artists and songs from all sources online to find new music.", "improved discovery setting description") : root.onlineFirst
-            checked: root.settings.discoverAllSources === true
+            description: !OnlineServices.searchable ? root.serviceFirst : root.online ? I18n.tr("Looks up artists and songs from all sources online to find new music.", "improved discovery setting description") : root.onlineFirst
+            checked: OnlineServices.searchable && root.settings.discoverAllSources === true
             onToggled: value => SettingsService.setSetting("discoverAllSources", value)
         }
 
@@ -304,7 +305,7 @@ Column {
             iconName: "lightbulb"
             text: I18n.tr("Suggestion activity", "setting: record what became of suggestions")
             keywords: "recommendations privacy"
-            description: I18n.tr("Which suggestions are shown, opened, played or skipped.", "suggestion activity setting description")
+            description: root.recording ? I18n.tr("Which suggestions are shown, opened, played or skipped.", "suggestion activity setting description") : I18n.tr("Turn on listening history first.", "why the suggestion activity switch is disabled")
             checked: root.recording && root.settings.recordSuggestions === true
             onToggled: value => SettingsService.setSetting("recordSuggestions", value)
         }

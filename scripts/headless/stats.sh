@@ -271,5 +271,23 @@ settle 1
 expect "after clearing: Home's shelf shows outlines" "$(shelf_empty && echo empty)" empty
 shot stats-shelf-none
 
+# with Listening history off both pages say so and link to the setting, with plays on record or none
+said() { [ "$(ask mainShown "Listening history is off." | tr -d '\n')" -gt 0 ]; }
+rpc settings.set '{"recordHistory":false}' >/dev/null
+for page in history stats; do
+    go "$page"
+    wait_until "$page to say recording is off" 10 said
+    settle 1
+    shot "$page-off"
+done
+# the page's button, not the navigation's entry of the same name
+read -r x y w h < <(ask namedAll Settings | awk '$1 > 100')
+wclick "$((x + w / 2))" "$((y + h / 2))"
+wait_until "the Privacy page" 10 ask_is online settingsPage
+settle 1.5
+shot off-privacy
+expect "Suggestion activity says why it is off" "$(ask shown "Turn on listening history first." | tr -d '\n')" 1
+rpc settings.set '{"recordHistory":true}' >/dev/null
+
 ui pref statsDays 7
 exit $failed

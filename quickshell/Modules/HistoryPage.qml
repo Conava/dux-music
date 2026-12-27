@@ -30,6 +30,7 @@ Item {
 
     readonly property var options: UiConfig.pageOptions("history", "")
     readonly property bool editing: Router.editing
+    readonly property bool notRecording: SettingsService.settings.recordHistory === false
 
     Component.onCompleted: PlayerService.loadHistory(false)
 
@@ -77,9 +78,15 @@ Item {
 
                 EmptyState {
                     width: parent.width
-                    visible: PlayerService.historyEnd && root.entries.length === 0
+                    visible: !root.notRecording && PlayerService.historyEnd && root.entries.length === 0
                     iconName: "history"
                     text: I18n.tr("Nothing played yet.", "history and most played empty state")
+                }
+
+                RecordingOff {
+                    width: parent.width
+                    visible: root.notRecording
+                    iconName: root.entries.length === 0 ? "history" : ""
                 }
             }
         }

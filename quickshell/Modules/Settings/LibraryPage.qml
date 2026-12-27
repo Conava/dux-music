@@ -437,8 +437,10 @@ Column {
                     return I18n.tr("Writing… %1 of %2", "progress of writing ratings to files").arg(root.marksJob.done).arg(root.marksJob.total);
                 if (root.marksFailed)
                     return Phrases.reason(root.marksFailed.code, root.marksFailed.reason);
-                if (root.marksDone)
-                    return root.marksDone.failed > 0 ? I18n.tr("%1 files written, %2 failed", "ratings written to files").arg(root.marksDone.written).arg(root.marksDone.failed) : I18n.tr("%1 files written", "ratings written to files").arg(root.marksDone.written);
+                if (root.marksDone) {
+                    const written = root.marksDone.written === 1 ? I18n.tr("1 file written", "ratings written to files") : I18n.tr("%1 files written", "ratings written to files").arg(root.marksDone.written);
+                    return root.marksDone.failed > 0 ? I18n.tr("%1, %2 failed", "ratings written to files, %1 is a count such as 20 files written, %2 a number").arg(written).arg(root.marksDone.failed) : written;
+                }
                 return "";
             }
             subtitle: root.marksJob && SettingsService.markFiles.waiting ? I18n.tr("The current track is written when the next one starts", "why writing ratings to files waits") : ""

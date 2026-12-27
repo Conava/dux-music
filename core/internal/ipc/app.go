@@ -177,6 +177,7 @@ func settingsReply(deps Deps) map[string]any {
 		"status": map[string]any{"ffmpeg": deps.FFmpeg, "equalizerPresets": settings.Presets, "equalizerBands": settings.EQBands,
 			"systemVolume":  deps.Player.SystemVolumeAvailable(),
 			"sleepInhibit":  deps.CanStayAwake != nil && deps.CanStayAwake(),
+			"onlineSearch":  deps.Settings.Get().Allows(settings.Search),
 			"proxyPassword": deps.ProxyPassword != nil && deps.ProxyPassword()},
 	}
 }

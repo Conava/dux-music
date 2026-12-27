@@ -187,7 +187,7 @@ Item {
             visible: root.curated
             buttonSize: Theme.buttonHeightS
             iconSize: Theme.iconSize
-            busy: RefreshService.busy
+            busy: RefreshService.busy(root.libraryId)
             tooltipText: I18n.tr("Refresh suggestions", "tooltip of the button that loads new suggestions")
             onClicked: RefreshService.start(root.libraryId)
         }
