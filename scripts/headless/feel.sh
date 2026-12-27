@@ -1028,8 +1028,11 @@ print("spread per bar", [round(max(c) - min(c), 1) for c in zip(*rows)])' "$h")"
     settle 1
     hover 600 300
     pointer w 2
+    # off the row, whose drag handle takes the bars' place under the pointer
+    hover 600 60
     sleep 0.8
     check "bars move scrolled into view" "$(truth [ "$(ask props DPlayingBars moving)" = '[true]' ])" "moving $(ask props DPlayingBars moving) at offset $(ask offset)"
+    hover 600 300
     pointer w 10
     sleep 0.8
     moving=$(ask props DPlayingBars moving)
@@ -1038,6 +1041,7 @@ print("spread per bar", [round(max(c) - min(c), 1) for c in zip(*rows)])' "$h")"
     pointer w -20
     sleep 0.5
     pointer w 2
+    hover 600 60
     sleep 0.8
     check "bars move scrolled back" "$(truth [ "$(ask props DPlayingBars moving)" = '[true]' ])" "moving $(ask props DPlayingBars moving)"
     # FEEL_COST=1: the window's redraws and CPU over 20 s with the bars in view and scrolled away, on the same page

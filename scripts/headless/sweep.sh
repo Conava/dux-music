@@ -101,7 +101,7 @@ ALONE=" $(cd "$here" && grep -l '^# headless-timing' ./*.sh | sed 's|^\./||; s|\
 # scenario|legs: feel as three sessions at once instead of one that takes 6 minutes
 SHARDS='
 feel|tabs dialog speed hidden floating
-feel|idle pages shelf
+feel|idle pages shelf bars
 feel|trackchange press menu rail queue
 '
 # a change here runs every scenario
