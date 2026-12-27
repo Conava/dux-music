@@ -370,7 +370,8 @@ func TestNoListAndNoLabelsLeaveEverythingVisible(t *testing.T) {
 func TestTheNextSearchPageIsReadAndCheckedWhileTheFirstIsShown(t *testing.T) {
 	routes := map[string]string{
 		"search q " + searchFilters["tracks"]: discFixture(t, "search-songs-page.json"),
-		"search":                              discFixture(t, "search-songs-cont.json"),
+		// The last page: one after it would be read ahead too, and counted.
+		"search": strings.Replace(discFixture(t, "search-songs-cont.json"), `"nextContinuationData"`, `"none"`, 1),
 	}
 	probe := newHideRig(t, routes)
 	p1, err := probe.d.CatalogSearchPage(t.Context(), "q", source.CatalogTracks, "")
