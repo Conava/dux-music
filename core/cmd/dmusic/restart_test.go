@@ -117,6 +117,55 @@ func TestRestartKeepsThePlaybackState(t *testing.T) {
 	}
 }
 
+// Playback that waits for the next songs goes on waiting, the last song isn't
+// played again.
+func TestRestartGoesOnWaitingForTheNextSongs(t *testing.T) {
+	mpv, err := exec.LookPath("mpv")
+	if err != nil {
+		t.Skip("mpv not installed")
+	}
+	var restarted atomic.Bool
+	cfg := player.Config{Binary: mpv, ExtraArgs: []string{"--ao=null"}, Socket: filepath.Join(testenv.SocketDir(t), "mpv.sock"),
+		StatePath: filepath.Join(t.TempDir(), "state.json"), Resolver: fileResolver(silentWAV(t)), Options: player.DefaultOptions(),
+		Continue: func(ctx context.Context, _ string, _ []source.Track, _ map[source.Ref]bool) ([]source.Track, map[source.Ref]player.Why, error) {
+			if restarted.Load() {
+				return []source.Track{{Library: "l", ID: "b", Title: "b"}}, nil, nil
+			}
+			<-ctx.Done()
+			return nil, nil, ctx.Err()
+		}}
+	cfg.Options.AutoContinue = player.ContinueSimilar
+	start := func() (context.Context, *player.Player, func()) {
+		ctx, cancel := context.WithCancel(context.Background())
+		p, done := player.New(cfg), make(chan struct{})
+		go func() { defer close(done); p.Run(ctx) }()
+		stop := func() { cancel(); <-done }
+		t.Cleanup(stop)
+		return ctx, p, stop
+	}
+	ctx, old, stop := start()
+	require.NoError(t, old.Play(ctx, []source.Track{{Library: "l", ID: "a", Title: "a"}}, 0, player.Origin{}))
+	require.NoError(t, old.Seek(ctx, 29.5, false))
+	require.Eventually(t, func() bool {
+		st, err := old.Status(ctx)
+		return err == nil && st.Loading && st.Position == 0
+	}, testenv.Wait, 20*time.Millisecond, "it never waited")
+	ui := window.New(window.Config{})
+	var next atomic.Pointer[relaunch]
+	restartRequest(ctx, old, ui, &next, stop)()
+	t.Setenv(restoreEnv, next.Load().restore())
+	restarted.Store(true)
+
+	ctx, p, _ := start()
+	takeRestore().apply(ctx, p, ui)
+	require.Eventually(t, func() bool {
+		st, err := p.Status(ctx)
+		require.NoError(t, err)
+		require.False(t, st.Track.ID == "a" && st.State == player.StatePlaying && !st.Loading, "the last song plays again")
+		return st.Track.ID == "b" && st.State == player.StatePlaying && !st.Loading
+	}, testenv.Wait, 20*time.Millisecond)
+}
+
 // A restart opens the window that was up: the mini player stays the mini player.
 func TestRestartBringsTheSameWindowBack(t *testing.T) {
 	tree := t.TempDir()

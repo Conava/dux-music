@@ -3,6 +3,8 @@ package player
 import (
 	"context"
 	"errors"
+	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -170,6 +172,122 @@ func TestALookupThatFailsIsPassedOver(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A server that is there but fails every song isn't flooded, a file that
+// follows doesn't wait for it, and it isn't tried for ever.
+func TestAServerThatFailsEverySongIsAskedMoreAndMoreSlowly(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		file     bool
+		within   time.Duration
+		min, max int
+		want     State
+	}{
+		{name: "in the first seconds", within: 20 * time.Second, min: 6, max: 12, want: StatePlaying},
+		{name: "in the end", within: 5 * time.Minute, min: 15, max: 30, want: StateStopped},
+		{name: "a file follows", file: true, within: 10 * time.Second, min: 2, max: 7, want: StatePlaying},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				dir := t.TempDir()
+				log := filepath.Join(dir, "commands")
+				urls, ids := pathResolver{"lok": "/music/ok.flac"}, []string{}
+				for i := range 400 {
+					id := fmt.Sprintf("s%d", i)
+					urls[id] = "https://server/" + id
+					if ids = append(ids, id); tt.file && i == 5 {
+						ids = append(ids, "lok")
+					}
+				}
+				h := &heard{}
+				p := New(Config{Socket: filepath.Join(dir, "mpv.sock"), Resolver: &pingedServer{pathResolver: urls, ping: 20 * time.Millisecond}, Publish: h.publish})
+				useFake(p, playingMPV(log))
+				ctx := run(t, t.Context(), p)
+				require.NoError(t, p.Play(ctx, serverTracks(ids...), 0, Origin{}))
+				for start := time.Now(); time.Since(start) < tt.within; time.Sleep(10 * time.Millisecond) {
+					require.NoError(t, p.do(ctx, func(ctx context.Context) error {
+						if it, _ := p.queue.Current(); p.active && it.Track.Library == "server" {
+							p.loaded = false // it never opened
+							return endCurrent(ctx, p, "error")
+						}
+						return nil
+					}))
+				}
+				st, err := p.Status(ctx)
+				require.NoError(t, err)
+				assert.Equal(t, tt.want, st.State)
+				time.Sleep(time.Second) // for the last ping
+				if tt.file {
+					assert.Equal(t, "lok", st.Track.ID)
+					assert.Greater(t, st.Position, 9.0)
+				}
+				n := len(loads(t, log))
+				assert.GreaterOrEqual(t, n, tt.min)
+				assert.LessOrEqual(t, n, tt.max)
+			})
+		})
+	}
+}
+
+// Lookups that each take long to fail don't add up to minutes of silence.
+func TestSlowLookupsThatFailAreGivenUp(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		files := wavs(t, 300, "a", "b", "c", "d", "e")
+		p, f, ctx := watched(t, lookupFails{files, []string{"b", "c", "d"}, 50 * time.Second})
+		require.NoError(t, p.Play(ctx, tracks("a", "b", "c", "d", "e"), 0, Origin{}))
+		go func() { _ = p.Next(ctx) }()
+		time.Sleep(145 * time.Second) // 50 for b, 90 from then on
+		for range 2 {
+			st, err := p.Status(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, StateStopped, st.State)
+			assert.Equal(t, "d", st.Track.ID)
+			assert.Equal(t, []string{"trackFailed", ""}, f.codes())
+			time.Sleep(5 * time.Minute)
+		}
+	})
+}
+
+// Whoever paused and plays on meanwhile is there to hear it.
+func TestPlayDuringARunOfFailedLookupsTakesItsTimeAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		files := wavs(t, 300, "a", "b", "c", "d", "e")
+		p, ctx := startBuiltinPlayer(t, lookupFails{files, []string{"b", "c", "d"}, 50 * time.Second})
+		require.NoError(t, p.Play(ctx, tracks("a", "b", "c", "d", "e"), 0, Origin{}))
+		go func() { _ = p.Next(ctx) }()
+		time.Sleep(100 * time.Second)
+		require.NoError(t, p.Pause(ctx))
+		time.Sleep(50 * time.Second)
+		require.NoError(t, p.Resume(ctx))
+		time.Sleep(30 * time.Second)
+		st, err := p.Status(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, StatePlaying, st.State)
+		assert.Equal(t, "e", st.Track.ID)
+		assert.False(t, st.Loading)
+	})
+}
+
+// The queue is cleared while its library is checked and more is fetched.
+func TestClearDuringTheCheckOfTheLibraryEndsTheWait(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		res := &pingedServer{pathResolver: withDamaged(t, 60, "x1"), ping: 2 * time.Second}
+		p, ctx := startBuiltinPlayer(t, res, func(p *Player) {
+			p.opts.AutoContinue, p.cfg.Continue = ContinueSimilar, slowly(20*time.Second, "c")
+		})
+		require.NoError(t, p.Play(ctx, serverTracks("x1"), 0, Origin{}))
+		time.Sleep(time.Second)
+		require.NoError(t, p.do(ctx, func(context.Context) error {
+			require.True(t, p.waiting() && p.feeding && len(p.checking) == 1)
+			return nil
+		}))
+		require.NoError(t, p.Clear(ctx, true))
+		time.Sleep(25 * time.Second)
+		st, err := p.Status(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, StateStopped, st.State)
+	})
 }
 
 // Next during the check of a library doesn't turn continuing on for the queue.

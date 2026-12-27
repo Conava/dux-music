@@ -100,6 +100,7 @@ func (p *Player) tryContinue(done chan<- error, try int) {
 			if p.queueGen != gen {
 				// the new queue's own refill was skipped while this one ran
 				p.maybeFeed()
+				p.endWait()
 				return nil
 			}
 			if p.continueMode() == "" && (!p.goOn || done == nil) {
@@ -162,7 +163,7 @@ func (p *Player) tryContinue(done chan<- error, try int) {
 			}
 			if err != nil && !grew {
 				// Nothing changed; publishing would ask again at once.
-				p.askAgainLater()
+				p.broughtNothing(err)
 				return nil
 			}
 			p.syncNext(ctx)

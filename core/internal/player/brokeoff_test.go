@@ -12,6 +12,19 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// endCurrent has playingMPV's current file end, and moves on to the one lined
+// up, which the fake doesn't do by itself.
+func endCurrent(ctx context.Context, p *Player, reason string) error {
+	next := p.nextEntry
+	p.handle(message{Event: "end-file", EntryID: p.curEntry, Reason: reason, FileError: "loading failed"})
+	if next == 0 || p.endedInto != next {
+		return nil
+	}
+	p.handle(message{Event: "start-file", EntryID: next})
+	p.handle(message{Event: "file-loaded"})
+	return p.seek(ctx, 0, false, false)
+}
+
 // A server that breaks a song off is asked for the rest, and again for a while
 // if it is away. mpv reports both as events only.
 func TestASongAServerBrokeOffGoesOn(t *testing.T) {
@@ -36,6 +49,7 @@ func TestASongAServerBrokeOffGoesOn(t *testing.T) {
 		{name: "it stays away", at: 20, away: time.Hour, plays: "b", state: StatePlaying, codes: []string{"trackFailed"}},
 		{name: "the song is shorter than its library says", at: 40, ends: true, plays: "b", state: StatePlaying, loads: 2},
 		{name: "the song was as good as over", at: 55, plays: "b", from: 28, state: StatePlaying, loads: 1},
+		{name: "it can't be sought, so it would start again from 0", url: "https://server/unseekable-a", at: 20, plays: "b", from: 28, state: StatePlaying, loads: 1},
 		{name: "a file", url: "/music/a.flac", at: 20, plays: "b", from: 28, state: StatePlaying, loads: 1},
 		{name: "sought while it is away", at: 20, away: 5 * time.Second, plays: "a", from: 50, state: StatePlaying,
 			act: func(ctx context.Context, p *Player) error { return p.Seek(ctx, 30, false) }},
@@ -57,22 +71,18 @@ func TestASongAServerBrokeOffGoesOn(t *testing.T) {
 				list := tracks("a", "b")
 				list[0].Duration, list[1].Duration = fakeDuration, fakeDuration
 				require.NoError(t, p.Play(ctx, list, 0, Origin{}))
-				require.NoError(t, p.Seek(ctx, tt.at-1, false))
-				time.Sleep(time.Second)
+				if strings.Contains(url, "unseekable") {
+					time.Sleep(time.Duration(tt.at) * time.Second)
+				} else {
+					require.NoError(t, p.Seek(ctx, tt.at-1, false))
+					time.Sleep(time.Second)
+				}
 				end := func(reason string) {
 					require.NoError(t, p.do(ctx, func(context.Context) error {
-						next := p.nextEntry
 						if !p.active || p.queue.Index() != 0 {
 							return nil
 						}
-						p.handle(message{Event: "end-file", EntryID: p.curEntry, Reason: reason, FileError: "loading failed"})
-						if next != 0 && p.endedInto == next {
-							// The fake doesn't move on by itself.
-							p.handle(message{Event: "start-file", EntryID: next})
-							p.handle(message{Event: "file-loaded"})
-							return p.seek(ctx, 0, false, false)
-						}
-						return nil
+						return endCurrent(ctx, p, reason)
 					}))
 				}
 				end("eof")

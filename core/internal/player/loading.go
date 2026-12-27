@@ -217,7 +217,7 @@ func (p *Player) leaveCopy(ctx context.Context, it Item, st Stream, undecodable 
 	}
 	delete(p.streams, it.UID)
 	p.pick()
-	if err := p.reloadCurrent(ctx, p.pos, !p.paused); err != nil && !errors.Is(err, errLoading) {
+	if err := p.reloadCurrent(ctx, p.pos, !p.halted()); err != nil && !errors.Is(err, errLoading) {
 		p.publishFailure(err)
 	}
 }
@@ -271,7 +271,8 @@ func (p *Player) askForRest(it Item, reason string) bool {
 		return false
 	case !again:
 		broke := reason == "eof" || reason == "error" && p.loaded
-		if !broke || !p.cutShort(it, st) {
+		// mpv would start a stream it can't seek in from 0 again.
+		if !broke || p.noSeek && !p.builtin() || !p.cutShort(it, st) {
 			return false
 		}
 		p.cut = cutOff{uid: it.UID, at: p.pos}
@@ -396,7 +397,9 @@ func (p *Player) load(ctx context.Context, start float64, play, reload bool) err
 		}
 		return nil
 	}
-	if st, ok := p.stream(it.UID); ok {
+	st, known := p.stream(it.UID)
+	// A server that fails one stream after the other gets its pause all the same.
+	if known && (wait == 0 || p.fails.servers[it.Track.Library] < 2) {
 		p.tellDue(it)
 		return p.open(ctx, it, st, start, play)
 	}
@@ -424,7 +427,10 @@ func (p *Player) load(ctx context.Context, start float64, play, reload bool) err
 		case <-time.After(wait):
 		case <-lctx.Done():
 		}
-		st, err := p.resolve(lctx, it)
+		var err error
+		if !known {
+			st, err = p.resolve(lctx, it)
+		}
 		if p.do(p.runCtx, func(ctx context.Context) error { p.finishLoad(ctx, l, it, st, err); return nil }) != nil {
 			l.finish(errors.New("player stopped"))
 		}
@@ -563,7 +569,7 @@ func (p *Player) passOver(ctx context.Context, it Item, err error, play bool) bo
 	if p.stopsAtEnd() {
 		return false
 	}
-	p.fail()
+	p.fail("")
 	if !p.queue.PassHeld() {
 		return false
 	}

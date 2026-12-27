@@ -84,6 +84,7 @@ type relaunch struct {
 	mini   bool // the window was the mini player
 	play   bool
 	pause  bool
+	wait   bool // playback waited for the next songs
 	sleep  player.Sleep
 	// Dev UI tree; the new daemon opens the same window from it.
 	shellDir string
@@ -95,7 +96,8 @@ func restartRequest(ctx context.Context, pl *player.Player, ui *window.Launcher,
 		r := &relaunch{window: ui.Running(), mini: ui.Mini(), shellDir: ui.Dir()}
 		if st, err := pl.Status(ctx); err == nil {
 			// A cast ends here, and this computer doesn't start to sound in its place.
-			r.play = st.State == player.StatePlaying && !st.Casting
+			r.wait = st.Waiting
+			r.play = st.State == player.StatePlaying && !st.Casting && !r.wait
 			r.pause = st.State == player.StatePaused || st.State == player.StatePlaying && st.Casting
 			r.sleep = st.Sleep
 		}
@@ -143,6 +145,9 @@ func (r *relaunch) restore() string {
 	if r.pause {
 		parts = append(parts, "pause")
 	}
+	if r.wait {
+		parts = append(parts, "wait")
+	}
 	if s := r.sleep; s.Mode != "" && s.Mode != player.SleepOff {
 		parts = append(parts, fmt.Sprintf("%s%s:%d:%d", sleepPart, s.Mode, s.At, s.Entry))
 	}
@@ -159,6 +164,7 @@ func takeRestore() relaunch {
 		mini:   slices.Contains(parts, "mini"),
 		play:   slices.Contains(parts, "play"),
 		pause:  slices.Contains(parts, "pause"),
+		wait:   slices.Contains(parts, "wait"),
 	}
 }
 
@@ -195,7 +201,7 @@ func (r relaunch) apply(ctx context.Context, pl *player.Player, ui *window.Launc
 	switch {
 	case r.sleep.Mode == player.SleepTimer && !time.Unix(r.sleep.At, 0).After(time.Now()):
 		// It ran out in between.
-		r.play, r.pause = false, r.play || r.pause
+		r.play, r.pause, r.wait = false, r.play || r.pause, false
 	case r.sleep.Mode != player.SleepOff && r.sleep.Mode != "":
 		// Before anything plays, so that it holds for what is still loading.
 		if err := pl.RestoreSleep(ctx, r.sleep); err != nil {
@@ -205,6 +211,11 @@ func (r relaunch) apply(ctx context.Context, pl *player.Player, ui *window.Launc
 	if r.play {
 		if err := pl.Resume(ctx); err != nil {
 			log.Warnf("resume after the restart: %v", err)
+		}
+	}
+	if r.wait {
+		if err := pl.GoOn(ctx); err != nil {
+			log.Warnf("wait for the next songs after the restart: %v", err)
 		}
 	}
 	if r.pause {

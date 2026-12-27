@@ -129,6 +129,8 @@ func TestKeepPlayingOutlivesAnOutage(t *testing.T) {
 		}},
 		{name: "keep playing turned off in the settings while it waits", take: 25 * time.Second, from: 50, want: StateStopped, plays: "a", ended: true, late: true,
 			act: func(ctx context.Context, p *Player) error { return p.Configure(ctx, DefaultOptions()) }},
+		{name: "the rest of the queue cleared while it waits", take: 25 * time.Second, from: 50, want: StateStopped, plays: "a", ended: true,
+			act: func(ctx context.Context, p *Player) error { return p.Clear(ctx, true) }},
 		{name: "keep playing turned off while it waits", rounds: 1000, from: 50, want: StateStopped, plays: "a", ended: true,
 			act: func(ctx context.Context, p *Player) error { return p.Continue(ctx, ContinueOff) }},
 	} {
@@ -172,6 +174,102 @@ func TestKeepPlayingOutlivesAnOutage(t *testing.T) {
 				assert.Equal(t, tt.ended, st.Ended)
 				assert.False(t, st.Loading)
 				assert.ElementsMatch(t, tt.told, f.codes())
+			})
+		})
+	}
+}
+
+// waitingFor starts a and lets it end while the next songs are still fetched.
+func waitingFor(t *testing.T, cont continueFunc) (*Player, *failures, context.Context) {
+	t.Helper()
+	p, f, ctx := watched(t, wavs(t, 60, "a", "b"))
+	require.NoError(t, p.do(ctx, func(context.Context) error {
+		p.opts.AutoContinue, p.cfg.Continue = ContinueSimilar, cont
+		return nil
+	}))
+	require.NoError(t, p.Play(ctx, tracks("a"), 0, Origin{}))
+	require.NoError(t, p.Seek(ctx, 59, false))
+	time.Sleep(2 * time.Second)
+	st, err := p.Status(ctx)
+	require.NoError(t, err)
+	require.True(t, st.Loading && st.State == StatePlaying, "%+v", st)
+	return p, f, ctx
+}
+
+func TestPreviousWhileItWaitsPlaysTheSongAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, _, ctx := waitingFor(t, slowly(20*time.Second, "b"))
+		require.NoError(t, p.Previous(ctx))
+		time.Sleep(5 * time.Second)
+		st, err := p.Status(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, StatePlaying, st.State)
+		assert.False(t, st.Loading)
+		assert.InDelta(t, 5, st.Position, 1)
+	})
+}
+
+func TestRemovingTheLastSongEndsTheWait(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, _, ctx := waitingFor(t, slowly(20*time.Second, "b"))
+		require.NoError(t, p.Remove(ctx, 0))
+		for range 2 {
+			st, err := p.Status(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, StateStopped, st.State)
+			assert.False(t, st.Loading)
+			time.Sleep(time.Minute)
+		}
+	})
+}
+
+// A Next given up by Clear doesn't come back with the next songs added.
+func TestClearEndsANextThatLooksForMore(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, ctx := startBuiltinPlayer(t, wavs(t, 300, "a", "b"), func(p *Player) { p.cfg.Continue = slowly(5*time.Second, "b") })
+		require.NoError(t, p.Play(ctx, tracks("a"), 0, Origin{}))
+		go func() { _ = p.Next(ctx) }()
+		time.Sleep(time.Second)
+		require.NoError(t, p.Clear(ctx, true))
+		time.Sleep(10 * time.Second)
+		require.NoError(t, p.Continue(ctx, ContinueSimilar))
+		time.Sleep(10 * time.Second)
+		st, err := p.Status(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, "a", st.Track.ID)
+		assert.Equal(t, []string{"a", "b"}, queueIDs(t, ctx, p))
+	})
+}
+
+// However long the fetches take, music doesn't start again long after it ended.
+func TestTheWaitForSongsIsBounded(t *testing.T) {
+	for name, cont := range map[string]continueFunc{
+		"each fetch fails after a while": func(ctx context.Context, _ string, _ []source.Track, _ map[source.Ref]bool) ([]source.Track, map[source.Ref]Why, error) {
+			_, _, _ = slowly(14*time.Second)(ctx, "", nil, nil)
+			return nil, nil, errors.New("server away")
+		},
+		"each fetch hangs": slowly(time.Hour),
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				p, f, ctx := waitingFor(t, cont)
+				start := time.Now()
+				for {
+					st, err := p.Status(ctx)
+					require.NoError(t, err)
+					if st.State == StateStopped {
+						break
+					}
+					require.Less(t, time.Since(start), 95*time.Second)
+					time.Sleep(time.Second)
+				}
+				assert.Greater(t, time.Since(start), 40*time.Second)
+				assert.Equal(t, []string{""}, f.codes())
+				time.Sleep(10 * time.Minute)
+				st, err := p.Status(ctx)
+				require.NoError(t, err)
+				assert.Equal(t, StateStopped, st.State)
+				assert.Equal(t, []string{""}, f.codes(), "told once")
 			})
 		})
 	}
@@ -235,12 +333,18 @@ func TestAShuffleOutlivesAnOutage(t *testing.T) {
 	})
 }
 
-// awayFeed gives a, then fails a few times, then gives b and ends.
-type awayFeed struct{ asked, fails int }
+// awayFeed gives first (a when unset), then fails a few times, then gives b and
+// ends.
+type awayFeed struct {
+	first        []string
+	asked, fails int
+}
 
 func (f *awayFeed) Next(context.Context, int) ([]source.Track, error) {
 	f.asked++
 	switch {
+	case f.asked == 1 && f.first != nil:
+		return tracks(f.first...), nil
 	case f.asked == 1:
 		return tracks("a"), nil
 	case f.asked <= 1+f.fails:

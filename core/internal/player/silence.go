@@ -1,6 +1,9 @@
 package player
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // hush takes back every start under way, for a wish to be quiet: a track that
 // is still loading and commands given before (Given) load paused. It says
@@ -41,7 +44,20 @@ func (p *Player) Given(ctx context.Context) context.Context {
 	return context.WithValue(ctx, givenKey{}, p.hushes.Load())
 }
 
-func (p *Player) hushedSince(ctx context.Context) bool {
-	n, ok := ctx.Value(givenKey{}).(uint64)
-	return ok && n != p.hushes.Load()
+// mayStart says whether a command that starts something still does, or was
+// followed by a wish to be quiet that nothing has ended since.
+func (p *Player) mayStart(ctx context.Context) bool {
+	given, ok := ctx.Value(givenKey{}).(uint64)
+	if ok && max(given, p.woken) != p.hushes.Load() {
+		return false
+	}
+	p.wake()
+	return true
+}
+
+// wake ends the quiet asked for so far, also for commands given before it.
+// Someone is there to hear what is still looked for.
+func (p *Player) wake() {
+	p.woken = p.hushes.Load()
+	p.fails.since, p.fails.tick = time.Time{}, nil
 }

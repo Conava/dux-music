@@ -302,7 +302,9 @@ type Status struct {
 	PlaysFrom string `json:"playsFrom,omitempty"`
 	// Loading is set while the current track's stream is still looked up;
 	// State already says playing or paused.
-	Loading bool   `json:"loading"`
+	Loading bool `json:"loading"`
+	// Waiting says that Loading is the wait for the next track; Track has ended.
+	Waiting bool   `json:"-"`
 	Shuffle bool   `json:"shuffle"`
 	Repeat  string `json:"repeat"`
 	// Continuing says the queue is extended endlessly when it runs out: by
@@ -426,7 +428,9 @@ type Player struct {
 	sentAt   time.Time
 	paused   bool
 	// hushes counts the wishes to be quiet (hush).
-	hushes    atomic.Uint64
+	hushes atomic.Uint64
+	// woken is what hushes was when something was last asked to play.
+	woken     uint64
 	pos       float64
 	timePos   posStamp // the last time-pos and when it arrived, for Status.At
 	dur       float64
@@ -651,6 +655,7 @@ func (p *Player) Run(ctx context.Context) {
 		}
 		p.armStall()
 		p.armMore()
+		p.armGiveUp()
 		fadeNotify, fadeExited := p.fadeChans()
 		select {
 		case <-ctx.Done():
@@ -678,6 +683,8 @@ func (p *Player) Run(ctx context.Context) {
 			p.checkStall(ctx)
 		case <-p.more.tick:
 			p.askAgain()
+		case <-p.fails.tick:
+			p.giveUp(ctx)
 		case <-p.glideTick:
 			p.glideTick = nil
 			p.drainEvents()

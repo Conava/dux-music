@@ -265,7 +265,11 @@ func (p *Player) onEndFile(m message) {
 	case "error":
 		p.turn = turnFailed
 		p.endListen(EndFailed)
-		p.fail()
+		server := ""
+		if remoteStream(p.streams[it.UID].URL) {
+			server = it.Track.Library
+		}
+		p.fail(server)
 		why, code = p.whyFailed(it, m.FileError)
 		if cur && code != CodeNeedsMPV {
 			p.check(it.Track.Ref())
@@ -313,9 +317,7 @@ func (p *Player) onEndFile(m message) {
 	} else if more && p.queue.Advance() {
 		p.goOn = false
 		// The next track never lined up: it was still resolving, or failed.
-		if p.failing() {
-			p.passWait = failPause
-		}
+		p.pauseAfterFailures()
 		if err := p.loadCurrent(context.Background(), 0, !p.halted()); err != nil && !errors.Is(err, errLoading) {
 			p.publishFailure(err)
 		}
@@ -350,7 +352,8 @@ func (p *Player) whyFailed(it Item, fileError string) (why, code string) {
 
 // sounded is the first second heard of a track.
 func (p *Player) sounded() {
-	p.fails.quick, p.more.fails = 0, 0
+	p.fails.quick, p.fails.since = 0, time.Time{}
+	p.more.fails, p.more.err = 0, nil
 	if p.fails.n == 0 && len(p.queue.failed) == 0 {
 		return
 	}

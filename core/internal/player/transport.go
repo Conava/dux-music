@@ -47,6 +47,7 @@ func (p *Player) Resume(ctx context.Context) error {
 
 func (p *Player) resume(ctx context.Context) error {
 	p.cueing = false
+	p.wake()
 	if p.waiting() {
 		return nil
 	}
@@ -159,7 +160,7 @@ func (p *Player) Next(ctx context.Context) error {
 			p.contMode, p.cleared = ContinueSimilar, nil
 		}
 		done = make(chan error, 1)
-		p.goOn = true
+		p.goOn = p.mayStart(ctx)
 		p.startContinue(done)
 		return nil
 	})
@@ -230,9 +231,16 @@ func (p *Player) followSetting() {
 
 func (p *Player) Previous(ctx context.Context) error {
 	return p.doPlay(ctx, func(ctx context.Context) error {
+		waited := p.waiting()
 		p.goOn = false
 		left, skipped := p.leftAtOnce()
 		if p.active && p.pos-p.musicStart() > previousThreshold || !p.queue.Back() {
+			if waited {
+				// The song is over, so there is nothing to seek in.
+				p.choose()
+				p.turn = turnPrevious
+				return p.loadCurrentOrStop(ctx, true)
+			}
 			// A restart skips an intro again, also one that was sought into.
 			p.offtopic.kept = -1
 			err := p.seek(ctx, p.startAt, false, false)

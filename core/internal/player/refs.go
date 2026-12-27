@@ -72,7 +72,7 @@ func (p *Player) PlayRefs(ctx context.Context, refs []source.Ref, index int, ori
 		default:
 			p.pick()
 		}
-		return p.loadCurrent(ctx, 0, true)
+		return p.startQueue(ctx, 0, StartPlaying)
 	})
 	if err != nil {
 		return err

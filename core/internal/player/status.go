@@ -85,7 +85,8 @@ func (p *Player) status() Status {
 		}
 	}
 	st.State = StatePlaying
-	st.Loading = p.loading != nil || p.waiting()
+	st.Waiting = p.waiting()
+	st.Loading = p.loading != nil || st.Waiting
 	if p.halted() {
 		st.State = StatePaused
 	}

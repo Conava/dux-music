@@ -102,6 +102,9 @@ func (p *Player) Remove(ctx context.Context, index int) error {
 			}
 			p.stop(ctx)
 		}
+		if p.queue.Len() == 0 {
+			p.goOn = false
+		}
 		p.syncNext(ctx)
 		p.publishQueue()
 		p.publishStatus()
@@ -170,7 +173,7 @@ func (p *Player) Jump(ctx context.Context, index int) error {
 		p.forgetFailures()
 		p.goOn = false
 		p.turn, p.restoredUID = turnPick, 0
-		err := p.loadCurrent(ctx, 0, true)
+		err := p.startQueue(ctx, 0, StartPlaying)
 		if errors.Is(err, errNoneCanPlay) {
 			// Refused before anything changed: the current track keeps playing.
 			undo()
@@ -203,6 +206,8 @@ func (p *Player) Clear(ctx context.Context, keepCurrent bool) error {
 			p.queueGen++
 			p.feed, p.refeed = nil, false
 			p.queue.KeepOnly(cur.UID)
+			// Only the check of a library can still bring something.
+			p.goOn = p.waiting() && len(p.checking) > 0
 			p.syncNext(ctx)
 			p.publishQueue()
 			p.publishStatus()

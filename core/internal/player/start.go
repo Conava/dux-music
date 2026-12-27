@@ -142,7 +142,7 @@ func (p *Player) PlayFeed(ctx context.Context, feed Feed, origin Origin, mode St
 // pauses, so a paused start pauses first, before a cached stream can start;
 // Pause does the same while loading.
 func (p *Player) startQueue(ctx context.Context, position float64, mode StartMode) error {
-	if mode == StartPlaying && p.hushedSince(ctx) {
+	if mode == StartPlaying && !p.mayStart(ctx) {
 		mode = StartPaused
 	}
 	switch mode {

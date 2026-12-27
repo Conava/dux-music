@@ -120,7 +120,7 @@ func (p *Player) reopen(ctx context.Context) {
 	}
 	delete(p.streams, it.UID)
 	p.pick()
-	if err := p.reloadCurrent(ctx, p.pos, !p.paused); err != nil && !errors.Is(err, errLoading) {
+	if err := p.reloadCurrent(ctx, p.pos, !p.halted()); err != nil && !errors.Is(err, errLoading) {
 		p.publishFailure(err)
 	}
 }
@@ -144,7 +144,7 @@ func (p *Player) giveUpOn(ctx context.Context, it Item) {
 	at := p.pos
 	if !p.stopsAtEnd() && p.queue.PassHeld() {
 		if next, _ := p.queue.Current(); next.Track.Library != ref.Library {
-			if err := p.loadCurrent(ctx, 0, true); err != nil && !errors.Is(err, errLoading) {
+			if err := p.loadCurrent(ctx, 0, !p.halted()); err != nil && !errors.Is(err, errLoading) {
 				p.publishFailure(err)
 			}
 			p.publishQueue()
