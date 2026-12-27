@@ -37,7 +37,7 @@ Dux Music is a music player for Linux in the look and feel of [Dux Shell](https:
 ![Home with its shelves](docs/screenshots/home.png)
 
 <p>
-<img src="docs/screenshots/youtube-music.png" alt="YouTube Music with Discover and New from followed artists" width="49%">
+<img src="docs/screenshots/youtube-music.png" alt="YouTube Music with mixes and new releases from followed artists" width="49%">
 <img src="docs/screenshots/playlist.png" alt="Playlist page tinted by its cover, with the player docked at the bottom" width="49%">
 </p>
 
