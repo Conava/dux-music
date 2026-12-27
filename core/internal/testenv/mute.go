@@ -22,6 +22,17 @@ func (c mutable) Read(p []byte) (int, error) {
 	}
 }
 
+// muted are the addresses of the peers Mute silenced.
+var muted sync.Map
+
+// Muted says a connection of this process goes to a silenced peer. A real
+// dead path confirms no bytes, which loopback always does, so a test that
+// mutes puts this in place of link.Unsent.
+func Muted(c net.Conn) bool {
+	_, ok := muted.Load(c.LocalAddr().String())
+	return ok
+}
+
 func (c mutable) Write(p []byte) (int, error) {
 	if c.dead.Load() {
 		return len(p), nil
@@ -36,7 +47,7 @@ func (c mutable) NetConn() net.Conn { return c.Conn }
 type MuteListener struct {
 	net.Listener
 	mu    sync.Mutex
-	conns []*atomic.Bool
+	conns []mutable
 }
 
 func (l *MuteListener) Accept() (net.Conn, error) {
@@ -46,7 +57,7 @@ func (l *MuteListener) Accept() (net.Conn, error) {
 	}
 	dead := &atomic.Bool{}
 	l.mu.Lock()
-	l.conns = append(l.conns, dead)
+	l.conns = append(l.conns, mutable{c, dead})
 	l.mu.Unlock()
 	return mutable{c, dead}, nil
 }
@@ -55,8 +66,9 @@ func (l *MuteListener) Accept() (net.Conn, error) {
 func (l *MuteListener) Mute() int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	for _, d := range l.conns {
-		d.Store(true)
+	for _, c := range l.conns {
+		c.dead.Store(true)
+		muted.Store(c.RemoteAddr().String(), true)
 	}
 	return len(l.conns)
 }

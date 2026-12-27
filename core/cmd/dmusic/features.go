@@ -35,7 +35,8 @@ type daemon struct {
 	Searches *searches.Recent
 	// ready closes once every start has returned; it may never, when one hangs.
 	ready <-chan struct{}
-	// onNetwork runs after the network changed; starts add to it.
+	// onNetwork runs after the network changed, before the player reconnects,
+	// so none of them waits for a server; starts add to it.
 	onNetwork []func()
 }
 

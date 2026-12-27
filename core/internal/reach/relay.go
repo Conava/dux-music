@@ -45,6 +45,31 @@ func (c *Conn) custom() bool {
 	return len(c.addrs) > 1 || len(c.opts.Trust) > 0 || c.opts.Cert != nil || len(c.opts.Headers) > 0
 }
 
+// current is the library's connection now, nil once it is gone.
+func current(key string) *Conn {
+	relay.Lock()
+	defer relay.Unlock()
+	return relay.conns[key]
+}
+
+// follow moves a stream to the library's connection now, which a save or a
+// sign-in replaces while the old one sends nothing more.
+func (s *stream) follow() {
+	c := current(s.conn.opts.Key)
+	if c == nil || c == s.conn {
+		return
+	}
+	u, err := url.Parse(s.url)
+	if err != nil {
+		return
+	}
+	if rest, ok := strings.CutPrefix(u.Path, s.conn.addrs[0].url.Path); ok {
+		first := c.addrs[0].url
+		u.Scheme, u.Host, u.Path, u.RawPath = first.Scheme, first.Host, first.Path+rest, ""
+		s.conn, s.url = c, u.String()
+	}
+}
+
 // Start makes this the connection that relayed streams of the library use,
 // also those handed out by the one it replaces.
 func (c *Conn) Start() {
@@ -275,6 +300,7 @@ func (s *stream) copy(ctx context.Context, w http.ResponseWriter, resp reply) er
 			if tries++; tries > resumeTries {
 				return readErr
 			}
+			s.follow()
 			s.conn.broke()
 			select {
 			case <-ctx.Done():

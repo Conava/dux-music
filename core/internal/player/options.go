@@ -26,6 +26,9 @@ func (p *Player) Configure(ctx context.Context, o Options) error {
 			p.timePos = posStamp{}
 		}
 		unproxied := o.HTTPProxy == "" && p.opts.HTTPProxy != ""
+		if o.AutoContinue != p.opts.AutoContinue {
+			p.followSetting()
+		}
 		p.opts = o
 		p.idleTimer = nil
 		if sysErr == nil {

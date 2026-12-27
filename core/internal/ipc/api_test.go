@@ -232,6 +232,8 @@ func TestPlayerAndQueueRequests(t *testing.T) {
 		ok("queue.continue", obj{"mode": "off"}),
 		bad("queue.continue", nil, "not available"),
 		bad("queue.continue", obj{"mode": "sideways"}),
+		ok("queue.keepPlaying", obj{"on": false}),
+		bad("queue.keepPlaying", obj{"on": "perhaps"}),
 		ok("queue.clear", obj{"keepCurrent": true}),
 		ok("queue.list", nil, `"items"`),
 	)

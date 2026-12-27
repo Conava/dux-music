@@ -339,6 +339,7 @@ func TestACopyThatCantPlay(t *testing.T) {
 			over(time.Hour)
 			rig.m.CopyBroke(home)
 			assert.Equal(t, time.Minute, hold().wait, "a later outage starts short again")
+			rig.m.NetworkChanged()
 			rig.m.RecheckNetwork(context.Background())
 			assert.Equal(t, "home", rig.plays(entry))
 			assert.Empty(t, rig.m.badCopy)

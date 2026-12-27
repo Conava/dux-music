@@ -25,6 +25,8 @@ Item {
     readonly property var items: PlayerService.queue
     readonly property int upNext: Math.max(0, items.length - 1 - PlayerService.queueIndex)
     readonly property bool headerShown: !selecting
+    // what happens when this queue ends; an empty one has only the setting
+    readonly property bool keepsPlaying: PlayerService.repeat === "off" && (items.length > 0 ? PlayerService.continuing : SettingsService.settings.autoContinue !== "off")
     readonly property real remaining: Math.max(0, PlayerService.queueLeft - PlayerService.position)
     // the qids in the rows' order; during a drag the rows move ahead of the daemon's queue
     property var shown: []
@@ -206,6 +208,14 @@ Item {
                     "text": I18n.tr("Add to playlist…", "track menu action"),
                     "icon": "playlist_add",
                     "enabled": root.items.length > 0
+                },
+                {
+                    "id": "keep",
+                    "text": I18n.tr("Keep playing", "playback setting and queue menu toggle: similar songs follow when the queue runs out"),
+                    "icon": "all_inclusive",
+                    "checked": root.keepsPlaying,
+                    "enabled": PlayerService.repeat === "off",
+                    "description": PlayerService.repeat === "off" ? "" : I18n.tr("Turn off repeat first.", "queue menu, why Keep playing is disabled")
                 }
             ];
             if (root.items.length > 1)
@@ -223,6 +233,8 @@ Item {
                 root.editing = true;
             else if (id === "add")
                 Router.pickPlaylist(root.items.map(i => PlayerService.track(i)).filter(t => t), "queue");
+            else if (id === "keep")
+                PlayerService.setKeepPlaying(!root.keepsPlaying);
             else if (id === "clear")
                 root.clearQueue();
         }

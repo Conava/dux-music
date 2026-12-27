@@ -2,7 +2,10 @@ package library
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
+	"slices"
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
@@ -72,12 +75,22 @@ func (s *Store) dateFavorites(ctx context.Context, libID string, tracks []source
 }
 
 // notePlaylists records the songs that came into the account's own playlists.
-// A playlist that can't be read whole is left as it was.
-func (m *Manager) notePlaylists(ctx context.Context, id string, src source.Source) {
+// A playlist that can't be read whole is left as it was. What is still to read
+// is kept, so that a walk cut off goes on there; resume reads only that.
+func (m *Manager) notePlaylists(ctx context.Context, id string, src source.Source, resume bool) {
 	pls, ok := src.(source.Playlists)
 	if !ok {
 		return
 	}
+	left, err := m.store.PlaylistsLeft(ctx, id)
+	if err != nil {
+		log.Warnf("library %s: playlists left: %v", id, err)
+		return
+	}
+	if resume && len(left) == 0 {
+		return
+	}
+	account := m.account(id)
 	list, err := pls.Playlists(ctx)
 	if err != nil {
 		log.Infof("library %s: playlists: %s", id, logtext.Clean(err.Error()))
@@ -85,17 +98,32 @@ func (m *Manager) notePlaylists(ctx context.Context, id string, src source.Sourc
 	}
 	own := []string{}
 	for _, p := range list {
-		if !p.ReadOnly && len(own) < maxNotedPlaylists {
+		if p.ID != "" && !p.ReadOnly && len(own) < maxNotedPlaylists {
 			own = append(own, p.ID)
 		}
 	}
-	for _, pid := range own {
+	todo := slices.DeleteFunc(left, func(pid string) bool { return !slices.Contains(own, pid) })
+	if !resume {
+		for _, pid := range own {
+			if !slices.Contains(todo, pid) {
+				todo = append(todo, pid)
+			}
+		}
+	}
+	for i, pid := range todo {
+		if err := m.store.SetPlaylistsLeft(ctx, id, todo[i:]); err != nil {
+			log.Warnf("library %s: playlists left: %v", id, err)
+			return
+		}
 		select {
 		case <-time.After(pagePause):
 		case <-ctx.Done():
 			return
 		}
 		p, err := pls.Playlist(ctx, pid)
+		if ctx.Err() != nil || m.account(id) != account {
+			return
+		}
 		if err != nil {
 			log.Infof("library %s: playlist: %s", id, logtext.Clean(err.Error()))
 			continue
@@ -111,6 +139,37 @@ func (m *Manager) notePlaylists(ctx context.Context, id string, src source.Sourc
 	if err := m.store.KeepNotedPlaylists(ctx, id, own); err != nil {
 		log.Warnf("library %s: note playlists: %v", id, err)
 	}
+}
+
+// The row of playlist '' holds the ids still to read; KeepNotedPlaylists
+// drops it once all are.
+
+// PlaylistsLeft are the playlists a walk hasn't read yet.
+func (s *Store) PlaylistsLeft(ctx context.Context, libID string) ([]string, error) {
+	var data string
+	err := s.db.QueryRowContext(ctx, "SELECT track FROM playlist_added WHERE library_id = ? AND playlist_id = ''", libID).Scan(&data)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	if json.Unmarshal([]byte(data), &ids) != nil {
+		return nil, nil
+	}
+	return ids, nil
+}
+
+// SetPlaylistsLeft keeps the playlists still to read.
+func (s *Store) SetPlaylistsLeft(ctx context.Context, libID string, ids []string) error {
+	data, err := json.Marshal(ids)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, "INSERT OR REPLACE INTO playlist_added (library_id, playlist_id, track_id, added, track) VALUES (?, '', '', 0, ?)",
+		libID, string(data))
+	return err
 }
 
 // NotePlaylist takes a whole playlist: songs that weren't in it last time are

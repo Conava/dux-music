@@ -2,6 +2,7 @@ package player
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -29,9 +30,11 @@ const CodeNotResponding = "notResponding"
 
 // stallWatch is how far the playing stream has come.
 type stallWatch struct {
-	tick  <-chan time.Time
-	uid   uint64
-	pos   float64
+	tick <-chan time.Time
+	uid  uint64
+	pos  float64
+	// bytes is how much of the stream the backend held at the last look.
+	bytes float64
 	since time.Time
 	// retried says the track was asked for again and nothing came since.
 	retried bool
@@ -67,7 +70,7 @@ func (p *Player) checkStall(ctx context.Context) {
 	w := &p.stall
 	// A track loaded again for the same entry keeps what was tried.
 	if it.UID != w.uid {
-		w.uid, w.pos, w.since, w.retried = it.UID, p.pos, time.Now(), false
+		w.uid, w.pos, w.bytes, w.since, w.retried = it.UID, p.pos, 0, time.Now(), false
 		return
 	}
 	if moved := math.Abs(p.pos-w.pos) > 0.01; moved || w.since.IsZero() {
@@ -76,6 +79,12 @@ func (p *Player) checkStall(ctx context.Context) {
 			delete(w.told, it.Track.Library)
 		}
 		w.pos, w.since = p.pos, time.Now()
+		return
+	}
+	// A slow start fills the cache long before it plays. It doesn't count as
+	// moving on, or a server that sends a little each time would never be told.
+	if n := p.received(ctx); n > 0 && n != w.bytes {
+		w.bytes, w.since = n, time.Now()
 		return
 	}
 	if time.Since(w.since) < stallAfter {
@@ -89,6 +98,18 @@ func (p *Player) checkStall(ctx context.Context) {
 		return
 	}
 	p.giveUpOn(ctx, it)
+}
+
+// received is how many bytes of the playing stream the backend holds, 0 while
+// it can't tell, as mpv can't before it has opened the file.
+func (p *Player) received(ctx context.Context) float64 {
+	var state struct {
+		Total float64 `json:"total-bytes"`
+	}
+	if data, err := p.cmd(ctx, "get_property", "demuxer-cache-state"); err == nil {
+		_ = json.Unmarshal(data, &state)
+	}
+	return state.Total
 }
 
 // reopen loads the current track again at its position, on a new connection.

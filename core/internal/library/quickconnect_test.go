@@ -448,6 +448,7 @@ func TestARefusedSignIn(t *testing.T) {
 			before := script.pings
 			script.mu.Unlock()
 
+			m.NetworkChanged()
 			m.RecheckNetwork(ctx)
 			script.mu.Lock()
 			assert.Equal(t, before, script.pings)
@@ -511,6 +512,7 @@ func TestARefusedSignIn(t *testing.T) {
 					read := map[bool]int32{true: 1, false: 0}[tc.profile != ""]
 					assert.Equal(t, read, reads.Load())
 
+					m.NetworkChanged()
 					m.RecheckNetwork(ctx)
 					_, _ = m.Get("yt")
 					assert.Equal(t, read, reads.Load(), "a network change or a use doesn't read the browser again")

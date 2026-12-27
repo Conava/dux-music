@@ -107,6 +107,7 @@ var lanes = map[string]access{
 	"player.sleep": writes(lanePlay), "player.volume": writes(lanePlay),
 	"queue.add": writes(lanePlay), "queue.remove": writes(lanePlay), "queue.move": writes(lanePlay),
 	"queue.jump": writes(lanePlay), "queue.clear": writes(lanePlay), "queue.continue": writes(lanePlay),
+	"queue.keepPlaying": {writes: []string{laneSettings, lanePlay}},
 	// The other device's queue is read from a server, so nothing waits for it.
 	"queue.remote": {}, "queue.takeRemote": writes(lanePlay),
 	"settings.get":      reads(laneSettings),

@@ -134,6 +134,7 @@ func TestASecondAddress(t *testing.T) {
 			m, _ := subsonicManager(t, home.URL)
 			require.NoError(t, m.SetConnection(t.Context(), "srv", ConnectionChange{SecondAddress: &wrong.URL}))
 			home.Close()
+			m.NetworkChanged()
 			m.RecheckNetwork(t.Context())
 			assert.Equal(t, CodeOtherServer, only(t, m).ErrorCode)
 			assert.Zero(t, wrong.signIns(), "no sign-in reached the other server")

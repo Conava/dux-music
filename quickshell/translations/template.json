@@ -2639,6 +2639,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't change Keep playing",
+    "translation": "",
+    "context": "toast when the keep playing switch fails",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't change playback",
     "translation": "",
     "context": "snackbar when play, pause, skip or seek fails",
@@ -4459,6 +4466,13 @@
     "comment": ""
   },
   {
+    "term": "Fills the queue when it runs out.",
+    "translation": "",
+    "context": "playback setting description",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Fills when followed artists release music.",
     "translation": "",
     "context": "empty home shelf in edit mode",
@@ -5350,7 +5364,7 @@
   {
     "term": "Keep playing",
     "translation": "",
-    "context": "on-disconnect option: the other outputs keep playing",
+    "context": "on-disconnect option: the other outputs keep playing | playback setting and queue menu toggle: similar songs follow when the queue runs out",
     "reference": "",
     "comment": ""
   },
@@ -6792,7 +6806,7 @@
   {
     "term": "Off",
     "translation": "",
-    "context": "automatic backups option | option that turns something off",
+    "context": "auto-continue option | automatic backups option | option that turns something off",
     "reference": "",
     "comment": ""
   },
@@ -9338,13 +9352,6 @@
     "comment": ""
   },
   {
-    "term": "Similar picks tracks by the artists, genres and playlists of this session.",
-    "translation": "",
-    "context": "playback setting description",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Similar to %1",
     "translation": "",
     "context": "why an item is suggested, %1 is an artist or a track",
@@ -9698,13 +9705,6 @@
     "term": "Stays signed in after browser logouts.",
     "translation": "",
     "context": "highlighted sign-in option, what sets it apart from sharing a browser's login",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Stop",
-    "translation": "",
-    "context": "auto-continue option",
     "reference": "",
     "comment": ""
   },
@@ -10591,6 +10591,13 @@
     "comment": ""
   },
   {
+    "term": "Turn off repeat first.",
+    "translation": "",
+    "context": "queue menu, why Keep playing is disabled",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Turn on Always the same folder first.",
     "translation": "",
     "context": "why the Folder setting is disabled",
@@ -11056,13 +11063,6 @@
     "term": "When outputs change",
     "translation": "",
     "context": "playback device settings section",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "When the queue ends",
-    "translation": "",
-    "context": "playback setting",
     "reference": "",
     "comment": ""
   },

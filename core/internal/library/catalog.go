@@ -243,10 +243,15 @@ func (m *Manager) walk(ctx context.Context, id string, src source.Source, cs sou
 			return stats, err
 		}
 	}
-	if _, ok := src.(source.Undated); ok {
-		m.notePlaylists(ctx, id, src)
+	if err := m.store.SetCatalogSynced(ctx, id, stamp); err != nil {
+		return stats, err
 	}
-	return stats, m.store.SetCatalogSynced(ctx, id, stamp)
+	// Reading the playlists takes a while, and the songs are all there.
+	if _, ok := src.(source.Undated); ok {
+		m.PublishChanges(ctx)
+		m.notePlaylists(ctx, id, src, false)
+	}
+	return stats, nil
 }
 
 // pendingClear says what a sync the user asked for would remove that needs
@@ -505,6 +510,11 @@ func (m *Manager) catalogCheck(id string, src source.Source, force bool) {
 	}
 	if due && run.hooks.Sync != nil {
 		run.hooks.Sync(id)
+		return
+	}
+	// A walk of the playlists that was cut off goes on.
+	if _, ok := src.(source.Undated); ok && err == nil && !m.metered.Load() {
+		m.notePlaylists(ctx, id, src, true)
 	}
 }
 

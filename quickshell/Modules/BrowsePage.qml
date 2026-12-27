@@ -4,6 +4,7 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
+import qs.Widgets
 import qs.Modules.Settings
 
 // Every browse view: Library and Favorites with their tabs, albums, artists, tracks, playlists, genres, most played, a
@@ -108,6 +109,31 @@ Item {
             return list.type === "tracks" && (CatalogService.tracksLoading || CatalogService.ordering) ? I18n.tr("%1, loading more…", "browse page item count while tracks still load").arg(count) : count;
         }
 
+        // the list's own buttons, up here while the header has room, else above the list
+        readonly property BrowseList shownBrowse: root.list as BrowseList
+        readonly property bool shuffles: shownBrowse?.shuffleShown ?? false
+        readonly property bool sorts: shownBrowse?.sortList?.sortMenu ?? false
+        extraWidth: (shuffles ? headerShuffle.implicitWidth : 0) + (sorts ? headerSort.width : 0) + (shuffles && sorts ? Theme.spacingS : 0)
+        extras: [
+            DButton {
+                id: headerShuffle
+                objectName: "headerShuffle"
+                anchors.verticalCenter: parent?.verticalCenter
+                visible: pageTop.shuffles
+                buttonHeight: Theme.buttonHeightS
+                text: I18n.tr("Shuffle all", "tracks page action")
+                iconName: "shuffle"
+                onClicked: pageTop.shownBrowse?.shuffleAll()
+            },
+            TrackSortButton {
+                id: headerSort
+                anchors.verticalCenter: parent?.verticalCenter
+                list: pageTop.shownBrowse?.sortList ?? null
+                visible: pageTop.sorts
+                maximumWidth: pageTop.width / 2
+            }
+        ]
+
         DIconButton {
             anchors.verticalCenter: parent.verticalCenter
             visible: root.offersShelf
@@ -188,6 +214,7 @@ Item {
                         shuffleSeed: root.shuffleSeed
                         fabRoom: fab.height + Theme.spacingL
                         onFilterCleared: root.filterText = ""
+                        actionsInPageHeader: pageTop.extraFits
                     }
                 }
             }

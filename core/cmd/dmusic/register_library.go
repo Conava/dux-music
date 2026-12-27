@@ -49,7 +49,10 @@ func init() {
 				}
 			}()
 			go ipc.RescanStale(d.Deps)
-			d.onNetwork = append(d.onNetwork, func() { d.Libraries.RecheckNetwork(d.Ctx) })
+			d.onNetwork = append(d.onNetwork, func() {
+				d.Libraries.NetworkChanged()
+				go d.Libraries.RecheckNetwork(d.Ctx)
+			})
 			return nil
 		},
 	})

@@ -47,10 +47,13 @@ func network(def string, local ...string) link.Network {
 
 // vpnOff takes away the address every connection so far was made from, and
 // leaves those connections as silent as they are then.
-func (n *fakeNetwork) vpnOff(s *server) {
+func (n *fakeNetwork) vpnOff(s *server) { n.move(s, "192.168.1.5") }
+
+// move is vpnOff to an address of choice.
+func (n *fakeNetwork) move(s *server, to string) {
 	s.conns.Mute()
 	n.mu.Lock()
-	n.now = network("192.168.1.5", "192.168.1.5")
+	n.now = network(to, to)
 	n.mu.Unlock()
 	n.events <- struct{}{}
 }
@@ -116,4 +119,28 @@ func TestJourneyTheNextSongStartsAfterAVPNWentAway(t *testing.T) {
 		return st.Track != nil && st.Track.Title == songs[1].Title && st.Position > 0.5
 	}, soon, 10*time.Millisecond, "the next song starts")
 	assert.Less(t, time.Since(picked), soon, "without waiting for a dead connection")
+}
+
+// A server that takes long over its ping holds up neither the playing song nor
+// the look at the next change.
+func TestJourneyASilentPingHoldsNothingUp(t *testing.T) {
+	net := vpnNetwork(t)
+	j := newJourney(t)
+	long := song{Title: "Long", Artist: "Cy", Album: "Tides", Track: 1, Seconds: 600}
+	music := subsonicServer(j, long)
+	lib := j.addServer(music, 1)
+	j.do("player.play", params{"tracks": j.trackID(lib, "Long")})
+	j.until("it plays", func() bool { return j.status().Position > 0.5 })
+	music.hang(t, "/rest/ping")
+	// The server waits for a song that is still read when it closes.
+	defer j.cmd("stop")
+
+	for _, to := range []string{"192.168.1.5", "192.168.7.9"} {
+		asked := music.asked("/rest/stream")
+		net.move(music, to)
+		require.Eventually(t, func() bool { return music.asked("/rest/stream") > asked }, soon, 10*time.Millisecond,
+			"the playing song is asked for again on %s", to)
+		at := j.status().Position
+		require.Eventually(t, func() bool { return j.status().Position > at+1 }, soon, 10*time.Millisecond, "it goes on")
+	}
 }

@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"math"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"sync"
@@ -371,4 +373,35 @@ func TestFailedWriteWithALostOutputStaysSilent(t *testing.T) {
 		}
 		return false
 	}, 300*time.Millisecond, 5*time.Millisecond)
+}
+
+// What a stream has sent shows while it is still opening, so that a slow start
+// isn't taken for a silent server.
+func TestAnOpeningStreamTellsWhatArrived(t *testing.T) {
+	more := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "100000")
+		for range 2 {
+			_, _ = w.Write([]byte("RIFF\x00\x00\x00\x00WAVE"))
+			w.(http.Flusher).Flush()
+			select {
+			case <-more:
+			case <-r.Context().Done():
+				return
+			}
+		}
+	}))
+	t.Cleanup(srv.Close)
+	c := newClient(t)
+	require.Equal(t, "success", c.cmd("loadfile", srv.URL, "replace"))
+	got := func(n float64) {
+		t.Helper()
+		require.Eventually(t, func() bool {
+			state, ok := c.prop("demuxer-cache-state").(map[string]any)
+			return ok && state["total-bytes"] == n
+		}, testenv.Wait, 5*time.Millisecond)
+	}
+	got(12)
+	more <- struct{}{}
+	got(24)
 }

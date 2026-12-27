@@ -161,6 +161,9 @@ type server struct {
 	uris  []string
 	// answers holds the paths answered by the test instead of the fake.
 	answers map[string]string
+	// hung is a path left without a reply until release closes.
+	hung    string
+	release chan struct{}
 }
 
 func newServer(t testing.TB, handler http.Handler) *server {
@@ -182,7 +185,12 @@ func newServer(t testing.TB, handler http.Handler) *server {
 		}
 		s.mu.Lock()
 		body, set := s.answers[r.URL.Path]
+		hung, release := s.hung, s.release
 		s.mu.Unlock()
+		if hung != "" && r.URL.Path == hung {
+			<-release
+			return
+		}
 		if set {
 			_, _ = io.WriteString(rw, body)
 			return
@@ -226,4 +234,13 @@ func (s *server) answer(path, body string) {
 		s.answers = map[string]string{}
 	}
 	s.answers[path] = body
+}
+
+// hang stops the server answering path, until the test ends.
+func (s *server) hang(t testing.TB, path string) {
+	release := make(chan struct{})
+	s.mu.Lock()
+	s.hung, s.release = path, release
+	s.mu.Unlock()
+	t.Cleanup(func() { close(release) })
 }

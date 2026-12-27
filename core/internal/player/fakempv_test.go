@@ -83,6 +83,9 @@ type fakeRequest struct {
 	RequestID int64 `json:"request_id"`
 }
 
+// slowStart is how long a "buffering" stream fills before it plays.
+const slowStart = 20 * time.Second
+
 // fakeRequests reads c as fast as the player writes, as a socket would; it
 // closes once c does.
 func fakeRequests(c net.Conn) <-chan fakeRequest {
@@ -213,6 +216,11 @@ func servePlaying(c net.Conn, logPath string) {
 	send := func(data map[string]any) { out <- message{time.Now().Add(fakeLag), data} }
 	observed := map[string]any{}
 	var loaded, paused, seekable, frozen bool
+	// A URL with "buffering" plays only after slowStart and fills its cache
+	// until then; a "silent" one holds its first bytes and no more.
+	var playing string
+	var filled float64
+	var thaw <-chan time.Time
 	// A URL with "silent" loads and then gets nothing; with "silent-once" only
 	// the first time.
 	silenced := map[string]bool{}
@@ -248,6 +256,11 @@ func servePlaying(c net.Conn, logPath string) {
 			if loaded && !paused {
 				prop("time-pos", pos())
 			}
+			continue
+		case <-thaw:
+			frozen, thaw = false, nil
+			setPos(base)
+			prop("time-pos", pos())
 			continue
 		case <-due:
 			target := amount
@@ -290,6 +303,10 @@ func servePlaying(c net.Conn, logPath string) {
 					loaded, seekable = true, !strings.Contains(url, "unseekable")
 					frozen = strings.Contains(url, "silent") && !(strings.Contains(url, "silent-once") && silenced[url])
 					silenced[url] = true
+					playing, filled, thaw = url, 1000, nil
+					if strings.Contains(url, "buffering") {
+						frozen, thaw = true, time.After(slowStart)
+					}
 					queued, due = "", nil
 					setPos(start)
 					send(map[string]any{"event": "start-file", "playlist_entry_id": id})
@@ -297,6 +314,13 @@ func servePlaying(c net.Conn, logPath string) {
 					prop("duration", fakeDuration)
 					prop("seekable", seekable)
 					prop("time-pos", pos())
+				}
+			case "get_property":
+				if arg(req, 1) == "demuxer-cache-state" && loaded {
+					if strings.Contains(playing, "buffering") {
+						filled += 1000
+					}
+					reply["data"] = map[string]float64{"total-bytes": filled}
 				}
 			case "set_property":
 				if e, _ := gainError.Load().(string); e != "" && arg(req, 1) == "volume-gain" {

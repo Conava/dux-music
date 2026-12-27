@@ -43,6 +43,8 @@ func ReadNetwork() (Network, error) {
 type Change struct {
 	// Moved says the way out is another one, or came back.
 	Moved bool
+	// Offline says there is no way out, as on a network without internet.
+	Offline bool
 	// Dropped counts the connections closed because their address is gone,
 	// and Gone says whether an address is.
 	Dropped int
@@ -80,15 +82,20 @@ func Watch(ctx context.Context, events <-chan struct{}, read func() (Network, er
 			log.Warnf("watch network: %v", err)
 			continue
 		}
-		// Offline nothing could be retried; what is gone is seen once back.
-		if now.Default.none() {
-			offline = true
-			continue
-		}
 		gone := func(a netip.Addr) bool { return !now.Local[a] }
 		vanished := false
 		for a := range seen.Local {
 			vanished = vanished || gone(a)
+		}
+		// A network without internet has no way out and servers all the same.
+		if now.Default.none() {
+			offline, seen.Local = true, now.Local
+			if vanished {
+				if n := Drop(gone); n > 0 {
+					onChange(Change{Offline: true, Dropped: n, Gone: gone})
+				}
+			}
+			continue
 		}
 		moved := offline || !seen.Default.none() && seen.Default.moved(now.Default)
 		if !moved {

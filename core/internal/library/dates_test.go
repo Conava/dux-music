@@ -142,3 +142,49 @@ func TestFavoriteDates(t *testing.T) {
 	require.NoError(t, s.SetMark(ctx, "srv", source.ItemTrack, "a", &on, nil))
 	assert.Greater(t, at("a"), int64(900), "taken off and set again, it is new")
 }
+
+// threeLists has three playlists and can hold the read of the second.
+type threeLists struct {
+	datelessServer
+	read *[]string
+	hold func(ctx context.Context, id string)
+}
+
+func (threeLists) Playlists(context.Context) ([]source.Playlist, error) {
+	return []source.Playlist{{ID: "a"}, {ID: "b"}, {ID: "c"}}, nil
+}
+func (s threeLists) Playlist(ctx context.Context, id string) (source.Playlist, error) {
+	*s.read = append(*s.read, id)
+	s.hold(ctx, id)
+	return source.Playlist{ID: id}, ctx.Err()
+}
+
+// The catalog counts as synced before the playlists are read, and a walk of
+// them that was cut off goes on where it stopped.
+func TestAPlaylistWalkGoesOn(t *testing.T) {
+	ctx := context.Background()
+	server := newCatalogServer(2)
+	read, synced := []string{}, false
+	var store *Store
+	cut, stop := context.WithCancel(ctx)
+	defer stop()
+	src := threeLists{datelessServer{server, &[]source.Track{}}, &read, func(_ context.Context, id string) {
+		if id == "b" && !synced {
+			synced = store.Synced(ctx, "srv")
+			stop()
+		}
+	}}
+	m, s := catalogManagerOf(t, server, src)
+	store = s
+	_, err := m.Scan(cut, "srv", nil)
+	require.NoError(t, err)
+	assert.True(t, synced, "synced while the playlists are read")
+	assert.Equal(t, []string{"a", "b"}, read)
+
+	read = read[:0]
+	m.notePlaylists(ctx, "srv", src, true)
+	assert.Equal(t, []string{"b", "c"}, read)
+	read = read[:0]
+	m.notePlaylists(ctx, "srv", src, true)
+	assert.Empty(t, read, "nothing left")
+}

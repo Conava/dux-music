@@ -164,3 +164,52 @@ func TestARequestOnADroppedConnectionIsSentAgain(t *testing.T) {
 		})
 	}
 }
+
+// Without a default route, as at home without internet, a connection whose
+// address went is closed all the same.
+func TestAGoneAddressIsClosedWithoutAWayOut(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer ln.Close()
+	c, err := net.Dial("tcp", ln.Addr().String())
+	require.NoError(t, err)
+	c = Tracked(c)
+	defer c.Close()
+	steps := []Network{network("", "127.0.0.1", "192.168.1.2"), network("", "192.168.1.2")}
+	events, got := make(chan struct{}, 1), make(chan Change, 1)
+	read := 0
+	go Watch(t.Context(), events, func() (Network, error) {
+		read++
+		return steps[min(read, len(steps))-1], nil
+	}, func(c Change) { got <- c })
+	events <- struct{}{}
+	select {
+	case ch := <-got:
+		assert.True(t, ch.Offline)
+		assert.Equal(t, 1, ch.Dropped)
+	case <-time.After(5 * time.Second):
+		t.Fatal("nothing was closed")
+	}
+}
+
+// A server that has the request and takes its time isn't asked a second time.
+func TestASlowServerIsNotAskedTwice(t *testing.T) {
+	var hits atomic.Int32
+	srv, _ := muteServer(t, false, func(w http.ResponseWriter, r *http.Request) {
+		if hits.Add(1) == 2 {
+			time.Sleep(500 * time.Millisecond)
+		}
+		_, _ = io.WriteString(w, "ok")
+	})
+	l := quick(srv)
+	for range 2 {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL, nil)
+		require.NoError(t, err)
+		resp, err := l.RoundTrip(req)
+		require.NoError(t, err)
+		_, err = io.ReadAll(resp.Body)
+		require.NoError(t, err)
+		require.NoError(t, resp.Body.Close())
+	}
+	assert.EqualValues(t, 2, hits.Load())
+}

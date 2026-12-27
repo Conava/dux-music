@@ -53,6 +53,8 @@ Singleton {
     property bool shuffle: false
     // "off" | "all" | "one"
     property string repeat: "off"
+    // the queue is filled when it runs out, by the setting or its own choice
+    property bool continuing: false
     // the queue played out to its end and nothing plays; the queue keeps its origin
     property bool ended: false
     // no queue was ever loaded, so an empty queue is a new install's and not an emptied one
@@ -346,6 +348,12 @@ Singleton {
 
     function toggleShuffle() {
         setShuffle(!shuffle);
+    }
+
+    function setKeepPlaying(on) {
+        DaemonBridge.request("queue.keepPlaying", {
+            "on": on
+        }, I18n.tr("Couldn't change Keep playing", "toast when the keep playing switch fails"), null, () => root._refreshStatus());
     }
 
     function setRepeat(mode) {
@@ -986,6 +994,7 @@ Singleton {
         duration = s.duration || (s.track?.duration ?? 0);
         shuffle = _shuffleOn(s.shuffle);
         repeat = s.repeat ?? "off";
+        continuing = s.continuing === true;
         ended = s.ended === true;
         fresh = s.fresh === true;
         if (s.systemVolume !== undefined)

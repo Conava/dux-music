@@ -192,3 +192,39 @@ func TestARelayThatCannotGoOnSaysSo(t *testing.T) {
 	assert.Equal(s, http.StatusBadGateway, resp.StatusCode)
 	assert.NotContains(s, string(body), "token")
 }
+
+// A save replaces the connection while its stream runs; the stream goes on
+// over the new one, since the old one sends nothing more.
+func TestAStreamGoesOnAfterItsConnectionWasReplaced(t *testing.T) {
+	var broke atomic.Bool
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/id" {
+			_, _ = io.WriteString(w, "a")
+			return
+		}
+		if broke.CompareAndSwap(false, true) {
+			w.Header().Set("Content-Length", "1048576")
+			w.Header().Set("Accept-Ranges", "bytes")
+			_, _ = w.Write(song[:100_000])
+			w.(http.Flusher).Flush()
+			<-release
+			panic(http.ErrAbortHandler)
+		}
+		http.ServeContent(w, r, "a.flac", time.Time{}, bytes.NewReader(song))
+	}))
+	t.Cleanup(srv.Close)
+	o := Options{Primary: srv.URL, Headers: http.Header{"X-Key": {"a"}}}
+	first := connect(t, o)
+	u, err := first.Stream(t.Context(), srv.URL+"/rest/stream", nil)
+	require.NoError(t, err)
+	resp, err := http.Get(u)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	connect(t, o)
+	first.Close()
+	close(release)
+	got, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	assert.True(t, bytes.Equal(song, got), "the two parts fit")
+}

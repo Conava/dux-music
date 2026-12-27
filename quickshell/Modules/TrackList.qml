@@ -174,10 +174,10 @@ Item {
     }
 
     readonly property string titleSort: Layouts.columnSort(columnOptions, "title")
-    // the sort has no header cell (Plays, Last played, ...), so it gets one of its own to show and flip it
+    // the sort has no header cell (Plays, Last played, ...), so the sort button shows and flips it
     readonly property bool sortHidden: columns && sortKey !== "" && sortKey !== titleSort && sortKey !== "duration" && sortKey !== orderKey && !columnList.some(c => c.sort === sortKey)
     // without the header (narrow window, compact layout) the page's TrackSortButton changes the sort
-    readonly property bool sortMenu: sortable && !columns && tracks.length > 0
+    readonly property bool sortMenu: sortable && (!columns || sortHidden) && tracks.length > 0
     readonly property var sortEntries: Layouts.sortKeys(columnOptions, orderKey, UiConfig.sortChoices("tracks"), sortKey).map(key => ({
                 "key": key,
                 "label": UiConfig.sortLabel(key === titleSort ? "title" : key)
@@ -481,20 +481,6 @@ Item {
                 active: root.rowsReady && root.columns && root.tracks.length > 0
                 visible: active
                 sourceComponent: columnHeader
-            }
-
-            Item {
-                width: parent.width
-                height: root.sortHidden ? hiddenSort.height + Theme.spacingXS : 0
-                visible: root.sortHidden
-
-                SortCell {
-                    id: hiddenSort
-                    anchors.right: parent.right
-                    anchors.rightMargin: Theme.spacingL
-                    label: UiConfig.sortLabel(root.sortKey)
-                    key: root.sortKey
-                }
             }
 
             // keeps the first row off the header

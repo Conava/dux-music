@@ -183,7 +183,7 @@ func fitTogether(ctx context.Context, answers []*duxlyrics.Result, rec heard, in
 			continue
 		}
 		found, gain := fitGroup(ctx, members, rec, fitReach)
-		if !(found.sure() && found.whole()) && ctx.Err() == nil {
+		if (!found.sure() || !found.whole()) && ctx.Err() == nil {
 			timed := 0 // answers of the group, copies too, that report a length
 			for i, j := range copyOf {
 				if answers[i].DurationMS > 0 && slices.Contains(g.members, j) {

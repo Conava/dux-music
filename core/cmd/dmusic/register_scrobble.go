@@ -18,7 +18,7 @@ func init() {
 			start: func(d *daemon) error {
 				svc = scrobble.New(d.Ctx, scrobble.Config{ConfigDir: d.ConfigDir, StateDir: d.StateDir, Version: d.Version,
 					Libraries: d.Libraries, Secrets: d.Secrets, Publish: d.Bus.Publish, Counted: d.Libraries.PlayCounted})
-				d.onNetwork = append(d.onNetwork, svc.Flush)
+				d.onNetwork = append(d.onNetwork, func() { go svc.Flush() })
 				d.Bus.On(d.Ctx, func(_ string, data any) {
 					switch v := data.(type) {
 					case player.Status:

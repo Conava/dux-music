@@ -13,6 +13,9 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/Conava/dux-music/core/internal/source"
 )
@@ -82,6 +85,35 @@ func Drop(gone func(netip.Addr) bool) int {
 		_ = t.Close()
 	}
 	return len(dead)
+}
+
+// Unsent says the kernel still holds bytes of c that the other end never
+// confirmed, so a request on it can't have been answered. False when it can't
+// tell. Tests replace it: loopback confirms everything.
+var Unsent = unsent
+
+func unsent(c net.Conn) bool {
+	for {
+		switch w := c.(type) {
+		case *tracked:
+			c = w.Conn
+		case interface{ NetConn() net.Conn }:
+			c = w.NetConn()
+		case syscall.Conn:
+			raw, err := w.SyscallConn()
+			if err != nil {
+				return false
+			}
+			held := false
+			_ = raw.Control(func(fd uintptr) {
+				info, err := unix.GetsockoptTCPInfo(int(fd), unix.IPPROTO_TCP, unix.TCP_INFO)
+				held = err == nil && (info.Unacked > 0 || info.Notsent_bytes > 0)
+			})
+			return held
+		default:
+			return false
+		}
+	}
 }
 
 func plain(a netip.Addr) netip.Addr { return a.Unmap().WithZone("") }

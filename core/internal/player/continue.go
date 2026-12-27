@@ -37,7 +37,8 @@ func (p *Player) maybeContinue() {
 	if p.cfg.Continue == nil || p.continueMode() == "" || p.feeding || !p.active {
 		return
 	}
-	if _, more := p.queue.Peek(); more {
+	// Nothing added would be reached with repeat on.
+	if _, more := p.queue.Peek(); more || p.queue.Repeat() != RepeatOff {
 		return
 	}
 	if items := p.queue.Items(); len(items) == 0 || items[len(items)-1].UID == p.contTried {
@@ -71,7 +72,14 @@ func (p *Player) startContinue(play bool, done chan<- error) {
 	p.feeding = true
 	go func() {
 		cctx, cancel := context.WithTimeout(p.runCtx, continueTimeout)
-		tracks, why, err := p.cfg.Continue(cctx, mode, seeds, queuedRefs(items))
+		avoid := queuedRefs
+		tracks, why, err := p.cfg.Continue(cctx, mode, seeds, avoid(items))
+		if allIn(tracks, avoid(items)) {
+			// Everything that could be asked has been queued: what was heard a
+			// while ago comes round again.
+			avoid = heardRefs
+			tracks, why, err = p.cfg.Continue(cctx, mode, seeds, avoid(items))
+		}
 		cancel()
 		finish(p.doPlay(p.runCtx, func(ctx context.Context) error {
 			p.feeding = false
@@ -91,7 +99,7 @@ func (p *Player) startContinue(play bool, done chan<- error) {
 			grew := false
 			now := p.queue.Items()
 			if n := len(now); n > 0 && now[n-1].UID == last.UID {
-				queued := queuedRefs(now)
+				queued := avoid(now)
 				fresh := slices.DeleteFunc(tracks, func(t source.Track) bool { return queued[t.Ref()] || p.feedDropped[t.Library] })
 				switch {
 				case len(fresh) > 0:
@@ -129,6 +137,24 @@ func (p *Player) startContinue(play bool, done chan<- error) {
 			return err
 		}))
 	}()
+}
+
+func allIn(tracks []source.Track, refs map[source.Ref]bool) bool {
+	return !slices.ContainsFunc(tracks, func(t source.Track) bool { return !refs[t.Ref()] })
+}
+
+// justHeard is the most tracks kept out of a queue that starts over.
+const justHeard = 50
+
+// heardRefs is the newest half of the queue's different tracks, at most
+// justHeard.
+func heardRefs(items []Item) map[source.Ref]bool {
+	keep := min(justHeard, len(queuedRefs(items))/2)
+	out := make(map[source.Ref]bool, keep)
+	for i := len(items) - 1; i >= 0 && len(out) < keep; i-- {
+		out[items[i].Track.Ref()] = true
+	}
+	return out
 }
 
 func queuedRefs(items []Item) map[source.Ref]bool {

@@ -549,11 +549,17 @@ Item {
     }
 
     // what stands above the list and scrolls away with it
+    // Shuffle all and the sort button, which the page's header takes over while it has room
+    readonly property TrackList sortList: shown as TrackList
+    readonly property bool shuffleShown: type === "tracks" && items.length > 0 && options.shuffleButton !== false
+    property bool actionsInPageHeader: false
+
+    function shuffleAll(): void {
+        PlayerService.shuffleTracks(items, playContext, filtered);
+    }
+
     component Header: Column {
         id: pageHeader
-        // the list under this header, for its sort button; none on pages without one
-        readonly property TrackList sortList: root.shown as TrackList
-        readonly property bool shuffleShown: root.type === "tracks" && root.items.length > 0 && root.options.shuffleButton !== false
         width: parent?.width ?? 0
         spacing: Theme.spacingS
         bottomPadding: Theme.spacingM
@@ -677,14 +683,14 @@ Item {
         }
 
         TrackListHeaderRow {
-            list: pageHeader.sortList
-            visible: pageHeader.shuffleShown || (pageHeader.sortList?.sortMenu ?? false)
+            list: root.sortList
+            visible: !root.actionsInPageHeader && (root.shuffleShown || (root.sortList?.sortMenu ?? false))
 
             DButton {
-                visible: pageHeader.shuffleShown
+                visible: root.shuffleShown
                 text: I18n.tr("Shuffle all", "tracks page action")
                 iconName: "shuffle"
-                onClicked: PlayerService.shuffleTracks(root.items, root.playContext, root.filtered)
+                onClicked: root.shuffleAll()
             }
         }
 

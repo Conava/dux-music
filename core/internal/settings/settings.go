@@ -39,6 +39,8 @@ type Settings struct {
 	Equalizer    Equalizer `json:"equalizer"`
 	Crossfade    Crossfade `json:"crossfade"`
 	AutoContinue string    `json:"autoContinue"`
+	// AutoContinueLast is what autoContinue was before it was turned off.
+	AutoContinueLast string `json:"autoContinueLast"`
 	// PreferredLibrary is the library a song in several libraries plays from;
 	// empty picks the best quality.
 	PreferredLibrary string `json:"preferredLibrary"`
@@ -179,6 +181,7 @@ func Defaults() Settings {
 		Equalizer:          Equalizer{Sound: Sound{Preset: "flat"}, Outputs: map[string]Sound{}, Presets: map[string][10]float64{}},
 		Crossfade:          Crossfade{Seconds: 5},
 		AutoContinue:       player.ContinueSimilar,
+		AutoContinueLast:   player.ContinueSimilar,
 		MpvIdleExit:        defaultMpvIdleExit,
 		ArtistInfoOnline:   true,
 		CheckNewReleases:   true,
@@ -325,6 +328,9 @@ func (s *Store) Set(changes map[string]any) (Settings, error) {
 		if err != nil {
 			return s.cur, err
 		}
+	}
+	if next.AutoContinue == player.ContinueOff && s.cur.AutoContinue != player.ContinueOff {
+		next.AutoContinueLast = s.cur.AutoContinue
 	}
 	return s.write(next)
 }
@@ -483,6 +489,8 @@ func apply(s Settings, key string, v any) (Settings, error) {
 		s.Speed = f
 	case "autoContinue":
 		s.AutoContinue, err = oneOf(key, v, player.ContinueOff, player.ContinueRandom, player.ContinueSimilar)
+	case "autoContinueLast":
+		s.AutoContinueLast, err = oneOf(key, v, player.ContinueRandom, player.ContinueSimilar)
 	case "mpvIdleExit":
 		var f float64
 		if f, err = toFloat(key, v); err == nil && (f != float64(int(f)) || f < 0 || f > 1440) {

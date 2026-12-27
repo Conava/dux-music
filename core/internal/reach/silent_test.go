@@ -12,9 +12,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/Conava/dux-music/core/internal/link"
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/testenv"
 )
+
+// A muted server still confirms what it is sent, unlike a dead path.
+func init() { link.Unsent = testenv.Muted }
 
 // A server library's pooled connection that went silent is replaced, and a
 // change on the server is not sent a second time.

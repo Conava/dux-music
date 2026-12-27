@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Conava/dux-music/core/internal/link"
@@ -56,10 +57,15 @@ type httpFile struct {
 	bodyPos int64
 	cancel  context.CancelFunc
 	stall   *time.Timer
+	// got counts the bytes received, for the entry that opened the stream.
+	got *atomic.Int64
 }
+
+type gotKey struct{}
 
 func openHTTP(ctx context.Context, rawURL string) (*httpFile, error) {
 	f := &httpFile{ctx: ctx, url: rawURL, size: -1}
+	f.got, _ = ctx.Value(gotKey{}).(*atomic.Int64)
 	if err := f.request(0); err != nil {
 		return nil, err
 	}
@@ -135,7 +141,11 @@ func (r readFunc) Read(p []byte) (int, error) { return r(p) }
 func (f *httpFile) readBody(p []byte) (int, error) {
 	f.stall.Reset(readStall)
 	defer f.stall.Stop()
-	return f.body.Read(p)
+	n, err := f.body.Read(p)
+	if f.got != nil {
+		f.got.Add(int64(n))
+	}
+	return n, err
 }
 
 func (f *httpFile) Read(p []byte) (int, error) {

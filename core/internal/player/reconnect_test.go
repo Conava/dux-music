@@ -102,6 +102,8 @@ func TestAServerThatStopsSending(t *testing.T) {
 	}{
 		{"asked again, it goes on without a word", map[string]string{"a": away + "silent-once"},
 			libraryTracks("x", "a"), 2, "a", 0},
+		{"a slow start that still fills is left alone", map[string]string{"a": away + "buffering"},
+			libraryTracks("x", "a"), 1, "a", 0},
 		{"nothing helps, so the other library plays", map[string]string{"a": away + "silent", "b": other + "b"},
 			append(libraryTracks("x", "a"), libraryTracks("y", "b")...), 3, "b", 1},
 		{"nothing helps and nothing else is there", map[string]string{"a": away + "silent", "b": away + "silent2"},
@@ -134,6 +136,20 @@ func TestAServerThatStopsSending(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A load asked for on a change of network gets the whole wait, so the stall
+// watch doesn't load it a second time for the same silence.
+func TestAChangeOfNetworkLoadsOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, _, log, ctx := streamingPlayer(t, map[string]string{"a": "http://a.invalid/silent"})
+		require.NoError(t, p.Play(ctx, libraryTracks("x", "a"), 0, Origin{Kind: "tracks"}))
+		time.Sleep(stallAfter - stallEvery)
+		require.NoError(t, p.Reconnect(ctx, true, func(netip.Addr) bool { return true }))
+		time.Sleep(stallAfter - stallEvery)
+		synctest.Wait()
+		assert.Len(t, loads(t, log), 2)
+	})
 }
 
 func TestPlaybackFollowsAChangeOfNetwork(t *testing.T) {

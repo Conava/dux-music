@@ -571,7 +571,11 @@ whole=$(order)
 count=$(status length)
 holds "queue: the queue to clear has several entries" "$([ "$count" -gt 3 ] && echo 1)" "$count entries"
 queue_menu
-expect "queue: the ⋮ menu with $count entries" "$ids" "edit add clear"
+expect "queue: the ⋮ menu with $count entries" "$ids" "edit add keep clear"
+# keep: "on|off enabled|disabled" of the open menu's Keep playing
+keep() { ask menuEntries | python3 -I -c 'import json, sys; e = next(e for e in json.load(sys.stdin) if e["id"] == "keep"); print("on" if e["on"] else "off", "enabled" if e["enabled"] else "disabled")'; }
+auto_continue() { rpc settings.get '{}' | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["result"]["settings"]["autoContinue"])'; }
+expect "queue: Keep playing is on by default" "$(keep)" "on enabled"
 cap queue-menu
 ask menuTrigger "Clear queue" >/dev/null
 settle 1
@@ -603,8 +607,32 @@ ask menuTrigger "Clear queue" >/dev/null
 settle 1
 expect "queue: Clear again keeps only the current track" "$(status length)" 1
 queue_menu
-expect "queue: with one entry the menu has no Clear queue" "$ids" "edit add"
+expect "queue: with one entry the menu has no Clear queue" "$ids" "edit add keep"
+expect "queue: after Clear queue, Keep playing shows off" "$(keep)" "off enabled"
+ask menuTrigger "Keep playing" >/dev/null
+settle 1
+expect "queue: switching it on lifts the queue's own choice" "$(status continuing) $(auto_continue)" "True similar"
+cap queue-keep-on
+queue_menu
+expect "queue: and the menu shows it on" "$(keep)" "on enabled"
+ask menuTrigger "Keep playing" >/dev/null
+settle 1
+expect "queue: switching it off switches the setting off" "$(status continuing) $(auto_continue)" "False off"
+rpc settings.set '{"autoContinue":"random"}' >/dev/null
+rpc settings.set '{"autoContinue":"off"}' >/dev/null
+settle 0.5
+queue_menu
+ask menuTrigger "Keep playing" >/dev/null
+settle 1
+expect "queue: on again takes what was chosen before" "$(auto_continue)" random
+rpc settings.set '{"autoContinue":"similar"}' >/dev/null
+dp repeat all >/dev/null
+settle 1
+queue_menu
+expect "queue: with repeat on, Keep playing is disabled" "$(keep)" "off disabled"
+cap queue-keep-repeat
 close_menu
+dp repeat off >/dev/null
 ui expand false
 dp play "$W/music" >/dev/null
 sleep 1

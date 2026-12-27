@@ -136,10 +136,10 @@ SettingsPage {
         title: I18n.tr("Queue", "playback settings section label")
 
         SettingsButtonGroupRow {
-            text: I18n.tr("When the queue ends", "playback setting")
-            keywords: "autoplay repeat stop"
-            description: I18n.tr("Similar picks tracks by the artists, genres and playlists of this session.", "playback setting description")
-            model: [I18n.tr("Stop", "auto-continue option"), I18n.tr("Random", "auto-continue option"), I18n.tr("Similar", "auto-continue option")]
+            text: I18n.tr("Keep playing", "playback setting and queue menu toggle: similar songs follow when the queue runs out")
+            keywords: "autoplay repeat stop queue ends"
+            description: I18n.tr("Fills the queue when it runs out.", "playback setting description")
+            model: [I18n.tr("Off", "auto-continue option"), I18n.tr("Random", "auto-continue option"), I18n.tr("Similar", "auto-continue option")]
             currentIndex: root.continueModes.indexOf(root.settings.autoContinue)
             onSelectionChanged: (index, selected) => {
                 if (selected)

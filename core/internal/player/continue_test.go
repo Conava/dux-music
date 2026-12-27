@@ -50,7 +50,8 @@ func TestQueueContinues(t *testing.T) {
 	}{
 		{name: "auto-continue appends only tracks not queued", auto: ContinueSimilar, want: []string{"a", "b", "c"}, cur: "b"},
 		{name: "without continuing the queue ends", auto: ContinueOff, want: []string{"a", "b"}, cur: "b"},
-		{name: "next at the end continues and plays on", auto: ContinueOff, cur: "c", want: []string{"a", "b", "c"},
+		// playing c, the last of all there is, the others come round again
+		{name: "next at the end continues and plays on", auto: ContinueOff, cur: "c", want: []string{"a", "b", "c", "a", "b"},
 			act: func(ctx context.Context, p *Player) error { return p.Next(ctx) }},
 		{name: "turning auto-continue on applies to the running queue", auto: ContinueOff, want: []string{"a", "b", "c"}, cur: "b",
 			act: func(ctx context.Context, p *Player) error {
@@ -104,7 +105,9 @@ func TestFailedContinueIsRetried(t *testing.T) {
 			opts.AutoContinue = ContinueSimilar
 			p, ctx := castPlayer(t, Config{Options: opts,
 				Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, map[source.Ref]Why, error) {
-					if calls.Add(1) == 1 {
+					// One try is two asks, the second one for what was heard a
+					// while ago too.
+					if calls.Add(1) <= 2 {
 						return nil, nil, tc.first
 					}
 					return tracks("c"), nil, nil
@@ -113,7 +116,7 @@ func TestFailedContinueIsRetried(t *testing.T) {
 			require.Eventually(t, func() bool {
 				var feeding bool
 				err := p.do(ctx, func(context.Context) error { feeding = p.feeding; return nil })
-				return err == nil && calls.Load() >= 1 && !feeding
+				return err == nil && calls.Load() >= 2 && !feeding
 			}, testenv.Wait, 5*time.Millisecond)
 			require.NoError(t, p.SetRepeat(ctx, RepeatOff))
 			if len(tc.want) > 2 {

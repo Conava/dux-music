@@ -29,8 +29,9 @@ const (
 	// of network is dead.
 	idleTimeout = 10 * time.Second
 
-	// A reused connection that is silent this long is given up, and so is a
-	// body that stops arriving.
+	// A reused connection whose request is still unconfirmed after silent is
+	// given up, and so is a body that stops arriving for stall. A server that
+	// has the request and takes its time is waited for.
 	silentAfter = 4 * time.Second
 	stallAfter  = 10 * time.Second
 	// tick is how often a request in flight looks for both.
@@ -370,8 +371,9 @@ func (l *Link) repeatable(req *http.Request) bool {
 	return req.GetBody != nil && slices.Contains(l.posts, req.URL.Path)
 }
 
-// RoundTrip implements http.RoundTripper. A request cut off before its reply
-// is sent once more on a new connection. One the player needs now passes a
+// RoundTrip implements http.RoundTripper. A request cut off before its reply,
+// and a repeatable one that never arrived, is sent once more on a new
+// connection. One the player needs now passes a
 // hold; its caller limits how often that happens.
 func (l *Link) RoundTrip(req *http.Request) (*http.Response, error) {
 	if l.closed.Load() {
@@ -420,6 +422,7 @@ func (l *Link) send(req *http.Request, impatient bool) (*http.Response, error) {
 	traced := httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(i httptrace.GotConnInfo) {
 		x.arrived()
 		if i.Reused && impatient {
+			x.asking.Store(&i.Conn)
 			x.await(l.silent)
 		}
 	}})
@@ -452,6 +455,8 @@ type exchange struct {
 	// deadline is when the wait for bytes turns into silence; nil while
 	// nothing is awaited, as when a reader is slow.
 	deadline atomic.Pointer[time.Time]
+	// asking is the reused connection a reply is awaited on.
+	asking atomic.Pointer[net.Conn]
 }
 
 func (x *exchange) await(d time.Duration) {
@@ -459,7 +464,10 @@ func (x *exchange) await(d time.Duration) {
 	x.deadline.Store(&t)
 }
 
-func (x *exchange) arrived() { x.deadline.Store(nil) }
+func (x *exchange) arrived() {
+	x.deadline.Store(nil)
+	x.asking.Store(nil)
+}
 
 func (x *exchange) watch(cancel context.CancelCauseFunc) {
 	t := time.NewTicker(x.link.tick)
@@ -472,6 +480,12 @@ func (x *exchange) watch(cancel context.CancelCauseFunc) {
 		}
 		x.link.Check()
 		if d := x.deadline.Load(); d != nil && time.Now().After(*d) {
+			// The server has the request: it works on it, and isn't asked twice.
+			// A connection that dies from here on is the ping's or Drop's.
+			if c := x.asking.Load(); c != nil && !Unsent(*c) {
+				x.deadline.CompareAndSwap(d, nil)
+				continue
+			}
 			cancel(errQuiet)
 			return
 		}

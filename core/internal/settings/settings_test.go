@@ -212,3 +212,19 @@ func TestSetKeepsUnknownKeysInsideNestedSettings(t *testing.T) {
 		assert.Equal(t, true, nested["enabled"], key)
 	}
 }
+
+// Keep playing comes back to what was chosen before it was turned off.
+func TestAutoContinueRemembersWhatWasTurnedOff(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	require.NoError(t, err)
+	assert.Equal(t, "similar", s.Get().AutoContinueLast)
+	for _, v := range []string{"random", "off", "off"} {
+		_, err = s.Set(map[string]any{"autoContinue": v})
+		require.NoError(t, err)
+	}
+	s, err = Open(dir)
+	require.NoError(t, err)
+	assert.Equal(t, "off", s.Get().AutoContinue)
+	assert.Equal(t, "random", s.Get().AutoContinueLast)
+}

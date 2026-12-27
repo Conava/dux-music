@@ -34,6 +34,13 @@ Item {
     property real searchReveal: searchOpen ? 1 : 0
     readonly property bool searchOver: searchFolds && searchReveal > 0
 
+    // Buttons of the page's list that stand in the top line while it has room for them: the owner gives the width they
+    // take, puts them into extras and shows them by extraFits.
+    property real extraWidth: 0
+    readonly property real extraRoom: width - (showBack ? backButton.width + Theme.spacingS : 0) - Math.max(titleText.implicitWidth, subtitleText.implicitWidth) - Theme.spacingM - (tabsShown && tabsInline ? tabGroup.width + Theme.spacingS : 0) - (searchShown ? searchSlot.width + Theme.spacingS : 0) - (editable ? penButton.width + Theme.spacingS : 0) - (pageActions.width > 0 ? pageActions.width + Theme.spacingS : 0)
+    readonly property bool extraFits: extraWidth > 0 && !editing && extraRoom >= extraWidth + Theme.spacingS
+    property alias extras: extraRow.data
+
     signal tabPicked(string tab)
     signal searchEdited(string text)
     signal editRequested
@@ -103,6 +110,7 @@ Item {
             opacity: root.searchOver ? 1 - root.searchReveal : 1
 
             StyledText {
+                id: titleText
                 width: parent.width
                 text: root.title
                 font.pixelSize: Theme.fontSizeXXLarge
@@ -113,6 +121,7 @@ Item {
             }
 
             StyledText {
+                id: subtitleText
                 width: parent.width
                 text: root.subtitle
                 visible: text !== ""
@@ -138,6 +147,15 @@ Item {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             spacing: Theme.spacingS
+
+            // first, so that a tab with buttons of its own leaves the tabs and the search field where they are
+            Row {
+                id: extraRow
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.extraFits
+                opacity: root.searchOver ? 1 - root.searchReveal : 1
+                spacing: Theme.spacingS
+            }
 
             Item {
                 id: tabsSlot
@@ -189,6 +207,7 @@ Item {
             }
 
             DIconButton {
+                id: penButton
                 anchors.verticalCenter: parent.verticalCenter
                 visible: root.editable && !root.editing
                 opacity: root.searchOver ? 1 - root.searchReveal : 1

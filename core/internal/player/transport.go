@@ -206,6 +206,25 @@ func (p *Player) Continue(ctx context.Context, mode string) error {
 	})
 }
 
+// FollowSetting drops the queue's own choice, so it continues as the setting
+// says. A queue that has ended plays on.
+func (p *Player) FollowSetting(ctx context.Context) error {
+	return p.do(ctx, func(context.Context) error {
+		wasOff := p.continueMode() == ""
+		p.followSetting()
+		if wasOff && p.continueMode() != "" && p.ended {
+			p.startContinue(true, nil)
+		}
+		p.publishStatus()
+		return nil
+	})
+}
+
+func (p *Player) followSetting() {
+	p.contMode, p.cleared, p.contTried = "", nil, 0
+	p.markDirty()
+}
+
 func (p *Player) Previous(ctx context.Context) error {
 	return p.doPlay(ctx, func(ctx context.Context) error {
 		left, skipped := p.leftAtOnce()

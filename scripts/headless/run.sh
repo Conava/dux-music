@@ -2134,6 +2134,48 @@ cat >>"$W/tree/shell.qml" <<'Q'
         function reloadLibraries(): void {
             CatalogService.refreshLibraries(true);
         }
+        // The track list on screen as JSON: its column header's height and cells (window points, "text" the drawn
+        // title's edges, "cut" when the title doesn't fit) and the title, artist, album and length of its first row.
+        function trackHeader(): string {
+            const root = frameProbe.window().contentItem;
+            const list = frameProbe.firstIn(root, i => i.visible && String(i).startsWith("TrackList_"));
+            if (!list)
+                return "";
+            const at = item => Math.round(item.mapToItem(root, 0, 0).x);
+            const cells = [];
+            let row = null;
+            let strip = 0;
+            const walk = (item, visit) => {
+                if (!item || !item.visible || item.opacity === 0)
+                    return;
+                visit(item);
+                for (const child of item.children)
+                    walk(child, visit);
+            };
+            walk(list, item => {
+                if (item.sortRequested !== undefined && item.labelColor !== undefined) {
+                    const label = frameProbe.firstIn(item, i => i.text === item.label && i.elide !== undefined);
+                    const p = item.mapToItem(root, 0, 0);
+                    cells.push({"key": item.key, "label": item.label, "x": Math.round(p.x), "r": Math.round(p.x + item.width), "y": Math.round(p.y + item.height / 2),
+                        "textX": at(label), "textR": at(label) + Math.round(label.width), "cut": label.width + 0.5 < label.implicitWidth});
+                    if (item.key === "title" || item.parent?.measure !== undefined)
+                        strip = Math.max(strip, Math.round(item.parent.height));
+                }
+                if (!row && String(item).startsWith("TrackRow_"))
+                    row = item;
+            });
+            const texts = [];
+            if (row)
+                walk(row, item => {
+                    if (item.text !== undefined && item.elide !== undefined && item.text !== "")
+                        texts.push({"text": String(item.text), "x": at(item), "r": at(item) + Math.round(item.width)});
+                });
+            const top = list.view.headerItem;
+            const track = row?.track ?? {};
+            return JSON.stringify({"columns": list.columns, "sortMenu": list.sortMenu, "x": at(list), "r": at(list) + Math.round(list.width), "height": strip,
+                "top": top ? Math.round(top.height) : 0, "cells": cells, "texts": texts,
+                "track": {"title": track.title ?? "", "artist": track.artist ?? "", "album": track.album ?? ""}});
+        }
         // "X Y W H enabled" of the first visible item with that objectName, in the main window then the settings
         // window, relative to that window's top-left corner; "" when none shows
         function rect(objectName: string): string {

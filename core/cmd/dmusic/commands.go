@@ -134,6 +134,19 @@ var continueCmd = &cobra.Command{
 	},
 }
 
+var keepPlayingCmd = &cobra.Command{
+	Use:       "keep-playing <on|off>",
+	Short:     "Fill the queue with similar songs when it runs out, or stop",
+	Args:      oneOf(1, 1, "on", "off"),
+	ValidArgs: []string{"on", "off"},
+	RunE: func(_ *cobra.Command, args []string) error {
+		if err := call(true, "queue.keepPlaying", map[string]any{"on": args[0] == "on"}, nil); err != nil {
+			return err
+		}
+		return statusCall("player.status", nil)
+	},
+}
+
 var muteCmd = &cobra.Command{
 	Use:       "mute [on|off]",
 	Short:     "Mute or unmute; without an argument, toggle",
@@ -214,7 +227,7 @@ func init() {
 	queueCmd.AddCommand(queueSaveCmd)
 	rootCmd.PersistentFlags().BoolVar(&jsonOutput, "json", false, "Output JSON for programmatic usage (where supported)")
 	rootCmd.AddCommand(versionCmd, daemonCmd, ipcCmd, playCmd, statusCmd, queueCmd, seekCmd, volumeCmd, quitCmd,
-		showCmd, miniCmd, resumeCmd, shuffleCmd, repeatCmd, continueCmd, muteCmd, sleepCmd)
+		showCmd, miniCmd, resumeCmd, shuffleCmd, repeatCmd, continueCmd, keepPlayingCmd, muteCmd, sleepCmd)
 	showCmd.Flags().StringVarP(&shellDir, "config", "c", "", "quickshell dir to run instead of the embedded UI (env: DMUSIC_SHELL_DIR)")
 	rootCmd.Flags().StringVarP(&shellDir, "config", "c", "", "quickshell dir to run instead of the embedded UI (env: DMUSIC_SHELL_DIR)")
 	for _, c := range []struct{ use, short, method string }{

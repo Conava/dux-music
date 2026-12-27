@@ -17,6 +17,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/player"
+	"github.com/Conava/dux-music/core/internal/settings"
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/source/local"
 )
@@ -69,6 +70,7 @@ func RegisterPlayer(r *Registry, d *Deps) {
 		MethodSpec{Name: "queue.jump", Desc: "Play the queue entry at index", Params: []ParamSpec{Req("index", "")}},
 		MethodSpec{Name: "queue.clear", Desc: "Stop and empty the queue; it stops continuing, status continuing turns false", Params: []ParamSpec{Opt("keepCurrent", "true: keep the current track playing and drop the rest")}},
 		MethodSpec{Name: "queue.continue", Desc: "Extend this queue endlessly, whatever autoContinue says, starting now; status continuing turns true. Mode off stops continuing for this queue", Params: []ParamSpec{Opt("mode", "similar|random|off; default similar")}},
+		MethodSpec{Name: "queue.keepPlaying", Desc: "Turn Keep playing on or off: the autoContinue setting, back to what it was before; the running queue follows it", Params: []ParamSpec{Req("on", "true|false")}},
 	)
 }
 
@@ -443,6 +445,8 @@ func handleQueue(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 		err = pl.Clear(ctx, params.BoolLoose(p, "keepCurrent"))
 	case "queue.continue":
 		err = pl.Continue(ctx, cmp.Or(Str(p, "mode"), player.ContinueSimilar))
+	case "queue.keepPlaying":
+		err = keepPlaying(ctx, deps, p["on"])
 	}
 	if err != nil {
 		if req.Method == "queue.add" {
@@ -458,6 +462,23 @@ func handleQueue(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 		return
 	}
 	w.Respond(req.ID, q)
+}
+
+// keepPlaying turns the autoContinue setting on, to what it was before, or
+// off, and has the running queue follow it.
+func keepPlaying(ctx context.Context, deps Deps, v any) error {
+	on, err := settings.Bool("on", v)
+	if err != nil {
+		return err
+	}
+	mode := player.ContinueOff
+	if on {
+		mode = deps.Settings.Get().AutoContinueLast
+	}
+	if _, err := SetSettings(ctx, deps, map[string]any{"autoContinue": mode}); err != nil {
+		return err
+	}
+	return deps.Player.FollowSetting(ctx)
 }
 
 // enqueue adds at the index "at" when given, so Undo can put entries back in

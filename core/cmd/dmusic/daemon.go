@@ -349,6 +349,11 @@ func (d *daemon) networkChanged(c link.Change) {
 			f()
 		}
 	}
+	// Without a way out the player plays its cache on; the stall watch takes
+	// over once that runs dry.
+	if c.Offline {
+		return
+	}
 	ctx, cancel := context.WithTimeout(d.Ctx, 10*time.Second)
 	defer cancel()
 	if err := d.Player.Reconnect(ctx, c.Moved, c.Gone); err != nil && d.Ctx.Err() == nil {
@@ -401,9 +406,11 @@ func continueQueue(libs *library.Manager) func(context.Context, string, []source
 	lists := &playlistIndex{libs: libs}
 	return func(ctx context.Context, mode string, seeds []source.Track, queued map[source.Ref]bool) ([]source.Track, map[source.Ref]player.Why, error) {
 		taste := autoplayTaste(ctx)
+		// Nothing of a source that is away is picked, or a track that is gone.
+		skip := func(t source.Track) bool { return taste.Hidden(t) || libs.Unavailable(ctx, t.Ref()).Code != "" }
 		if mode == player.ContinueSimilar {
 			found := map[source.Ref]similar.Why{}
-			if ts := pickSimilar(ctx, libs, lists, seeds, queued, found, taste); len(ts) > 0 {
+			if ts := pickSimilar(ctx, libs, lists, seeds, queued, found, taste, skip); len(ts) > 0 {
 				return ts, similarWhy(found, ts, taste.Policy), nil
 			}
 		}
@@ -419,7 +426,7 @@ func continueQueue(libs *library.Manager) func(context.Context, string, []source
 			sh.Tracks = nil
 			return ts, nil
 		}
-		ts, err := similar.TopUp(ctx, continueTracks, next, queued, taste.Hidden)
+		ts, err := similar.TopUp(ctx, continueTracks, next, queued, skip)
 		why := make(map[source.Ref]player.Why, len(ts))
 		for _, t := range ts {
 			why[t.Ref()] = player.Why{Mode: player.ContinueRandom}
@@ -444,7 +451,7 @@ func similarWhy(found map[source.Ref]similar.Why, picks []source.Track, policy i
 	return out
 }
 
-func pickSimilar(ctx context.Context, libs *library.Manager, lists *playlistIndex, seeds []source.Track, queued map[source.Ref]bool, why map[source.Ref]similar.Why, taste recommend.Autoplay) []source.Track {
+func pickSimilar(ctx context.Context, libs *library.Manager, lists *playlistIndex, seeds []source.Track, queued map[source.Ref]bool, why map[source.Ref]similar.Why, taste recommend.Autoplay, skip func(source.Track) bool) []source.Track {
 	ctx, cancel := context.WithTimeout(ctx, similarTimeout)
 	defer cancel()
 	all, err := libs.Store().Libraries(ctx)
@@ -461,7 +468,7 @@ func pickSimilar(ctx context.Context, libs *library.Manager, lists *playlistInde
 		Seeds:  seeds,
 		Queued: queued,
 		Skip: func(t source.Track) bool {
-			return !enabled[t.Library] || taste.Hidden(t)
+			return !enabled[t.Library] || skip(t)
 		},
 		Catalog:       catalog{libs},
 		Playlists:     lists,

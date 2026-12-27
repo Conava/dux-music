@@ -16,7 +16,8 @@ StyledButton {
     signal sortRequested
 
     implicitHeight: Style.buttonHeightXXS
-    implicitWidth: content.implicitWidth
+    // from the label's own width: the drawn one is cut to the cell's, which would hold a cell at its first size
+    implicitWidth: labelText.implicitWidth + Style.spacingXS + Style.iconSizeSmall
     radius: Style.cornerRadiusS
     color: "transparent"
     Accessible.role: Accessible.ColumnHeader
@@ -37,6 +38,7 @@ StyledButton {
         layoutDirection: root.align === Text.AlignRight ? Qt.RightToLeft : Qt.LeftToRight
 
         StyledText {
+            id: labelText
             anchors.verticalCenter: parent.verticalCenter
             text: root.label
             width: Math.min(implicitWidth, Math.max(0, root.width - Style.iconSizeSmall - Style.spacingXS))

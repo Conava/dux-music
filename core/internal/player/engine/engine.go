@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
@@ -81,6 +82,8 @@ type entry struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	ready  chan struct{}
+	// got counts the bytes its stream has sent, also while it opens.
+	got atomic.Int64
 	// Set once ready is closed.
 	in   input
 	dec  decoder
@@ -352,6 +355,11 @@ func (e *engine) get(name string) (any, error) {
 			return nil, errUnavailable
 		}
 		return e.cur.in.seekable, nil
+	case "demuxer-cache-state":
+		if e.cur == nil {
+			return nil, errUnavailable
+		}
+		return map[string]int64{"total-bytes": e.cur.got.Load()}, nil
 	}
 	return nil, errUnavailable
 }
@@ -628,7 +636,7 @@ func sinkName(device string) string {
 // moves it to its start.
 func (en *entry) prepare() {
 	defer close(en.ready)
-	in, err := openInput(en.ctx, en.url)
+	in, err := openInput(context.WithValue(en.ctx, gotKey{}, &en.got), en.url)
 	if err != nil {
 		en.err = err
 		return

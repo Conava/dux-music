@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -249,9 +251,21 @@ func (m *Manager) HasCopy(ctx context.Context, ref source.Ref) (has, known bool)
 // the network changes.
 func (m *Manager) Recheck(ctx context.Context) { m.recheck(ctx, false) }
 
-// RecheckNetwork is Recheck after a network change: a library whose server
-// refused its password stays as it is, since asking again would be one more
-// failed sign-in per change. Startup and Retry ask again.
+// NetworkChanged makes every library find out again where its server is. It
+// asks no server, so what has to reconnect at once can go ahead after it.
+func (m *Manager) NetworkChanged() {
+	m.mu.Lock()
+	clear(m.copyHolds) // another network may reach the server
+	ids := slices.Collect(maps.Keys(m.sources))
+	m.mu.Unlock()
+	for _, id := range ids {
+		m.forgetAddresses(id)
+	}
+}
+
+// RecheckNetwork is the Recheck that follows NetworkChanged: a library whose
+// server refused its password stays as it is, since asking again would be one
+// more failed sign-in per change. Startup and Retry ask again.
 func (m *Manager) RecheckNetwork(ctx context.Context) { m.recheck(ctx, true) }
 
 func (m *Manager) recheck(ctx context.Context, network bool) {
@@ -259,14 +273,6 @@ func (m *Manager) recheck(ctx context.Context, network bool) {
 	if err != nil {
 		log.Warnf("libraries: can't read them to recheck: %v", err)
 		return
-	}
-	if network {
-		m.mu.Lock()
-		clear(m.copyHolds) // another network may reach the server
-		m.mu.Unlock()
-		for _, lib := range libs {
-			m.forgetAddresses(lib.ID)
-		}
 	}
 	var wg sync.WaitGroup
 	for _, lib := range libs {

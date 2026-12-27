@@ -1,5 +1,6 @@
 # headless-timeout: 300
-# The track list: every key typed into its search lands while the list changes (real keys through wtype; QtTest's would
+# The track list: the column header stays one line with each title over its column from narrow to wide (also sorted by
+# a key without a column), every key typed into its search lands while the list changes (real keys through wtype; QtTest's would
 # keep the focus, and no closed dialog may hold it), shrinking the columns assigns no undefined value (run.sh's error
 # grep fails on the warning), and below the compact width the split button sorts, flips the direction and shows the
 # sorted value on the rows' title line.
@@ -61,7 +62,7 @@ silence() { ffmpeg -loglevel error -f lavfi -i anullsrc=r=44100:cl=mono -t 1 -me
 rows() { ask props TrackRow "$1" | python3 -I -c 'import json, sys; print(",".join(str(v["title"] if isinstance(v, dict) else v) for v in json.load(sys.stdin)))'; }
 resize() {
     hyprctl dispatch "hl.dsp.window.resize({x=$1,y=$2})" >/dev/null
-    settle 2
+    settle 1.5
 }
 
 mkdir -p "$W/music/Aaa Artist" "$W/music/Zzz Artist"
@@ -105,5 +106,54 @@ x=$(ask props TrackSortButton x | tr -d '[]' | cut -d, -f1 | cut -d. -f1)
 [ "${x:-0}" -gt 100 ] && side=right || side="left ($x)"
 expect "rtl: the button stays at the right end, opposite Shuffle all" "$side" right
 ui pref language '""'
+
+
+# --- the column header at every width, also sorted by what has no column
+refs=$(rpc browse.tracks "{\"library\":\"$library\"}" | python3 -I -c '
+import json, sys
+t = json.load(sys.stdin)["result"]
+t = t.get("tracks", t) if isinstance(t, dict) else t
+print(json.dumps([{"library": x["library"], "id": x["id"]} for x in t[:5]]))')
+for id in $(printf '%s' "$refs" | python3 -I -c 'import json, sys; print(" ".join(t["id"] for t in json.load(sys.stdin)))'); do
+    rpc marks.setFavorite "{\"library\":\"$library\",\"kind\":\"track\",\"id\":\"$id\",\"favorite\":true}" >/dev/null
+done
+mix=$(rpc localPlaylists.create "{\"name\":\"Mix\",\"tracks\":$refs}" | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["result"]["id"])')
+# one_width NAME WIDTH: the header by numbers, and where Shuffle all stands
+one_width() {
+    local got wrong
+    got=$(ask trackHeader)
+    [ -n "$got" ] || { fail "$1 at $2: no track list"; return; }
+    wrong=$(printf '%s' "$got" | python3 -I "$W/scripts/headercheck.py")
+    [ -z "$wrong" ] || fail "$1 at $2: $wrong"
+    echo "$1 $2 $got" >>"$W/out/headers.txt"
+}
+widths() { # NAME
+    local w
+    for w in $(seq 600 40 "$widest"); do
+        resize "$w" 900
+        one_width "$1" "$w"
+        case $w in 800 | 1240) shot "header-$1-$w" ;; esac
+    done
+}
+widest=$(python3 -I -c 'import sys; print(min(2000, int(2560 / float(sys.argv[1])) - 40))' "${HEADLESS_SCALE:-1}")
+ui pageOptions tracks '{"sort":"added","descending":true}'
+resize 1240 900
+go collection
+settle 1
+widths library
+expect "Shuffle all stands in the header while it has room" "$(resize 1600 900; ask rect headerShuffle | wc -w)" 5
+ui pageOptions tracks '{"sort":"title","descending":false}'
+go favorites
+settle 1
+widths favorites
+ui open playlist ":$mix"
+settle 1
+widths playlist
+go albums
+ui open album "$(ask albumId "Test Album" | tr -d '\n')"
+settle 1
+widths album
+expect "headers checked" "$([ "$(wc -l <"$W/out/headers.txt")" -gt 60 ] && echo 1)" 1
+
 
 [ "$failed" = 0 ]

@@ -1130,6 +1130,9 @@
   "Couldn't cancel the sleep timer": {
     "Couldn't cancel the sleep timer": "Sleeptimer konnte nicht abgebrochen werden"
   },
+  "Couldn't change Keep playing": {
+    "Couldn't change Keep playing": "„Weiterspielen“ konnte nicht geändert werden"
+  },
   "Couldn't change playback": {
     "Couldn't change playback": "Wiedergabe konnte nicht geändert werden"
   },
@@ -1909,6 +1912,9 @@
   },
   "Fills once it holds music.": {
     "Fills once it holds music.": "Füllt sich, sobald Musik da ist."
+  },
+  "Fills the queue when it runs out.": {
+    "Fills the queue when it runs out.": "Füllt die Warteschlange, wenn sie endet."
   },
   "Fills when followed artists release music.": {
     "Fills when followed artists release music.": "Füllt sich, wenn gefolgte Künstler veröffentlichen."
@@ -4001,9 +4007,6 @@
   "Similar artists": {
     "Similar artists": "Ähnliche Künstler"
   },
-  "Similar picks tracks by the artists, genres and playlists of this session.": {
-    "Similar picks tracks by the artists, genres and playlists of this session.": "Ähnliches wählt Titel nach Künstlern, Genres und Playlists dieser Sitzung."
-  },
   "Similar to %1": {
     "Similar to %1": "Ähnlich wie %1"
   },
@@ -4156,9 +4159,6 @@
   },
   "Stays signed in after browser logouts.": {
     "Stays signed in after browser logouts.": "Bleibt nach Abmeldungen im Browser angemeldet."
-  },
-  "Stop": {
-    "Stop": "Anhalten"
   },
   "Stop after this track": {
     "Stop after this track": "Nach diesem Titel anhalten"
@@ -4538,6 +4538,9 @@
   "Turn off": {
     "Turn off": "Ausschalten"
   },
+  "Turn off repeat first.": {
+    "Turn off repeat first.": "Zuerst Wiederholen ausschalten."
+  },
   "Turn on Always the same folder first.": {
     "Turn on Always the same folder first.": "Zuerst Immer derselbe Ordner wählen."
   },
@@ -4738,9 +4741,6 @@
   },
   "When outputs change": {
     "When outputs change": "Beim Wechsel der Ausgabegeräte"
-  },
-  "When the queue ends": {
-    "When the queue ends": "Am Ende der Warteschlange"
   },
   "Which suggestions are shown, opened, played or skipped.": {
     "Which suggestions are shown, opened, played or skipped.": "Welche Vorschläge angezeigt, geöffnet, gespielt oder übersprungen werden."
