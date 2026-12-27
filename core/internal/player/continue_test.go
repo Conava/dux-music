@@ -489,3 +489,70 @@ func TestAutoTracksKeepWhyTheyWereChosen(t *testing.T) {
 		assert.Equal(t, &why, items[1].Why)
 	})
 }
+
+// slowFeed hands out first, then answers the next fetch only once released.
+type slowFeed struct {
+	first    []source.Track
+	asked    atomic.Int32
+	entered  chan struct{}
+	released chan struct{}
+}
+
+func (f *slowFeed) Next(context.Context, int) ([]source.Track, error) {
+	if f.asked.Add(1) == 1 {
+		return f.first, nil
+	}
+	f.entered <- struct{}{}
+	<-f.released
+	return nil, nil
+}
+
+// Keep playing skips a queue while its shuffle fetches, so the fetch's end has
+// to ask for it.
+func TestKeepPlayingFollowsAShuffleFetch(t *testing.T) {
+	cases := []struct {
+		name string
+		// meanwhile runs while the shuffle's fetch is out.
+		meanwhile func(context.Context, *Player) error
+		want      []string
+	}{
+		{"the shuffle runs dry", func(context.Context, *Player) error { return nil }, []string{"a", "x"}},
+		{"a new queue replaced the shuffle", func(ctx context.Context, p *Player) error {
+			return p.Play(ctx, tracks("b"), 0, Origin{})
+		}, []string{"b", "x"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := DefaultOptions()
+			opts.AutoContinue = ContinueSimilar
+			p, ctx := castPlayer(t, Config{Options: opts, Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, map[source.Ref]Why, error) {
+				return tracks("x"), nil, nil
+			}})
+			feed := &slowFeed{first: tracks("a"), entered: make(chan struct{}, 1), released: make(chan struct{})}
+			release := sync.OnceFunc(func() { close(feed.released) })
+			t.Cleanup(release)
+			require.NoError(t, p.PlayFeed(ctx, feed, Origin{Kind: "tracks"}, StartPlaying))
+			within(t, feed.entered, "the shuffle never fetched")
+			require.NoError(t, tc.meanwhile(ctx, p))
+			release()
+			require.Eventually(t, func() bool { return queued(ctx, p) == len(tc.want) }, testenv.Wait, 5*time.Millisecond)
+			assert.Equal(t, tc.want, queueIDs(t, ctx, p))
+		})
+	}
+}
+
+// A restored shuffle that can't be rebuilt still continues.
+func TestKeepPlayingFollowsAFailedRefill(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	require.NoError(t, writeState(path, savedState{Version: stateVersion, Feed: true,
+		Queue: QueueState{Items: []Item{{UID: 1, Track: source.Track{Library: "l", ID: "a"}}}, Index: 0, Origin: Origin{Kind: "tracks"}}}))
+	opts := DefaultOptions()
+	opts.AutoContinue = ContinueSimilar
+	p, ctx := castPlayer(t, Config{Options: opts, StatePath: path,
+		Refeed: func(context.Context, Origin) (Feed, error) { return nil, errors.New("gone") },
+		Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, map[source.Ref]Why, error) {
+			return tracks("x"), nil, nil
+		}})
+	require.NoError(t, p.Resume(ctx))
+	require.Eventually(t, func() bool { return queued(ctx, p) == 2 }, testenv.Wait, 5*time.Millisecond)
+}

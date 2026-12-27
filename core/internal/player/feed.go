@@ -33,6 +33,8 @@ func (p *Player) dropFromFeed() {
 
 // maybeFeed refills a feed queue that runs low. The fetch may hit the
 // network, so it runs off the loop and hands its tracks back through do.
+// Nothing is asked for while a fetch runs, so each one that ends without
+// adding tracks has to call this again.
 func (p *Player) maybeFeed() {
 	if p.feed == nil && p.refeed && p.cfg.Refeed != nil && !p.feeding {
 		p.refill()
@@ -51,6 +53,7 @@ func (p *Player) maybeFeed() {
 		_ = p.do(p.runCtx, func(ctx context.Context) error {
 			p.feeding = false
 			if p.feed != feed {
+				p.maybeFeed()
 				return nil
 			}
 			if err != nil {
@@ -60,6 +63,7 @@ func (p *Player) maybeFeed() {
 			}
 			if len(tracks) == 0 {
 				p.feed = nil
+				p.maybeFeed()
 				return nil
 			}
 			tracks = slices.DeleteFunc(tracks, func(t source.Track) bool { return p.feedDropped[t.Library] })
@@ -84,11 +88,13 @@ func (p *Player) refill() {
 		_ = p.do(p.runCtx, func(context.Context) error {
 			p.feeding = false
 			if !p.refeed {
+				p.maybeFeed()
 				return nil
 			}
 			p.refeed = false
 			if err != nil {
 				log.Warnf("continue the shuffle: %v", err)
+				p.maybeFeed()
 				return nil
 			}
 			p.feed = feed
