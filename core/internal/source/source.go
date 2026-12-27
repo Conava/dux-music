@@ -871,11 +871,17 @@ type HomeShelves interface {
 	HomeShelf(ctx context.Context, id string) (Shelf, error)
 }
 
+// Follows lists the artists a source's account follows. With the capability
+// CapSubscribe they stay in the app when Sync favorites is off.
+type Follows interface {
+	// FollowedArtists are the artists the account follows.
+	FollowedArtists(ctx context.Context) ([]Artist, error)
+}
+
 // ReleaseWatcher is a source whose followed artists can be checked for new
 // releases.
 type ReleaseWatcher interface {
-	// FollowedArtists are the artists the account follows.
-	FollowedArtists(ctx context.Context) ([]Artist, error)
+	Follows
 	// ListedReleases are the albums and singles an artist's page lists. An
 	// artist without any has an empty list; a page that wasn't understood is
 	// an error.

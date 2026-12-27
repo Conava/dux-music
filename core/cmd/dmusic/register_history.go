@@ -41,6 +41,7 @@ func init() {
 					}
 				}
 				s.Announce(d.Bus.Publish)
+				s.Local = d.Libraries.LocalFollows
 				historyStore.Store(s)
 				d.Stats = s
 				stop := recordListening(d.Bus, s)

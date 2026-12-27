@@ -10,7 +10,7 @@
 //	settings/{settings,ui-settings,devices,lyrics,scrobble}.json
 //	libraries/libraries.json  [{id, kind, name, enabled, config}]
 //	libraries/picks.json      which library a song plays from [{library, id, pickLibrary, pickId}]
-//	favorites/marks.json      [{library, kind, id, favorite, rating, changedAt}]
+//	favorites/marks.json      [{library, kind, id, favorite, rating, changedAt, heartedAt}]
 //	favorites/pending.json    favorites not yet sent to their server
 //	playlists/playlists.db    SQLite
 //	history/history.db        SQLite

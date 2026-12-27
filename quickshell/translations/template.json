@@ -6811,6 +6811,13 @@
     "comment": ""
   },
   {
+    "term": "Off hides the account's likes in the app.",
+    "translation": "",
+    "context": "description of the Sync favorites library setting",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Off. Its tracks are hidden and skipped in playlists.",
     "translation": "",
     "context": "disabled library status",

@@ -9,7 +9,7 @@ var entries = [
     {"page": "libraries", "title": ["Enabled", "library row switch"], "text": [["Off. Its tracks are hidden and skipped in playlists.", "disabled library status"]]},
     {"page": "libraries", "title": ["Name", "a name: field label, sort key"]},
     {"page": "libraries", "title": ["Server", "details field: the server address"], "text": [["Signed in as %1", "scrobbling account state, %1 is the user name"]]},
-    {"page": "libraries", "title": ["Sync favorites", "library setting"], "keywords": "likes hearts"},
+    {"page": "libraries", "title": ["Sync favorites", "library setting"], "text": [["Off hides the account's likes in the app.", "description of the Sync favorites library setting"]], "keywords": "likes hearts"},
     {"page": "libraries", "title": ["Sync play queue", "library setting"], "text": [["Replaces the queue saved on the server.", "description of the Sync play queue library setting"]], "keywords": "resume handoff"},
     {"page": "libraries", "title": ["Prefer songs over videos", "setting: radios play the song in place of its music video"], "text": [["In radios and autoplay.", "where songs are preferred over videos"]], "keywords": "music video radio autoplay"},
     {"page": "libraries", "title": ["Folders", "library kind option"], "keywords": "add folder music path enter a path"},

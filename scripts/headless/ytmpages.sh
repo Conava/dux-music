@@ -3,7 +3,7 @@
 # and Subscribe reaches the service, All songs lists every song once in both sorts and Play queues them all, a page
 # that is leaving never reads the next route's id as its own kind, a pinned library page is the fixed YouTube Music page (the
 # library row, then the mixes, new releases, trending, Discover mix and moods and genres, in that order, without a pen button; a route to a mood opens it) across a window restart, and Sync favorites off drops the
-# library's likes from Favorites at once and keeps a new heart off the service until it is on again, and each service
+# library's likes from Favorites at once, keeps the followed artists and keeps a new heart off the service until it is on again, and each service
 # shelf's title on Home opens its page with everything the service offers (Discover reads the rest of its mix through
 # the continuation), Back returns to Home at the offset it was left at, and the page leaves with its library, and a mix opens
 # with its songs or says why it can't. The fake
@@ -537,12 +537,20 @@ wait_until "Sync favorites off" 15 ask_is 0 toggleOn "Sync favorites"
 fact "the library's option" "$(libfield 'l.get("syncFavorites")')" False
 wait_until "Favorites to drop the library's likes" 15 fav_rows_are "[]"
 shot favorites-sync-off
-# the hearts of a library with Sync favorites off are no subscriptions: the section leaves, and an artist hearted in the
-# app stays out of it and off the service
+# the followed artists are no likes: the Artists button and the section keep them, and an artist subscribed in the app
+# joins them without reaching the service
 copper=UCheadlessCopper0002
+with_copper=$(python3 -I -c 'import sys; print(sorted(eval(sys.argv[1]) + ["Copper Lane"]))' "$followed")
 ui closeSettings
+ui open library "$lib"
+wait_until "the library page with Sync favorites off" 15 ask_is "library/$lib" route
+artists_tile() { propq LibraryRow tiles '[t["count"] for t in d[0] if t["kind"] == "artists"]'; }
+artists_tile_is() { [ "$(artists_tile)" = "$1" ]; }
+wait_until "the Artists button and its count with Sync favorites off" 15 artists_tile_is "[$(ytstate 'len(d["subscriptions"])')]"
+settle 1.5
+shot library-sync-off
 go artists
-wait_until "the section to leave with Sync favorites off" 15 subs_are "[]"
+wait_until "the section with Sync favorites off" 15 subs_are "$followed"
 ui open artist "$lib:$copper"
 wait_until "the artist page of Copper Lane" 15 ask_is "artist/$lib:$copper" route
 wait_until "the Subscribe button of Copper Lane" 30 named Subscribe
@@ -551,7 +559,7 @@ clicknamed Subscribe
 wait_until "the Subscribed button of Copper Lane" 10 named Subscribed
 ui back
 settle 1
-fact "an artist hearted in the app is no subscription" "$(subs)" "[]"
+fact "an artist subscribed in the app joins the section" "$(subs)" "$with_copper"
 fact "it stays off the service" "$(ytstate "'$copper' in d['subscriptions']")" False
 shot artists-sync-off
 go favorites
@@ -574,12 +582,10 @@ wait_until "the service's likes back in Favorites" 60 fav_rows_are "['headless20
 shot favorites-sync-on
 # turning it on sends the app's heart as a subscription, and the section holds it with the service's
 wait_until "the artist hearted in the app at the service" 60 state_is "'$copper' in d['subscriptions']"
-# the followed artists without an album come back with the next sync
 last_scan=$(libfield 'l.get("lastScan", 0)')
 rpc libraries.scan "{\"library\":\"$lib\"}" >/dev/null
 wait_until "a sync with Sync favorites on" 90 scanned_after "$last_scan"
 go artists
-with_copper=$(python3 -I -c 'import sys; print(sorted(eval(sys.argv[1]) + ["Copper Lane"]))' "$followed")
 wait_until "the section with Sync favorites back on" 60 subs_are "$with_copper"
 fact "the section holds the service's subscriptions and the sent heart" "$(subs)" "$with_copper"
 shot artists-sync-on

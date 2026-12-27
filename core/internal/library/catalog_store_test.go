@@ -127,6 +127,17 @@ func TestClearingACatalog(t *testing.T) {
 	require.NoError(s, err)
 	assert.Equal(s, []string{"al"}, ids(albums))
 	assert.Equal(s, 1, marks(store), "only the heart stays")
+
+	s.Step("the account's follows go with it, a follow made in the app stays")
+	store = serverStore(s.T)
+	put(s.T, store, 1, []source.Artist{{ID: "theirs", Name: "Theirs", Favorite: true}}, nil, nil)
+	require.NoError(s, store.AddServerArtist(ctx, "srv", source.Artist{ID: "own", Name: "Own"}))
+	require.NoError(s, store.SetMark(ctx, "srv", source.ItemArtist, "own", &on, nil))
+	require.NoError(s, store.ClearCatalog(ctx, "srv", true))
+	fav, err = store.Favorites(ctx, "srv")
+	require.NoError(s, err)
+	require.Len(s, fav.Artists, 1)
+	assert.Equal(s, "own", fav.Artists[0].ID)
 }
 
 // How the rows a server sends are stored, updated and listed.

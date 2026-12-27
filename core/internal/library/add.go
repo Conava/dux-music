@@ -225,6 +225,7 @@ func (m *Manager) Remove(ctx context.Context, id string) error {
 	delete(m.pacers, id)
 	m.changes.Add(1)
 	delete(m.syncOff, id)
+	delete(m.shorts, id)
 	delete(m.queueOff, id)
 	delete(m.shown, id)
 	delete(m.lists, id)

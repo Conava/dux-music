@@ -76,6 +76,135 @@ func syncOption(t testing.TB, m *Manager, id string) *bool {
 	return nil
 }
 
+// followServer is a catalogServer whose account follows artists.
+type followServer struct {
+	*catalogServer
+	// followed and followErr go under catalogServer's mu.
+	followed  []string
+	followErr error
+}
+
+func (s *followServer) FilterCapabilities(caps []string) []string {
+	return append(caps, source.CapSubscribe)
+}
+
+func (s *followServer) account() []source.Artist {
+	var out []source.Artist
+	for _, id := range s.followed {
+		out = append(out, source.Artist{Library: s.lib.ID, ID: id, Name: id, Favorite: true})
+	}
+	return out
+}
+
+func (s *followServer) FollowedArtists(context.Context) ([]source.Artist, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.account(), s.followErr
+}
+
+// Artists lists the tracks' artist and the followed ones.
+func (s *followServer) Artists(ctx context.Context) ([]source.Artist, error) {
+	out, err := s.catalogServer.Artists(ctx)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, a := range s.account() {
+		if a.ID == out[0].ID {
+			out[0].Favorite = true
+		} else {
+			out = append(out, a)
+		}
+	}
+	return out, err
+}
+
+func (s *followServer) Favorites(ctx context.Context) (source.SearchResult, error) {
+	res, err := s.catalogServer.Favorites(ctx)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	res.Artists = s.account()
+	return res, err
+}
+
+// syncedFollows is a synced library following ar, which has the tracks, and bo
+// and cy, which have none.
+func syncedFollows(t *testing.T) (*Manager, *Store, *followServer) {
+	t.Helper()
+	server := &followServer{catalogServer: newCatalogServer(3), followed: []string{"ar", "bo", "cy"}}
+	m, store := catalogManagerOf(t, server.catalogServer, server)
+	_, err := m.Scan(t.Context(), "srv", nil)
+	require.NoError(t, err)
+	require.Equal(t, []string{"ar", "bo", "cy"}, followedIDs(t, m))
+	return m, store, server
+}
+
+func followedIDs(t testing.TB, m *Manager) []string {
+	t.Helper()
+	res, err := m.Favorites(t.Context())
+	require.NoError(t, err)
+	ids := []string{}
+	for _, a := range res.Artists {
+		ids = append(ids, a.ID)
+	}
+	slices.Sort(ids)
+	return ids
+}
+
+// manyFollows is syncedFollows with the sync off and more follows than the
+// handful that needs no second look.
+func manyFollows(t *testing.T) (*Manager, *Store, *followServer, []string) {
+	t.Helper()
+	m, store, server := syncedFollows(t)
+	all := []string{"ar", "bo", "cy", "di", "eg", "fy"}
+	server.set(func() { server.followed, server.stamp = all, "s1b" })
+	_, err := m.Scan(t.Context(), "srv", nil)
+	require.NoError(t, err)
+	periodicCheck(t, m)
+	syncOff(t, m, "srv")
+	require.Equal(t, all, followedIDs(t, m))
+	return m, store, server, all
+}
+
+// switchOffAsWalkEnds switches the sync off while a walk has read its last
+// page; during runs before that, the walk held there.
+func switchOffAsWalkEnds(t *testing.T, m *Manager, server *followServer, during func()) {
+	t.Helper()
+	reached, release := make(chan struct{}), make(chan struct{})
+	server.set(func() {
+		server.stamp = "s2"
+		server.onBusy = func() {
+			close(reached)
+			<-release
+		}
+	})
+	walked := make(chan struct{})
+	go func() {
+		defer close(walked)
+		_, _ = m.Sync(context.Background(), "srv", nil)
+	}()
+	<-reached
+	during()
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	off := make(chan error, 1)
+	go func() {
+		_, err := m.SetOptions(ctx, "srv", Options{SyncFavorites: boolPtr(false)})
+		off <- err
+	}()
+	require.Eventually(t, func() bool { return !m.SyncFavorites("srv") }, testenv.Wait, time.Millisecond)
+	close(release)
+	require.NoError(t, <-off)
+	assert.False(t, m.SyncFavorites("srv"))
+	<-walked
+}
+
+// periodicCheck is what a library's periodic check reads between walks.
+func periodicCheck(t testing.TB, m *Manager) {
+	t.Helper()
+	src, err := m.get("srv")
+	require.NoError(t, err)
+	require.NoError(t, m.refreshMarks(t.Context(), "srv", src, CatalogHooks{}))
+}
+
 // slowFavorites answers Favorites only once released.
 type slowFavorites struct {
 	*catalogServer
@@ -385,7 +514,7 @@ func TestWithSyncOffHeartsStayTheApps(t *testing.T) {
 			assert.ElementsMatch(s, []MarkRef{{source.ItemAlbum, "here"}, {source.ItemTrack, "here-too"}}, local)
 
 			s.Step("a clear takes every heart and keeps ratings")
-			cleared, err := store.ClearFavorites(ctx, "srv")
+			cleared, err := store.ClearFavorites(ctx, "srv", false)
 			require.NoError(s, err)
 			assert.ElementsMatch(s, []MarkChange{{source.ItemArtist, "ar", false}, {source.ItemTrack, "server", false},
 				{source.ItemAlbum, "here", false}, {source.ItemTrack, "here-too", false}}, cleared)
@@ -415,6 +544,153 @@ func TestSwitchingFavoritesSync(t *testing.T) {
 		name string
 		run  func(t *testing.T, ctx context.Context)
 	}{
+		{"off keeps the follows and the account's changes still arrive", func(t *testing.T, ctx context.Context) {
+			m, _, server := syncedFollows(t)
+			syncOff(t, m, "srv")
+			require.Equal(t, []string{"ar", "bo", "cy"}, followedIDs(t, m))
+			likes := server.favCalls
+
+			server.set(func() { server.followed = []string{"ar", "bo", "di"} })
+			periodicCheck(t, m)
+			assert.Equal(t, []string{"ar", "bo", "di"}, followedIDs(t, m), "a new follow is listed before the next walk")
+			assert.Equal(t, likes, server.favCalls, "only the subscriptions are read")
+
+			server.set(func() { server.followed, server.stamp = []string{"ar", "di", "eg"}, "s2" })
+			_, err := m.Scan(ctx, "srv", nil)
+			require.NoError(t, err)
+			assert.Equal(t, []string{"ar", "di", "eg"}, followedIDs(t, m), "a walk brings them too")
+			assert.Zero(t, server.hearts.Load())
+		}},
+		{"what is followed in the app stays and isn't sent", func(t *testing.T, ctx context.Context) {
+			m, store, server := syncedFollows(t)
+			// a follow made while syncing belongs to the account from then on
+			require.NoError(t, store.SetMark(ctx, "srv", source.ItemArtist, "cy", boolPtr(true), nil))
+			syncOff(t, m, "srv")
+			f, err := m.FavoritesFor("srv")
+			require.NoError(t, err)
+			require.NoError(t, f.SetFavorite(ctx, source.ItemArtist, "bo", false))
+			require.NoError(t, store.AddServerArtist(ctx, "srv", source.Artist{ID: "lo", Name: "Local"}))
+			require.NoError(t, f.SetFavorite(ctx, source.ItemArtist, "lo", true))
+
+			server.set(func() { server.followed = []string{"ar", "bo"} })
+			periodicCheck(t, m)
+			assert.Equal(t, []string{"ar", "lo"}, followedIDs(t, m))
+			server.set(func() { server.stamp = "s2" })
+			_, err = m.Scan(ctx, "srv", nil)
+			require.NoError(t, err)
+			assert.Equal(t, []string{"ar", "lo"}, followedIDs(t, m))
+			added, removed, err := m.LocalFollows(ctx, "srv")
+			require.NoError(t, err)
+			assert.Equal(t, []string{"lo"}, added)
+			assert.Equal(t, []string{"bo"}, removed)
+			assert.Zero(t, server.hearts.Load())
+
+			send, err := m.SetOptions(ctx, "srv", Options{SyncFavorites: boolPtr(true)})
+			require.NoError(t, err)
+			assert.Equal(t, []MarkRef{{Kind: source.ItemArtist, ID: "lo"}}, send)
+			added, removed, err = m.LocalFollows(ctx, "srv")
+			require.NoError(t, err)
+			assert.Empty(t, append(added, removed...), "with the sync on the account says")
+		}},
+		{"a short answer is ignored until a sync is confirmed", func(t *testing.T, ctx context.Context) {
+			m, _, server, all := manyFollows(t)
+			for _, answer := range [][]string{nil, {"ar"}} {
+				server.set(func() { server.followed = answer })
+				periodicCheck(t, m)
+				assert.Equal(t, all, followedIDs(t, m), "answer %v", answer)
+			}
+			server.set(func() { server.stamp = "s2" })
+			_, err := m.Scan(ctx, "srv", nil)
+			var pending *ClearPending
+			require.ErrorAs(t, err, &pending)
+			assert.Equal(t, 5, pending.Favorites)
+			assert.Equal(t, all, followedIDs(t, m))
+			_, err = m.ScanConfirmed(ctx, "srv", ClearPending{Favorites: 5}, nil)
+			require.NoError(t, err)
+			assert.Equal(t, []string{"ar"}, followedIDs(t, m))
+		}},
+		{"a short answer is believed once a later check says the same", func(t *testing.T, ctx context.Context) {
+			m, _, server, all := manyFollows(t)
+			answer := func(ids ...string) []string {
+				server.set(func() { server.followed = ids })
+				periodicCheck(t, m)
+				return followedIDs(t, m)
+			}
+			assert.Equal(t, all, answer("ar"))
+			assert.Equal(t, all, answer("ar"), "too soon to count as a second look")
+			m.confirmShortAfter = 0
+			assert.Equal(t, all, answer("bo"), "another answer starts over")
+			assert.Equal(t, []string{"bo"}, answer("bo"))
+		}},
+		{"a sync doesn't ask about a short answer seen before", func(t *testing.T, ctx context.Context) {
+			m, _, server, _ := manyFollows(t)
+			server.set(func() { server.followed = []string{"ar"} })
+			periodicCheck(t, m)
+			m.confirmShortAfter = 0
+			_, err := m.Scan(ctx, "srv", nil)
+			require.NoError(t, err)
+			assert.Equal(t, []string{"ar"}, followedIDs(t, m))
+		}},
+		{"a handful of follows needs no second look", func(t *testing.T, ctx context.Context) {
+			m, _, server := syncedFollows(t)
+			syncOff(t, m, "srv")
+			server.set(func() { server.followed = nil })
+			periodicCheck(t, m)
+			assert.Empty(t, followedIDs(t, m))
+		}},
+		{"a signed out session's answer is never believed", func(t *testing.T, ctx context.Context) {
+			m, _, server := syncedFollows(t)
+			syncOff(t, m, "srv")
+			m.confirmShortAfter = 0
+			server.set(func() { server.followed, server.followErr = nil, source.ErrSignInRefused })
+			src, err := m.get("srv")
+			require.NoError(t, err)
+			for range 2 {
+				require.ErrorIs(t, m.refreshMarks(ctx, "srv", src, CatalogHooks{}), source.ErrSignInRefused)
+			}
+			assert.Equal(t, []string{"ar", "bo", "cy"}, followedIDs(t, m))
+		}},
+		{"switching off as a walk ends doesn't block", func(t *testing.T, ctx context.Context) {
+			m, _, server := syncedFollows(t)
+			switchOffAsWalkEnds(t, m, server, func() {})
+		}},
+		{"nor switching on and off again during a walk", func(t *testing.T, ctx context.Context) {
+			m, _, server := syncedFollows(t)
+			syncOff(t, m, "srv")
+			switchOffAsWalkEnds(t, m, server, func() {
+				_, err := m.SetOptions(ctx, "srv", Options{SyncFavorites: boolPtr(true)})
+				require.NoError(t, err)
+			})
+		}},
+		{"follows cleared by an earlier version come back", func(t *testing.T, ctx context.Context) {
+			m, store, server := syncedFollows(t)
+			syncOff(t, m, "srv")
+			// as then: bo had been followed in the app, every heart went off and a
+			// walk dropped the artists without tracks
+			require.NoError(t, store.SetMark(ctx, "srv", source.ItemArtist, "bo", boolPtr(false), nil))
+			require.NoError(t, store.SetMark(ctx, "srv", source.ItemArtist, "bo", boolPtr(true), nil))
+			_, err := store.ClearFavorites(ctx, "srv", false)
+			require.NoError(t, err)
+			_, err = store.db.ExecContext(ctx, "DELETE FROM artists WHERE id <> 'ar'")
+			require.NoError(t, err)
+			require.Empty(t, followedIDs(t, m))
+			require.NoError(t, store.SetMark(ctx, "srv", source.ItemArtist, "lo", boolPtr(true), nil))
+			require.NoError(t, store.AddServerArtist(ctx, "srv", source.Artist{ID: "lo", Name: "Local"}))
+
+			periodicCheck(t, m)
+			assert.Equal(t, []string{"ar", "bo", "cy", "lo"}, followedIDs(t, m))
+			assert.Zero(t, server.hearts.Load())
+		}},
+		{"without subscriptions a favorite artist is a heart", func(t *testing.T, ctx context.Context) {
+			m, store, server, _ := syncedFavorites(t)
+			require.NoError(t, store.SetMark(ctx, "srv", source.ItemArtist, "ar", boolPtr(true), nil))
+			require.Equal(t, []string{"ar"}, followedIDs(t, m))
+			syncOff(t, m, "srv")
+			assert.Empty(t, followedIDs(t, m))
+			likes := server.favCalls
+			periodicCheck(t, m)
+			assert.Equal(t, likes, server.favCalls, "nothing is asked")
+		}},
 		// Off clears the library's hearts and keeps ratings, and every client hears it
 		// once; on again returns the app's own hearts to send.
 		{"off and on", func(t *testing.T, ctx context.Context) {

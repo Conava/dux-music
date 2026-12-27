@@ -1364,9 +1364,11 @@ Singleton {
         }
     }
 
-    // Sync favorites went off: the daemon cleared the library's service likes, so no heart of it stays shown.
+    // Sync favorites went off: the daemon cleared the library's service likes, so no heart of it stays shown,
+    // except on the artists it follows.
     function _resetMarks(library) {
-        _marks = Catalog.unmarkFavorites(_marks, library);
+        const follows = hasCapability(library, "subscribe");
+        _marks = Catalog.unmarkFavorites(_marks, library, follows);
         const clear = {
             "favorite": false
         };
@@ -1385,8 +1387,9 @@ Singleton {
         else
             revision++;
         albums = fresh(albums);
-        artists = fresh(artists);
-        searchResults = Catalog.unfavoriteResults(searchResults, library);
+        if (!follows)
+            artists = fresh(artists);
+        searchResults = Catalog.unfavoriteResults(searchResults, library, follows);
         Qt.callLater(root._fetchFavorites);
     }
 

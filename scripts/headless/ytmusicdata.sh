@@ -145,7 +145,11 @@ fact "Sync favorites is on at first" "$(libfield 'l.get("syncFavorites")')" True
 rpc libraries.setOptions "{\"library\":\"$lib\",\"syncFavorites\":false}" >/dev/null
 fact "the option shows in the library's entry" "$(libfield 'l.get("syncFavorites")')" False
 fact "Favorites lose the service's likes" "$(favorite_ids)" "[]"
+followed_ids() { rpc marks.favorites '{}' | jsonq "sorted(a['id'] for a in d['artists'] if a['library'] == '$lib')"; }
+fact "the followed artists stay" "$(followed_ids)" "$(ytstate 'sorted(d["subscriptions"])')"
 likes_before=$(ytstate 'd["calls"].get("like/like", 0)')
+subs_sent() { ytstate 'sum(n for k, n in d["calls"].items() if k.startswith("subscription/"))'; }
+subs_before=$(subs_sent)
 rpc marks.setFavorite "{\"library\":\"$lib\",\"kind\":\"track\",\"id\":\"headless202\",\"favorite\":true}" >/dev/null
 fact "the heart is in Favorites" "$(favorite_ids)" "['headless202']"
 # headless401 is only in the catalog: the heart is the app's one record of it
@@ -158,6 +162,8 @@ wait_until "a sync with Sync favorites off" 90 scanned_after "$last_scan"
 fact "a sync leaves the app's hearts alone, a catalog-only one too" "$(favorite_ids)" "['headless202', 'headless401']"
 fact "the hearts stayed off the service" "$(ytstate 'd["liked"]')" "['headless201', 'headless301']"
 fact "no like was sent while Sync favorites was off" "$(ytstate 'd["calls"].get("like/like", 0)')" "$likes_before"
+fact "no follow or unfollow was sent either" "$(subs_sent)" "$subs_before"
+fact "the followed artists stay through a sync" "$(followed_ids)" "$(ytstate 'sorted(d["subscriptions"])')"
 rpc libraries.setOptions "{\"library\":\"$lib\",\"syncFavorites\":true}" >/dev/null
 wait_until "the likes at the service" 60 state_is '"headless202" in d["liked"] and "headless401" in d["liked"]'
 wait_until "the service's likes back in Favorites" 60 favorites_are "['headless201', 'headless202', 'headless301', 'headless401']"

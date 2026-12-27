@@ -18,11 +18,12 @@ type Mark struct {
 	Favorite  bool   `json:"favorite,omitempty"`
 	Rating    int    `json:"rating,omitempty"`
 	ChangedAt int64  `json:"changedAt,omitempty"`
+	HeartedAt int64  `json:"heartedAt,omitempty"`
 }
 
 // Marks lists every mark.
 func (s *Store) Marks(ctx context.Context) ([]Mark, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT library_id, kind, id, favorite, rating, changed_at FROM marks ORDER BY library_id, kind, id")
+	rows, err := s.db.QueryContext(ctx, "SELECT library_id, kind, id, favorite, rating, changed_at, hearted_at FROM marks ORDER BY library_id, kind, id")
 	if err != nil {
 		return nil, err
 	}
@@ -30,7 +31,7 @@ func (s *Store) Marks(ctx context.Context) ([]Mark, error) {
 	out := []Mark{}
 	for rows.Next() {
 		var m Mark
-		if err := rows.Scan(&m.Library, &m.Kind, &m.ID, &m.Favorite, &m.Rating, &m.ChangedAt); err != nil {
+		if err := rows.Scan(&m.Library, &m.Kind, &m.ID, &m.Favorite, &m.Rating, &m.ChangedAt, &m.HeartedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, m)
@@ -53,8 +54,8 @@ func (s *Store) RestoreMarks(ctx context.Context, marks []Mark, replace bool) er
 	}
 	for _, m := range marks {
 		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO marks (library_id, kind, id, favorite, rating, changed_at, hearted_at)
-			SELECT ?1, ?2, ?3, ?4, ?5, ?6, iif(?4, ?6, 0) WHERE EXISTS (SELECT 1 FROM libraries WHERE id = ?1)`,
-			m.Library, m.Kind, m.ID, m.Favorite, m.Rating, m.ChangedAt); err != nil {
+			SELECT ?1, ?2, ?3, ?4, ?5, ?6, iif(?7 > 0, ?7, iif(?4, ?6, 0)) WHERE EXISTS (SELECT 1 FROM libraries WHERE id = ?1)`,
+			m.Library, m.Kind, m.ID, m.Favorite, m.Rating, m.ChangedAt, m.HeartedAt); err != nil {
 			return err
 		}
 	}
@@ -211,6 +212,8 @@ func forgetData(ctx context.Context, tx *sql.Tx, was, now source.Library) error 
 	// Another account of the same server keeps the app's own hearts.
 	if configSyncFavorites(was.Config) || was.Kind != now.Kind || otherServer(before, after) {
 		queries = append(queries, "DELETE FROM marks WHERE library_id = ?")
+	} else {
+		queries = append(queries, forgetAccountFollows)
 	}
 	for _, q := range queries {
 		if _, err := tx.ExecContext(ctx, q, was.ID); err != nil {

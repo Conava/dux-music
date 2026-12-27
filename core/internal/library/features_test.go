@@ -681,7 +681,7 @@ func TestAFailingDatabaseIsAnError(t *testing.T) {
 			_, err := store.ApplyFavorites(ctx, "l", source.SearchResult{}, 0, nil, true)
 			return err
 		},
-		"clear favorites": func() error { _, err := store.ClearFavorites(ctx, "l"); return err },
+		"clear favorites": func() error { _, err := store.ClearFavorites(ctx, "l", false); return err },
 		"local favorites": func() error { _, err := store.LocalFavorites(ctx, "l"); return err },
 		"marked":          func() error { _, err := store.Marked(ctx, "l"); return err },
 		"unfavorited": func() error {

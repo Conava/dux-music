@@ -333,6 +333,8 @@ func (c *Checker) list(ctx context.Context, l *watchedLibrary) {
 	}
 	if err := c.store.SetFollowed(ctx, l.src.Library().ID, l.artists); err != nil {
 		log.Warnf("release check: %v", err)
+	} else if kept, err := c.store.Followed(ctx, l.src.Library().ID); err == nil {
+		l.artists = kept
 	}
 	times, err := c.store.CheckTimes(ctx, l.src.Library().ID)
 	if err != nil || len(l.artists) == 0 {

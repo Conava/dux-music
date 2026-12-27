@@ -164,6 +164,11 @@ type Manager struct {
 	checked map[string]time.Time
 	// syncOff holds the libraries with Sync favorites off.
 	syncOff map[string]bool
+	// confirmShortAfter is how long a short list of follows has to stay the
+	// same before it is believed.
+	confirmShortAfter time.Duration
+	// shorts holds the last short list of follows by library, under mu.
+	shorts map[string]shortFollowsSeen
 	// accounts counts each library's account changes, so what was read
 	// from the old account before one is dropped.
 	accounts map[string]int
@@ -175,7 +180,7 @@ type Manager struct {
 	// forgetting holds the libraries whose old account's rows are still to
 	// clear, with whether the app's own hearts stay; no walk starts meanwhile.
 	forgetting map[string]bool
-	optMu      sync.Mutex // serializes SetOptions and account changes
+	optMu      optMutex // serializes SetOptions and account changes
 	// cfgMu serializes the writes of a library's stored row, each a read of it
 	// followed by a write of the whole.
 	cfgMu sync.Mutex
@@ -199,36 +204,39 @@ type Manager struct {
 
 func NewManager(store *Store, registry source.Registry, env source.Env, builtin ...source.Source) *Manager {
 	m := &Manager{
-		store:     store,
-		registry:  registry,
-		env:       env,
-		builtin:   make(map[string]source.Source),
-		sources:   make(map[string]source.Source),
-		errs:      make(map[string]error),
-		scanning:  make(map[string]bool),
-		indexGen:  make(map[string]int),
-		down:      make(map[string]bool),
-		why:       make(map[string]Reason),
-		refused:   make(map[string]bool),
-		queueOff:  make(map[string]bool),
-		suspect:   make(map[string]bool),
-		held:      make(map[string]*streamHold),
-		badCopy:   make(map[source.Ref]bool),
-		copyHolds: make(map[string]*copyHold),
-		pacers:    make(map[string]*holdoff.Pacer),
-		tried:     make(map[string]time.Time),
-		checking:  make(map[string]bool),
-		reported:  make(map[string]string),
-		noticed:   make(map[string]bool),
-		servers:   make(map[string]source.ServerInfo),
-		starting:  make(map[string]chan struct{}),
-		walks:     make(map[string]walkRun),
-		nextWalk:  make(map[string]time.Time),
-		checks:    make(map[string]bool),
-		checked:   make(map[string]time.Time),
-		syncOff:   make(map[string]bool),
-		accounts:  make(map[string]int),
-		guards:    make(map[string]*writeGuard),
+		store:             store,
+		registry:          registry,
+		env:               env,
+		builtin:           make(map[string]source.Source),
+		sources:           make(map[string]source.Source),
+		errs:              make(map[string]error),
+		scanning:          make(map[string]bool),
+		indexGen:          make(map[string]int),
+		down:              make(map[string]bool),
+		why:               make(map[string]Reason),
+		refused:           make(map[string]bool),
+		queueOff:          make(map[string]bool),
+		suspect:           make(map[string]bool),
+		held:              make(map[string]*streamHold),
+		badCopy:           make(map[source.Ref]bool),
+		copyHolds:         make(map[string]*copyHold),
+		pacers:            make(map[string]*holdoff.Pacer),
+		tried:             make(map[string]time.Time),
+		checking:          make(map[string]bool),
+		reported:          make(map[string]string),
+		noticed:           make(map[string]bool),
+		servers:           make(map[string]source.ServerInfo),
+		starting:          make(map[string]chan struct{}),
+		walks:             make(map[string]walkRun),
+		nextWalk:          make(map[string]time.Time),
+		checks:            make(map[string]bool),
+		checked:           make(map[string]time.Time),
+		syncOff:           make(map[string]bool),
+		confirmShortAfter: 10 * time.Minute,
+		optMu:             make(optMutex, 1),
+		shorts:            make(map[string]shortFollowsSeen),
+		accounts:          make(map[string]int),
+		guards:            make(map[string]*writeGuard),
 
 		forgetting: make(map[string]bool),
 

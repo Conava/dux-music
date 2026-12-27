@@ -7,8 +7,8 @@
 # favorites writes its file, an offline rule keeps a public playlist, and an album, a playlist and an artist are saved
 # as files; Home shows no service shelf but the setup card, whose Log in opens the library's sign-in; Subscribe is dimmed and says why; then a login from that card turns the
 # same library into the account's: it syncs, keeps its id and its earlier heart (Sync favorites stays off, and turning it
-# on sends the heart), and Subscribe reaches the service. The Artists page has no Subscriptions section before the login and
-# while Sync favorites is off, and shows the account's subscriptions once it is on.
+# on sends the heart), and Subscribe reaches the service. The Artists page has no Subscriptions section before the login, and
+# shows the account's subscriptions after it, with Sync favorites still off.
 # Needs YTM=1; run it with both backends (DMUSIC_BACKEND=builtin).
 failed=0
 fact() { # fact NAME ACTUAL WANTED
@@ -282,13 +282,12 @@ wait_until "the service shelf" 120 filled
 fact "no setup card once it is the account's" "$(cards)" 0
 shot anon-home-signed-in
 go artists
-settle 1.5
-fact "no Subscriptions section while Sync favorites is off" "$(subs)" "[]"
+wait_until "the account's subscriptions with Sync favorites off" 60 subs_are "['Aurora Vale']"
 # Sync favorites is off after a login, so the earlier heart stays in the app; turning it on sends it
 rpc libraries.setOptions "{\"library\":\"$lib\",\"syncFavorites\":true}" >/dev/null
 wait_until "the earlier heart at the service" 30 state_is '"headless401" in d["liked"]'
 fact "turning Sync favorites on sends the earlier heart" "$(ytstate '"headless401" in d["liked"]')" True
-wait_until "the Subscriptions section of the account" 60 subs_are "['Aurora Vale']"
+fact "the Subscriptions section stays with the sync on" "$(subs)" "['Aurora Vale']"
 shot anon-artists-signed-in
 ui open artist "$lib:$aurora"
 wait_until "the artist page" 15 ask_is "artist/$lib:$aurora" route

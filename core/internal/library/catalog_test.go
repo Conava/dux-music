@@ -25,20 +25,22 @@ func init() { pagePause = 0 }
 type catalogServer struct {
 	lib source.Library
 
-	mu        sync.Mutex
-	tracks    []source.Track
-	total     int // what pages report; 0 is len(tracks)
-	pageErr   error
-	failAt    int // page offset that fails with pageErr
-	busy      bool
-	changed   bool
-	stamp     string
-	stamps    []string // what CatalogChanged was asked
-	walks     int      // walks started: Artists calls
-	live      atomic.Int32
-	hearts    atomic.Int32 // favorites sent to the server
-	pingErr   error
-	onPage    func()
+	mu      sync.Mutex
+	tracks  []source.Track
+	total   int // what pages report; 0 is len(tracks)
+	pageErr error
+	failAt  int // page offset that fails with pageErr
+	busy    bool
+	changed bool
+	stamp   string
+	stamps  []string // what CatalogChanged was asked
+	walks   int      // walks started: Artists calls
+	live    atomic.Int32
+	hearts  atomic.Int32 // favorites sent to the server
+	pingErr error
+	onPage  func()
+	// onBusy runs once a walk has read its last page.
+	onBusy    func()
 	pageCtx   context.Context
 	favorite  source.SearchResult
 	favErr    error
@@ -174,6 +176,13 @@ func (s *catalogServer) CatalogChanged(_ context.Context, stamp string) (bool, s
 	return s.changed || stamp == "", s.stamp, s.pingErr
 }
 func (s *catalogServer) CatalogBusy(context.Context) bool {
+	s.mu.Lock()
+	hook := s.onBusy
+	s.onBusy = nil
+	s.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.busy

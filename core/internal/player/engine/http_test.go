@@ -13,12 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func shortStall(t *testing.T, d time.Duration) {
-	old := readStall
-	readStall = d
-	t.Cleanup(func() { readStall = old })
-}
-
 func TestAStreamOutlivesAPauseAndADroppedConnection(t *testing.T) {
 	data := bytes.Repeat([]byte("0123456789abcdef"), 1<<18)
 	serve := func(w http.ResponseWriter, r *http.Request) {
@@ -45,12 +39,12 @@ func TestAStreamOutlivesAPauseAndADroppedConnection(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			shortStall(t, 500*time.Millisecond)
 			srv := httptest.NewServer(tt.handler)
 			defer srv.Close()
 			f, err := openHTTP(context.Background(), srv.URL)
 			require.NoError(t, err)
 			defer f.Close()
+			f.readStall = 500 * time.Millisecond
 			head := make([]byte, 16)
 			_, err = io.ReadFull(f, head)
 			require.NoError(t, err)
@@ -79,10 +73,10 @@ func trickle(ranges bool) http.HandlerFunc {
 
 func TestAServerThatStopsSendingEndsTheRead(t *testing.T) {
 	for _, ranges := range []bool{true, false} {
-		shortStall(t, 500*time.Millisecond)
 		srv := httptest.NewServer(trickle(ranges))
 		f, err := openHTTP(context.Background(), srv.URL)
 		require.NoError(t, err)
+		f.readStall = 500 * time.Millisecond
 		n, err := io.Copy(io.Discard, f)
 		assert.ErrorContains(t, err, "the server stopped sending", "ranges %t", ranges)
 		assert.Equal(t, int64(100), n, "ranges %t", ranges)

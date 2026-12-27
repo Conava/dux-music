@@ -87,6 +87,8 @@ func (s *Source) readFollowed(ctx context.Context) ([]string, error) {
 	if s.releases != nil {
 		if err := s.releases.SetFollowed(ctx, s.lib.ID, ids); err != nil {
 			log.Warnf("library %s: keep followed list: %v", s.lib.Name, err)
+		} else if kept := s.storedFollowed(ctx); kept != nil {
+			ids = kept // with what was followed or unfollowed only in the app
 		}
 	}
 	return ids, nil

@@ -373,6 +373,31 @@ type pending struct {
 	Items   []pendingmarks.Change `json:"items"`
 }
 
+// asAccounts takes the marks of a server that syncs favorites as its account's,
+// those still queued for it aside: restored with the sync off, they must not
+// count as made in the app and be sent when it goes on again.
+func asAccounts(marks []library.Mark, libs []source.Library, queued []pendingmarks.Change) {
+	synced := map[string]bool{}
+	for _, l := range libs {
+		on, set := l.Config[source.ConfigSyncFavorites].(bool)
+		synced[l.ID] = signsIn(l) && (on || !set)
+	}
+	waiting := map[[3]string]bool{}
+	for _, c := range queued {
+		waiting[[3]string{c.Library, c.Kind, c.ID}] = true
+	}
+	for i, m := range marks {
+		if !synced[m.Library] || waiting[[3]string{m.Library, m.Kind, m.ID}] {
+			continue
+		}
+		// hearted_at orders the favorites and was the change time if unset.
+		if m.Favorite && m.HeartedAt == 0 {
+			marks[i].HeartedAt = m.ChangedAt
+		}
+		marks[i].ChangedAt = 0
+	}
+}
+
 // blockedSong is a block in the archive, where the dislike is kept too.
 type blockedSong struct {
 	history.BlockedSong

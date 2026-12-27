@@ -54,6 +54,9 @@ func (b *Batch) UnlistAlbums(ctx context.Context) error {
 // the item's own row has no heart.
 const (
 	noteHeartOff = `INSERT OR IGNORE INTO marks (library_id, kind, id, changed_at) VALUES (?1, 'off:' || ?2, ?3, 0)`
+	// forgetAccountFollows drops the artist hearts read from an account, the
+	// only marks with changed_at 0 that stay with Sync favorites off.
+	forgetAccountFollows = "DELETE FROM marks WHERE library_id = ?1 AND kind = 'artist' AND changed_at = 0"
 	// noteHeartsOff takes a narrowing condition and goes before the update.
 	noteHeartsOff = `INSERT OR IGNORE INTO marks (library_id, kind, id, changed_at)
 		SELECT library_id, 'off:' || kind, id, 0 FROM marks WHERE library_id = ? AND favorite = 1`
@@ -390,7 +393,8 @@ func (s *Store) SetCatalogSynced(ctx context.Context, libID, stamp string) error
 
 // ClearCatalog forgets a library's rows and sync: ids and favorites belong
 // to the account they were read with. keepHearts keeps the favorites set in
-// the app with Sync favorites off, and the rows they need to list.
+// the app with Sync favorites off, and the rows they need to list; the
+// account's follows go.
 func (s *Store) ClearCatalog(ctx context.Context, libID string, keepHearts bool) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -410,6 +414,7 @@ func (s *Store) ClearCatalog(ctx context.Context, libID string, keepHearts bool)
 			return " AND " + col + " NOT IN (SELECT id FROM marks WHERE library_id = ?1 AND kind = '" + kind + "' AND favorite = 1)"
 		}
 		clear = []string{
+			forgetAccountFollows,
 			"DELETE FROM tracks WHERE library_id = ?1" + hearted(source.ItemTrack, "id") + hearted(source.ItemAlbum, "album_id"),
 			"DELETE FROM albums WHERE library_id = ?1 AND id NOT IN (SELECT album_id FROM tracks WHERE library_id = ?1)" + hearted(source.ItemAlbum, "id"),
 			"DELETE FROM item_artists WHERE library_id = ?1 AND kind = 'track' AND item_id NOT IN (SELECT id FROM tracks WHERE library_id = ?1)",
@@ -559,13 +564,18 @@ type MarkRef struct {
 	Kind, ID string
 }
 
-// ClearFavorites takes every favorite of a library off and keeps the
-// ratings. It returns the items it took off.
-func (s *Store) ClearFavorites(ctx context.Context, libID string) ([]MarkChange, error) {
-	if _, err := s.db.ExecContext(ctx, noteHeartsOff, libID); err != nil {
+// ClearFavorites takes every favorite of a library off, except the followed
+// artists with keepFollows, and keeps the ratings. It returns the items it
+// took off.
+func (s *Store) ClearFavorites(ctx context.Context, libID string, keepFollows bool) ([]MarkChange, error) {
+	spared := ""
+	if keepFollows {
+		spared = source.ItemArtist
+	}
+	if _, err := s.db.ExecContext(ctx, noteHeartsOff+" AND kind <> ?", libID, spared); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, "UPDATE marks SET favorite = 0 WHERE library_id = ? AND favorite <> 0 RETURNING kind, id", libID)
+	rows, err := s.db.QueryContext(ctx, "UPDATE marks SET favorite = 0 WHERE library_id = ? AND favorite <> 0 AND kind <> ? RETURNING kind, id", libID, spared)
 	if err != nil {
 		return nil, err
 	}

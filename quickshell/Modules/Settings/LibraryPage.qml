@@ -299,6 +299,7 @@ Column {
             // the daemon reports the option only for a server that keeps favorites
             visible: root.library?.syncFavorites !== undefined
             text: I18n.tr("Sync favorites", "library setting")
+            description: I18n.tr("Off hides the account's likes in the app.", "description of the Sync favorites library setting")
             keywords: "likes hearts"
             toggling: root.pendingSync !== null
             checked: root.pendingSync ?? root.library?.syncFavorites ?? true

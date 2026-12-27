@@ -17,8 +17,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/netproxy"
 )
 
-// Variables so tests can shorten them.
-var (
+const (
 	headerTimeout = 10 * time.Second
 	// readStall ends a read that gets nothing for this long.
 	readStall = 20 * time.Second
@@ -59,12 +58,14 @@ type httpFile struct {
 	stall   *time.Timer
 	// got counts the bytes received, for the entry that opened the stream.
 	got *atomic.Int64
+	// readStall is the limit of one read.
+	readStall time.Duration
 }
 
 type gotKey struct{}
 
 func openHTTP(ctx context.Context, rawURL string) (*httpFile, error) {
-	f := &httpFile{ctx: ctx, url: rawURL, size: -1}
+	f := &httpFile{ctx: ctx, url: rawURL, size: -1, readStall: readStall}
 	f.got, _ = ctx.Value(gotKey{}).(*atomic.Int64)
 	if err := f.request(0); err != nil {
 		return nil, err
@@ -139,7 +140,7 @@ func (r readFunc) Read(p []byte) (int, error) { return r(p) }
 
 // readBody is one read of the response, ended if nothing comes.
 func (f *httpFile) readBody(p []byte) (int, error) {
-	f.stall.Reset(readStall)
+	f.stall.Reset(f.readStall)
 	defer f.stall.Stop()
 	n, err := f.body.Read(p)
 	if f.got != nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -402,6 +403,27 @@ func TestAnUnfollowedArtistIsCheckedNoMore(t *testing.T) {
 		time.Sleep(time.Hour)
 		assert.Equal(s, 1, listedOnce(f, "a02", from))
 		assert.Empty(s, newIDs(t, c.store, "a02"))
+	})
+}
+
+// A follow or unfollow the account doesn't hear of counts for the checks too.
+func TestFollowsKeptInTheAppOverrideTheList(t *testing.T) {
+	inBubble(t, func(t *testing.T, path string) {
+		f := newFeed(2)
+		c := startChecker(t, path, true, f)
+		c.store.Local = func(context.Context, string) ([]string, []string, error) {
+			return []string{"lo"}, []string{"a01"}, nil
+		}
+		c.rest.Store(false)
+		c.Wake()
+		time.Sleep(6 * time.Hour)
+
+		calls, _ := f.asked(0)
+		per := byArtist(calls)
+		assert.ElementsMatch(t, []string{"a00", "lo"}, slices.Collect(maps.Keys(per)))
+		ids, err := c.store.Followed(context.Background(), "yt")
+		require.NoError(t, err)
+		assert.Equal(t, []string{"a00", "lo"}, ids)
 	})
 }
 

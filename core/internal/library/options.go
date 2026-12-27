@@ -89,7 +89,8 @@ func hasServerFavorites(src source.Source) bool {
 }
 
 // SetOptions stores a library's options without rebuilding it. Switching
-// Sync favorites off clears the library's favorites, and asking for off again
+// Sync favorites off clears the library's favorites, all but the follows of a
+// source with subscriptions, and asking for off again
 // finishes a clear that failed; switching it on returns the hearts set here
 // while it was off, for the caller to send. The service's likes come with
 // RefreshFavorites. Every option asked for is checked before one is applied.
@@ -185,7 +186,12 @@ func (m *Manager) setSyncFavorites(ctx context.Context, id string, on bool) (sen
 	}
 	was := configSyncFavorites(lib.Config)
 	if !on {
-		return nil, m.syncOffFavorites(ctx, lib, was)
+		src, err := m.get(id)
+		if err != nil {
+			return nil, errUnavailable
+		}
+		_, follows := keepsFollows(src)
+		return nil, m.syncOffFavorites(ctx, lib, was, follows)
 	}
 	if was {
 		return nil, nil
@@ -211,7 +217,7 @@ func withSyncFavorites(config map[string]any, on bool) map[string]any {
 // the walk stops, so a walk starting meanwhile already leaves favorites
 // alone, and the clear comes after the stopped walk's last write. With sync
 // already off it only retries the clear.
-func (m *Manager) syncOffFavorites(ctx context.Context, lib source.Library, was bool) error {
+func (m *Manager) syncOffFavorites(ctx context.Context, lib source.Library, was, follows bool) error {
 	if was {
 		lib.Config = withSyncFavorites(lib.Config, false)
 		m.mu.Lock()
@@ -223,6 +229,9 @@ func (m *Manager) syncOffFavorites(ctx context.Context, lib source.Library, was 
 		}
 		m.stopWalk(ctx, lib.ID)
 		err := ctx.Err()
+		if err == nil && follows {
+			err = m.store.AdoptFollows(ctx, lib.ID, m.waitingMarks(ctx, lib.ID))
+		}
 		if err == nil {
 			err = m.SetConfig(ctx, lib.ID, source.ConfigSyncFavorites, false)
 		}
@@ -234,7 +243,7 @@ func (m *Manager) syncOffFavorites(ctx context.Context, lib source.Library, was 
 		}
 		defer m.PublishChanges(ctx)
 	}
-	cleared, err := m.store.ClearFavorites(ctx, lib.ID)
+	cleared, err := m.store.ClearFavorites(ctx, lib.ID, follows)
 	if err != nil {
 		return err
 	}

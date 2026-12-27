@@ -265,6 +265,9 @@ type Store struct {
 	// Sources are the working libraries; servers among them add their own
 	// counts to Top. Set before the first Top.
 	Sources func(ctx context.Context) ([]source.Source, error)
+	// Local are the follows and unfollows of a library that its account
+	// doesn't hear of; nil is none. Set before the first SetFollowed.
+	Local func(ctx context.Context, library string) (followed, unfollowed []string, err error)
 	// Recording says whether listening (listens, favorites, ratings, playlist
 	// edits) and what became of suggestions are to be stored; nil stores both.
 	// Set before the first write.

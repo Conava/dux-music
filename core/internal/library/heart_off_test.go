@@ -44,7 +44,7 @@ func TestOnlyAHeartTakenOffIsUnfavorited(t *testing.T) {
 		}
 	}
 	clearAll := func(t *testing.T, s *Store) {
-		_, err := s.ClearFavorites(ctx, "srv")
+		_, err := s.ClearFavorites(ctx, "srv", false)
 		require.NoError(t, err)
 	}
 	track, album := source.ItemTrack, source.ItemAlbum

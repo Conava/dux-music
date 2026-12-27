@@ -406,16 +406,20 @@ assert.deepStrictEqual(C.contextOf({ "kind": "radio", "id": "v1", "name": "Song"
     assert.deepStrictEqual(fresh.albums.map(a => a.favorite), [false, true]);
     assert.deepStrictEqual(fresh.tracks.map(t => t.favorite), [false, true], "a liked track found by search loses its heart too");
     assert.ok(!("artists" in fresh), "no artists list where none was");
+    const kept = C.unmarkFavorites({ "artist|l:c": { "favorite": true }, "album|l:b": { "favorite": true } }, "l", true);
+    assert.deepStrictEqual(kept, { "artist|l:c": { "favorite": true }, "album|l:b": { "favorite": false } }, "follows stay marked");
+    const follows = C.unfavoriteResults({ "artists": [{ "library": "l", "favorite": true }], "albums": [{ "library": "l", "favorite": true }] }, "l", true);
+    assert.deepStrictEqual([follows.artists[0].favorite, follows.albums[0].favorite], [true, false]);
 }
 
-// subscribed artists: the hearted artists of an enabled library that can subscribe and takes the service's hearts
+// subscribed artists: the hearted artists of an enabled library that can subscribe, with Sync favorites on or off
 {
     const lib = (id, extra) => Object.assign({ "id": id, "enabled": true, "capabilities": ["favorites", "subscribe"] }, extra);
     const artists = [["yt", "a", true], ["yt", "b", false], ["off", "c", true], ["anon", "d", true], ["nosync", "e", true], ["srv", "f", true], ["yt2", "g", true]]
         .map(([library, id, favorite]) => ({ library, id, favorite }));
     const libraries = [lib("yt"), lib("yt2", { "syncFavorites": true }), lib("off", { "enabled": false }), lib("anon", { "capabilities": ["favorites"] }),
         lib("nosync", { "syncFavorites": false }), lib("srv", { "capabilities": ["favorites"] })];
-    assert.deepStrictEqual(C.subscribedArtists(artists, libraries).map(a => a.id), ["a", "g"]);
+    assert.deepStrictEqual(C.subscribedArtists(artists, libraries).map(a => a.id), ["a", "e", "g"]);
     assert.deepStrictEqual(C.subscribedArtists(artists, []).map(a => a.id), []);
 }
 
@@ -680,10 +684,10 @@ assert.strictEqual(C.holdsWhole(null), false, "no copy is not whole");
 
 // libraryFacts: a scan's flag, time, count and error change nothing lists and covers ask for
 {
-    const lib = Object.assign({ "id": "l", "name": "L", "enabled": true, "capabilities": ["browse"], "syncFavorites": false }, {});
+    const lib = Object.assign({ "id": "l", "name": "L", "enabled": true, "capabilities": ["browse"] }, {});
     const facts = l => JSON.stringify(C.libraryFacts([l]));
     assert.strictEqual(facts(lib), facts(Object.assign({}, lib, { "scanning": true, "lastScan": 9, "trackCount": 9, "error": "x", "errorCode": "x", "noticeCodes": [] })));
-    for (const change of [{ "name": "M" }, { "enabled": false }, { "capabilities": [] }, { "syncFavorites": true }])
+    for (const change of [{ "name": "M" }, { "enabled": false }, { "capabilities": [] }])
         assert.notStrictEqual(facts(lib), facts(Object.assign({}, lib, change)), JSON.stringify(change));
 }
 

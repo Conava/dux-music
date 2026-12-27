@@ -241,6 +241,67 @@ func TestRoundTripOfEverything(t *testing.T) {
 	}
 }
 
+// The marks of a server that syncs favorites are its account's: restored into
+// a source with the sync off, none of them counts as made in the app.
+func TestSyncedMarksAreTheAccounts(t *testing.T) {
+	a := newDirs(t)
+	setLibrary(t, a, server("https://music.example"), "heart")
+	s, err := library.Open(ctx, filepath.Join(a.Data, "library.db"))
+	require.NoError(t, err)
+	on := true
+	require.NoError(t, s.SetMark(ctx, libID, "artist", "queued", &on, nil))
+	require.NoError(t, s.Close())
+	write(t, filepath.Join(a.State, "pending-marks.json"),
+		`{"version":1,"items":[{"library":"`+libID+`","kind":"artist","id":"queued","favorite":true}]}`)
+	file := create(t, a)
+
+	rewrite(t, file, true, func(files map[string][]byte, _ *Manifest) {
+		var marks []library.Mark
+		require.NoError(t, json.Unmarshal(files["favorites/marks.json"], &marks))
+		for _, m := range marks {
+			assert.Equal(t, m.ID == "queued", m.ChangedAt > 0, "%s in the file", m.ID)
+		}
+	})
+	// as an earlier version wrote it, with the time of the change in the app
+	older := rewrite(t, file, true, func(files map[string][]byte, _ *Manifest) {
+		var marks []library.Mark
+		require.NoError(t, json.Unmarshal(files["favorites/marks.json"], &marks))
+		for i := range marks {
+			marks[i].ChangedAt, marks[i].HeartedAt = 1_700_000_000, 0
+		}
+		data, err := json.Marshal(marks)
+		require.NoError(t, err)
+		files["favorites/marks.json"] = data
+	})
+	off := server("https://music.example")
+	off.Config["syncFavorites"] = false
+	for _, tt := range []struct {
+		name, file string
+		parts      []string
+	}{
+		{"a backup", file, []string{"libraries", "favorites"}},
+		{"an earlier version's", older, []string{"libraries", "favorites"}},
+		{"an earlier version's favorites into a source with the sync off", older, []string{"favorites"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			b := newDirs(t)
+			setLibrary(t, b, off, "")
+			modes := map[string]string{}
+			for _, p := range tt.parts {
+				modes[p] = Replace
+			}
+			restore(t, b, tt.file, modes)
+			_, marks := libraries(t, b)
+			changed := map[string]bool{}
+			for _, m := range marks {
+				changed[m.ID] = m.ChangedAt > 0
+				assert.True(t, m.Favorite, m.ID)
+			}
+			assert.Equal(t, map[string]bool{"heart": false, "queued": true}, changed)
+		})
+	}
+}
+
 // Logins, secrets and what was only cached don't leave the device.
 func TestWhatStaysOutOfTheFile(t *testing.T) {
 	d := newDirs(t)

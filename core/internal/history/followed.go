@@ -27,8 +27,21 @@ func (s *Store) Followed(ctx context.Context, library string) ([]string, error) 
 }
 
 // SetFollowed stores a library's followed list and forgets the checks of
-// everyone else, so that what they release meanwhile isn't new later.
+// everyone else, so that what they release meanwhile isn't new later. What
+// Local names goes over the list.
 func (s *Store) SetFollowed(ctx context.Context, library string, ids []string) error {
+	if s.Local != nil {
+		add, drop, err := s.Local(ctx, library)
+		if err != nil {
+			return err
+		}
+		ids = slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return slices.Contains(drop, id) })
+		for _, id := range add {
+			if !slices.Contains(ids, id) {
+				ids = append(ids, id)
+			}
+		}
+	}
 	if ids == nil {
 		ids = []string{}
 	}

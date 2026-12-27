@@ -1126,8 +1126,7 @@ function libraryFacts(libraries) {
                 "name": l.name,
                 "kind": l.kind,
                 "enabled": l.enabled,
-                "capabilities": l.capabilities,
-                "syncFavorites": l.syncFavorites
+                "capabilities": l.capabilities
             }));
 }
 
@@ -1404,11 +1403,12 @@ function patchMarked(list, library, ids, patch) {
     return hit ? next : null;
 }
 
-// a copy of marks with no favorite left on the library's tracks, albums and artists; ratings stay
-function unmarkFavorites(marks, library) {
+// a copy of marks with no favorite left on the library's tracks, albums and artists (those stay with keepArtists,
+// where they are follows); ratings stay
+function unmarkFavorites(marks, library, keepArtists) {
     const next = {};
     for (const k of Object.keys(marks)) {
-        const own = k.startsWith(library + ":") || k.startsWith("album|" + library + ":") || k.startsWith("artist|" + library + ":");
+        const own = k.startsWith(library + ":") || k.startsWith("album|" + library + ":") || !keepArtists && k.startsWith("artist|" + library + ":");
         next[k] = own ? Object.assign({}, marks[k], {
             "favorite": false
         }) : marks[k];
@@ -1416,8 +1416,8 @@ function unmarkFavorites(marks, library) {
     return next;
 }
 
-// The artists the user follows on a service. A library that takes the service's hearts and can subscribe sends an
-// artist's heart as a subscription and reads its subscriptions as hearts; any other heart stays in the app.
+// The artists the user follows on a service: the hearted ones of a library that can subscribe. With Sync favorites
+// off a follow made in the app isn't sent, but it counts here too.
 function subscribedArtists(artists, libraries) {
     const follows = new Set(followingLibraries(libraries));
     return artists.filter(a => a.favorite && follows.has(a.library));
@@ -1429,15 +1429,16 @@ function withFollowed(listed, followed) {
     return listed.concat(followed.filter(a => seen[a.library + "\n" + a.id] !== true));
 }
 
-// the ids of the libraries whose artist hearts are the service's follows; their artists list is what is followed
+// the ids of the libraries whose artist hearts are follows; their artists list is what is followed
 function followingLibraries(libraries) {
-    return libraries.filter(l => l.enabled && l.syncFavorites !== false && (l.capabilities ?? []).indexOf("subscribe") >= 0).map(l => l.id);
+    return libraries.filter(l => l.enabled && (l.capabilities ?? []).indexOf("subscribe") >= 0).map(l => l.id);
 }
 
-// search results with the library's albums, artists and tracks unfavorited; a list the results lack stays absent
-function unfavoriteResults(results, library) {
+// search results with the library's albums, tracks and, without keepArtists, artists unfavorited; a list the
+// results lack stays absent
+function unfavoriteResults(results, library, keepArtists) {
     const next = Object.assign({}, results);
-    for (const list of ["albums", "artists", "tracks"]) {
+    for (const list of keepArtists ? ["albums", "tracks"] : ["albums", "artists", "tracks"]) {
         if (Array.isArray(results[list]))
             next[list] = results[list].map(i => i.library === library && i.favorite ? Object.assign({}, i, {
                     "favorite": false

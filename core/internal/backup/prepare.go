@@ -540,6 +540,10 @@ func (b *builder) library() error {
 		if err := b.read("favorites/marks.json", &marks); err != nil {
 			return err
 		}
+		// Earlier versions kept the change time of synced marks too.
+		if err := b.asAccounts(marks); err != nil {
+			return err
+		}
 	}
 	current := b.d.libraryDB()
 	// Without a database and with nothing to put into one there is nothing to do.
@@ -586,6 +590,24 @@ func (b *builder) library() error {
 		return err
 	}
 	return b.putDB("data/library.db", path)
+}
+
+// asAccounts is asAccounts by the libraries and queue the backup holds.
+func (b *builder) asAccounts(marks []library.Mark) error {
+	src := b.from("libraries/libraries.json")
+	if src == "" {
+		return nil
+	}
+	libs, err := readLibraries(src)
+	if err != nil {
+		return err
+	}
+	var p pending
+	if err := b.read("favorites/pending.json", &p); err != nil {
+		return err
+	}
+	asAccounts(marks, libs, p.Items)
+	return nil
 }
 
 // read decodes a file of the backup, leaving v as it is when there is none.

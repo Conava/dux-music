@@ -244,6 +244,7 @@ func collectPart(ctx context.Context, d Dirs, dir, work, part string, leftOut *[
 				return 0, err
 			}
 		}
+		asAccounts(marks, libs, p.Items)
 		if len(marks) == 0 {
 			return len(p.Items), nil
 		}
