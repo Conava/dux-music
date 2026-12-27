@@ -9,7 +9,6 @@ import qs.DCommon.Widgets
 import qs.Widgets
 import "../../Common/Layouts.js" as Layouts
 import "../../Common/Setup.js" as Setup
-import "../Settings/HideAIText.js" as HideAIText
 
 // A miniature of the app that follows the choices beside them: the player look, the navigation's shown entries and
 // Home's shelves, each in the order they will have, with the Pages editor's handle, and each list with a button
@@ -100,17 +99,6 @@ SetupStep {
         // every entry but Home can go: a page is turned off (Add entry brings it back), an added item is dropped
         removable: !(modelData.kind === "page" && target === "home") && !lastShown
         onRemoveRequested: modelData.kind === "page" ? UiConfig.unpin("page", target) : UiConfig.removeEntry(modelData.kind, target)
-    }
-
-    // a row that needs the online service: off and disabled with the reason while no library offers it
-    component ServiceRow: ServiceToggleRow {
-        property bool available: true
-        // shown while the row is usable
-        property string availableDescription: ""
-
-        serviceName: root.serviceName
-        enabled: available
-        description: available ? availableDescription : root.serviceName === "" ? "" : I18n.tr("Add %1 first.", "why an online service's setting is disabled, %1 is the service").arg(root.serviceName)
     }
 
     // A section: its title, then the list.
@@ -294,25 +282,6 @@ SetupStep {
                                     title: I18n.tr("No shelves", "empty list of the shelves on Home")
                                 }
                             }
-                        }
-                    }
-
-                    SettingsCard {
-                        id: serviceCard
-                        title: I18n.tr("%1 features", "add pages step: group of an online service's features, %1 is the service").arg(root.serviceName)
-
-                        ServiceRow {
-                            objectName: "hideAI"
-                            // every library that offers the option
-                            readonly property var filterable: CatalogService.libraries.filter(l => l.enabled && l.hideAI !== undefined)
-                            available: filterable.length > 0
-                            availableDescription: HideAIText.html(sentence)
-                            subtitleFormat: Text.StyledText
-                            onSubtitleLinkActivated: link => Qt.openUrlExternally(link)
-                            readonly property string sentence: I18n.tr("Uses YouTube's AI labels and the %1 blocklist.", "setting description: what decides which songs count as AI-generated; %1 is the name of a public blocklist")
-                            text: I18n.tr("Hide known AI songs", "setting: leave AI-generated songs and artists out of an online service's suggestions and search")
-                            checked: available && filterable.every(l => l.hideAI)
-                            onToggled: value => CatalogService.setHideAI(filterable.map(l => l.id), value)
                         }
                     }
                 }

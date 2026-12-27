@@ -344,7 +344,7 @@ fact "switching off takes the nested tracks out" "$(tracks_of)" 1
 settle 1
 fact "the switch stays off" "$(ask toggleOn "Include subfolders")" 0
 
-# ---- the Library's Folders tab, on a drive of its own
+# ---- the Library's Sources tab and a source's folders, on a drive of its own
 road() { # road DIR/FILE TITLE TRACK
     mkdir -p "$W/drive/${1%/*}"
     ffmpeg -loglevel error -f lavfi -i "sine=frequency=$((300 + $3 * 40)):duration=30" -metadata title="$2" \
@@ -357,7 +357,7 @@ ui closeSettings
 drive=$(rpc libraries.add "{\"kind\":\"local\",\"name\":\"Drive\",\"folders\":[\"$W/drive\"]}" | jsonq 'd["id"]')
 drive_in() { [ "$(rpc browse.tracks "{\"library\":\"$drive\",\"limit\":1}" | jsonq 'd["total"]')" = 3 ] && echo 1; }
 until_one drive_in
-folder_at() { ask props FoldersPage path | jsonlist 'd[0]'; }
+folder_at() { ask props SourcesPage path | jsonlist 'd[0]'; }
 jsonlist() { python3 -I -c 'import json, sys; d = json.load(sys.stdin); print(eval(sys.argv[1]))' "$1"; }
 queue() { rpc queue.list '{}' | jsonq "$1"; }
 row() { # row NAME: a click on the folder row of that accessible name
@@ -368,35 +368,39 @@ row() { # row NAME: a click on the folder row of that accessible name
 listed() { [ "$(ask mainShown "$1")" -ge 1 ] && echo 1; }
 ui go collection
 settle 1.5
-clickunder pageTabs Folders
+clickunder pageTabs Sources
 settle 2
-row "drive, 2 folders"
-fact "a folder opens on a click" "$(folder_at)" drive
+shot sources
+clickunder sourcesPage Drive
+settle 2
+fact "a local source with one folder opens in it" "$(folder_at)" drive
 wtype -k BackSpace
 settle 1.5
-fact "Backspace goes up" "$(folder_at)" ""
+fact "Backspace goes up to the sources" "$(folder_at) $(listed Drive)" " 1"
+clickunder sourcesPage Drive
+settle 2
 
 clickrect scopedSearch
 settle 0.5
 wtype "Trip Tw"
 settle 2
-fact "search at the top finds a track" "$(listed "Trip Two")" 1
+fact "search in the source finds a track" "$(listed "Trip Two")" 1
 shot folders-search-top
 wtype -M ctrl -k a -m ctrl
 wtype "Walk"
 settle 2
 row "Walk, 1 track"
 fact "a folder found by search opens" "$(folder_at)" drive/Walk
-fact "with everything in it" "$(listed "Walk One") $(ask props FoldersPage filterText | jsonlist 'd[0]')" "1 "
+fact "with everything in it" "$(listed "Walk One") $(ask props SourcesPage filterText | jsonlist 'd[0]')" "1 "
 shot folders-found
 wtype -k BackSpace
 settle 1.5
 fact "Backspace from there goes up" "$(folder_at)" drive
 
-clickunder foldersPage Play
+clickunder sourcesPage Play
 settle 2
 fact "Play takes everything below" "$(queue '"%d %s %s" % (len(d["items"]), d["origin"]["kind"], d["shuffle"])')" "3 folder False"
-clickunder foldersPage Shuffle
+clickunder sourcesPage Shuffle
 settle 2
 fact "Shuffle plays it mixed" "$(queue '"%d %s" % (len(d["items"]), d["shuffle"])')" "3 True"
 clicknamed "More, Trip"
@@ -410,11 +414,12 @@ wtype -k BackSpace
 settle 1.5
 mv "$W/drive" "$W/drive.away"
 rpc libraries.scan "{\"library\":\"$drive\"}" >/dev/null
-away() { [ "$(ask namedAll "drive, Unavailable" | grep -c .)" = 1 ] && echo 1; }
+away() { listed "Folders · Folder not found: $W/drive. It was removed or its drive isn't mounted."; }
 until_one away
-fact "a drive that is away keeps its row, marked" "$(away)" 1
-shot folders-away
-row "drive, Unavailable"
+fact "a drive that is away is marked on its row" "$(away)" 1
+shot sources-away
+clickunder sourcesPage Drive
+settle 2
 fact "and can still be opened" "$(listed Trip)" 1
 shot folders-away-inside
 

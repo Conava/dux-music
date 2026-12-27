@@ -35,7 +35,7 @@ func TestCoverURL(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	s := New(Config{Secrets: noSecrets{}, CacheDir: t.TempDir()})
-	s.online.mbGap = 0
+	s.online.mbGap, s.online.mbBackoff = 0, 0
 	s.online.ep = Endpoints{MusicBrainz: srv.URL, CoverArt: srv.URL}
 
 	const found = "https://coverartarchive.org/release/x/1-250.jpg"

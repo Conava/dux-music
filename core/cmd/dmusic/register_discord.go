@@ -38,7 +38,8 @@ func discordCover(ctx context.Context, d *daemon, t source.Track, fromServer boo
 		return pc.PublicCoverURL(ctx, t)
 	}
 	svc := artistService.Load()
-	if svc == nil {
+	// MusicBrainz hears nothing before the notice is confirmed
+	if svc == nil || !d.Settings.Get().ServicesSeen {
 		return "", nil
 	}
 	albumArtist := t.AlbumArtist
@@ -61,6 +62,8 @@ type presence struct {
 	// fromServer takes covers from the track's library instead of the online lookup
 	fromServer bool
 
+	// present says whether a Discord is there to show a cover; nil means yes. It runs without mu.
+	present func() bool
 	// lookup finds a public cover URL; it runs without mu.
 	lookup   func(ctx context.Context, t source.Track, fromServer bool) (string, error)
 	image    string // cover URL for imageFor
@@ -82,7 +85,7 @@ func (p *presence) apply(s settings.Settings) {
 		Status: statusType(s.DiscordStatus)}
 	changed := text != p.text || s.DiscordCover != p.cover || s.DiscordCoverServer != p.fromServer
 	p.text, p.cover, p.fromServer = text, s.DiscordCover, s.DiscordCoverServer
-	on := s.DiscordPresence
+	on := s.DiscordAllowed()
 	switch {
 	case on && p.client == nil && !p.closed:
 		p.client = discord.New()
@@ -216,6 +219,15 @@ func (p *presence) send() {
 
 // findCover looks the cover up, again after a failure (MusicBrainz is often busy) for as long as the track plays.
 func (p *presence) findCover(key string, t source.Track, fromServer bool) {
+	// no Discord, nobody to show a cover to: the next card asks again
+	if p.present != nil && !p.present() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if p.looking == key {
+			p.looking = ""
+		}
+		return
+	}
 	var url string
 	for logged := false; ; {
 		var err error
@@ -304,6 +316,7 @@ func init() {
 				p.lookup = func(ctx context.Context, t source.Track, fromServer bool) (string, error) {
 					return discordCover(ctx, d, t, fromServer)
 				}
+				p.present = discord.Running
 				p.libraryName = func(id string) string {
 					ctx, cancel := context.WithTimeout(d.Ctx, time.Second)
 					defer cancel()

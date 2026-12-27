@@ -22,7 +22,8 @@ import (
 const speakersLine = `{"event":"state","noCast":null,"session":null,"devices":[
 {"id":"chromecast:1","name":"Living room TV","model":"Chromecast","protocol":"chromecast","protocols":["chromecast"]},
 {"id":"sonos:RINCON_1","name":"Living room + Hallway","model":"Sonos One","protocol":"sonos","protocols":["sonos"],"speakers":2},
-{"id":"dlna:2","name":"Study receiver","model":"AVR","protocol":"dlna","protocols":["dlna"]}]}`
+{"id":"dlna:2","name":"Study receiver","model":"AVR","protocol":"dlna","protocols":["dlna"]},
+{"id":"airplay:3","name":"Office speaker","model":"HomePod","protocol":"airplay","protocols":["airplay"]}]}`
 
 func TestCastToEachKindOfDevice(t *testing.T) {
 	var state event

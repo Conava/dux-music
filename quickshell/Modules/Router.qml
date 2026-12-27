@@ -8,7 +8,6 @@ import qs.Services
 import "../Common/EditSnapshot.js" as EditSnapshot
 import "../Common/EscapeStack.js" as Escape
 import "../Common/Layouts.js" as Layouts
-import "../Common/NavLayout.js" as NavLayout
 import "../Common/Setup.js" as Setup
 import "../Services/Catalog.js" as Catalog
 
@@ -47,17 +46,11 @@ Singleton {
         _homePrepared = true;
     }
 
-    // set by the main window: there is no room for every entry, so the tabs of Library show as Library
+    // set by the main window: there is no room for every entry
     property bool navFolded: false
+    onNavFoldedChanged: UiConfig.navFolded = navFolded
     // the entries the window shows
-    readonly property var navEntries: navFolded ? foldedEntries : UiConfig.shownNavigation
-    // the list for a window without the room, UiConfig.shownNavigation itself when folding wouldn't shorten it. Folded
-    // with the hidden entries in it, so a hidden Library comes back under its name.
-    readonly property var foldedEntries: {
-        const all = Catalog.forceNav(UiConfig.navigation, UiConfig.searchEntryShown, UiConfig.settingsEntryShown);
-        const folded = NavLayout.foldIntoLibrary(all, UiConfig.libraryTabs);
-        return folded === all ? UiConfig.shownNavigation : folded.filter(e => !e.hidden && UiConfig.entryValid(e));
-    }
+    readonly property var navEntries: UiConfig.windowNavigation
 
     // the entry the app opens on, null without one. Search comes and goes with the window's width, so it is skipped
     readonly property var startEntry: UiConfig.shownNavigation.find(e => !(e.kind === "page" && e.target === "search")) ?? null

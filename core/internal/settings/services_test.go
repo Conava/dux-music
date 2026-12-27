@@ -101,3 +101,45 @@ func TestADamagedSwitchIsOff(t *testing.T) {
 	assert.False(t, got.ReportPlays)
 	assert.False(t, got.ServicesSeen)
 }
+
+// Discord is on for a new install. A file that says nothing about it stays off,
+// and nothing is shown before the notice is confirmed.
+func TestDiscordIsOnOnlyForANewInstall(t *testing.T) {
+	fresh, err := Open(t.TempDir())
+	require.NoError(t, err)
+	assert.True(t, fresh.Get().DiscordPresence)
+	assert.True(t, fresh.Get().DiscordCover)
+	assert.False(t, fresh.Get().DiscordCoverServer)
+	assert.False(t, fresh.Get().DiscordAllowed(), "not confirmed yet")
+	seen, err := fresh.Confirm()
+	require.NoError(t, err)
+	assert.True(t, seen.DiscordAllowed())
+
+	for _, tc := range []struct {
+		name, file      string
+		presence, cover bool
+	}{
+		{"from before the keys", `{"gaplessMode":"yes"}`, false, false},
+		{"says on", `{"discordPresence":true,"discordCover":true}`, true, true},
+		{"says off", `{"discordPresence":false,"discordCover":false}`, false, false},
+		{"only one key", `{"discordPresence":true}`, true, false},
+		{"damaged", `{"discordPresence":"x","discordCover":[]}`, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			require.NoError(t, os.WriteFile(filepath.Join(dir, FileName), []byte(tc.file), 0o600))
+			s, err := Open(dir)
+			require.NoError(t, err)
+			assert.Equal(t, tc.presence, s.Get().DiscordPresence)
+			assert.Equal(t, tc.cover, s.Get().DiscordCover)
+
+			// another change writes the file, which keeps the answer
+			_, err = s.Set(map[string]any{"gaplessMode": "no"})
+			require.NoError(t, err)
+			again, err := Open(dir)
+			require.NoError(t, err)
+			assert.Equal(t, tc.presence, again.Get().DiscordPresence)
+			assert.Equal(t, tc.cover, again.Get().DiscordCover)
+		})
+	}
+}

@@ -121,6 +121,9 @@ func (s Settings) SimilarArtistsAllowed() bool { return s.SimilarArtistsOnline &
 // ReportPlaysAllowed says whether plays may be reported to the service.
 func (s Settings) ReportPlaysAllowed() bool { return s.ReportPlays && s.ServicesSeen }
 
+// DiscordAllowed says whether the playing track may be shown in Discord.
+func (s Settings) DiscordAllowed() bool { return s.DiscordPresence && s.ServicesSeen }
+
 const seenKey = "servicesSeen"
 
 // retired lists keys older versions wrote that no setting reads any more.
@@ -150,7 +153,11 @@ type Crossfade struct {
 
 const minCrossfade, maxCrossfade = 1, 12
 
-var offWhenDamaged = []string{"recordHistory", "recordSuggestions", "similarArtistsOnline", "onlineSearch", "reportPlays"}
+var offWhenDamaged = []string{"recordHistory", "recordSuggestions", "similarArtistsOnline", "onlineSearch", "reportPlays",
+	"discordPresence", "discordCover"}
+
+// newInstallOnly are on by default, but a file that doesn't name them keeps them off.
+var newInstallOnly = []string{"discordPresence", "discordCover"}
 
 func Defaults() Settings {
 	return Settings{
@@ -179,6 +186,8 @@ func Defaults() Settings {
 		DiscordState:         "[by %artist%]",
 		DiscordLargeText:     "%album%",
 		DiscordStatus:        "name",
+		DiscordPresence:      true,
+		DiscordCover:         true,
 	}
 }
 
@@ -227,6 +236,11 @@ func Open(configDir string) (*Store, error) {
 	}
 	if err := json.Unmarshal(data, &s.raw); err != nil {
 		return nil, fmt.Errorf("%s: %w", s.path, err)
+	}
+	for _, k := range newInstallOnly {
+		if _, ok := s.raw[k]; !ok {
+			s.cur, _ = apply(s.cur, k, false)
+		}
 	}
 	for k, v := range s.raw {
 		if slices.Contains(retired, k) {

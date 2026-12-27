@@ -714,13 +714,6 @@
     "comment": ""
   },
   {
-    "term": "AI label check",
-    "translation": "",
-    "context": "online services setting: looks up which online songs are AI-generated",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "API key",
     "translation": "",
     "context": "API key field",
@@ -808,13 +801,6 @@
     "term": "Add",
     "translation": "",
     "context": "dialog confirm button | restore mode: the backup is added to the current data",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Add %1 first.",
-    "translation": "",
-    "context": "why an online service's setting is disabled, %1 is the service",
     "reference": "",
     "comment": ""
   },
@@ -1130,13 +1116,6 @@
     "term": "Age-restricted tracks can't be played or downloaded.",
     "translation": "",
     "context": "why a track can't play or be downloaded",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "AirPlay",
-    "translation": "",
-    "context": "playback device note",
     "reference": "",
     "comment": ""
   },
@@ -1536,20 +1515,6 @@
     "term": "Asks YouTube Music about followed artists daily.",
     "translation": "",
     "context": "new releases setting description",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Asks YouTube Music about shown songs and GitHub for a blocklist.",
-    "translation": "",
-    "context": "AI label check description",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Asks a service",
-    "translation": "",
-    "context": "online services settings section: what the app looks up",
     "reference": "",
     "comment": ""
   },
@@ -2191,7 +2156,7 @@
     "comment": ""
   },
   {
-    "term": "Change later in Settings > Online services.",
+    "term": "Change later in Settings > Privacy.",
     "translation": "",
     "context": "where the choices about online services are found again",
     "reference": "",
@@ -3794,6 +3759,13 @@
     "comment": ""
   },
   {
+    "term": "Data collection",
+    "translation": "",
+    "context": "privacy settings section: what is recorded locally",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Data from %1",
     "translation": "",
     "context": "what undoing a restore brings back, %1 is date and time",
@@ -4699,7 +4671,7 @@
   {
     "term": "Folders",
     "translation": "",
-    "context": "Library tab and the first step of a folder path | library kind option",
+    "context": "library kind option",
     "reference": "",
     "comment": ""
   },
@@ -5264,6 +5236,13 @@
     "comment": ""
   },
   {
+    "term": "Improved discovery",
+    "translation": "",
+    "context": "setting: use every source to find new music online",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "In radios and autoplay.",
     "translation": "",
     "context": "where songs are preferred over videos",
@@ -5442,13 +5421,6 @@
     "term": "Keeps the newest five.",
     "translation": "",
     "context": "automatic backups description",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Kept on this device",
-    "translation": "",
-    "context": "online services settings section: what is recorded locally",
     "reference": "",
     "comment": ""
   },
@@ -5841,6 +5813,13 @@
     "term": "Look up artist info online",
     "translation": "",
     "context": "general setting",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Looks up artists and songs from all sources online to find new music.",
+    "translation": "",
+    "context": "improved discovery setting description",
     "reference": "",
     "comment": ""
   },
@@ -7065,7 +7044,7 @@
   {
     "term": "Online",
     "translation": "",
-    "context": "search section and Home shelf source: results from an online library | setup step: online services and the listening history",
+    "context": "search section and Home shelf source: results from an online library",
     "reference": "",
     "comment": ""
   },
@@ -7107,7 +7086,14 @@
   {
     "term": "Online services",
     "translation": "",
-    "context": "about page section | settings sidebar tab label",
+    "context": "about page section | privacy settings section: what goes to or comes from the internet",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Online services and data",
+    "translation": "",
+    "context": "settings sidebar tab hint",
     "reference": "",
     "comment": ""
   },
@@ -7896,9 +7882,9 @@
     "comment": ""
   },
   {
-    "term": "Privacy and history",
+    "term": "Privacy",
     "translation": "",
-    "context": "settings sidebar tab hint",
+    "context": "settings sidebar tab label | setup step: online services and the listening history",
     "reference": "",
     "comment": ""
   },
@@ -9011,7 +8997,7 @@
   {
     "term": "Search in folder",
     "translation": "",
-    "context": "search field of the Library's Folders tab",
+    "context": "search field while browsing the folders of a source",
     "reference": "",
     "comment": ""
   },
@@ -9863,6 +9849,13 @@
     "comment": ""
   },
   {
+    "term": "Sources",
+    "translation": "",
+    "context": "Library tab and the first step of a folder path: the music sources",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Space used",
     "translation": "",
     "context": "offline storage usage row",
@@ -9956,7 +9949,7 @@
   {
     "term": "Stays on this device.",
     "translation": "",
-    "context": "listening history setting description in the setup",
+    "context": "description of the Data collection settings section",
     "reference": "",
     "comment": ""
   },
@@ -10223,13 +10216,6 @@
     "term": "Teal",
     "translation": "",
     "context": "color palette name",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Tells a service",
-    "translation": "",
-    "context": "online services settings section: where plays are reported",
     "reference": "",
     "comment": ""
   },
@@ -10902,6 +10888,13 @@
     "term": "Turn on Always the same folder first.",
     "translation": "",
     "context": "why the Folder setting is disabled",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Turn on Discord Rich Presence first.",
+    "translation": "",
+    "context": "why the Discord album cover switch is disabled",
     "reference": "",
     "comment": ""
   },

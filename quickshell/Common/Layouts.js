@@ -163,12 +163,14 @@ const kinds = dict({
     "genres": {
         "type": "genres"
     },
-    // the Library page: its tabs, each with the options of its own page kind
+    // the Library page: its tabs, each with the options of its own page kind. A tab the user never set follows the
+    // window, see libraryTabs
     "collection": {
         "type": "",
-        "sections": ["tracks", "albums", "artists", "playlists", "folders"]
+        "sections": ["tracks", "albums", "artists", "playlists", "sources"],
+        "auto": true
     },
-    // the Library page's Folders tab
+    // the folders of a local source, on the Library page's Sources tab
     "folders": {
         "type": "tracks",
         "defaults": {
@@ -933,12 +935,62 @@ function sizeValue(name) {
     return columnSizes[name];
 }
 
+// a section the user set nothing of; in a kind with `auto` it follows the window
+function newSection(kind, type) {
+    return inst(type, kinds[kind].auto ? {
+        "options": {
+            "auto": true
+        }
+    } : {});
+}
+
+// Library's Folders tab became Sources. Left on it was nobody's choice, so it follows the window.
+function withSources(section) {
+    if (!isObject(section) || section.type !== "folders")
+        return section;
+    return inst("sources", section.hidden === true ? {
+        "hidden": true
+    } : {
+        "options": {
+            "auto": true
+        }
+    });
+}
+
+// Library's tabs as they show. A tab the user hasn't set follows the window: a page with its own entry in the
+// navigation (navPages) isn't a tab as well, and Sources shows from two sources on.
+function libraryTabs(sections, navPages, sources) {
+    const out = sections.map(s => s.options.auto !== true ? s : Object.assign({}, s, {
+            "hidden": s.type === "sources" ? sources < 2 : navPages.indexOf(s.type) >= 0
+        }));
+    if (out.length > 0 && out.every(s => s.hidden))
+        out[0] = Object.assign({}, out[0], {
+            "hidden": false
+        });
+    return out;
+}
+
+// `sections` with one of them turned on or off by the user, which stops it following
+function withTab(sections, type, hidden) {
+    return sections.map(s => {
+        if (s.type !== type)
+            return s;
+        const options = Object.assign({}, s.options);
+        delete options.auto;
+        return Object.assign({}, s, {
+            "hidden": hidden,
+            "options": options
+        });
+    });
+}
+
 function cleanSections(kind, stored) {
     const known = kinds[kind].sections;
-    const out = cleanZone("sections", "sections", stored.filter(s => isObject(s) && known.indexOf(s.type) >= 0), []);
+    const current = kind === "collection" ? stored.map(withSources) : stored;
+    const out = cleanZone("sections", "sections", current.filter(s => isObject(s) && known.indexOf(s.type) >= 0), []);
     for (const type of known) {
         if (!out.some(s => s.type === type))
-            out.push(inst(type));
+            out.push(newSection(kind, type));
     }
     if (!kinds[kind].emptyAllowed && out.every(s => s.hidden))
         out[0].hidden = false;
@@ -1199,9 +1251,9 @@ function builtinOptions(kind) {
         }
     }, typeDefaults[k.type] ?? {}), k.defaults ?? {});
     if (k.sections)
-        out.sections = k.sections.map(s => inst(s, (k.hiddenSections ?? []).indexOf(s) >= 0 ? {
+        out.sections = k.sections.map(s => (k.hiddenSections ?? []).indexOf(s) >= 0 ? inst(s, {
                 "hidden": true
-            } : {}));
+            }) : newSection(kind, s));
     return out;
 }
 

@@ -186,7 +186,7 @@ Optional, picked up when installed:
 
 ## Privacy and online services
 
-Dux Music talks to the servers you add and, for the features below, to a few services. Settings > Online services turns each one off, or all of them at once.
+Dux Music talks to the servers you add and, for the features below, to a few services. Settings > Privacy turns each one off, or all of them at once. Discord Rich Presence and its album cover are on in a new installation and send nothing before the setup or the notice about online services is confirmed.
 
 | Service | When | What is sent | Why |
 |---|---|---|---|
@@ -197,7 +197,8 @@ Dux Music talks to the servers you add and, for the features below, to a few ser
 | YouTube Music history | When turned on (off by default) | Which parts of which songs were heard, with your session | Plays in your YouTube history |
 | Lyrics providers | Playing a track (on by default) | Title, artist and length | Synced lyrics |
 | ListenBrainz, Last.fm | Once you connect an account | The tracks you play | Scrobbling |
-| Discord (on this device) | When turned on and Discord runs | The playing track's title, artist and album | Rich Presence |
+| Discord (on this device) | While Discord runs (on in a new installation) | The playing track's title, artist and album | Rich Presence |
+| MusicBrainz, Cover Art Archive | While Discord runs, for Rich Presence's album cover | Artist and album | The cover on the Discord card |
 
 Passwords and sign-in tokens stay in the system keyring. Sign in to YouTube Music uses a browser window with a temporary profile, so that login survives a logout in the everyday browser. A login shared from a browser ends with a logout there. Only the account's cookies are kept. The [privacy details](docs/PRIVACY.md) list every address and case.
 

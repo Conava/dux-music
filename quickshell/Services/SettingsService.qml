@@ -66,7 +66,7 @@ Singleton {
             "preferredLibrary": ""
         })
     // switches an older daemon doesn't report: they are in settings only once this one has
-    readonly property var laterSwitches: ["recordHistory", "recordSuggestions", "similarArtistsOnline", "onlineSearch", "checkNewReleases", "skipNonMusic", "reportPlays"]
+    readonly property var laterSwitches: ["recordHistory", "recordSuggestions", "similarArtistsOnline", "discoverAllSources", "onlineSearch", "checkNewReleases", "skipNonMusic", "reportPlays"]
     // why no plays are reported: "" | "refusedTracks" | "notArrived" | "signedOut" | "uncertain"
     property string reportPlaysReason: ""
     // the notice about online services was seen; true until the daemon says otherwise
@@ -213,6 +213,7 @@ Singleton {
         case "recordHistory":
         case "recordSuggestions":
         case "similarArtistsOnline":
+        case "discoverAllSources":
         case "onlineSearch":
         case "reportPlays":
         case "checkNewReleases":

@@ -7,7 +7,6 @@ import qs.Common
 import qs.Services
 import qs.Modules
 import qs.DCommon.Widgets
-import qs.DCommon.Settings as DSettings
 import "../../Common/CustomTheme.js" as CustomTheme
 import "../../Common/StockTheme.js" as StockTheme
 
@@ -226,30 +225,10 @@ SettingsPage {
                 onSliderDragFinished: finalValue => SettingsData.foregroundOpacity = finalValue / 100
             }
 
-            SettingsToggleRow {
-                text: I18n.tr("Title bars", "window title bars toggle label")
-                keywords: "decorations csd window header"
-                description: UiConfig.titleBarsNeeded ? I18n.tr("A bar at the top needs title bars.", "why title bars can't be turned off with the navigation at the top") : ""
-                enabled: !UiConfig.titleBarsNeeded
-                checked: UiConfig.titleBarsNeeded || SettingsData.windowTitleBars
-                onToggled: value => SettingsData.windowTitleBars = value
-            }
+            TitleBarsRow {}
 
-            SettingsRow {
+            WindowLayoutRow {
                 objectName: "windowLayoutRow"
-                readonly property bool locked: UiConfig.titleBarsNeeded
-                visible: SettingsData.windowTitleBars || locked
-                title: I18n.tr("Window layout", "appearance setting for how the window's top is drawn")
-                subtitle: locked ? I18n.tr("A bar at the top needs the integrated layout.", "why the window layout can't be changed with the navigation at the top") : ""
-                keywords: "title header handle hidden drag buttons integrated"
-                enabled: !locked
-
-                body: DSettings.SettingsWindowLayoutPicker {
-                    value: StyleSource.windowLayout
-                    paneColor: SettingsMetrics.paneColor
-                    sidebarColor: "transparent"
-                    onChosen: value => SettingsData.windowLayout = value
-                }
             }
         }
     }

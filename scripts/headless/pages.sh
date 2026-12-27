@@ -128,7 +128,10 @@ clicknamed Library
 settle 2
 expect "the Library entry opens its page" "$(ask route)" "collection/"
 expect "Library opens on Tracks" "$(tab_shown)" '["tracks"]'
-expect "the tabs in their default order" "$(tabs_in_order)" "tracks albums artists playlists folders"
+expect "no Playlists tab while Playlists has its own entry" "$(tabs_in_order)" "tracks albums artists sources"
+ui navPages "home favorites collection"
+settle 1
+expect "the tabs in their default order" "$(tabs_in_order)" "tracks albums artists playlists sources"
 tabs_at=$(ask rect pageTabs)
 field_at=$(ask rect scopedSearch)
 for t in Albums:albums Artists:artists Playlists:playlists Tracks:tracks; do
@@ -181,7 +184,7 @@ sections() { # sections NAME...: the Library tabs, a leading - hides one
     settle 1.5
 }
 sections playlists artists -albums tracks
-expect "the tabs follow the set order without the hidden one" "$(tabs_in_order)" "playlists artists tracks folders"
+expect "the tabs follow the set order without the hidden one" "$(tabs_in_order)" "playlists artists tracks sources"
 expect "the first tab shows when the open one is hidden" "$(tab_shown)" '["playlists"]'
 clickunder pageTabs Artists
 settle 1.5
@@ -271,6 +274,8 @@ clickunder pageTabs Tracks
 settle 1.5
 check "a tab folds it again" test -n "$(ask rect searchButton)"
 resize 1600 1000
+
+ui navPages "home favorites playlists collection"
 
 # ---- Columns line up across local and server rows
 go tracks
@@ -697,9 +702,16 @@ settle_scan "Long Player" "Short Player" "On Stage" Collected
 go home
 clicknamed Library
 settle 1.5
-clickunder pageTabs Folders
+expect "no Sources tab with one source" "$(tabs_in_order | grep -c sources)" 0
+# the user turns it on
+ui pageOptions collection '{"sections":[{"type":"tracks"},{"type":"albums"},{"type":"artists"},{"type":"sources"}]}'
+settle 1.5
+clickunder pageTabs Sources
 settle 2
-expect "the Folders tab lists by folder" "$(ask props FoldersPage tab)" '["folders"]'
+expect "the Sources tab shows" "$(ask props SourcesPage tab)" '["sources"]'
+shot sources-top
+clickunder sourcesPage "$(rpc libraries.list '{}' | jsonq '[l["name"] for l in d if l["kind"] == "local"][0]')"
+settle 2
 shot folders-top
 clicknamed "0 Shelf, 1 folder"
 settle 1.5
@@ -709,7 +721,7 @@ expect "one folder per release" "$(ask namedAll "Long Player, 4 tracks" | count)
 shot folders-artist
 clicknamed "Long Player, 4 tracks"
 settle 1.5
-expect "the folder's tracks are listed" "$(ask props FoldersPage path | grep -c 'Long Player')" 1
+expect "the folder's tracks are listed" "$(ask props SourcesPage path | grep -c 'Long Player')" 1
 shot folders-album
 ui back
 settle 1

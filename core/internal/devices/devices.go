@@ -44,7 +44,7 @@ type Device struct {
 	Name string `json:"name"`
 	// Kind is default, speaker, usb, hdmi, bluetooth, headset or cast.
 	Kind string `json:"kind"`
-	// Protocol is chromecast, airplay, dlna or sonos for a cast device, and
+	// Protocol is chromecast, dlna or sonos for a cast device, and
 	// Speakers how many play together in a Sonos group.
 	Protocol  string `json:"protocol,omitempty"`
 	Speakers  int    `json:"speakers,omitempty"`

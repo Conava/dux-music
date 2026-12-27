@@ -470,12 +470,15 @@ settle 1.5
 go home
 playlists_shown() { [ "$(shelf playlists | cut -d' ' -f2)" = shown ]; }
 wait_until "the Playlists shelf" 15 playlists_shown
+# without its own entry Playlists is a tab of Library
+ui navPages "home favorites collection"
 ui act libraryTab albums
 clicknamed "Playlists, see all"
 wait_until "the Playlists title to open Library" 10 ask_is "collection/" route
 settle 1
 expect "the Playlists title shows Library's Playlists tab" "$(ask prefValue libraryTab | tr -d '\n')" '"playlists"'
 shot library-playlists-from-home
+ui navPages "home favorites playlists collection"
 ui resetSurface home
 settle 1.5
 go home

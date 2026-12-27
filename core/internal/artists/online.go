@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -28,6 +29,10 @@ const (
 	lookups = 2
 	// musicBrainzGap is MusicBrainz' rate limit: one request per second.
 	musicBrainzGap = time.Second
+	// How long a busy MusicBrainz is left alone: doubled for each busy answer
+	// in a row, or the time it names, at most mbBackoffMax.
+	mbBackoff    = 10 * time.Second
+	mbBackoffMax = 5 * time.Minute
 )
 
 // Endpoints are the services' base URLs; tests point them at a fake.
@@ -88,6 +93,12 @@ type online struct {
 	inflight map[string]chan struct{}
 	mbNext   time.Time
 	mbGap    time.Duration
+	// mbBackoff is the first wait after a busy answer; tests shorten it.
+	mbBackoff time.Duration
+	// mbHold is until when nothing goes to MusicBrainz, mbBusy the busy
+	// answers in a row.
+	mbHold time.Time
+	mbBusy int
 }
 
 func newOnline(dir, version, lang string, keys func(string) string) *online {
@@ -96,7 +107,8 @@ func newOnline(dir, version, lang string, keys func(string) string) *online {
 	}
 	return &online{dir: dir, ep: DefaultEndpoints, http: &http.Client{Timeout: callTimeout},
 		agent: "dmusic/" + version + " (+https://github.com/Conava/dux-music)", lang: lang, keys: keys,
-		now: time.Now, sem: make(chan struct{}, lookups), inflight: map[string]chan struct{}{}, mbGap: musicBrainzGap}
+		now: time.Now, sem: make(chan struct{}, lookups), inflight: map[string]chan struct{}{},
+		mbGap: musicBrainzGap, mbBackoff: mbBackoff}
 }
 
 func cacheKey(name string) string {
@@ -258,11 +270,29 @@ func (o *online) get(ctx context.Context, u string, limit int) ([]byte, error) {
 	switch {
 	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusBadRequest:
 		return nil, source.ErrNotFound
+	case resp.StatusCode == http.StatusServiceUnavailable || resp.StatusCode == http.StatusTooManyRequests:
+		secs, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
+		return nil, &busyError{host: req.URL.Host, status: resp.StatusCode,
+			after: time.Duration(min(max(secs, 0), int(mbBackoffMax/time.Second))) * time.Second}
 	case resp.StatusCode != http.StatusOK:
 		return nil, fmt.Errorf("%w: %s answered HTTP %d", errTransient, req.URL.Host, resp.StatusCode)
 	}
 	return source.ReadCapped(resp.Body, limit)
 }
+
+// busyError is a service saying it has too much to do; after is how long it
+// asks to be left alone, 0 when it doesn't say.
+type busyError struct {
+	host   string
+	status int
+	after  time.Duration
+}
+
+func (e *busyError) Error() string {
+	return fmt.Sprintf("%v: %s answered HTTP %d", errTransient, e.host, e.status)
+}
+
+func (e *busyError) Unwrap() error { return errTransient }
 
 // redact drops query strings (API keys) from an error text.
 func redact(s string) string {
@@ -291,33 +321,55 @@ func (o *online) download(ctx context.Context, key, u string) (string, error) {
 	return name, atomicfile.WriteFile(filepath.Join(o.dir, name), data, 0o600)
 }
 
-// waitMusicBrainz keeps to MusicBrainz' one request per second.
-func (o *online) waitMusicBrainz(ctx context.Context) error {
+// musicBrainz fetches path from MusicBrainz at its one request a second, and
+// not at all while it is held back after a busy answer. allowed, if set, is
+// asked once the turn has come; when it says no, nothing is sent.
+func (o *online) musicBrainz(ctx context.Context, path string, allowed func() bool, out any) error {
 	o.mu.Lock()
 	now := o.now()
 	slot := o.mbNext
 	if slot.Before(now) {
 		slot = now
 	}
-	o.mbNext = slot.Add(o.mbGap)
-	o.mu.Unlock()
-	select {
-	case <-time.After(slot.Sub(now)):
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
+	held := now.Before(o.mbHold)
+	if !held {
+		o.mbNext = slot.Add(o.mbGap)
 	}
+	o.mu.Unlock()
+	if !held {
+		select {
+		case <-time.After(slot.Sub(now)):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		// an answer may have said busy while this one waited its turn
+		o.mu.Lock()
+		held = o.now().Before(o.mbHold)
+		o.mu.Unlock()
+	}
+	if held {
+		return fmt.Errorf("%w: MusicBrainz is busy", errTransient)
+	}
+	if allowed != nil && !allowed() {
+		return nil
+	}
+	err := o.getJSON(ctx, o.ep.MusicBrainz+path, out)
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	var busy *busyError
+	switch {
+	case errors.As(err, &busy):
+		o.mbBusy = min(o.mbBusy+1, 8)
+		o.mbHold = o.now().Add(min(max(busy.after, o.mbBackoff<<(o.mbBusy-1)), mbBackoffMax))
+	case err == nil:
+		o.mbBusy = 0
+	}
+	return err
 }
 
 // musicBrainzID searches the artist by name and takes only a confident,
 // same-named match.
 func (o *online) musicBrainzID(ctx context.Context, name string, allowed func() bool) (string, error) {
-	if err := o.waitMusicBrainz(ctx); err != nil {
-		return "", err
-	}
-	if allowed != nil && !allowed() {
-		return "", nil
-	}
 	var r struct {
 		Artists []struct {
 			ID    string `json:"id"`
@@ -326,7 +378,7 @@ func (o *online) musicBrainzID(ctx context.Context, name string, allowed func() 
 		} `json:"artists"`
 	}
 	q := url.Values{"query": {`artist:"` + strings.ReplaceAll(name, `"`, ``) + `"`}, "fmt": {"json"}, "limit": {"3"}}
-	if err := o.getJSON(ctx, o.ep.MusicBrainz+"/ws/2/artist/?"+q.Encode(), &r); err != nil {
+	if err := o.musicBrainz(ctx, "/ws/2/artist/?"+q.Encode(), allowed, &r); err != nil {
 		return "", err
 	}
 	for _, a := range r.Artists {
@@ -339,9 +391,6 @@ func (o *online) musicBrainzID(ctx context.Context, name string, allowed func() 
 
 // wikidataID follows the artist's Wikidata link on MusicBrainz.
 func (o *online) wikidataID(ctx context.Context, mbid string) (string, error) {
-	if err := o.waitMusicBrainz(ctx); err != nil {
-		return "", err
-	}
 	var r struct {
 		Relations []struct {
 			Type string `json:"type"`
@@ -350,7 +399,7 @@ func (o *online) wikidataID(ctx context.Context, mbid string) (string, error) {
 			} `json:"url"`
 		} `json:"relations"`
 	}
-	if err := o.getJSON(ctx, o.ep.MusicBrainz+"/ws/2/artist/"+url.PathEscape(mbid)+"?inc=url-rels&fmt=json", &r); err != nil {
+	if err := o.musicBrainz(ctx, "/ws/2/artist/"+url.PathEscape(mbid)+"?inc=url-rels&fmt=json", nil, &r); err != nil {
 		return "", err
 	}
 	for _, rel := range r.Relations {

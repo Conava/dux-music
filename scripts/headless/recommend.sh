@@ -78,6 +78,10 @@ ticket=$(rpc libraries.importSession '{"kind":"ytmusic","cookies":"SAPISID=headl
 rpc libraries.add "{\"kind\":\"ytmusic\",\"name\":\"\",\"session\":\"$ticket\"}" >/dev/null
 
 # 2. the settings page
+scroll_to_end() { # the row sits below the fold
+    pointer "$(printf 'm %s %s\nw 30' "$((wx + 800))" "$((wy + 500))")"
+    settle 1.5
+}
 ui settings online
 wait_until "the page" 10 shown allOnlineRow
 wait_until "the rows of the YouTube Music library" 20 shown onlineSearchRow
@@ -98,7 +102,7 @@ clickrect allOnlineRow
 wait_until "everything online to go off" 10 setting_is similarArtistsOnline False
 settle 1
 shot settings-off
-for key in artistInfoOnline similarArtistsOnline onlineSearch checkNewReleases discordPresence reportPlays; do
+for key in artistInfoOnline similarArtistsOnline onlineSearch checkNewReleases discordPresence reportPlays skipNonMusic; do
     expect "$key with online services off" "$(setting "$key")" False
 done
 expect "lyrics providers with online services off" "$(providers_on)" 0
@@ -109,13 +113,19 @@ clickrect allOnlineRow
 wait_until "what was on to come back" 10 setting_is similarArtistsOnline True
 settle 1
 expect "the lyrics providers are back" "$(providers_on)" "$providers"
-expect "what was off stays off" "$(setting reportPlays) $(setting discordPresence)" "False False"
+expect "what was off stays off" "$(setting reportPlays) $(setting skipNonMusic)" "False False"
+expect "Discord comes back" "$(setting discordPresence)" True
 
+read -r wx wy <<<"$(winat)"
+scroll_to_end
+shot settings-data
 clickrect recordHistoryRow
 wait_until "the history to stop" 10 setting_is recordHistory False
 expect "suggestion activity needs the history" "$(ask rect recordSuggestionsRow | awk '{print $5}')" false
 clickrect recordHistoryRow
 wait_until "the history to go on" 10 setting_is recordHistory True
+pointer "w -30"
+settle 1.5
 
 look light
 settle 1
@@ -128,11 +138,6 @@ look dark
 # a play reaches the account only once it is switched on
 lib=$(rpc libraries.list '{}' | jsonq 'next(l["id"] for l in d if l["kind"] == "ytmusic")')
 reported() { ytstate '" ".join(k + ":" + v for k, v in d["reports"])'; }
-scroll_to_end() { # the row sits below the fold
-    read -r x y w h _ <<<"$(ask rect recordHistoryRow)"
-    pointer "$(printf 'm %s %s\nw 30' "$((wx + x + w / 2))" "$((wy + y + h / 2))")"
-    settle 1.5
-}
 reason_is() { [ "$(rpc playreport.status '{}' | jsonq 'd["reason"]')" = "$1" ]; }
 play_song() { rpc player.play "{\"tracks\":[{\"library\":\"$lib\",\"id\":\"$1\"}],\"index\":0}" >/dev/null; }
 row_shot() { # NAME

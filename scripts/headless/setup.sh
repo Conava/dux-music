@@ -4,7 +4,7 @@
 # The first-run setup from a window with no library, against the real daemon, a generated music folder and the fake
 # YouTube Music: with a Dux Shell detected, Style and Title bars on Appearance; no app, Next disabled and keys that do
 # nothing; a music folder; YouTube Music signed in with the clipboard, removed and added again; the step titles; the
-# Online step's choices, confirmed at the daemon by going on; the
+# Privacy step's choices, confirmed at the daemon by going on; the
 # Interface step's defaults (navigation Home, Library, Favorites, the service's library, the rest off; Home's shelves
 # in the setup's order, the app's own suggestions among them), the miniature left of the lists (stacked above them on a narrow window), the player look
 # and the miniature's bar, every page on at once, the Pages list's switches, remove buttons and the Add entry sheet,
@@ -56,6 +56,7 @@ prop() { ask objectProp "$1" "$2"; }
 objectText() { ask objectText "$1" | tr -d '\n'; }
 # a list row's switch is its eye (switchedOn), the card's own row has `checked`
 checked() { prop "$1" checked; }
+lists_end() { ui scrollList interfaceLists $(($(prop interfaceLists contentHeight | cut -d. -f1) - $(prop interfaceLists height | cut -d. -f1))); }
 replay_gain() { rpc settings.get '{}' | jsonq 'd["settings"]["replayGainMode"]'; }
 crossfade_on() { rpc settings.get '{}' | jsonq 'd["settings"]["crossfade"]["enabled"]'; }
 client_count() { hyprctl -j clients | python3 -I -c 'import json, sys; print(len(json.load(sys.stdin)))'; }
@@ -242,7 +243,7 @@ rpc libraries.add "{\"kind\":\"local\",\"name\":\"Shell leg\",\"folders\":[\"$W/
 wait_until "Next enabled" 20 is true enabled setupNext
 seen() { rpc services.seen '{}' | jsonq 'd["seen"]'; }
 next_to 1
-fact "nothing is confirmed while Online shows" "$(seen)" False
+fact "nothing is confirmed while Privacy shows" "$(seen)" False
 next_to 2
 wait_until "the answer at the daemon" 10 is True seen
 settle 1
@@ -278,7 +279,7 @@ shot shell-custom
 fact "the cover colors row keeps its place when Custom shows" "$(ask rect coverColorRow | awk '{print $2}')" "$cover_y"
 echo "appearance shell+custom: $(fits)" >>"$W/out/gaps.txt"
 # the Title bars row came after this step was sized: with Style and the Custom card the last row scrolls in, no more than a row and a half
-fact "Appearance with Style and the Custom card overflows the default window by less than 90 px" "$(fits | awk '$1 == "fits" { print "yes"; next } { print ($3 < 90 ? "yes" : "no " $3) }')" yes
+fact "title bars bring the window layouts, as in Settings" "$(yes_no shown windowLayoutRow)" yes
 read -r _ sty _ sth _ < <(ask rect styleRow)
 read -r _ cuy _ cuh _ < <(ask rect customCard)
 read -r _ tby _ _ _ < <(ask rect titleBarsCard)
@@ -288,6 +289,7 @@ settle 0.5 150
 clickrect titleBarsRow
 wait_until "Title bars off" 5 is false pref windowTitleBars
 fact "Title bars switch the window's own and turn transparency to Custom" "$(pref windowTitleBars) $(pref styleGroups)" 'false {"colors":"custom","mode":"custom","font":"shell","transparency":"custom","motion":"shell"}'
+fact "without title bars there is no layout to pick" "$(yes_no shown windowLayoutRow)" no
 ui pref windowTitleBars true
 clicknamed "Dux Shell"
 wait_until "the shell's colors again" 5 is no yes_no shown customCard
@@ -380,18 +382,25 @@ settle 1
 fact "Libraries with two libraries fits the default window" "$(fits)" fits
 footer_check "step 0"
 
-# 5. what goes online: asked before anything is sent, and answered by going on
+# 5. what goes online and what is kept: asked before anything new is sent, and answered by going on
 setting() { rpc settings.get '{}' | jsonq "d['settings'].get('$1')"; }
 next_to 1
 fact "the Online step is titled Online Services & Data Collection" "$(objectText setupHeading)" "Online Services & Data Collection"
-fact "its choices start on" "$(checked choiceOnlineSearch) $(checked choiceSimilarArtists) $(checked choiceHistory)" "true true true"
-fact "reporting plays starts off" "$(checked choiceReportPlays)" false
-fact "Online fits the default window" "$(fits)" fits
+fact "its choices start on" "$(checked choiceOnlineSearch) $(checked choiceSimilarArtists) $(checked choiceHistory) $(checked choiceSuggestions) $(checked choiceDiscord) $(checked choiceDiscordCover) $(checked choiceHideAI)" "true true true true true true true"
+fact "reporting plays and skipping parts start off" "$(checked choiceReportPlays) $(checked choiceSkipNonMusic)" "false false"
+fact "no page rows in the form" "$(ask rect scrobblingRow)" ""
 shot online
 resize_window 480 "$(ask defaultSize | cut -d' ' -f2)"
 settle 1.5
 fact "the long title wraps in a narrow window" "$(prop setupHeading truncated) $([ "$(prop setupHeading lineCount)" -ge 2 ] && echo wraps)" "false wraps"
 shot online-narrow
+ask reveal choiceSuggestions >/dev/null
+settle 0.5 150
+read -r _ sy _ sh _ < <(ask rect choiceSuggestions)
+read -r _ by _ bh _ < <(ask rect setupBody)
+fact "the last choice scrolls into view in a narrow window" "$([ "$sy" -ge "$by" ] && [ $((sy + sh)) -le $((by + bh)) ] && echo yes || echo "no $sy+$sh in $by+$bh")" yes
+shot online-narrow-end
+ask reveal choiceOnlineSearch >/dev/null
 resize_window $(ask defaultSize)
 settle 1.5
 clickrect choiceOnlineSearch
@@ -446,7 +455,7 @@ fact "the settled Interface step draws no frame" "$idle_min" 0
 heading_before=$(ask rect setupHeading)
 preview_before=$(ask rect interfacePreview)
 fact "the Interface step fits the default window" "$(fits)" fits
-ask reveal hideAI >/dev/null
+lists_end
 settle 0.5 150
 fact "the Interface list scrolls" "$([ "$(prop interfaceLists contentY | cut -d. -f1)" -gt 0 ] && echo yes || echo no)" yes
 fact "the title stays while the list scrolls" "$(ask rect setupHeading)" "$heading_before"
@@ -629,7 +638,7 @@ fact "above the lists" "$([ "$ly" -ge $((py + ph)) ] && echo yes || echo no)" ye
 fact "the stacked step fits" "$(fits)" fits
 shot pages-narrow-light
 stacked_before=$(ask rect interfacePreview)
-ask reveal hideAI >/dev/null
+lists_end
 settle 0.5 150
 fact "the stacked miniature stays while the list scrolls" "$(ask rect interfacePreview)" "$stacked_before"
 shot pages-narrow-end
@@ -647,7 +656,15 @@ fact "the Appearance step is titled Choose your style" "$(objectText setupHeadin
 fact "no Style row" "$(yes_no shown styleRow)" no
 fact "the cover colors row shows without a shell" "$(yes_no shown coverColorRow)" yes
 fact "the Custom card shows" "$(yes_no shown customCard)" yes
-fact "Appearance fits the default window" "$(fits)" fits
+fact "title bars bring the window layouts" "$(yes_no shown windowLayoutRow)" yes
+ask reveal windowLayoutRow >/dev/null
+settle 0.5 150
+shot appearance-layouts
+ask reveal modeCard-light >/dev/null
+# the legs below need a step that doesn't scroll
+ui pref windowTitleBars false
+settle 1
+fact "without the layouts Appearance fits the default window" "$(fits)" fits
 clickrect modeCard-light
 wait_until "light" 5 is '"light"' pref themeMode
 settle 1
@@ -739,6 +756,7 @@ wheel -3
 fact "RTL: a wheel up goes back to the first card" "$(inview dux)" yes
 wheel 3
 fact "RTL: a wheel down goes on to the last card" "$(inview kanagawa)" yes
+ui pref windowTitleBars true
 shot appearance-wheel-rtl
 ui pref language '""'
 settle 1.5
@@ -875,7 +893,7 @@ next_to 2
 fact "the service's Home shelves aren't listed without a session" "$(yes_no shown serviceShelf-mixes)" no
 fact "the YouTube Music library is in the Pages list" "$(yes_no shown "entry-library-$(ytm_library)")" yes
 fact "Explore isn't listed by default" "$(yes_no shown page-explore)" no
-ask reveal hideAI >/dev/null
+lists_end
 settle 0.5 150
 shot setup-without-account-pages
 fact "the service saw no session" "$(ytstate '"sessionInAnonymous" in d["calls"]')" False

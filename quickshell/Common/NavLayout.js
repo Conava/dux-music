@@ -84,7 +84,7 @@ function withLibrary(navigation) {
 }
 
 // The entries for a window too small for all of them: the pages that are tabs of Library leave together and Library
-// takes the place of the first, unless it shows already. tabs: Library's shown tabs. Returns `entries` itself when
+// takes the place of the first, unless it shows already. tabs: the ones Library can show. Returns `entries` itself when
 // that wouldn't make the list shorter. A hidden Library among the entries comes back with its name.
 function foldIntoLibrary(entries, tabs) {
     const leaving = entries.filter(e => isShown(e) && listPages.indexOf(pageOf(e)) >= 0 && tabs.indexOf(pageOf(e)) >= 0);

@@ -38,8 +38,8 @@ Singleton {
             return I18n.tr("Tracks", "navigation destination");
         case "playlists":
             return I18n.tr("Playlists", "playlists: page, section, library feature");
-        case "folders":
-            return I18n.tr("Folders", "Library tab and the first step of a folder path");
+        case "sources":
+            return I18n.tr("Sources", "Library tab and the first step of a folder path: the music sources");
         case "genres":
             return I18n.tr("Genres", "navigation destination");
         }

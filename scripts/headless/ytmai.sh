@@ -5,7 +5,7 @@
 # search page, not even while the labels are being checked (sampled during the loading), and a row that is shown never
 # leaves it again; a check that takes longer than the page's budget lets the song through; a saved labelled song stays
 # in the library and in search results; off shows everything again, on hides it again, all without a restart; the checks carry no session. A
-# CLI toggle reaches an open artist page and the library page's switch, and a search left before its answer comes ends quietly.
+# CLI toggle reaches an open artist page and the Privacy page's switch, and a search left before its answer comes ends quietly.
 # Needs YTM=1; run it with both backends (DMUSIC_BACKEND=builtin).
 failed=0
 fact() { # fact NAME ACTUAL WANTED
@@ -37,6 +37,13 @@ labelled_rows() { row_ids | grep -c "headlessAI1"; }
 no_labelled_rows() { [ "$(labelled_rows)" -eq 0 ]; }
 some_labelled_rows() { [ "$(labelled_rows)" -ge 1 ]; }
 switch_is() { [ "$(ask props HideAIRow checked | tr -d '[:space:]')" = "[$1]" ]; }
+# the row sits below the fold of the Privacy page
+to_hide_row() {
+    read -r x y w h _ <<<"$(ask rect allOnlineRow)"
+    read -r wx wy <<<"$(winat)"
+    pointer "$(printf 'm %s %s\nw 8' "$((wx + x + w / 2))" "$((wy + y + h / 2))")"
+    settle 1.5
+}
 set_hide() { rpc libraries.setOptions "{\"library\":\"$lib\",\"hideAI\":$1}" >/dev/null; }
 
 hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
@@ -111,7 +118,7 @@ fact "off finds the listed artist" "$(search_artists quartz)" "['Quartz Static']
 set_hide true
 fact "on hides them again" "$(search_tracks quartz)" "['headlessAI2', 'headlessAI4']"
 
-# 3b. a toggle from the CLI reaches the open pages: the library page's switch and an open artist page
+# 3b. a toggle from the CLI reaches the open pages: the Privacy page's switch and an open artist page
 ui open artist "$lib:UCheadlessAurora0001"
 wait_until "the artist page" 20 ask_is "artist/$lib:UCheadlessAurora0001" route
 settle 2
@@ -122,7 +129,7 @@ shot ai-artist-off
 set_hide true
 wait_until "the open artist page to hide them again" 20 no_labelled_rows
 shot ai-artist-on
-ui settings "libraries/$lib"
+ui settings online
 settle 2
 wait_until "the switch to be on" 15 switch_is true
 set_hide false
@@ -150,23 +157,26 @@ echo "label wait: ${took} ms with the option on, ${plain} ms off" >>"$W/out/fact
 fact "the options answer the library" "$(rpc libraries.setOptions "{\"library\":\"$lib\",\"hideAI\":true}" | jsonq 'd["hideAI"]')" True
 fact "a bad value is refused" "$(rpc libraries.setOptions "{\"library\":\"$lib\",\"hideAI\":\"maybe\"}" | grep -c 'hideAI must be')" 1
 
-# 6. the setting's row on the library page, in both modes and in a narrow window; its text links the list
+# 6. the setting's row on the Privacy page, in both modes and in a narrow window; its text links the list
 set_hide true
 ui settings "libraries/$lib"
 settle 2
-fact "the row is on the library page" "$([ "$(ask shown "Hide known AI songs")" -ge 1 ] && echo yes || echo no)" yes
+fact "the library page has no row for it" "$(ask shown "Hide known AI songs" | tr -d '\n')" 0
 fact "the row to prefer songs is on it, and on" "$(ask shown "Prefer songs over videos") $(libfield 'l.get("preferSongs")')" "1 True"
-settle 1
-shot ai-library-dark
+ui settings online
+wait_until "the Privacy page" 10 ask_is "[true]" props HideAIRow visible
+fact "the row is on the Privacy page" "$([ "$(ask shown "Hide known AI songs")" -ge 1 ] && echo yes || echo no)" yes
+to_hide_row
+shot ai-privacy-dark
 ui pref themeMode '"light"'
 settle 1
-shot ai-library-light
+shot ai-privacy-light
 hyprctl dispatch "hl.dsp.window.resize({x=700,y=1000})" >/dev/null
 settle 1.5
-shot ai-library-narrow-light
+shot ai-privacy-narrow-light
 ui pref themeMode '"dark"'
 settle 1
-shot ai-library-narrow-dark
+shot ai-privacy-narrow-dark
 ui pref themeMode '"auto"'
 hyprctl dispatch "hl.dsp.window.resize({x=1600,y=1000})" >/dev/null
 ui closeSettings

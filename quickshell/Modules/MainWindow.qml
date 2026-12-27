@@ -93,7 +93,7 @@ DFloatingWindow {
     readonly property var navModel: UiConfig.entriesModel(Router.navEntries)
     // both lists the navigation can show, whichever does; their sizes decide
     readonly property var fullModel: UiConfig.entriesModel(UiConfig.shownNavigation)
-    readonly property var foldedModel: UiConfig.entriesModel(Router.foldedEntries)
+    readonly property var foldedModel: UiConfig.entriesModel(UiConfig.foldedNavigation)
     readonly property bool navFolded: topNav ? topEntries.fit.folded : bottomNav ? bottomEntries.fit.folded : navRail.folded
 
     // Inline settings cover the pages, which stay hidden behind them.

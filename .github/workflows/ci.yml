@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches: [master]
   pull_request:
     branches: [master, main]
   # The weekly run and a run started by hand repeat the Go tests, and catch what a newer Arch breaks.

@@ -58,12 +58,15 @@ function apply(s, c) {
     assert.deepStrictEqual(on, apply(before, { "settings": { "discordPresence": true }, "providers": null, "accounts": {} }));
 }
 
-// with nothing remembered, on turns the defaults on: not Discord, and no account
+// with nothing remembered, on turns the defaults on: and no account
 {
-    const quiet = apply(state(), O.changes(state(), false, null));
+    const fresh = state();
+    fresh.settings.discoverAllSources = true;
+    const quiet = apply(fresh, O.changes(fresh, false, null));
+    assert.strictEqual(quiet.settings.discoverAllSources, false, "looking music up for all sources is online too");
     for (const memory of [null, {}, { "settings": [], "providers": [], "accounts": [] }, { "settings": "all", "providers": 3 }]) {
         const on = O.changes(quiet, true, memory);
-        assert.deepStrictEqual(Object.keys(on.settings), ["artistInfoOnline", "similarArtistsOnline", "onlineSearch"], JSON.stringify(memory));
+        assert.deepStrictEqual(Object.keys(on.settings), ["artistInfoOnline", "similarArtistsOnline", "discoverAllSources", "onlineSearch", "discordPresence"], JSON.stringify(memory));
         assert.deepStrictEqual(on.providers, { "lrclib": true, "other": true }, JSON.stringify(memory));
         assert.deepStrictEqual(on.accounts, {}, JSON.stringify(memory));
     }

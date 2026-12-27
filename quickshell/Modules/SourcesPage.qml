@@ -7,26 +7,27 @@ import qs.DCommon.Widgets
 import qs.Widgets
 import "../Services/Catalog.js" as Catalog
 
-// The Folders tab of the Library page: the local libraries by the folders their tracks lie in. It stands where the
-// other tabs have their BrowseList, so it answers what BrowsePage asks of one.
+// The Sources tab of the Library page: every enabled source, and behind a local one the folders its tracks lie in. It
+// stands where the other tabs have their BrowseList, so it answers what BrowsePage asks of one.
 Item {
     id: root
-    objectName: "foldersPage"
+    objectName: "sourcesPage"
 
     property string filterText: ""
 
     signal filterCleared
 
     // as BrowseList
-    readonly property string type: "tracks"
-    readonly property string tab: "folders"
+    readonly property string type: library === "" ? "sources" : "tracks"
+    readonly property string tab: "sources"
     readonly property string pageItem: ""
     readonly property var context: ({
-            "type": "tracks",
-            "kind": "folders",
+            "type": type,
+            "kind": library === "" ? "sources" : "folders",
             "title": UiConfig.pageLabel("collection")
         })
-    readonly property string searchPlaceholder: I18n.tr("Search in folder", "search field of the Library's Folders tab")
+    // the list of sources is short enough without a search
+    readonly property string searchPlaceholder: library === "" ? "" : I18n.tr("Search in folder", "search field while browsing the folders of a source")
     readonly property var items: []
     readonly property var savedView: null
     readonly property bool countless: true
@@ -50,44 +51,52 @@ Item {
             Router.pageScroll = scroll;
     }
 
-    // the folder shown; "" and "" is the list of every library's folders
+    // the folder shown; "" and "" is the list of sources, a library with "" its top folders
     property string library: ""
     property string path: ""
     // the daemon's answer for it; null until it is in
     property var folder: null
-    // every library has one folder, so there is no list above it
+    // the library has one folder, so there is no list above it
     property bool single: false
-    // the libraries and their state as `single` was counted
+    // the library and its state as `single` was counted
     property string counted: ""
     // how many folder rows are built; a folder can hold thousands
     property int shownFolders: folderStep
     readonly property int folderStep: 200
 
-    readonly property var libraries: CatalogService.libraries.filter(l => l.enabled && CatalogService.hasCapability(l.id, "folders")).map(l => l.id)
+    readonly property var sources: CatalogService.libraries.filter(l => l.enabled)
+    readonly property string sourceName: CatalogService.libraryName(library)
     readonly property string query: filterText.trim()
     readonly property var folders: folder?.folders ?? []
     readonly property var tracks: folder?.tracks ?? []
     readonly property var crumbs: {
+        if (library === "")
+            return [];
         const own = folder?.crumbs ?? [];
-        return single || library === "" ? own : [
+        // one folder stands for the source itself
+        const top = {
+            "library": library,
+            "path": single ? own[0]?.path ?? "" : "",
+            "name": sourceName
+        };
+        return [
             {
                 "library": "",
                 "path": "",
-                "name": I18n.tr("Folders", "Library tab and the first step of a folder path")
-            }
-        ].concat(own);
+                "name": I18n.tr("Sources", "Library tab and the first step of a folder path: the music sources")
+            },
+            top].concat(single ? own.slice(1) : own);
     }
-    // a search at the top lists tracks of no one folder
     readonly property var playContext: library === "" ? {
         "type": "tracks"
     } : {
         "type": "folder",
         "id": library + ":" + path,
-        "name": folder?.crumbs?.[folder.crumbs.length - 1]?.name ?? ""
+        "name": path === "" ? sourceName : folder?.crumbs?.[folder.crumbs.length - 1]?.name ?? ""
     }
 
     // what the answer depends on; a scan moves the revision
-    readonly property string request: JSON.stringify([library, path, query, libraries, CatalogService.revision])
+    readonly property string request: JSON.stringify([library, path, query, sources.map(l => l.id), CatalogService.revision])
     property int generation: 0
     onRequestChanged: wait.restart()
     Component.onCompleted: load()
@@ -123,79 +132,71 @@ Item {
         return true;
     }
 
+    // a local source opens its folders here, any other one its own page
+    function openSource(source: var): void {
+        if (!CatalogService.hasCapability(source.id, "folders")) {
+            Router.go("library", source.id);
+            return;
+        }
+        go({
+            "library": source.id,
+            "path": ""
+        });
+    }
+
+    function showSources(): void {
+        open({
+            "library": "",
+            "path": ""
+        });
+    }
+
     function load() {
         const asked = ++generation;
-        if (library !== "" && libraries.indexOf(library) >= 0) {
+        if (library === "") {
+            folder = null;
+            return;
+        }
+        if (!sources.some(l => l.id === library)) {
+            showSources();
+            return;
+        }
+        if (path !== "")
             count();
-            fetch(library, {
-                "path": path,
-                "query": query
-            }, reply => {
-                if (asked !== generation)
-                    return;
-                // the folder is gone: back to the top
-                if (reply.error)
-                    open({
-                        "library": "",
-                        "path": ""
-                    });
-                else
-                    show(reply);
-            });
-            return;
-        }
-        if (library !== "") {
-            open({
-                "library": "",
-                "path": ""
-            });
-            return;
-        }
-        roots(query, (folders, tracks) => {
+        fetch(library, {
+            "path": path,
+            "query": query
+        }, reply => {
             if (asked !== generation)
                 return;
-            if (query === "") {
-                single = folders.length === 1;
+            // the folder is gone: back to the sources
+            if (reply.error) {
+                showSources();
+                return;
+            }
+            if (path === "" && query === "") {
+                single = (reply.folders ?? []).length === 1;
                 counted = librariesState();
                 if (single) {
-                    open(folders[0]);
+                    open(reply.folders[0]);
                     return;
                 }
             }
-            show({
-                "folders": folders,
-                "tracks": tracks
-            });
+            show(reply);
         });
     }
 
     function librariesState(): string {
-        return JSON.stringify([libraries, CatalogService.revision]);
+        return JSON.stringify([library, CatalogService.revision]);
     }
 
-    // `single` again, when the libraries changed while a folder is open
+    // `single` again, when the library changed while a folder is open
     function count() {
         const now = librariesState();
         if (now === counted)
             return;
         counted = now;
-        roots("", folders => single = folders.length === 1);
-    }
-
-    // then(folders, tracks) of the top of every library together
-    function roots(text: string, then: var): void {
-        const all = libraries;
-        const answers = [];
-        let left = all.length;
-        if (left === 0)
-            then([], []);
-        all.forEach((id, i) => fetch(id, {
-                "query": text
-            }, reply => {
-                answers[i] = reply;
-                if (--left === 0)
-                    then([].concat(...answers.map(a => a.folders ?? [])), [].concat(...answers.map(a => a.tracks ?? [])));
-            }));
+        fetch(library, {}, reply => single = (reply.folders ?? []).length === 1);
     }
 
     function show(reply) {
@@ -358,7 +359,7 @@ Item {
 
                     PlayButtons {
                         anchors.left: parent.left
-                        visible: root.library !== "" && root.query === "" && root.folders.length + root.tracks.length > 0
+                        visible: root.path !== "" && root.query === "" && root.folders.length + root.tracks.length > 0
                         onPlay: shuffle => root.run(shuffle ? "shuffle" : "play", {
                                 "library": root.library,
                                 "path": root.path,
@@ -369,6 +370,67 @@ Item {
                     Column {
                         width: parent.width
                         spacing: Theme.groupedListGap
+
+                        Repeater {
+                            model: root.library === "" ? root.sources : []
+
+                            DListItem {
+                                id: sourceRow
+                                required property var modelData
+                                required property int index
+                                readonly property string detail: {
+                                    const status = Phrases.libraryStatus(modelData);
+                                    // a source that keeps no catalog here has nothing to count
+                                    const counts = Phrases.libraryTrackCount(modelData.id) > 0 ? Phrases.libraryCounts(modelData.id) : "";
+                                    return Phrases.joinAll([CatalogService.kindLabel(modelData.kind), status || counts]);
+                                }
+
+                                objectName: "sourceRow"
+                                width: parent.width
+                                surfaceColor: PlayerMetrics.listRowColor
+                                firstInGroup: index === 0
+                                lastInGroup: index === root.sources.length - 1
+                                Accessible.name: Phrases.named(modelData.name, detail)
+                                onClicked: root.openSource(modelData)
+
+                                DIcon {
+                                    id: sourceIcon
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: Theme.spacingL
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    name: CatalogService.hasCapability(sourceRow.modelData.id, "folders") ? "folder" : "cloud"
+                                    size: Theme.iconSize
+                                    color: sourceRow.contentColor
+                                }
+
+                                Column {
+                                    anchors.left: sourceIcon.right
+                                    anchors.leftMargin: Theme.spacingL
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: Theme.spacingL
+                                    anchors.verticalCenter: parent.verticalCenter
+
+                                    StyledText {
+                                        width: parent.width
+                                        text: sourceRow.modelData.name
+                                        elide: Text.ElideRight
+                                        wrapMode: Text.NoWrap
+                                        color: sourceRow.contentColor
+                                        horizontalAlignment: Text.AlignLeft
+                                    }
+
+                                    StyledText {
+                                        width: parent.width
+                                        text: sourceRow.detail
+                                        elide: Text.ElideRight
+                                        wrapMode: Text.NoWrap
+                                        font.pixelSize: Theme.fontSizeSmall
+                                        color: sourceRow.supportingContentColor
+                                        horizontalAlignment: Text.AlignLeft
+                                    }
+                                }
+                            }
+                        }
 
                         Repeater {
                             model: root.folders.slice(0, root.shownFolders)
@@ -465,7 +527,7 @@ Item {
 
                     EmptyState {
                         width: parent.width
-                        visible: root.folder !== null && root.folders.length + root.tracks.length === 0
+                        visible: root.library !== "" && root.folder !== null && root.folders.length + root.tracks.length === 0
                         iconName: root.query === "" ? "folder_off" : "search_off"
                         title: root.query === "" ? I18n.tr("No tracks", "browse page empty state") : I18n.tr("Nothing matches \"%1\".", "search page empty result").arg(root.query)
                     }

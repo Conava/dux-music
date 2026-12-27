@@ -254,6 +254,16 @@ func (s *session) connect() error {
 	return nil
 }
 
+// Running says whether Discord's socket answers on this device.
+func Running() bool {
+	conn, err := dial()
+	if err != nil {
+		return false
+	}
+	_ = conn.Close()
+	return true
+}
+
 func dial() (net.Conn, error) {
 	var dirs []string
 	if run := os.Getenv("XDG_RUNTIME_DIR"); run != "" {

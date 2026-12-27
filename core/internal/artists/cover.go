@@ -59,9 +59,6 @@ func (o *online) cover(ctx context.Context, artist, album string) (string, error
 }
 
 func (o *online) coverArtArchive(ctx context.Context, artist, album string) (string, error) {
-	if err := o.waitMusicBrainz(ctx); err != nil {
-		return "", err
-	}
 	var r struct {
 		Groups []struct {
 			ID     string `json:"id"`
@@ -74,7 +71,7 @@ func (o *online) coverArtArchive(ctx context.Context, artist, album string) (str
 	}
 	quote := func(s string) string { return `"` + strings.ReplaceAll(s, `"`, ``) + `"` }
 	q := url.Values{"query": {"releasegroup:" + quote(album) + " AND artist:" + quote(artist)}, "fmt": {"json"}, "limit": {"3"}}
-	if err := o.getJSON(ctx, o.ep.MusicBrainz+"/ws/2/release-group/?"+q.Encode(), &r); err != nil {
+	if err := o.musicBrainz(ctx, "/ws/2/release-group/?"+q.Encode(), nil, &r); err != nil {
 		return "", err
 	}
 	for _, g := range r.Groups {

@@ -479,7 +479,12 @@ func (r *Reporter) do(ctx context.Context, j job) {
 	default:
 		r.accepted(p)
 		if j.final && allowed() {
-			r.checkHistory(ctx, p, allowed)
+			// Without the title or account, which the log mustn't hold.
+			if r.checkHistory(ctx, p, allowed) {
+				log.Infof("play report: the history has the last report")
+			} else {
+				log.Infof("play report: the service took the last report")
+			}
 		}
 	}
 }
@@ -537,21 +542,22 @@ func arrived(before, after []string, id string) bool {
 }
 
 // checkHistory looks whether a report arrived, until one did. A service that
-// takes the requests and drops the play would otherwise go unnoticed.
-func (r *Reporter) checkHistory(ctx context.Context, p *play, allowed func() bool) {
+// takes the requests and drops the play would otherwise go unnoticed. True
+// when this call found the play.
+func (r *Reporter) checkHistory(ctx context.Context, p *play, allowed func() bool) bool {
 	r.mu.Lock()
 	done := r.checked[p.library]
 	r.mu.Unlock()
 	if done || !p.compare {
-		return
+		return false
 	}
 	after, err := p.reporter.History(ctx, allowed)
 	if !allowed() {
-		return
+		return false
 	}
 	if err != nil {
 		r.failed(p, err)
-		return
+		return false
 	}
 	found := arrived(p.before, after, p.id)
 	var tell bool
@@ -575,6 +581,7 @@ func (r *Reporter) checkHistory(ctx context.Context, p *play, allowed func() boo
 	if tell {
 		r.publish()
 	}
+	return found
 }
 
 // failed applies the stop rules. A failure never touches playback.

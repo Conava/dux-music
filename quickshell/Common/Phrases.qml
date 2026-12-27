@@ -373,8 +373,6 @@ Singleton {
             return device.speakers > 1 ? I18n.tr("Sonos, %1 speakers", "playback device note: a group of speakers, %1 is 2 or more").arg(device.speakers) : I18n.tr("Sonos", "playback device note");
         case "dlna":
             return I18n.tr("DLNA", "playback device note");
-        case "airplay":
-            return I18n.tr("AirPlay", "playback device note");
         }
         return I18n.tr("Chromecast", "playback device note");
     }

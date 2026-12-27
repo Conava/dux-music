@@ -99,10 +99,10 @@ Singleton {
             "id": "online",
             "group": 2,
             "accent": "blue",
-            "label": I18n.tr("Online services", "settings sidebar tab label"),
+            "label": I18n.tr("Privacy", "settings sidebar tab label"),
             // the page's own title, where the sidebar's label is short
             "title": I18n.tr("Online Services & Data Collection", "setup step title: online services and the listening history"),
-            "hint": I18n.tr("Privacy and history", "settings sidebar tab hint"),
+            "hint": I18n.tr("Online services and data", "settings sidebar tab hint"),
             "icon": "shield"
         },
         {

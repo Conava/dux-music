@@ -18,20 +18,17 @@ Item {
     readonly property bool current: page === Router.page && itemId === Router.itemId
 
     readonly property bool tabbed: page === "collection" || page === "favorites"
-    readonly property var tabSections: tabbed ? UiConfig.pageOptions(page, "").sections : []
+    readonly property var tabSections: !tabbed ? [] : page === "collection" ? UiConfig.librarySections : UiConfig.pageOptions(page, "").sections
     // through strings, so a layout write that leaves the tabs alone rebuilds neither them nor their lists
-    // Folders needs a library that is browsed by them
-    readonly property bool hasFolders: CatalogService.libraries.some(l => l.enabled && CatalogService.hasCapability(l.id, "folders"))
-    readonly property string tabList: tabSections.filter(s => !s.hidden && (s.type !== "folders" || hasFolders)).map(s => s.type).join(",")
-    // only Folders left shown, and no library for it: the first tab stands in
-    readonly property var tabs: !tabbed ? [] : tabList === "" ? [tabSections[0].type] : tabList.split(",")
+    readonly property string tabList: tabSections.filter(s => !s.hidden).map(s => s.type).join(",")
+    readonly property var tabs: tabbed ? tabList.split(",") : []
     readonly property string listKeys: tabSections.map(s => s.type).sort().join(",")
     property string pickedFavorites: ""
     readonly property string picked: page === "collection" ? UiConfig.libraryTab : pickedFavorites
     readonly property string tab: tabs.indexOf(picked) >= 0 ? picked : tabs[0] ?? ""
     // the list on screen: the wanted one once it is built
     property string shownList: ""
-    // a BrowseList, or the FoldersPage that answers like one
+    // a BrowseList, or the SourcesPage that answers like one
     property var list: null
     readonly property string type: list?.type ?? ""
     readonly property var items: list?.items ?? []
@@ -169,12 +166,12 @@ Item {
                     restoreMode: Binding.RestoreNone
                 }
 
-                sourceComponent: modelData === "folders" ? foldersTab : listTab
+                sourceComponent: modelData === "sources" ? sourcesTab : listTab
 
                 Component {
-                    id: foldersTab
+                    id: sourcesTab
 
-                    FoldersPage {
+                    SourcesPage {
                         filterText: loader.shown ? root.filterText : ""
                         onFilterCleared: root.filterText = ""
                     }
@@ -224,10 +221,11 @@ Item {
         kind: viewed?.context.kind ?? ""
         itemId: viewed?.pageItem ?? ""
         type: viewed?.type ?? "tracks"
-        layouts: type === "tracks" ? ["list", "compact"] : ["list", "grid", "compact"]
+        layouts: type === "sources" ? [] : type === "tracks" ? ["list", "compact"] : ["list", "grid", "compact"]
         fixedLines: viewed?.mostPlayed ? ["playCount"] : []
         savedView: viewed?.savedView ?? null
         sectionsKind: !viewed ? "" : viewed.tab !== "" ? root.page : viewed.context.kind
+        sectionsResolve: root.page === "collection" ? list => UiConfig.resolveLibraryTabs(list, UiConfig.windowNavigation) : null
         onRenameRequested: Router.prompt(I18n.tr("Rename page", "custom page action"), savedView.name, I18n.tr("Save", "dialog confirm button"), name => UiConfig.updateSavedView(savedView.id, {
                 "name": name
             }))

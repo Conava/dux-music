@@ -41,6 +41,8 @@ Item {
     property string sectionsTitle: I18n.tr("Tabs", "page options: the list's tabs that can be shown")
     // which sections this page can show right now; null offers all
     property var sectionsAvailable: null
+    // the stored list as the page shows it, for sections that follow the window; null shows it as stored
+    property var sectionsResolve: null
     // a custom page's record: edits go into it, and it can be renamed and deleted here
     property var savedView: null
     // the page's own rows, after the layout
@@ -64,7 +66,8 @@ Item {
     readonly property var allSections: sectionsKind !== "" ? sectionsOptions.sections ?? [] : []
     // no rows while the sheet is closed: a tab switch changes `type` and would rebuild them all in one frame
     readonly property bool built: (sheetLoader.item as DBottomSheet)?.active ?? false
-    readonly property var sections: !built ? [] : sectionsAvailable ? allSections.filter(s => sectionsAvailable(s.type)) : allSections
+    readonly property var resolvedSections: sectionsResolve ? sectionsResolve(allSections) : allSections
+    readonly property var sections: !built ? [] : sectionsAvailable ? resolvedSections.filter(s => sectionsAvailable(s.type)) : resolvedSections
     readonly property int shownSections: sections.filter(s => !s.hidden).length
     readonly property var layoutChoices: !built ? [] : UiConfig.layoutChoices(type).filter(l => layouts.indexOf(l.value) >= 0)
     readonly property bool columnsList: type === "tracks"
@@ -92,9 +95,7 @@ Item {
 
     // a toggle of a section in `sections`, written into the full list
     function toggleSection(type, hidden) {
-        setSections(allSections.map(s => s.type === type ? Object.assign({}, s, {
-                "hidden": hidden
-            }) : s));
+        setSections(Layouts.withTab(allSections, type, hidden));
     }
 
     function setSections(list) {

@@ -89,16 +89,12 @@ SetupStep {
         visible: root.customShown
         opacity: custom.opacity
 
-        // title bars share the transparency group, which this turns to the app's own while the shell is detected
-        SettingsToggleRow {
+        TitleBarsRow {
             objectName: "titleBarsRow"
-            text: I18n.tr("Title bars", "window title bars toggle label")
-            checked: StyleSource.windowTitleBars
-            onToggled: value => {
-                SettingsData.windowTitleBars = value;
-                if (StyleSource.detected)
-                    StyleSource.setGroupSource("transparency", "custom");
-            }
+        }
+
+        WindowLayoutRow {
+            objectName: "windowLayoutRow"
         }
     }
 }

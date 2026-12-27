@@ -274,7 +274,7 @@ func (b *Bridge) onEvent(p *proc, ev event) {
 		}
 	case "state":
 		prev := b.sess
-		b.devices, b.sess = ev.Devices, ev.Session
+		b.devices, b.sess = castable(ev.Devices), ev.Session
 		if b.discovering {
 			devices, publishDevices = append([]Device{}, b.devices...), true
 		}
@@ -685,7 +685,12 @@ func (b *Bridge) StopCast(ctx context.Context, resume bool) error {
 	return err
 }
 
-// Devices is the last device list the helper reported.
+// The helper lists AirPlay devices, which nothing can be cast to.
+func castable(devices []Device) []Device {
+	return slices.DeleteFunc(slices.Clone(devices), func(d Device) bool { return d.Protocol == "airplay" })
+}
+
+// Devices is the last device list the helper reported, the castable ones.
 func (b *Bridge) Devices() []Device {
 	b.mu.Lock()
 	defer b.mu.Unlock()

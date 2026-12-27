@@ -138,7 +138,7 @@ func newService(t *testing.T, lib *fakeLib, online bool) (*Service, *fakeWeb) {
 		Secrets:  noSecrets{},
 		CacheDir: t.TempDir(),
 	})
-	s.online.mbGap = 0
+	s.online.mbGap, s.online.mbBackoff = 0, 0
 	s.online.ep = Endpoints{MusicBrainz: srv.URL, Wikidata: srv.URL, Wikipedia: func(string) string { return srv.URL },
 		Commons: srv.URL}
 	return s, web

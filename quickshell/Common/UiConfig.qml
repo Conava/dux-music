@@ -540,6 +540,18 @@ UiLabels {
     // without the header no header button offers Settings
     readonly property bool settingsEntryShown: !StyleSource.windowHeader
     readonly property var shownNavigation: Catalog.forceNav(navigation, searchEntryShown, settingsEntryShown).filter(e => !e.hidden && entryValid(e))
+    // set by Router: the window has no room for every entry, so the pages that are tabs of Library show as Library
+    property bool navFolded: false
+    // the list for a window without the room, shownNavigation itself when folding wouldn't shorten it. Folded with
+    // the hidden entries in it, so a hidden Library comes back under its name.
+    readonly property var foldedNavigation: {
+        const all = Catalog.forceNav(navigation, searchEntryShown, settingsEntryShown);
+        // every tab the user didn't turn off: a page folded away is a tab again
+        const folded = NavLayout.foldIntoLibrary(all, resolveLibraryTabs(pageOptions("collection", "").sections, []).filter(s => !s.hidden).map(s => s.type));
+        return folded === all ? shownNavigation : folded.filter(e => !e.hidden && entryValid(e));
+    }
+    // the entries the window shows
+    readonly property var windowNavigation: navFolded ? foldedNavigation : shownNavigation
 
     function defaultEntryLabel(entry) {
         switch (entry.kind) {
@@ -815,8 +827,14 @@ UiLabels {
 
     readonly property var statsRanges: [7, 14, 30]
     readonly property int statsDays: statsRanges.indexOf(SettingsData.statsDays) >= 0 ? SettingsData.statsDays : 7
+    readonly property int sourceCount: CatalogService.libraries.filter(l => l.enabled).length
+    // `sections` of Library's tabs as they show beside the pages of navEntries
+    function resolveLibraryTabs(sections: var, navEntries: var): var {
+        return Layouts.libraryTabs(sections, navEntries.filter(e => e.kind === "page").map(e => e.target), sourceCount);
+    }
+    readonly property var librarySections: resolveLibraryTabs(pageOptions("collection", "").sections, windowNavigation)
     // Library's shown tabs in order; through a string, so a layout write that leaves them alone doesn't rebuild the tabs
-    readonly property string libraryTabList: pageOptions("collection", "").sections.filter(s => !s.hidden).map(s => s.type).join(",")
+    readonly property string libraryTabList: librarySections.filter(s => !s.hidden).map(s => s.type).join(",")
     readonly property var libraryTabs: libraryTabList.split(",")
     // a stored value that isn't exactly the other choice falls back to the default
     readonly property bool pageTinted: SettingsData.pageHeader !== "plain"

@@ -37,6 +37,10 @@ EXTRA_FILES = {"general": ["ShortcutsPage.qml"], "libraries": ["LibraryPage.qml"
 SHARED = {
     "PaletteRows": "PaletteRows.qml",
     "CoverColorRow": "CoverColorRow.qml",
+    "PrivacyCards": "PrivacyCards.qml",
+    "HideAIRow": "HideAIRow.qml",
+    "TitleBarsRow": "TitleBarsRow.qml",
+    "WindowLayoutRow": "WindowLayoutRow.qml",
     "DSettings.SettingsWindowModeRow": "../../DCommon/Settings/SettingsWindowModeRow.qml",
 }
 

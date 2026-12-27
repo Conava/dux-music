@@ -158,7 +158,7 @@ Item {
         objectName: "railDestinations"
         z: 2
         // the height once a sliding player has its place
-        readonly property var fit: NavFit.rail(rail.railPart(UiConfig.shownNavigation), rail.railPart(Router.foldedEntries), UiConfig.railLabels, rail.pageHeight - railTop.height - labelSettings.height - rail.railSearchRoom, {
+        readonly property var fit: NavFit.rail(rail.railPart(UiConfig.shownNavigation), rail.railPart(UiConfig.foldedNavigation), UiConfig.railLabels, rail.pageHeight - railTop.height - labelSettings.height - rail.railSearchRoom, {
             "entry": plainHeight,
             "labelled": labelledHeight,
             "spacing": entrySpacing,

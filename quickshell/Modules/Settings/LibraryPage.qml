@@ -186,7 +186,6 @@ Column {
         folderRow.field.text = "";
     }
 
-    property var pendingHideAI: null
     property var pendingPreferSongs: null
 
     function setPreferSongs(value) {
@@ -202,25 +201,11 @@ Column {
         });
     }
 
-    function setHideAI(value) {
-        const id = libraryId;
-        pendingHideAI = value;
-        CatalogService.setLibraryOptions(id, {
-            "hideAI": value
-        }, reply => {
-            if (root?.libraryId === id)
-                root.pendingHideAI = null;
-            if (reply.error)
-                DaemonBridge.notice(I18n.tr("Couldn't change the library", "toast when turning a library on or off fails"));
-        });
-    }
-
     onLibraryIdChanged: {
         typingPath = false;
         pendingSync = null;
         pendingQueue = null;
         pendingSubfolders = null;
-        pendingHideAI = null;
         pendingPreferSongs = null;
     }
     // the settings search's section for this page's rows: the page header shows the name
@@ -329,14 +314,6 @@ Column {
             toggling: root.pendingQueue !== null
             checked: root.pendingQueue ?? root.library?.syncQueue ?? true
             onToggled: value => root.setSyncQueue(value)
-        }
-
-        HideAIRow {
-            // the daemon reports the option only for a source that can filter
-            visible: root.library?.hideAI !== undefined
-            toggling: root.pendingHideAI !== null
-            checked: root.pendingHideAI ?? root.library?.hideAI ?? true
-            onToggled: value => root.setHideAI(value)
         }
 
         SettingsToggleRow {

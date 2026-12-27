@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const read = file => fs.readFileSync(path.join(__dirname, "../Common", file), "utf8").replace(".pragma library", "").replace(/^\.import .*$/m, "");
-const Layouts = new Function(read("Layouts.js") + "; return { typesFor, viewPanes, toggleViewPane, effective, problems, setSurface, setItem, setPageOptions, setKindDefault, pageOptions, savedViewOptions, kindDefault, parseImport, cleanSurface, resetAll, accepts, keepUnchanged, setNowPlaying, floatingUse, floatingParts, sidePanelView, sideViews, columnSort, sortKeys, columnSize, withColumnSizes, sizeName, sizeValue, setOptionsAt, withServiceShelves, setupHomeShelves, shelfLayouts, defaultShelfLook, optionSchema, version, looksFormat, maxZone, maxOverrides, playerLooks, groups, dict, kinds, isObject, copy, inst, defaultSurface, cleanZone, cleanListOptions, builtinOptions, diff };")();
+const Layouts = new Function(read("Layouts.js") + "; return { typesFor, viewPanes, toggleViewPane, effective, problems, setSurface, setItem, setPageOptions, setKindDefault, pageOptions, savedViewOptions, kindDefault, parseImport, cleanSurface, resetAll, accepts, keepUnchanged, setNowPlaying, floatingUse, floatingParts, sidePanelView, sideViews, columnSort, sortKeys, columnSize, withColumnSizes, sizeName, sizeValue, setOptionsAt, withServiceShelves, setupHomeShelves, shelfLayouts, defaultShelfLook, optionSchema, version, looksFormat, maxZone, maxOverrides, playerLooks, groups, dict, kinds, isObject, copy, inst, defaultSurface, cleanZone, cleanListOptions, builtinOptions, diff, libraryTabs, withTab, sanitize };")();
 const M = new Function("Layouts", read("LayoutMigrations.js") + "; return { migrate, needsMigration, migrateLooks, extraTop, artColorMode };")(Layouts);
 const L = Object.assign({}, Layouts, M);
 const edited = require("./old-settings.js");
@@ -1006,13 +1006,38 @@ console.log("layouts: ok");
 // Library's tabs can be reordered and hidden, and one always shows; a page's cover layout takes its two values only
 {
     const tabs = sections => types(L.pageOptions(L.effective({ "lists": { "overrides": { "collection": { "sections": sections } } } }), "collection", "").sections);
-    assert.deepStrictEqual(types(L.pageOptions(L.effective({}), "collection", "").sections), ["tracks", "albums", "artists", "playlists", "folders"]);
-    assert.deepStrictEqual(tabs([{ "type": "playlists" }, { "type": "albums", "hidden": true }]), ["playlists", "tracks", "artists", "folders"]);
-    assert.deepStrictEqual(tabs(["tracks", "albums", "artists", "playlists", "folders"].map(t => ({ "type": t, "hidden": true }))), ["tracks"]);
+    assert.deepStrictEqual(types(L.pageOptions(L.effective({}), "collection", "").sections), ["tracks", "albums", "artists", "playlists", "sources"]);
+    assert.deepStrictEqual(tabs([{ "type": "playlists" }, { "type": "albums", "hidden": true }]), ["playlists", "tracks", "artists", "sources"]);
+    assert.deepStrictEqual(tabs(["tracks", "albums", "artists", "playlists", "sources"].map(t => ({ "type": t, "hidden": true }))), ["tracks"]);
     const set = L.setPageOptions(L.setKindDefault({}, "playlist", { "detailLayout": "sideBySide" }), "playlist", "l:1", { "detailLayout": "stacked" });
     const read = (kind, id) => L.pageOptions(L.effective(set), kind, id).detailLayout;
     assert.deepStrictEqual([read("playlist", "l:1"), read("playlist", "l:2"), read("album", "l:1")], ["stacked", "sideBySide", "stacked"]);
     assert.strictEqual(L.pageOptions(L.effective({ "lists": { "defaults": { "album": { "detailLayout": "diagonal" } } } }), "album", "a").detailLayout, "stacked");
+}
+
+// Library's tabs leave out the pages with their own navigation entry and Sources while there is one source, until the
+// user sets a tab; a saved Folders tab is the Sources tab
+{
+    const stored = sections => L.pageOptions(L.effective({ "lists": { "overrides": { "collection": { "sections": sections } } } }), "collection", "").sections;
+    const fresh = L.pageOptions(L.effective({}), "collection", "").sections;
+    const shown = (sections, pages, sources) => L.libraryTabs(sections, pages, sources).filter(s => !s.hidden).map(s => s.type);
+    assert.deepStrictEqual(shown(fresh, ["home", "favorites", "playlists", "collection"], 1), ["tracks", "albums", "artists"]);
+    assert.deepStrictEqual(shown(fresh, ["home", "collection", "favorites"], 2), ["tracks", "albums", "artists", "playlists", "sources"]);
+    assert.deepStrictEqual(shown(fresh, ["tracks", "albums"], 1), ["artists", "playlists"]);
+    assert.deepStrictEqual(shown(fresh, ["tracks", "albums", "artists", "playlists"], 1), ["tracks"]);
+    // the user turns Playlists on: it stays beside its entry, the others still follow
+    const set = L.setPageOptions({}, "collection", "", { "sections": L.withTab(fresh, "playlists", false) });
+    const after = L.pageOptions(L.effective(set), "collection", "").sections;
+    assert.deepStrictEqual(shown(after, ["playlists", "albums"], 2), ["tracks", "artists", "playlists", "sources"]);
+    const one = L.setPageOptions({}, "collection", "", { "sections": L.withTab(fresh, "sources", false) });
+    assert.deepStrictEqual(shown(L.pageOptions(L.effective(one), "collection", "").sections, [], 1), ["tracks", "albums", "artists", "playlists", "sources"]);
+    // a list saved before: what it names is the user's, but a Folders tab left on never was a choice
+    const old = hidden => stored([{ "type": "folders", "hidden": hidden }, { "type": "playlists" }, { "type": "tracks", "hidden": true }, { "type": "albums" }, { "type": "artists" }]);
+    assert.deepStrictEqual(shown(old(false), ["playlists"], 1), ["playlists", "albums", "artists"]);
+    assert.deepStrictEqual(shown(old(false), ["playlists"], 2), ["sources", "playlists", "albums", "artists"]);
+    assert.deepStrictEqual(shown(old(true), [], 2), ["playlists", "albums", "artists"]);
+    const imported = L.sanitize({ "version": 2, "lists": { "overrides": { "collection": { "sections": [{ "type": "folders", "hidden": true }] } } } });
+    assert.deepStrictEqual(imported.lists.overrides.collection.sections.map(s => [s.type, s.hidden])[0], ["sources", true]);
 }
 
 // the Statistics shelf takes no source, layout or size
