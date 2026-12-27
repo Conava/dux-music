@@ -87,6 +87,29 @@ func TestQueueContinues(t *testing.T) {
 	}
 }
 
+// The queue moves on to another last track while Next waits for more: it asks
+// again for the new end instead of finding nothing.
+func TestNextAsksAgainWhenTheQueueMovedOn(t *testing.T) {
+	var asked atomic.Int32
+	var p *Player
+	var ctx context.Context
+	p, ctx = castPlayer(t, Config{Options: DefaultOptions(),
+		Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, map[source.Ref]Why, error) {
+			if asked.Add(1) == 1 {
+				assert.NoError(t, p.Enqueue(ctx, tracks("c"), false))
+				assert.NoError(t, p.Next(ctx))
+				return tracks("x"), nil, nil
+			}
+			return tracks("d"), nil, nil
+		}})
+	require.NoError(t, p.Play(ctx, tracks("a", "b"), 1, Origin{}))
+	require.NoError(t, p.Next(ctx))
+	st, err := p.Status(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, "d", st.Track.ID)
+	assert.Equal(t, []string{"a", "b", "c", "d"}, queueIDs(t, ctx, p))
+}
+
 // A continue that fails is asked again on the next queue change; one that
 // found nothing new isn't.
 func TestFailedContinueIsRetried(t *testing.T) {

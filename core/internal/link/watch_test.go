@@ -68,10 +68,11 @@ func TestWhatTheWatchReactsTo(t *testing.T) {
 // A connection whose address went is closed, also while a reply is awaited on
 // it; one whose address is still there goes on.
 func TestOnlyConnectionsOfAGoneAddressAreClosed(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	// An address of its own: other tests may still hold connections of 127.0.0.1.
+	ln, err := net.Listen("tcp", "127.0.0.77:0")
 	require.NoError(t, err)
 	defer ln.Close()
-	c, err := net.Dial("tcp", ln.Addr().String())
+	c, err := (&net.Dialer{LocalAddr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 77)}}).Dial("tcp", ln.Addr().String())
 	require.NoError(t, err)
 	peer, err := ln.Accept()
 	require.NoError(t, err)
@@ -85,7 +86,7 @@ func TestOnlyConnectionsOfAGoneAddressAreClosed(t *testing.T) {
 		_, err := c.Read(make([]byte, 1))
 		read <- err
 	}()
-	assert.Equal(t, 1, Drop(func(a netip.Addr) bool { return a == ip("127.0.0.1") }))
+	assert.Equal(t, 1, Drop(func(a netip.Addr) bool { return a == ip("127.0.0.77") }))
 	select {
 	case err := <-read:
 		assert.ErrorIs(t, err, source.ErrNoConnection)

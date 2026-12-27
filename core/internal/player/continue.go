@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
@@ -50,7 +51,13 @@ func (p *Player) maybeContinue() {
 // startContinue fetches tracks to follow the queue's last item, off the
 // loop, and appends those not queued yet. With play, the track after the
 // current one then starts. done, when set, gets the result.
-func (p *Player) startContinue(play bool, done chan<- error) {
+func (p *Player) startContinue(play bool, done chan<- error) { p.tryContinue(play, done, 1) }
+
+// continueTries is how often a Next asks again when the queue moved on while
+// tracks were fetched for its old end.
+const continueTries = 3
+
+func (p *Player) tryContinue(play bool, done chan<- error, try int) {
 	finish := func(err error) {
 		switch {
 		case done != nil:
@@ -81,7 +88,8 @@ func (p *Player) startContinue(play bool, done chan<- error) {
 			tracks, why, err = p.cfg.Continue(cctx, mode, seeds, avoid(items))
 		}
 		cancel()
-		finish(p.doPlay(p.runCtx, func(ctx context.Context) error {
+		var again atomic.Bool
+		got := p.doPlay(p.runCtx, func(ctx context.Context) error {
 			p.feeding = false
 			if p.queueGen != gen {
 				// the new queue's own refill was skipped while this one ran
@@ -96,11 +104,12 @@ func (p *Player) startContinue(play bool, done chan<- error) {
 			if err != nil {
 				log.Warnf("continue the queue: %v", err)
 			}
-			grew := false
+			grew, stale := false, true
 			now := p.queue.Items()
 			if n := len(now); n > 0 && now[n-1].UID == last.UID {
 				queued := avoid(now)
 				fresh := slices.DeleteFunc(tracks, func(t source.Track) bool { return queued[t.Ref()] || p.feedDropped[t.Library] })
+				stale = len(fresh) < len(tracks)
 				switch {
 				case len(fresh) > 0:
 					p.queue.ExtendAuto(fresh, why)
@@ -114,6 +123,11 @@ func (p *Player) startContinue(play bool, done chan<- error) {
 				// only now is the track before it left for good
 				left, skipped := p.leftAtOnce()
 				if !p.queue.Advance() {
+					if err == nil && stale && try < continueTries {
+						again.Store(true)
+						p.tryContinue(true, done, try+1)
+						return nil
+					}
 					p.publishStatus()
 					return cmp.Or(err, errors.New("found nothing to continue the queue with"))
 				}
@@ -135,7 +149,10 @@ func (p *Player) startContinue(play bool, done chan<- error) {
 			p.publishQueue()
 			p.publishStatus()
 			return err
-		}))
+		})
+		if !again.Load() {
+			finish(got)
+		}
 	}()
 }
 
