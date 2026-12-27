@@ -180,7 +180,11 @@ func TestEachFollowedArtistIsCheckedAboutOnceADayOneAtATime(t *testing.T) {
 					}
 					if i > 0 {
 						gap := c.at - calls[i-1].at
-						assert.GreaterOrEqual(t, gap, 30*time.Second, "no bursts")
+						least := 30 * time.Second
+						if i <= 40 {
+							least = 5 * time.Second
+						}
+						assert.GreaterOrEqual(t, gap, least, "no bursts")
 						gaps[gap.Round(time.Second)] = true
 					}
 				}
@@ -188,7 +192,9 @@ func TestEachFollowedArtistIsCheckedAboutOnceADayOneAtATime(t *testing.T) {
 				require.Len(t, per, n)
 				for id, at := range per {
 					assert.LessOrEqual(t, at[0], day, "%s within the first day", id)
-					for i := 1; i < len(at); i++ {
+					// Read together at first, they spread over the second day.
+					assert.Less(t, at[1]-at[0], 2*day, "%s a second time", id)
+					for i := 2; i < len(at); i++ {
 						assert.InDelta(t, float64(day), float64(at[i]-at[i-1]), float64(4*time.Hour), "%s about daily", id)
 					}
 				}
@@ -210,30 +216,90 @@ func TestARestartGoesOnWhereTheChecksStopped(t *testing.T) {
 	inBubble(t, func(t *testing.T, path string) {
 		f := newFeed(12)
 		c := startChecker(t, path, false, f)
-		time.Sleep(3 * time.Hour)
-		before, _ := f.asked(0)
-		require.NotEmpty(t, before)
-		require.Less(t, len(before), 12, "stopped in the middle")
-		// Stopped just after a check.
-		for n := len(before); len(before) == n; {
+		time.Sleep(23 * time.Hour)
+		second := func() []call {
+			calls, _ := f.asked(12 * time.Hour)
+			return calls
+		}
+		for len(second()) < 5 {
 			time.Sleep(time.Minute)
-			before, _ = f.asked(0)
 		}
 		// A request is noted as it starts and takes a second; stopped in it, the
 		// check is rightly lost.
 		time.Sleep(2 * time.Second)
 		c.stop()
+		before := second()
 		last := before[len(before)-1].at
 
 		startChecker(t, path, false, f)
 		time.Sleep(15 * time.Hour)
-		calls, _ := f.asked(0)
+		calls := second()
 		per := byArtist(calls)
 		assert.GreaterOrEqual(t, calls[len(before)].at-last, 30*time.Minute, "the distance to the last check is kept")
 		assert.Len(t, per, 12, "the rest followed")
 		for id, at := range per {
 			assert.Len(t, at, 1, "%s once", id)
 		}
+	})
+}
+
+// What an account that was just connected follows is read within minutes, and
+// so is an artist followed later. The first reading of a long list slows down.
+func TestAnAccountsArtistsAreReadSoonAfterItConnects(t *testing.T) {
+	inBubble(t, func(t *testing.T, path string) {
+		s := testenv.NewSteps(t)
+		var libraries atomic.Pointer[[]source.Source]
+		libraries.Store(&[]source.Source{})
+		store, err := Open(context.Background(), path)
+		require.NoError(s, err)
+		var told atomic.Int32
+		store.Released = func() { told.Add(1) }
+		c := NewChecker(store, func(context.Context) ([]source.Source, error) { return *libraries.Load(), nil }, func() bool { return false })
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() { defer close(done); c.Run(ctx) }()
+		defer func() { cancel(); <-done; store.Close() }()
+		time.Sleep(10 * time.Minute)
+
+		s.Step("the account's artists, and what they released is told once")
+		f := newFeed(12)
+		f.pages["a03"] = albums(feedStart.Year(), "one", "two")
+		libraries.Store(&[]source.Source{f})
+		connected := time.Since(feedStart)
+		c.Wake()
+		time.Sleep(3 * time.Minute)
+		calls, _ := f.asked(connected)
+		assert.Len(s, byArtist(calls), 12)
+		assert.Equal(s, int32(1), told.Load())
+
+		s.Step("an artist followed after that")
+		time.Sleep(time.Hour)
+		f.set(func() { f.pages["new"] = albums(feedStart.Year(), "three") })
+		followed := time.Since(feedStart)
+		c.Follow("yt", "new", true)
+		time.Sleep(10 * time.Second)
+		assert.Equal(s, 1, listedOnce(f, "new", followed))
+		assert.Equal(s, int32(2), told.Load())
+
+		s.Step("the same releases again are no news")
+		time.Sleep(2 * day)
+		assert.Equal(s, int32(2), told.Load())
+
+		s.Step("another account that follows many")
+		f.set(func() {
+			f.follows = nil
+			for i := range 200 {
+				f.follows = append(f.follows, fmt.Sprintf("b%03d", i))
+			}
+		})
+		changed := time.Since(feedStart)
+		c.AccountChanged("yt")
+		time.Sleep(10 * time.Minute)
+		calls, _ = f.asked(changed)
+		assert.InDelta(s, 41, len(calls), 3, "forty at once")
+		time.Sleep(2 * time.Hour)
+		calls, _ = f.asked(changed)
+		assert.InDelta(s, 80, len(calls), 10, "the others at up to 20 an hour")
 	})
 }
 

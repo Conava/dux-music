@@ -8,6 +8,7 @@ import (
 	"math/rand/v2"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -29,6 +30,7 @@ type shop struct {
 	order     []source.Track
 	albums    []source.Album
 	favorites source.SearchResult
+	lists     []source.Playlist
 	// also are libraries that are on besides l.
 	also []string
 	// off takes l away; reads counts the times someone asked.
@@ -99,7 +101,8 @@ func (c *shop) ArtistName(_ context.Context, _, id string) string {
 	}
 	return ""
 }
-func (c *shop) PlaylistGone(context.Context, string, string) bool { return false }
+func (c *shop) PlaylistGone(context.Context, string, string) bool    { return false }
+func (c *shop) Playlists(context.Context) ([]source.Playlist, error) { return c.lists, nil }
 func (c *shop) Songs(_ context.Context, lib string) (out []source.Track, err error) {
 	for _, t := range c.order {
 		if t.Library == lib {
@@ -217,8 +220,6 @@ func artistOf(it Item) string {
 		return it.Track.Artist
 	case it.Album != nil:
 		return it.Album.Artist
-	case it.Artist != nil:
-		return it.Artist.Name
 	}
 	return ""
 }
@@ -232,11 +233,15 @@ func artistsOn(s Shelf) (out []string) {
 	return out
 }
 
+// places are how often each artist stands on home, without the songs on the
+// shelf that is named after one of theirs.
 func places(home map[string]Shelf) map[string]int {
 	out := map[string]int{}
 	for _, s := range home {
 		for _, a := range artistsOn(s) {
-			out[a]++
+			if s.Seed == nil || s.Seed.Artist != a {
+				out[a]++
+			}
 		}
 	}
 	return out
@@ -346,7 +351,8 @@ func TestHomeWithLittleToGoBy(t *testing.T) {
 			_, err := l.store.Top(l.t.Context(), source.ItemTrack, 1, false)
 			require.NoError(l.t, err)
 			require.Eventually(l.t, func() bool { return l.store.Counted(l.t.Context(), "l") }, testenv.Wait, time.Millisecond)
-		}, []string{ShelfBecause, ShelfDiscover, ShelfForgotten, ShelfWeekly}},
+		}, []string{ShelfDiscover, ShelfForgotten, ShelfWeekly}},
+		"only an account's likes": {func(l *listener) { l.shop.favorites.Tracks = l.shop.order[:40] }, []string{ShelfBecause, ShelfDiscover}},
 		"an evening with one album": {func(l *listener) {
 			for _, t := range l.shop.order[:3] {
 				l.play(t, 200)
@@ -380,7 +386,12 @@ func TestHomeStaysForTheDayAndChangesOvernight(t *testing.T) {
 	s := testenv.NewSteps(t)
 	l := newListener(t, 80, Online{})
 	l.imports(l.shop.order[:150], 6, 100)
+	l.shop.favorites.Tracks = l.shop.order[:40]
 	first := l.home()
+	require.Contains(s, first, ShelfBecause)
+	for _, it := range first[ShelfDiscover].Items {
+		assert.NotNil(s, it.Track, "songs, not albums")
+	}
 
 	s.Step("the same later that day, also after a restart and more listening")
 	l.look(first, nothing)
@@ -531,11 +542,15 @@ func (v *services) online() Online {
 		Artists: func(_ context.Context, name, _ string, spend Spend) ([]Similar, bool, error) {
 			return []Similar{{Name: "far from " + name, Score: 1}, {Name: "nowhere", Score: 0.5}}, true, request(spend, 2)
 		},
-		Find: func(_ context.Context, name string, spend Spend) (*source.Artist, bool, error) {
+		Find: func(_ context.Context, name string, spend Spend) (*Found, bool, error) {
 			if name == "nowhere" {
 				return nil, true, request(spend, 1)
 			}
-			return &source.Artist{Library: "l", ID: "id " + name, Name: name}, true, request(spend, 1)
+			f := &Found{Artist: source.Artist{Library: "l2", ID: "id " + name, Name: name}}
+			for i := range 3 {
+				f.Songs = append(f.Songs, source.Track{Library: "l2", ID: fmt.Sprintf("%s-top-%d", name, i), Title: fmt.Sprintf("hit %d", i), Artist: name, Duration: 100})
+			}
+			return f, true, request(spend, 1)
 		},
 	}
 }
@@ -585,14 +600,152 @@ func TestServicesFillWhatTheLibraryLacks(t *testing.T) {
 	}
 }
 
-func TestAtMostTwentyFiveRequestsLeaveOnADay(t *testing.T) {
+func TestDiscoverIsMostlyMusicNoLibraryHolds(t *testing.T) {
+	v := &services{}
+	l := newListener(t, 80, v.online())
+	l.imports(l.shop.order[:200], 6, 3)
+	l.shop.also = []string{"l2"}
+	l.home()
+	l.svc.fetch(t.Context())
+	l.pass(day)
+	items := l.home()[ShelfDiscover].Items
+	require.Len(t, items, discoverSize)
+	fresh, together := 0, 0
+	for i, it := range items {
+		require.NotNil(t, it.Track)
+		if it.Track.Library == "l2" {
+			fresh++
+			if i < discoverSize/2 {
+				together++
+			}
+		}
+	}
+	assert.Equal(t, discoverFresh, fresh, "and the rest of the libraries' own")
+	assert.Less(t, together, discoverSize/2, "mixed, not one block after the other")
+}
+
+// Right after an account was connected there are only its likes and the
+// artists it follows, and what they lead to shows without waiting a day.
+func TestANewAccountIsStartedFromItsLikesAndFollows(t *testing.T) {
+	s := testenv.NewSteps(t)
+	v := &services{}
+	online := v.online()
+	var looked []string
+	find := online.Find
+	online.Find = func(ctx context.Context, name string, spend Spend) (*Found, bool, error) {
+		looked = append(looked, name)
+		return find(ctx, name, spend)
+	}
+	l := newListener(t, 0, online)
+	l.shop.also = []string{"l2"}
+	assert.Empty(s, l.home())
+	l.svc.fetch(t.Context())
+	assert.Zero(s, v.asked.Load(), "nothing to start from")
+
+	s.Step("the first sync is done, on a day something else was asked about")
+	l.svc.fetchedOn = today(l.clock())
+	l.shop.favorites = source.SearchResult{
+		Tracks:  []source.Track{{Library: "l", ID: "liked", Title: "A liked song", Artist: "liked artist", ArtistID: "la", Duration: 200}},
+		Artists: []source.Artist{{Library: "l", ID: "fa", Name: "followed artist"}},
+	}
+	liked := l.shop.favorites.Tracks[0]
+	l.shop.tracks[liked.Ref()] = liked
+	l.svc.LibrariesChanged(t.Context(), true)
+	assert.True(s, l.svc.urgent, "an open window follows at once")
+	l.home()
+	l.svc.fetch(t.Context())
+	home := l.home()
+	assert.Contains(s, looked, "followed artist")
+	require.Contains(s, home, ShelfDiscover)
+	require.Contains(s, home, ShelfBecause)
+	assert.Equal(s, "A liked song", home[ShelfBecause].Seed.Name)
+	reasons := map[string]bool{}
+	for _, it := range home[ShelfDiscover].Items {
+		reasons[it.Reason.SeedKind+" "+it.Reason.SeedName] = true
+	}
+	assert.Contains(s, reasons, "track A liked song")
+}
+
+// Songs of files and servers are looked up elsewhere only when that is allowed.
+func TestOnlyWhatMayBeLookedUpIs(t *testing.T) {
+	for _, allowed := range []bool{true, false} {
+		v := &services{}
+		online := v.online()
+		online.May = func(library string) bool { return allowed || library != "l" }
+		var artists, genres []string
+		online.Artists = func(_ context.Context, name, _ string, _ Spend) ([]Similar, bool, error) {
+			artists = append(artists, name)
+			return nil, true, nil
+		}
+		online.Genres = func(_ context.Context, names []string, _ Spend) (map[string][]string, bool, error) {
+			genres = append(genres, names...)
+			return map[string][]string{"stranger 1": {"Gabber"}}, true, nil
+		}
+		l := newListener(t, 30, online)
+		for i := range l.shop.order {
+			l.shop.order[i].Genre = ""
+			l.shop.tracks[l.shop.order[i].Ref()] = l.shop.order[i]
+		}
+		for i := range l.shop.albums {
+			l.shop.albums[i].Genre = ""
+		}
+		l.shop.also = []string{"l2"}
+		l.imports(l.shop.order[:100], 6, 3)
+		l.home()
+		l.svc.fetch(t.Context())
+		own := func(name string) bool { return strings.HasPrefix(name, "artist ") }
+		assert.Equal(t, allowed, slices.ContainsFunc(artists, own))
+		assert.Equal(t, allowed, slices.ContainsFunc(genres, own))
+		assert.Contains(t, genres, "stranger 1", "what came from a service isn't the listener's")
+		asked := len(genres)
+		l.pass(day)
+		l.home()
+		l.svc.fetch(t.Context())
+		assert.NotContains(t, genres[asked:], "stranger 1", "told once")
+		assert.NotContains(t, genres[asked:], "stranger 2", "nobody knows them")
+	}
+}
+
+func TestServerPlaylistsAreReadOnceAWeek(t *testing.T) {
+	var asked []string
+	online := Online{Playlists: func(_ context.Context, lib string, known func(string) bool, spend Spend) ([]source.Playlist, bool, error) {
+		if lib != "l" {
+			return nil, false, nil
+		}
+		if known("p") {
+			return nil, true, nil
+		}
+		asked = append(asked, lib)
+		long := make([]source.Track, 250)
+		for i := range long {
+			long[i] = source.Track{Library: lib, ID: fmt.Sprint("p", i), Title: fmt.Sprint("p", i), Artist: "someone"}
+		}
+		return []source.Playlist{{Library: lib, ID: "p", Name: "P", Tracks: long}}, true, spend(1)
+	}}
+	l := newListener(t, 5, online)
+	l.shop.also = []string{"l2"}
+	for range 9 {
+		l.home()
+		l.svc.fetch(t.Context())
+		l.pass(day)
+	}
+	assert.Len(t, asked, 2)
+	rows, err := l.store.SimilarLists(t.Context(), time.Unix(0, 0))
+	require.NoError(t, err)
+	lists := readLists(rows).playlists
+	require.Len(t, lists, 1)
+	assert.Len(t, lists[0].Tracks, 200)
+	assert.Equal(t, 250, lists[0].TrackCount)
+}
+
+func TestAtMostFortyRequestsLeaveOnADay(t *testing.T) {
 	for name, c := range map[string]struct {
 		failed error
 		record bool
 		most   int32
 	}{
-		"however often the app starts": {nil, true, 25},
-		"with recording off":           {nil, false, 25},
+		"however often the app starts": {nil, true, maxRequests},
+		"with recording off":           {nil, false, maxRequests},
 		"failed services once each":    {errors.New("down, asked about artist 7"), true, 4},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -780,6 +933,9 @@ func TestTakenArtistsComeUpALittleMoreAndIgnoredOnesLess(t *testing.T) {
 	testenv.NotUnderRace(t, "starts no goroutine")
 	l := newListener(t, 120, Online{})
 	l.imports(l.shop.order, 6, 100)
+	for i := 0; i < len(l.shop.order); i += shopAlbums * shopTracks {
+		l.shop.favorites.Tracks = append(l.shop.favorites.Tracks, l.shop.order[i])
+	}
 	const groups = 3
 	kind := func(a string) int {
 		var n int
@@ -816,6 +972,11 @@ func TestTakenArtistsComeUpALittleMoreAndIgnoredOnesLess(t *testing.T) {
 func TestASeedRestsForTwoWeeks(t *testing.T) {
 	l := newListener(t, 80, Online{})
 	l.imports(l.shop.order[:200], 4, 10)
+	liked := map[string]bool{}
+	for i := 0; i < 200; i += 5 {
+		l.shop.favorites.Tracks = append(l.shop.favorites.Tracks, l.shop.order[i])
+		liked[l.shop.order[i].ID] = true
+	}
 	last := map[string]int{}
 	for d := range 30 {
 		shelf, ok := l.home()[ShelfBecause]
@@ -824,11 +985,108 @@ func TestASeedRestsForTwoWeeks(t *testing.T) {
 			assert.GreaterOrEqual(t, d-before, 14)
 		}
 		last[shelf.Seed.ID] = d
-		for _, it := range shelf.Items {
-			assert.NotEqual(t, shelf.Seed.Artist, artistOf(it))
-			assert.NotContains(t, l.shop.order[:200], *it.Track, "heard lately")
+		// Nothing is heard any more, so later only the favorites are left.
+		if d > 25 {
+			assert.True(t, liked[shelf.Seed.ID])
 		}
+		own := 0
+		for _, it := range shelf.Items {
+			if artistOf(it) == shelf.Seed.Artist {
+				own++
+			}
+			if d < 4 {
+				assert.NotContains(t, l.shop.order[:200], *it.Track, "heard lately")
+			}
+		}
+		assert.LessOrEqual(t, own, 2)
 		l.pass(day)
+	}
+}
+
+func TestMoreLikeFollowsTheWindow(t *testing.T) {
+	s := testenv.NewSteps(t)
+	ctx := t.Context()
+	l := newListener(t, 80, Online{})
+	l.imports(l.shop.order[:150], 6, 100)
+	l.shop.favorites.Tracks = l.shop.order[:30]
+	home := l.home()
+	model := l.svc.model.Load()
+	open := func() map[string]Shelf {
+		l.svc.WindowOpened()
+		h, err := l.svc.Home(ctx)
+		require.NoError(s, err)
+		require.True(s, h.Preparing)
+		require.NotEmpty(s, h.Shelves)
+		for _, shelf := range h.Shelves {
+			assert.NotEqual(s, ShelfBecause, shelf.ID, "the song of last time doesn't show first")
+		}
+		require.NoError(s, l.svc.remake(ctx))
+		h, err = l.svc.Home(ctx)
+		require.NoError(s, err)
+		assert.False(s, h.Preparing)
+		out := map[string]Shelf{}
+		for _, shelf := range h.Shelves {
+			out[shelf.ID] = shelf
+		}
+		return out
+	}
+
+	s.Step("each window has another song, and the rest of Home stays")
+	seen := map[string]bool{home[ShelfBecause].Seed.ID: true}
+	for range 12 {
+		next := open()
+		require.Contains(s, next, ShelfBecause)
+		seed := next[ShelfBecause].Seed.ID
+		assert.False(s, seen[seed], "one not used yet")
+		seen[seed] = true
+		delete(next, ShelfBecause)
+		for id, shelf := range next {
+			assert.Equal(s, home[id], shelf)
+		}
+		assert.Len(s, next, len(home)-1)
+	}
+	assert.Same(s, model, l.svc.model.Load(), "the history isn't read again")
+
+	s.Step("it stays while the window is open and after a restart")
+	at := open()[ShelfBecause]
+	l.svc.Changed(false)
+	assert.Equal(s, at, l.home()[ShelfBecause])
+	l.restart(Online{})
+	assert.Equal(s, at, l.home()[ShelfBecause])
+
+	s.Step("with few songs to choose from it is never the one of last time")
+	l.shop.favorites.Tracks = l.shop.order[:2]
+	l.svc.Changed(true)
+	last := l.home()[ShelfBecause].Seed.ID
+	for range 6 {
+		now := open()[ShelfBecause].Seed.ID
+		assert.NotEqual(s, last, now)
+		last = now
+	}
+}
+
+func TestAReleaseThatWasFoundShowsWithoutTheOtherShelves(t *testing.T) {
+	l := newListener(t, 60, Online{})
+	l.imports(l.shop.order[:150], 6, 100)
+	before := l.home()
+	require.NotContains(t, before, ShelfNewReleases)
+	ctx := t.Context()
+	year := noon.Year()
+	require.NoError(t, l.store.SeenReleases(ctx, "l", "ar1", []source.Album{
+		{ID: "now", Name: "now", Artist: "artist 1", Year: year}, {ID: "old", Name: "old", Artist: "artist 1", Year: year - 2}}))
+	require.NoError(t, l.store.SeenReleases(ctx, "l", "ar2", []source.Album{{ID: "last", Name: "last", Artist: "artist 2", Year: year - 1}}))
+	l.svc.ReleasesChanged()
+	require.NoError(t, l.svc.remake(ctx))
+	h, err := l.svc.Home(ctx)
+	require.NoError(t, err)
+	require.Len(t, h.Shelves, len(before)+1)
+	for _, shelf := range h.Shelves {
+		if shelf.ID == ShelfNewReleases {
+			assert.Equal(t, []string{"artist 1", "artist 2"}, artistsOn(shelf), "this year's, then last year's until April")
+			assert.Equal(t, "now", shelf.Items[0].Album.Name)
+			continue
+		}
+		assert.Equal(t, before[shelf.ID], shelf)
 	}
 }
 
@@ -936,7 +1194,7 @@ func TestAWindowToldToWaitHearsOfABuildThatChangesNothing(t *testing.T) {
 	require.NotEmpty(s, l.home())
 	told = l.told.Load()
 	l.shop.off.Store(true)
-	l.svc.LibrariesChanged(ctx)
+	l.svc.LibrariesChanged(ctx, false)
 	assert.Greater(s, l.told.Load(), told)
 	assert.Empty(s, shelves())
 }
@@ -986,7 +1244,6 @@ func TestAnItemReadsLikeAServicesOwn(t *testing.T) {
 	it.Reason, it.Policy = Reason{Code: ReasonNew, SeedKind: source.ItemArtist, SeedID: "s", SeedName: "Someone"}, policyRanked
 	for name, it := range map[string]Item{
 		"album":    it,
-		"artist":   artistItem(source.Artist{Library: "l", ID: "s", Name: "Someone"}),
 		"track":    trackItem(source.Track{Library: "l", ID: "t", Title: "A song", Artist: "Someone", ArtistID: "s"}),
 		"playlist": playlistItem(source.Playlist{Library: "l", ID: "p", Name: "Mine"}),
 	} {

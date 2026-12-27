@@ -232,6 +232,11 @@ func runDaemon() (*relaunch, error) {
 		RuntimeDir: appPaths.SocketDir(),
 		LogPath:    filepath.Join(stateDir, "ui.log"),
 		Command:    uiCommand,
+		OnStart: func() {
+			if svc := recommender.Load(); svc != nil {
+				svc.WindowOpened()
+			}
+		},
 		OnExit: func() {
 			if !prefs.Get().KeepPlayingOnClose {
 				log.Infof("window closed and keep playing is off; stopping")

@@ -172,28 +172,6 @@ func Pick(ctx context.Context, in Input, n int) []source.Track {
 	return gather(ctx, in).draw(n)
 }
 
-// Scored is a candidate with its score and what brought it in most.
-type Scored struct {
-	Track source.Track
-	Score float64
-	Why   Why
-}
-
-// Candidates are all tracks Pick would draw from, unweighted by Recent and
-// Weigh, in no particular order.
-func Candidates(ctx context.Context, in Input) []Scored {
-	if len(in.Seeds) == 0 || in.Catalog == nil {
-		return nil
-	}
-	p := gather(ctx, in)
-	out := make([]Scored, 0, len(p.order))
-	for _, r := range p.order {
-		c := p.pool[r]
-		out = append(out, Scored{c.track, c.score, c.why()})
-	}
-	return out
-}
-
 func gather(ctx context.Context, in Input) *picker {
 	p := &picker{in: in, pool: map[source.Ref]*candidate{}, seeds: map[source.Ref]bool{}, warn: map[string]bool{}}
 	for _, s := range in.Seeds {

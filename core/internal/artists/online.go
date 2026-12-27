@@ -1,6 +1,7 @@
 package artists
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -10,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -387,6 +389,63 @@ func (o *online) musicBrainzID(ctx context.Context, name string, allowed func() 
 		}
 	}
 	return "", nil
+}
+
+// genresKept bounds the genres of one artist.
+const genresKept = 8
+
+func (o *online) genres(ctx context.Context, names []string, allowed func() bool) (map[string][]string, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
+	type tag struct {
+		Name  string `json:"name"`
+		Count int    `json:"count"`
+	}
+	var r struct {
+		Artists []struct {
+			Name string `json:"name"`
+			Tags []tag  `json:"tags"`
+		} `json:"artists"`
+	}
+	quoted := make([]string, len(names))
+	for i, n := range names {
+		quoted[i] = `"` + strings.NewReplacer(`"`, ``, `\`, ``).Replace(n) + `"`
+	}
+	q := url.Values{"query": {"artist:(" + strings.Join(quoted, " OR ") + ")"}, "fmt": {"json"}, "limit": {"100"}}
+	asked := false
+	may := func() bool {
+		asked = allowed == nil || allowed()
+		return asked
+	}
+	if err := o.musicBrainz(ctx, "/ws/2/artist/?"+q.Encode(), may, &r); err != nil || !asked {
+		return nil, err
+	}
+	byKey := map[string]string{}
+	for _, n := range names {
+		byKey[source.NameKey(n)] = n
+	}
+	out, votes := map[string][]string{}, map[string]int{}
+	for _, a := range r.Artists {
+		name, ok := byKey[source.NameKey(a.Name)]
+		total := 0
+		for _, t := range a.Tags {
+			total += max(t.Count, 0)
+		}
+		// Of namesakes it is likely the one most people tagged.
+		if !ok || out[name] != nil && total <= votes[name] {
+			continue
+		}
+		slices.SortStableFunc(a.Tags, func(x, y tag) int { return cmp.Compare(y.Count, x.Count) })
+		genres := []string{}
+		for _, t := range a.Tags {
+			if g := source.Clean(t.Name); g != "" && len(g) <= 64 && t.Count > 0 && len(genres) < genresKept {
+				genres = append(genres, g)
+			}
+		}
+		out[name], votes[name] = genres, total
+	}
+	return out, nil
 }
 
 // wikidataID follows the artist's Wikidata link on MusicBrainz.

@@ -54,6 +54,7 @@ func (s *Store) SeenReleases(ctx context.Context, library, artistID string, albu
 	if _, err := tx.ExecContext(ctx, add, library, artistID, "", seen, true); err != nil {
 		return err
 	}
+	news := false
 	for _, a := range albums {
 		var out bool
 		switch {
@@ -67,15 +68,27 @@ func (s *Store) SeenReleases(ctx context.Context, library, artistID string, albu
 		default:
 			out = true
 		}
-		if _, err := tx.ExecContext(ctx, add, library, artistID, a.ID, seen, out || !dated); err != nil {
+		res, err := tx.ExecContext(ctx, add, library, artistID, a.ID, seen, out || !dated)
+		if err != nil {
 			return err
 		}
+		added, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		news = news || added > 0
 	}
 	if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO release_checks (library, artist_id, checked, albums) VALUES (?, ?, ?, ?)",
 		library, artistID, now.Unix(), listed); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if news && s.Released != nil {
+		s.Released()
+	}
+	return nil
 }
 
 // CheckTimes is when each checked artist of a library was checked last.

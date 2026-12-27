@@ -178,8 +178,6 @@ func creditsOf(it Item) []source.ArtistRef {
 		return append(slices.Clone(it.Track.Artists), source.ArtistRef{ID: it.Track.ArtistID, Name: it.Track.Artist})
 	case it.Album != nil:
 		return append(slices.Clone(it.Album.Artists), source.ArtistRef{ID: it.Album.ArtistID, Name: it.Album.Artist})
-	case it.Artist != nil:
-		return []source.ArtistRef{{ID: it.Artist.ID, Name: it.Artist.Name}}
 	}
 	return nil
 }
@@ -316,6 +314,9 @@ func (s *Service) Home(ctx context.Context) (Home, error) {
 	home, stale := s.home, s.homeSlot != slotName(now)
 	pending := home == nil || stale || s.dirty || s.urgent || s.working
 	s.wanted = s.wanted || pending
+	// The song of last time would be gone again in a moment.
+	reseed := s.reseed
+	pending = pending || reseed
 	s.promised = s.promised || pending
 	s.mu.Unlock()
 	if pending {
@@ -326,7 +327,11 @@ func (s *Service) Home(ctx context.Context) (Home, error) {
 			return Home{}, err
 		}
 	}
-	return s.shown(ctx, *home, now, pending)
+	out, err := s.shown(ctx, *home, now, pending)
+	if reseed {
+		out.Shelves = slices.DeleteFunc(out.Shelves, func(s Shelf) bool { return s.ID == ShelfBecause })
+	}
+	return out, err
 }
 
 // stored are today's shelves as an earlier run of the daemon left them.

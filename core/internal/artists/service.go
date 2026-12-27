@@ -66,6 +66,13 @@ func (s *Service) MusicBrainzID(ctx context.Context, name string, allowed func()
 	return s.online.musicBrainzID(ctx, name, allowed)
 }
 
+// Genres are what MusicBrainz lists for the artists of these names, by name and
+// the most fitting first. One it has no sure match for is missing. The names go
+// out in one request; allowed is asked as for MusicBrainzID.
+func (s *Service) Genres(ctx context.Context, names []string, allowed func() bool) (map[string][]string, error) {
+	return s.online.genres(ctx, names, allowed)
+}
+
 func secretID(provider string) string { return "artistinfo-" + provider }
 
 // key is the user's API key for a provider. It is read from the keyring until

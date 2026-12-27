@@ -118,6 +118,7 @@ const (
 	seedAgain   = 14
 	seedTries   = 8
 	seedPlays   = 3
+	seedTop     = 30
 	olderSeed   = 0.3
 	forgotten   = 90 * day
 	forgottenOf = 0.4

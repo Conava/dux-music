@@ -185,7 +185,7 @@ func TestRecsAnswerOverIPC(t *testing.T) {
 	require.Empty(s, ask("recs.home", nil, &h))
 	require.NotEmpty(s, h.Shelves)
 	first := h.Shelves[0].Items[0]
-	assert.Equal(s, "album", first["kind"])
+	assert.Equal(s, "track", first["kind"])
 	assert.NotEmpty(s, first["title"])
 	assert.Equal(s, map[string]any{"code": "fresh"}, first["reason"])
 
@@ -276,6 +276,96 @@ func TestServicesAreAskedOnlyWhenAllowedAndCounted(t *testing.T) {
 			assert.Equal(t, c.catalogs, online.asked)
 			assert.Equal(t, c.listens, wire.requests)
 			assert.Equal(t, c.own+c.catalogs+c.listens, counted)
+		})
+	}
+}
+
+// catalogSource is an online catalog with one song and its radio, and the
+// account's playlists.
+type catalogSource struct {
+	onlineSource
+	song  source.Track
+	seeds []string
+	read  []string
+}
+
+func (s *catalogSource) CatalogSearch(context.Context, string, int) (source.CatalogResult, error) {
+	s.asked++
+	cover := s.song
+	cover.ID, cover.Artist, cover.Artists = "cover", "Somebody else", nil
+	return source.CatalogResult{Tracks: []source.Track{cover, s.song}}, nil
+}
+func (s *catalogSource) SimilarTracks(_ context.Context, seed source.Track, _ int) ([]source.Track, error) {
+	s.asked++
+	s.seeds = append(s.seeds, seed.ID)
+	return []source.Track{{ID: "like it"}}, nil
+}
+func (s *catalogSource) Playlists(context.Context) ([]source.Playlist, error) {
+	s.asked++
+	return []source.Playlist{{ID: "known", TrackCount: 10}, {ID: "all I like", TrackCount: 900}, {ID: "mine", TrackCount: 150}}, nil
+}
+func (s *catalogSource) Playlist(_ context.Context, id string) (source.Playlist, error) {
+	s.asked++
+	s.read = append(s.read, id)
+	return source.Playlist{ID: id, Tracks: []source.Track{{ID: "t"}}}, nil
+}
+
+func TestASongOfAnotherLibraryIsLookedUpInAnOnlineCatalog(t *testing.T) {
+	all := settings.Settings{ServicesSeen: true, OnlineSearch: true, DiscoverAllSources: true}
+	but := func(f func(*settings.Settings)) settings.Settings { s := all; f(&s); return s }
+	for name, c := range map[string]struct {
+		prefs     settings.Settings
+		metered   bool
+		title     string
+		own       int
+		seeds     []string
+		playlists []string
+	}{
+		"found":                   {all, false, "The Song", 0, []string{"there"}, []string{"mine"}},
+		"another song":            {all, false, "Not It", 1, nil, []string{"mine"}},
+		"only the services' own":  {but(func(s *settings.Settings) { s.DiscoverAllSources = false }), false, "The Song", 1, nil, []string{"mine"}},
+		"no online search":        {but(func(s *settings.Settings) { s.OnlineSearch = false }), false, "The Song", 1, nil, nil},
+		"the notice wasn't seen":  {but(func(s *settings.Settings) { s.ServicesSeen = false }), false, "The Song", 1, nil, nil},
+		"on a metered connection": {all, true, "The Song", 0, nil, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			store := openLibrary(t)
+			t.Cleanup(func() { store.Close() })
+			own, online := &likeSource{}, &catalogSource{song: source.Track{ID: "there", Title: "The Song", Artist: "Someone", Duration: 201}}
+			libs := library.NewManager(store, source.Registry{
+				"own":    func(l source.Library, _ source.Env) (source.Source, error) { own.lib = l; return own, nil },
+				"online": func(l source.Library, _ source.Env) (source.Source, error) { online.lib = l; return online, nil },
+			}, source.Env{})
+			t.Cleanup(libs.Close)
+			require.NoError(t, libs.Load(ctx))
+			ownLib, err := libs.Add(ctx, "own", "Own", map[string]any{}, nil)
+			require.NoError(t, err)
+			onlineLib, err := libs.Add(ctx, "online", "Online", map[string]any{}, nil)
+			require.NoError(t, err)
+			may := asking{func() settings.Settings { return c.prefs }, func() bool { return c.metered }}
+			counted := 0
+			spend := func(n int) error { counted += n; return nil }
+
+			ts, _, err := likeOnline(libs, may, servedSimilar(libs, may))(ctx, source.Track{Library: ownLib.ID, ID: "here", Title: c.title, Artist: "Someone", Duration: 200}, spend)
+			require.NoError(t, err)
+			assert.Equal(t, c.own, own.asked)
+			assert.Equal(t, c.seeds, online.seeds)
+			if c.seeds != nil {
+				require.Len(t, ts, 1)
+				assert.Equal(t, onlineLib.ID, ts[0].Library)
+			}
+			assert.Equal(t, own.asked+online.asked, counted)
+
+			before := counted
+			lists, _, err := serverPlaylists(libs, may)(ctx, onlineLib.ID, func(id string) bool { return id == "known" }, spend)
+			require.NoError(t, err)
+			assert.Equal(t, c.playlists, online.read, "none that is known or holds a bit of everything")
+			if c.playlists != nil {
+				require.Len(t, lists, 1)
+				assert.Equal(t, onlineLib.ID, lists[0].Tracks[0].Library)
+				assert.Equal(t, before+3, counted, "the list, and two pages")
+			}
 		})
 	}
 }

@@ -17,12 +17,13 @@ func TestServiceSwitches(t *testing.T) {
 		"recordSuggestions":    func(s Settings) bool { return s.RecordSuggestions },
 		"similarArtistsOnline": func(s Settings) bool { return s.SimilarArtistsOnline },
 		"onlineSearch":         func(s Settings) bool { return s.OnlineSearch },
+		"discoverAllSources":   func(s Settings) bool { return s.DiscoverAllSources },
 		"reportPlays":          func(s Settings) bool { return s.ReportPlays },
 		"checkNewReleases":     func(s Settings) bool { return s.CheckNewReleases },
 		"skipNonMusic":         func(s Settings) bool { return s.PlayerOptions().SkipOfftopic },
 	}
 	for key, byDefault := range map[string]bool{
-		"recordHistory": true, "recordSuggestions": true, "similarArtistsOnline": true, "onlineSearch": true, "reportPlays": false,
+		"recordHistory": true, "recordSuggestions": true, "similarArtistsOnline": true, "onlineSearch": true, "discoverAllSources": true, "reportPlays": false,
 		"checkNewReleases": true, "skipNonMusic": false,
 	} {
 		t.Run(key, func(t *testing.T) {
@@ -52,6 +53,7 @@ func TestConfirmingTheServices(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, s.Get().ServicesSeen)
 	assert.False(t, s.Get().SimilarArtistsAllowed(), "on, but not seen yet")
+	assert.False(t, s.Get().DiscoverAllSourcesAllowed(), "on, but not seen yet")
 	early, err := s.Set(map[string]any{"reportPlays": true})
 	require.NoError(t, err)
 	assert.False(t, early.ReportPlaysAllowed(), "no play is reported before the notice is confirmed")
@@ -63,6 +65,7 @@ func TestConfirmingTheServices(t *testing.T) {
 	got, err := s.Confirm()
 	require.NoError(t, err)
 	assert.True(t, got.SimilarArtistsAllowed())
+	assert.True(t, got.DiscoverAllSourcesAllowed())
 	assert.True(t, got.ReportPlaysAllowed())
 
 	s, err = Open(dir)
@@ -90,7 +93,7 @@ func TestRecordingNeedsTheHistory(t *testing.T) {
 func TestADamagedSwitchIsOff(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, FileName),
-		[]byte(`{"recordHistory":"nope","recordSuggestions":0,"similarArtistsOnline":null,"onlineSearch":[],"reportPlays":"x","servicesSeen":"x"}`), 0o600))
+		[]byte(`{"recordHistory":"nope","recordSuggestions":0,"similarArtistsOnline":null,"onlineSearch":[],"discoverAllSources":7,"reportPlays":"x","servicesSeen":"x"}`), 0o600))
 	s, err := Open(dir)
 	require.NoError(t, err)
 	got := s.Get()
@@ -98,6 +101,7 @@ func TestADamagedSwitchIsOff(t *testing.T) {
 	assert.False(t, got.RecordSuggestions)
 	assert.False(t, got.SimilarArtistsOnline)
 	assert.False(t, got.OnlineSearch)
+	assert.False(t, got.DiscoverAllSources)
 	assert.False(t, got.ReportPlays)
 	assert.False(t, got.ServicesSeen)
 }

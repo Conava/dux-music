@@ -3,6 +3,7 @@ package recommend
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 
 	"github.com/Conava/dux-music/core/internal/source"
 )
@@ -40,8 +41,7 @@ type Reason struct {
 	SeedName    string `json:"seedName,omitempty"`
 }
 
-// Item is a shelf entry. Clients get the fields of its track, album, artist or
-// playlist with what every kind has in common beside them.
+// Item is a shelf entry. Clients get the fields of its track, album or playlist with what every kind has in common beside them.
 type Item struct {
 	source.ShelfItem
 	Reason Reason `json:"reason"`
@@ -73,14 +73,6 @@ func (it Item) MarshalJSON() ([]byte, error) {
 			common
 			Title string `json:"title"`
 		}{it.Album, c, it.Album.Name})
-	case it.Artist != nil:
-		return json.Marshal(struct {
-			*source.Artist
-			common
-			Title string `json:"title"`
-			By    string `json:"artist"`
-			ByID  string `json:"artistId"`
-		}{it.Artist, c, it.Artist.Name, it.Artist.Name, it.Artist.ID})
 	case it.Playlist != nil:
 		return json.Marshal(struct {
 			*source.Playlist
@@ -114,6 +106,19 @@ type Home struct {
 	Preparing bool    `json:"preparing"`
 }
 
+func (h *Home) shelf(id string) *Shelf {
+	for i := range h.Shelves {
+		if h.Shelves[i].ID == id {
+			return &h.Shelves[i]
+		}
+	}
+	return nil
+}
+
+func (h *Home) has(ids ...string) bool {
+	return !slices.ContainsFunc(ids, func(id string) bool { return h.shelf(id) == nil })
+}
+
 func trackItem(t source.Track) Item {
 	return Item{ShelfItem: source.ShelfItem{Type: source.ItemTrack, Track: &t}}
 }
@@ -121,10 +126,6 @@ func trackItem(t source.Track) Item {
 func albumItem(a source.Album) Item {
 	a.Tracks = nil
 	return Item{ShelfItem: source.ShelfItem{Type: source.ItemAlbum, Album: &a}}
-}
-
-func artistItem(a source.Artist) Item {
-	return Item{ShelfItem: source.ShelfItem{Type: source.ItemArtist, Artist: &a}}
 }
 
 func playlistItem(p source.Playlist) Item {
@@ -137,8 +138,6 @@ func (it Item) key() itemKey {
 		return itemKey{source.ItemTrack, it.Track.Library, it.Track.ID}
 	case it.Album != nil:
 		return itemKey{source.ItemAlbum, it.Album.Library, it.Album.ID}
-	case it.Artist != nil:
-		return itemKey{source.ItemArtist, it.Artist.Library, it.Artist.ID}
 	case it.Playlist != nil:
 		return itemKey{kindPlaylist, it.Playlist.Library, it.Playlist.ID}
 	}
@@ -152,8 +151,6 @@ func (m *Model) artistsOf(it Item) []string {
 		return m.trackKeys(*it.Track)
 	case it.Album != nil:
 		return m.albumKeys(*it.Album)
-	case it.Artist != nil:
-		return m.keysOf(it.Artist.Library, nil, it.Artist.Name, it.Artist.ID)
 	}
 	return nil
 }

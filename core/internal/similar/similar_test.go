@@ -550,7 +550,4 @@ func TestPickFollowsWhatTheCallerWeighs(t *testing.T) {
 		}
 		return 1
 	}), even[0])
-	all := Candidates(t.Context(), Input{Seeds: []source.Track{track("seed", "s")}, Catalog: fakeCatalog{pool}})
-	assert.Len(t, all, 20)
-	assert.Equal(t, SignalArtist, all[0].Why.Signal)
 }

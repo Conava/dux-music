@@ -67,6 +67,8 @@ type trackStat struct {
 	markedAt             int64
 
 	listens, finished, early, plays, recent int
+	// lately is how often it was heard to the end in the last month.
+	lately int
 	// finishedDays are the days with a finished listen.
 	finishedDays int
 	last         int64
@@ -448,6 +450,9 @@ func (m *Model) readListens(r Records, kept map[artistDay]heardOf) {
 		switch {
 		case value > 0:
 			st.finished++
+			if days <= 30 {
+				st.lately++
+			}
 			if st.finishedDay != on {
 				st.finishedDay = on
 				st.finishedDays++
@@ -618,6 +623,7 @@ func (m *Model) readMarks(r Records) {
 	// Marks on albums and artists count once, however many libraries hold them.
 	onAlbums := map[albumMark]float64{}
 	onArtists := map[artistMark]float64{}
+	named := map[source.Ref]string{}
 	favorite := func(kind, lib, id string) {
 		k := markKey{itemKey{kind, lib, id}, "favorite"}
 		if _, ok := marks[k]; !ok {
@@ -633,6 +639,7 @@ func (m *Model) readMarks(r Records) {
 		favorite(source.ItemAlbum, a.Library, a.ID)
 	}
 	for _, a := range r.Favorites.Artists {
+		named[source.Ref{Library: a.Library, ID: a.ID}] = a.Name
 		favorite(source.ItemArtist, a.Library, a.ID)
 	}
 	for k, v := range marks {
@@ -692,7 +699,7 @@ func (m *Model) readMarks(r Records) {
 			}
 		case source.ItemArtist:
 			key := m.key(v.Library, v.ID, "")
-			a := m.artist(key, "")
+			a := m.artist(key, named[ref])
 			a.followed = a.followed || liked && mark > 0
 			on := artistMark{key, k.what}
 			onArtists[on] = stronger(onArtists[on], mark*left)

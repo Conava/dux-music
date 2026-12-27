@@ -88,6 +88,9 @@ type Settings struct {
 	SimilarArtistsOnline bool `json:"similarArtistsOnline"`
 	// OnlineSearch off, search asks only the own libraries.
 	OnlineSearch bool `json:"onlineSearch"`
+	// DiscoverAllSources lets suggestions look up the tracks and artists of
+	// every library online, also those of local files and servers.
+	DiscoverAllSources bool `json:"discoverAllSources"`
 	// ReportPlays reports what was heard to YouTube.
 	ReportPlays bool `json:"reportPlays"`
 	// ServicesSeen says the notice about online services was confirmed. Only
@@ -117,6 +120,9 @@ func (s Settings) Recording() (listening, suggestions bool) {
 
 // SimilarArtistsAllowed says whether similar artists may be asked for online.
 func (s Settings) SimilarArtistsAllowed() bool { return s.SimilarArtistsOnline && s.ServicesSeen }
+
+// DiscoverAllSourcesAllowed says whether suggestions may look every library's music up online.
+func (s Settings) DiscoverAllSourcesAllowed() bool { return s.DiscoverAllSources && s.ServicesSeen }
 
 // ReportPlaysAllowed says whether plays may be reported to the service.
 func (s Settings) ReportPlaysAllowed() bool { return s.ReportPlays && s.ServicesSeen }
@@ -153,7 +159,7 @@ type Crossfade struct {
 
 const minCrossfade, maxCrossfade = 1, 12
 
-var offWhenDamaged = []string{"recordHistory", "recordSuggestions", "similarArtistsOnline", "onlineSearch", "reportPlays",
+var offWhenDamaged = []string{"recordHistory", "recordSuggestions", "similarArtistsOnline", "onlineSearch", "discoverAllSources", "reportPlays",
 	"discordPresence", "discordCover"}
 
 // newInstallOnly are on by default, but a file that doesn't name them keeps them off.
@@ -182,6 +188,7 @@ func Defaults() Settings {
 		RecordSuggestions:    true,
 		SimilarArtistsOnline: true,
 		OnlineSearch:         true,
+		DiscoverAllSources:   true,
 		DiscordDetails:       "%title%",
 		DiscordState:         "[by %artist%]",
 		DiscordLargeText:     "%album%",
@@ -545,6 +552,8 @@ func apply(s Settings, key string, v any) (Settings, error) {
 		s.SimilarArtistsOnline, err = toBool(key, v)
 	case "onlineSearch":
 		s.OnlineSearch, err = toBool(key, v)
+	case "discoverAllSources":
+		s.DiscoverAllSources, err = toBool(key, v)
 	case "reportPlays":
 		s.ReportPlays, err = toBool(key, v)
 	case seenKey:

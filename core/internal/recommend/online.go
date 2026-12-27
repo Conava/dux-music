@@ -1,6 +1,7 @@
 package recommend
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -25,45 +26,72 @@ var ErrSpent = errors.New("no more requests today")
 // and what they answer is kept for listsKept. A question that may not be asked
 // now has no answer: ok is false.
 type Online struct {
-	// Similar are the tracks a library's service finds like one of its own;
-	// ok is also false for a library whose service has no such answer.
+	// May says whether the music of a library may be looked up elsewhere; nil
+	// is always.
+	May func(library string) bool
+	// Similar are the tracks a library's service or an online catalog finds
+	// like one; ok is also false when none could answer.
 	Similar func(ctx context.Context, seed source.Track, spend Spend) (tracks []source.Track, ok bool, err error)
 	// Artists are the artists like another; mbid is "" when it isn't known.
 	Artists func(ctx context.Context, name, mbid string, spend Spend) (artists []Similar, ok bool, err error)
-	// Find is the artist of that name in an online catalog, nil when none has one.
-	Find func(ctx context.Context, name string, spend Spend) (artist *source.Artist, ok bool, err error)
+	// Find is the artist of that name in an online catalog with the best known
+	// songs, nil when none has one.
+	Find func(ctx context.Context, name string, spend Spend) (artist *Found, ok bool, err error)
+	// Genres are those of the artists of these names, without the names nobody knows.
+	Genres func(ctx context.Context, names []string, spend Spend) (genres map[string][]string, ok bool, err error)
+	// Playlists are some of a library's that aren't known yet, with their tracks.
+	// With an error come those read before it.
+	Playlists func(ctx context.Context, library string, known func(id string) bool, spend Spend) (lists []source.Playlist, ok bool, err error)
+}
+
+// Found is an artist of an online catalog.
+type Found struct {
+	Artist source.Artist  `json:"artist"`
+	Songs  []source.Track `json:"songs"`
 }
 
 const (
-	listsKept    = 30 * 24 * time.Hour
-	askTimeout   = 20 * time.Second
-	fetchTimeout = 5 * time.Minute
+	listsKept = 30 * 24 * time.Hour
+	// playlistsKept is shorter, since they are edited.
+	playlistsKept = 7 * 24 * time.Hour
+	askTimeout    = 20 * time.Second
+	fetchTimeout  = 5 * time.Minute
 	// What is asked for at most on a day, per kind.
-	askTracks  = 10
-	askArtists = 5
-	askFind    = 10
-	// maxRequests is what all of them may send on a day.
-	maxRequests = 25
-	// maxListed bounds a stored list.
-	maxListed = 50
+	askTracks   = 10
+	askArtists  = 4
+	askFind     = 10
+	askStarters = 3
+	askGenres   = 4
+	// namesAtOnce go into one question about genres.
+	namesAtOnce = 15
+	// maxRequests is what all of them may send on a day. A song of a local file
+	// takes two, to find it online and to ask for songs like it.
+	maxRequests = 40
+	// maxListed bounds a stored list, maxPlaylist the tracks of a stored playlist.
+	maxListed   = 50
+	maxPlaylist = 200
+	maxSongs    = 10
+	// fewHeard is a history too short to start from.
+	fewHeard = 30
 )
 
 // The sources of stored lists.
 const (
-	listTracks  = "tracks"
-	listArtists = "artists"
-	listFound   = "artist"
+	listTracks    = "tracks"
+	listArtists   = "artists"
+	listFound     = "artistSongs"
+	listGenres    = "genres"
+	listPlaylists = "playlist"
 )
 
 func readLists(rows []history.SimilarList) lists {
-	l := lists{tracks: map[source.Ref][]source.Track{}, artists: map[string][]Similar{}, found: map[string]*source.Artist{}}
+	l := lists{tracks: map[source.Ref][]source.Track{}, artists: map[string][]Similar{}, found: map[string]*Found{}, genres: map[string][]string{}}
 	for _, r := range rows {
-		ref := source.Ref{Library: r.Library, ID: r.Seed}
 		switch r.Source {
 		case listTracks:
 			var ts []source.Track
 			if json.Unmarshal(r.Items, &ts) == nil {
-				l.tracks[ref] = ts
+				l.tracks[source.Ref{Library: r.Library, ID: r.Seed}] = ts
 			}
 		case listArtists:
 			var as []Similar
@@ -71,12 +99,25 @@ func readLists(rows []history.SimilarList) lists {
 				l.artists[r.Seed] = as
 			}
 		case listFound:
-			var a *source.Artist
-			if json.Unmarshal(r.Items, &a) == nil {
-				l.found[r.Seed] = a
+			var f *Found
+			if json.Unmarshal(r.Items, &f) == nil {
+				l.found[r.Seed] = f
+			}
+		case listGenres:
+			var genres map[string][]string
+			if json.Unmarshal(r.Items, &genres) == nil {
+				maps.Copy(l.genres, genres)
+			}
+		case listPlaylists:
+			var p source.Playlist
+			if json.Unmarshal(r.Items, &p) == nil {
+				l.playlists = append(l.playlists, p)
 			}
 		}
 	}
+	slices.SortFunc(l.playlists, func(a, b source.Playlist) int {
+		return compareRefs(source.Ref{Library: a.Library, ID: a.ID}, source.Ref{Library: b.Library, ID: b.ID})
+	})
 	return l
 }
 
@@ -93,6 +134,9 @@ func sortedKeys[V any](m map[string]V) []string { return slices.Sorted(maps.Keys
 // the next days' shelves start from. What stands on a shelf today stays, and
 // what the answers bring fills the places left.
 func (s *Service) fetch(ctx context.Context) {
+	// Two at once would count the day's requests apart.
+	s.fetching.Lock()
+	defer s.fetching.Unlock()
 	h, err := s.store()
 	if err != nil {
 		return
@@ -166,13 +210,44 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time) (add
 	var seeds []source.Track
 	if err == nil {
 		k.barred = barred
-		seeds = k.seeds(ctx, nil)
+		// Those the shelf may be named after next, and all else that was liked.
+		seeds = uniqueBy(alternate(k.likeSeeds(ctx), k.seeds(ctx)), source.Track.Ref)
 	}
 	s.building.Unlock()
 	if err != nil {
 		return 0, sent, err
 	}
 	seeds = slices.DeleteFunc(seeds, func(t source.Track) bool { return slices.ContainsFunc(m.trackKeys(t), barred) })
+	may := s.cfg.Online.May
+	if may == nil {
+		may = func(string) bool { return true }
+	}
+	mayArtist := func(key string) bool {
+		return slices.ContainsFunc(k.scene(ctx).ids[key], func(r source.Ref) bool { return may(r.Library) })
+	}
+	// The artists to start from: of what was liked, and followed ones while
+	// little was heard.
+	var artists []string
+	for _, t := range seeds {
+		if keys := m.trackKeys(t); len(keys) > 0 {
+			artists = append(artists, keys[0])
+		}
+	}
+	var followed []string
+	if m.distinct < fewHeard {
+		for _, key := range sortedKeys(m.artists) {
+			if m.artists[key].followed && !barred(key) {
+				followed = append(followed, key)
+			}
+		}
+		s.building.Lock()
+		s.cfg.Rand.Shuffle(len(followed), func(i, j int) { followed[i], followed[j] = followed[j], followed[i] })
+		s.building.Unlock()
+		artists = alternate(artists, followed)
+	}
+	artists = slices.DeleteFunc(uniqueBy(artists, itself), func(key string) bool {
+		return m.artists[key] == nil || m.artists[key].name == "" || !mayArtist(key)
+	})
 	var lost error
 	keep := func(list, library, seed string, v any) {
 		data, err := json.Marshal(v)
@@ -219,11 +294,51 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time) (add
 		}
 	}
 
+	find := func(n int, wanted []string, name func(key string) string) {
+		ask := s.cfg.Online.Find
+		if ask == nil {
+			return
+		}
+		each(listFound, n, func(ctx context.Context) (bool, error) {
+			for len(wanted) > 0 {
+				key := wanted[0]
+				wanted = wanted[1:]
+				if _, ok := l.found[key]; ok || name(key) == "" {
+					continue
+				}
+				f, ok, err := ask(ctx, name(key), spend)
+				if err != nil || !ok {
+					return false, err
+				}
+				if f != nil {
+					f.Songs = f.Songs[:min(len(f.Songs), maxSongs)]
+				}
+				l.found[key] = f
+				keep(listFound, "", key, f)
+				return true, nil
+			}
+			return false, nil
+		})
+	}
+	nameOf := func(key string) string {
+		if a := m.artists[key]; a != nil {
+			return a.name
+		}
+		return ""
+	}
+	find(askStarters, slices.DeleteFunc(slices.Clone(followed), func(key string) bool { return !mayArtist(key) }), nameOf)
+	var starters []source.Track
+	for _, key := range followed {
+		if f := l.found[key]; f != nil && len(f.Songs) > 0 {
+			starters = append(starters, f.Songs[0])
+		}
+	}
 	if ask := s.cfg.Online.Similar; ask != nil {
-		i := 0
+		from := uniqueBy(alternate(seeds, starters), source.Track.Ref)
 		each(listTracks, askTracks, func(ctx context.Context) (bool, error) {
-			for ; i < len(seeds); i++ {
-				seed := seeds[i]
+			for len(from) > 0 {
+				seed := from[0]
+				from = from[1:]
 				if _, ok := l.tracks[seed.Ref()]; ok {
 					continue
 				}
@@ -232,75 +347,159 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time) (add
 					return false, err
 				}
 				if ok {
-					i++
-					keep(listTracks, seed.Library, seed.ID, ts[:min(len(ts), maxListed)])
+					l.tracks[seed.Ref()] = ts[:min(len(ts), maxListed)]
+					keep(listTracks, seed.Library, seed.ID, l.tracks[seed.Ref()])
 					return true, nil
 				}
 			}
 			return false, nil
 		})
 	}
-	if ask := s.cfg.Online.Artists; ask != nil {
-		i := 0
-		each(listArtists, askArtists, func(ctx context.Context) (bool, error) {
-			for ; i < len(seeds); i++ {
-				keys := m.trackKeys(seeds[i])
-				if len(keys) == 0 || m.artists[keys[0]] == nil || m.artists[keys[0]].name == "" {
-					continue
-				}
-				if _, ok := l.artists[keys[0]]; ok {
-					continue
-				}
-				as, ok, err := ask(ctx, m.artists[keys[0]].name, "", spend)
-				if err != nil || !ok {
-					return false, err
-				}
-				i++
-				l.artists[keys[0]] = as[:min(len(as), maxListed)]
-				keep(listArtists, "", keys[0], l.artists[keys[0]])
-				return true, nil
+	if ask := s.cfg.Online.Genres; ask != nil {
+		wanted := k.withoutGenre(ctx, seeds, mayArtist)
+		each(listGenres, askGenres, func(ctx context.Context) (bool, error) {
+			if len(wanted) == 0 {
+				return false, nil
 			}
-			return false, nil
+			some := wanted[:min(len(wanted), namesAtOnce)]
+			wanted = wanted[len(some):]
+			names := make([]string, len(some))
+			for i, a := range some {
+				names[i] = a.name
+			}
+			answer, ok, err := ask(ctx, names, spend)
+			if err != nil || !ok {
+				return false, err
+			}
+			genres := map[string][]string{}
+			for _, a := range some {
+				// One nobody knows is noted too, so that it isn't asked about again.
+				genres[a.key] = genresIn(answer[a.name])
+			}
+			keep(listGenres, "", some[0].key, genres)
+			return true, nil
 		})
 	}
-	if ask := s.cfg.Online.Find; ask != nil {
-		names := map[string]string{}
-		for _, as := range l.artists {
-			for _, a := range as {
-				names[ArtistKey("", "", a.Name)] = a.Name
+	if ask := s.cfg.Online.Playlists; ask != nil {
+		fresh := map[source.Ref]bool{}
+		for _, r := range stored {
+			if r.Source == listPlaylists && now.Sub(time.Unix(r.At, 0)) < playlistsKept {
+				fresh[source.Ref{Library: r.Library, ID: r.Seed}] = true
 			}
 		}
-		near := k.near()
-		wanted := slices.Collect(maps.Keys(near))
-		slices.SortFunc(wanted, func(a, b string) int {
-			if near[a].fit != near[b].fit {
-				if near[a].fit > near[b].fit {
-					return -1
+		libs := sortedKeys(k.on)
+		each(listPlaylists, len(libs), func(ctx context.Context) (bool, error) {
+			for len(libs) > 0 {
+				lib := libs[0]
+				libs = libs[1:]
+				lists, ok, err := ask(ctx, lib, func(id string) bool { return fresh[source.Ref{Library: lib, ID: id}] }, spend)
+				for _, p := range lists {
+					p.TrackCount = max(p.TrackCount, len(p.Tracks))
+					p.Tracks = p.Tracks[:min(len(p.Tracks), maxPlaylist)]
+					keep(listPlaylists, lib, p.ID, p)
 				}
-				return 1
+				if ok || err != nil {
+					return ok, err
+				}
 			}
-			if a < b {
-				return -1
-			}
-			return 1
+			return false, nil
 		})
-		i := 0
-		each(listFound, askFind, func(ctx context.Context) (bool, error) {
-			for ; i < len(wanted); i++ {
-				key := wanted[i]
-				if _, ok := l.found[key]; ok || len(k.byArtist[key]) > 0 || !m.unheard([]string{key}) || barred(key) {
+	}
+	if ask := s.cfg.Online.Artists; ask != nil {
+		each(listArtists, askArtists, func(ctx context.Context) (bool, error) {
+			for len(artists) > 0 {
+				key := artists[0]
+				artists = artists[1:]
+				if _, ok := l.artists[key]; ok {
 					continue
 				}
-				a, ok, err := ask(ctx, names[key], spend)
+				as, ok, err := ask(ctx, m.artists[key].name, "", spend)
 				if err != nil || !ok {
 					return false, err
 				}
-				i++
-				keep(listFound, "", key, a)
+				l.artists[key] = as[:min(len(as), maxListed)]
+				keep(listArtists, "", key, l.artists[key])
 				return true, nil
 			}
 			return false, nil
 		})
 	}
+	names := map[string]string{}
+	for _, as := range l.artists {
+		for _, a := range as {
+			names[ArtistKey("", "", a.Name)] = a.Name
+		}
+	}
+	near := k.near()
+	wanted := slices.SortedFunc(maps.Keys(near), func(a, b string) int {
+		return cmp.Or(cmp.Compare(near[b].fit, near[a].fit), cmp.Compare(a, b))
+	})
+	wanted = slices.DeleteFunc(wanted, func(key string) bool {
+		return len(k.byArtist[key]) > 0 || !m.unheard([]string{key}) || barred(key)
+	})
+	find(askFind, wanted, func(key string) string { return names[key] })
 	return added, sent, lost
+}
+
+func uniqueBy[T any, K comparable](from []T, key func(T) K) []T {
+	seen := map[K]bool{}
+	return slices.DeleteFunc(from, func(v T) bool {
+		again := seen[key(v)]
+		seen[key(v)] = true
+		return again
+	})
+}
+
+func itself(s string) string { return s }
+
+// genresIn are the known genres among what people tag artists with, which holds
+// their country and "seen live" as well.
+func genresIn(tags []string) []string {
+	out := []string{}
+	for _, t := range tags {
+		for _, g := range source.GenreKeys(t) {
+			if len(stylesOf(g)) > 0 {
+				out = append(out, g)
+			}
+		}
+	}
+	return out
+}
+
+type namedArtist struct{ key, name string }
+
+// withoutGenre are the artists whose genre would tell most: those of the
+// songs asked about first, then listed ones the listener knows, which services
+// name for being liked rather than for being alike, then the others.
+func (k *maker) withoutGenre(ctx context.Context, seeds []source.Track, may func(key string) bool) []namedArtist {
+	s := k.scene(ctx)
+	var own, known, others []namedArtist
+	ask := func(to *[]namedArtist, t source.Track, mine bool) {
+		by := t.Artists
+		if len(by) == 0 {
+			by = source.SingleArtist(t.Artist, t.ArtistID)
+		}
+		for _, a := range by {
+			key := k.m.key(t.Library, a.ID, a.Name)
+			if _, asked := k.lists.genres[key]; asked || a.Name == "" || s.ofArtist(key).exact() || mine && !may(key) {
+				continue
+			}
+			*to = append(*to, namedArtist{key, a.Name})
+		}
+	}
+	for _, seed := range seeds {
+		list := k.lists.tracks[seed.Ref()]
+		if len(list) == 0 {
+			continue
+		}
+		ask(&own, seed, true)
+		for _, t := range list {
+			to := &others
+			if slices.ContainsFunc(k.m.trackKeys(t), func(a string) bool { return k.m.artists[a] != nil && k.m.artists[a].listens > 0 }) {
+				to = &known
+			}
+			ask(to, t, false)
+		}
+	}
+	return uniqueBy(slices.Concat(own, known, others), func(a namedArtist) string { return a.key })
 }

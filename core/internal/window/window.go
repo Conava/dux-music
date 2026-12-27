@@ -35,6 +35,8 @@ type Config struct {
 	Socket     string
 	RuntimeDir string
 	LogPath    string
+	// OnStart runs once a UI process has started.
+	OnStart func()
 	// OnExit runs after the UI process has ended, whatever the reason.
 	OnExit func()
 	// Command builds the UI process; nil is the Qt runtime. Tests replace it.
@@ -188,6 +190,9 @@ func (l *Launcher) Start(dir string, env ...string) (bool, error) {
 	}
 	l.mu.Unlock()
 	log.Infof("UI started (pid=%d, dir=%s)", cmd.Process.Pid, dir)
+	if l.cfg.OnStart != nil {
+		l.cfg.OnStart()
+	}
 	go func() {
 		err := cmd.Wait()
 		logFile.Close()

@@ -43,6 +43,9 @@ type board struct {
 	artists map[string]int
 	items   map[itemKey]bool
 	seeds   map[itemKey]bool
+	// host says an artist may stand on the shelf being filled whatever they
+	// hold elsewhere; nil is nobody.
+	host func(artist string) bool
 }
 
 func newBoard(m *Model, r *rand.Rand, barred func(string) bool, resting func(shelf, artist string) bool) *board {
@@ -55,7 +58,10 @@ func (b *board) allowed(p shelfPlan, c candidate, on map[string]int, perArtist i
 		return false
 	}
 	for _, a := range c.artists {
-		if b.barred(a) || b.artists[a] >= homePerArtist || on[a] >= perArtist || !p.fixed && b.resting(p.id, a) {
+		if b.barred(a) || on[a] >= perArtist || !p.fixed && b.resting(p.id, a) {
+			return false
+		}
+		if b.artists[a] >= homePerArtist && (b.host == nil || !b.host(a)) {
 			return false
 		}
 	}

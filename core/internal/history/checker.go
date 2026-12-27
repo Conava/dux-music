@@ -28,6 +28,11 @@ const (
 	catchUpGap = 3 * time.Minute
 
 	minCheckGap, maxCheckGap = 30 * time.Second, time.Hour
+
+	// Artists never read come at once, so that a new account's releases show:
+	// this many of a library in a row, the others like those far behind.
+	firstRound = 40
+	firstGap   = 5 * time.Second
 	// listEvery is how often the followed artists are read again; a follow
 	// or unfollow the app hears of counts at once.
 	listEvery    = 24 * time.Hour
@@ -55,7 +60,11 @@ type Checker struct {
 	// Run's own.
 	libs map[string]*watchedLibrary
 	// next is the earliest time of the next request.
-	next time.Time
+	next  time.Time
+	began time.Time
+	// hurry says somebody waits for the next request: an account is new, or an
+	// artist was followed.
+	hurry bool
 }
 
 type watchedLibrary struct {
@@ -109,6 +118,7 @@ func (c *Checker) Follow(library, artistID string, followed bool) {
 		l.artists = slices.DeleteFunc(l.artists, func(id string) bool { return id == artistID })
 		if followed {
 			l.artists = append(l.artists, artistID)
+			c.hurry = true
 		}
 	})
 }
@@ -138,6 +148,7 @@ func (c *Checker) NetworkChanged() {
 // Run checks until ctx ends. With nothing to do it waits for a Wake, without
 // a timer.
 func (c *Checker) Run(ctx context.Context) {
+	c.began = time.Now()
 	for ctx.Err() == nil {
 		var due <-chan time.Time
 		if at := c.step(ctx); !at.IsZero() {
@@ -182,7 +193,15 @@ func (c *Checker) step(ctx context.Context) (at time.Time) {
 	}
 	now := time.Now()
 	if c.next.IsZero() {
-		c.next = now.Add(checkStart + rand.N(checkStart))
+		c.next = c.began.Add(checkStart + rand.N(checkStart))
+	}
+	if c.hurry {
+		c.hurry = false
+		if at := c.began.Add(checkStart); at.After(now) {
+			c.next = soonest(c.next, at)
+		} else {
+			c.next = soonest(c.next, now)
+		}
 	}
 	if now.Before(c.next) {
 		return c.next
@@ -192,6 +211,8 @@ func (c *Checker) step(ctx context.Context) (at time.Time) {
 		lib *watchedLibrary
 		id  string
 		due time.Time
+		// checked is how many artists of the library have been read.
+		checked int
 	}
 	total := 0
 	for _, l := range libs {
@@ -224,7 +245,7 @@ func (c *Checker) step(ctx context.Context) (at time.Time) {
 		for _, id := range l.artists {
 			due := dueAt(now, id, times[id], l.failed[id])
 			if best.lib == nil || due.Before(best.due) {
-				best.lib, best.id, best.due = l, id, due
+				best.lib, best.id, best.due, best.checked = l, id, due, len(times)
 			}
 		}
 	}
@@ -236,8 +257,12 @@ func (c *Checker) step(ctx context.Context) (at time.Time) {
 	}
 	c.check(ctx, best.lib, best.id)
 	gap := checkGap(total)
+	never := best.due.IsZero()
+	switch {
+	case never && best.checked < firstRound:
+		gap = firstGap + rand.N(firstGap)
 	// Behind, as after days switched off or on a computer seldom on.
-	if !best.due.IsZero() && now.Sub(best.due) > overdue {
+	case never, now.Sub(best.due) > overdue:
 		gap = min(gap, catchUpGap+rand.N(catchUpGap/3))
 	}
 	c.next = time.Now().Add(gap)
@@ -265,6 +290,9 @@ func (c *Checker) watched(ctx context.Context) ([]*watchedLibrary, error) {
 		l := c.libs[id]
 		if l == nil || l.src != src {
 			l = &watchedLibrary{src: src, watcher: w, failed: map[string]time.Time{}}
+			if known, err := c.store.Followed(ctx, id); err == nil && known == nil {
+				c.hurry = true
+			}
 			until, err := c.store.rest(ctx, id)
 			if err != nil {
 				log.Warnf("release check: %v", err)
@@ -301,11 +329,15 @@ func (c *Checker) list(ctx context.Context, l *watchedLibrary) {
 	if err := c.store.SetFollowed(ctx, l.src.Library().ID, l.artists); err != nil {
 		log.Warnf("release check: %v", err)
 	}
-	// A restart keeps the distance to the last check before it.
 	times, err := c.store.CheckTimes(ctx, l.src.Library().ID)
 	if err != nil || len(l.artists) == 0 {
 		return
 	}
+	if len(times) < firstRound && slices.ContainsFunc(l.artists, func(id string) bool { return times[id] == 0 }) {
+		c.next = time.Now().Add(firstGap)
+		return
+	}
+	// A restart keeps the distance to the last check before it.
 	var last int64
 	for _, at := range times {
 		last = max(last, at)

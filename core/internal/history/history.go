@@ -272,6 +272,9 @@ type Store struct {
 	// Moves maps a library's merged album ids to the albums they became
 	// (library.Store.AlbumMoves); FollowMoves rewrites tracks with them.
 	Moves func(ctx context.Context, lib string) (map[string]string, error)
+	// Released hears of releases listed for the first time. It must not call
+	// the store or wait. Set before the first check.
+	Released func()
 	// bg is the store's lifetime, for the background full reads.
 	bg     context.Context
 	cancel context.CancelFunc

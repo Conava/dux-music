@@ -6,13 +6,16 @@ import (
 	"fmt"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
 	"github.com/spf13/cobra"
 
+	"github.com/Conava/dux-music/core/internal/artists"
 	"github.com/Conava/dux-music/core/internal/history"
 	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/library"
+	"github.com/Conava/dux-music/core/internal/match"
 	"github.com/Conava/dux-music/core/internal/playlists"
 	"github.com/Conava/dux-music/core/internal/recommend"
 	"github.com/Conava/dux-music/core/internal/settings"
@@ -37,9 +40,12 @@ func init() {
 					History: historyStore.Load,
 					Catalog: suggestible{catalog{d.Libraries}},
 					Online: recommend.Online{
-						Similar: servedSimilar(d.Libraries, may),
-						Artists: listenedWith(may, similarArtists.Load),
-						Find:    findOnline(d.Libraries, may),
+						May:       func(lib string) bool { return onlineCatalog(d.Libraries, lib) != nil || may.allSources() },
+						Similar:   likeOnline(d.Libraries, may, servedSimilar(d.Libraries, may)),
+						Artists:   listenedWith(may, similarArtists.Load),
+						Find:      findOnline(d.Libraries, may),
+						Genres:    knownGenres(may, artistService.Load),
+						Playlists: serverPlaylists(d.Libraries, may),
 					},
 					Watched: d.Window.Running,
 					Publish: d.Bus.Publish,
@@ -90,7 +96,7 @@ func followSuggestions(ctx context.Context, svc *recommend.Service, topic string
 		default:
 			return
 		}
-		svc.LibrariesChanged(ctx)
+		svc.LibrariesChanged(ctx, ev["type"] == "scanDone")
 	case playlists.Topic:
 		svc.PlaylistsChanged(ctx)
 	case history.Topic:
@@ -119,6 +125,9 @@ func (a asking) catalogs() bool {
 	p := a.prefs()
 	return !a.metered() && p.ServicesSeen && p.OnlineSearch
 }
+
+// allSources says whether the music of files and servers may be looked up online.
+func (a asking) allSources() bool { return a.prefs().DiscoverAllSourcesAllowed() }
 
 // finishHome gives the items the favorites, play counts and availability of now.
 func finishHome(d ipc.Deps, h *recommend.Home) {
@@ -212,6 +221,26 @@ func (c suggestible) ArtistName(ctx context.Context, lib, id string) string {
 	return c.libs.Store().ItemName(ctx, lib, source.ItemArtist, id)
 }
 
+func (c suggestible) Playlists(ctx context.Context) ([]source.Playlist, error) {
+	svc := localPlaylists.Load()
+	if svc == nil {
+		return nil, nil
+	}
+	all, err := svc.Store.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []source.Playlist
+	for _, p := range source.Window(all, 0, maxPlaylists) {
+		full, err := svc.Store.Get(ctx, p.ID)
+		if err != nil {
+			return out, err
+		}
+		out = append(out, source.Playlist{ID: full.ID, Name: full.Name, TrackCount: full.TrackCount, Tracks: source.Window(full.Tracks, 0, playlistSample)})
+	}
+	return out, nil
+}
+
 func (c suggestible) PlaylistGone(ctx context.Context, lib, id string) bool {
 	svc := localPlaylists.Load()
 	if lib != "" || svc == nil {
@@ -274,36 +303,189 @@ func listenedWith(may asking, client func() *similarartists.Client) func(context
 	}
 }
 
-// findOnline looks an artist up in the libraries with an online catalog.
-func findOnline(libs *library.Manager, may asking) func(context.Context, string, recommend.Spend) (*source.Artist, bool, error) {
-	return func(ctx context.Context, name string, spend recommend.Spend) (*source.Artist, bool, error) {
-		if !may.catalogs() {
-			return nil, false, nil
+// onlineCatalog is the library's when it has one.
+func onlineCatalog(libs *library.Manager, lib string) source.OnlineCatalog {
+	src, err := libs.Get(lib)
+	if err != nil {
+		return nil
+	}
+	c, _ := src.(source.OnlineCatalog)
+	return c
+}
+
+// searchOnline asks the libraries with an online catalog until one has what
+// pick looks for. The answer is false when none may be asked.
+func searchOnline(ctx context.Context, libs *library.Manager, may asking, query string, spend recommend.Spend, pick func(source.Source, source.CatalogResult) bool) (bool, error) {
+	if !may.catalogs() {
+		return false, nil
+	}
+	srcs, err := libs.Working(ctx)
+	if err != nil {
+		return false, err
+	}
+	asked := false
+	for _, src := range srcs {
+		c, ok := src.(source.OnlineCatalog)
+		if !ok {
+			continue
 		}
-		srcs, err := libs.Working(ctx)
+		if err := spend(1); err != nil {
+			return false, err
+		}
+		asked = true
+		found, err := c.CatalogSearch(ctx, query, 20)
+		if err != nil {
+			return false, err
+		}
+		if pick(src, found) {
+			return true, nil
+		}
+	}
+	return asked, nil
+}
+
+// likeOnline asks an online catalog about a song of a library without one, by
+// title and artist. When none has the song, the library's own service answers.
+func likeOnline(libs *library.Manager, may asking, own func(context.Context, source.Track, recommend.Spend) ([]source.Track, bool, error)) func(context.Context, source.Track, recommend.Spend) ([]source.Track, bool, error) {
+	return func(ctx context.Context, seed source.Track, spend recommend.Spend) ([]source.Track, bool, error) {
+		if onlineCatalog(libs, seed.Library) != nil || !may.allSources() {
+			return own(ctx, seed, spend)
+		}
+		var there source.Track
+		asked, err := searchOnline(ctx, libs, may, seed.Artist+" "+seed.Title, spend, func(src source.Source, found source.CatalogResult) bool {
+			song := match.Parse(seed)
+			for _, t := range found.Tracks {
+				// Another length will do: what goes with one goes with the other.
+				is := song.Compare(match.Parse(t))
+				if is == match.Same || is == match.Maybe && there.ID == "" && !song.OtherVersion(match.Parse(t)) {
+					there = t
+					there.Library = src.Library().ID
+				}
+				if is == match.Same {
+					break
+				}
+			}
+			return there.ID != ""
+		})
 		if err != nil {
 			return nil, false, err
 		}
-		for _, src := range srcs {
-			c, ok := src.(source.OnlineCatalog)
-			if !ok {
-				continue
+		if there.ID != "" {
+			return own(ctx, there, spend)
+		}
+		ts, ok, err := own(ctx, seed, spend)
+		return ts, ok || asked, err
+	}
+}
+
+// findOnline looks an artist and their best known songs up in the libraries
+// with an online catalog.
+func findOnline(libs *library.Manager, may asking) func(context.Context, string, recommend.Spend) (*recommend.Found, bool, error) {
+	return func(ctx context.Context, name string, spend recommend.Spend) (*recommend.Found, bool, error) {
+		var out *recommend.Found
+		key := recommend.ArtistKey("", "", name)
+		asked, err := searchOnline(ctx, libs, may, name, spend, func(src source.Source, found source.CatalogResult) bool {
+			for _, a := range found.Artists {
+				if recommend.ArtistKey("", "", a.Name) != key {
+					continue
+				}
+				a.Library = src.Library().ID
+				out = &recommend.Found{Artist: a}
+				for _, t := range found.Tracks {
+					if t.ArtistID == a.ID || recommend.ArtistKey("", "", t.Artist) == key {
+						t.Library = a.Library
+						out.Songs = append(out.Songs, t)
+					}
+				}
+				return true
 			}
+			return false
+		})
+		return out, asked, err
+	}
+}
+
+// knownGenres are those MusicBrainz lists for artists, asked for with the
+// artists like them.
+func knownGenres(may asking, client func() *artists.Service) func(context.Context, []string, recommend.Spend) (map[string][]string, bool, error) {
+	return func(ctx context.Context, names []string, spend recommend.Spend) (map[string][]string, bool, error) {
+		c := client()
+		if c == nil || !may.listenBrainz() {
+			return nil, false, nil
+		}
+		for try := 1; ; try++ {
 			if err := spend(1); err != nil {
 				return nil, false, err
 			}
-			found, err := c.CatalogSearch(ctx, name, 5)
-			if err != nil {
-				return nil, false, err
+			found, err := c.Genres(ctx, names, may.listenBrainz)
+			if err == nil || try == 2 {
+				return found, err == nil, err
 			}
-			for _, a := range found.Artists {
-				if recommend.ArtistKey("", "", a.Name) == recommend.ArtistKey("", "", name) {
-					a.Library = src.Library().ID
-					return &a, true, nil
-				}
+			// MusicBrainz is often busy for a moment.
+			select {
+			case <-time.After(busyPause):
+			case <-ctx.Done():
+				return nil, false, ctx.Err()
 			}
 		}
-		return nil, true, nil
+	}
+}
+
+const busyPause = 5 * time.Second
+
+const (
+	// listedPlaylists are read of a library on a day at most.
+	listedPlaylists = 6
+	// A longer playlist holds a bit of everything.
+	longPlaylist = 300
+	// playlistPage is what a service sends of a playlist at once.
+	playlistPage = 100
+)
+
+// serverPlaylists reads a few of a server's playlists that aren't known yet.
+func serverPlaylists(libs *library.Manager, may asking) func(context.Context, string, func(string) bool, recommend.Spend) ([]source.Playlist, bool, error) {
+	return func(ctx context.Context, lib string, known func(string) bool, spend recommend.Spend) ([]source.Playlist, bool, error) {
+		src, err := libs.Get(lib)
+		if err != nil {
+			return nil, false, nil
+		}
+		lists, ok := src.(source.Playlists)
+		allowed := may.ownServer
+		if onlineCatalog(libs, lib) != nil {
+			allowed = may.catalogs
+		}
+		if !ok || !allowed() {
+			return nil, false, nil
+		}
+		if err := spend(1); err != nil {
+			return nil, false, err
+		}
+		all, err := lists.Playlists(ctx)
+		if err != nil {
+			return nil, false, err
+		}
+		var out []source.Playlist
+		for _, p := range all {
+			if known(p.ID) || p.TrackCount > longPlaylist {
+				continue
+			}
+			if len(out) == listedPlaylists {
+				break
+			}
+			if err := spend(1 + max(p.TrackCount-1, 0)/playlistPage); err != nil {
+				return out, true, err
+			}
+			full, err := lists.Playlist(ctx, p.ID)
+			if err != nil {
+				return out, true, err
+			}
+			full.Library = lib
+			for i := range full.Tracks {
+				full.Tracks[i].Library = lib
+			}
+			out = append(out, full)
+		}
+		return out, true, nil
 	}
 }
 

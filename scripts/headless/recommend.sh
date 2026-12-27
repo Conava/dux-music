@@ -1,9 +1,10 @@
 # headless-online-notice
-# headless-timeout: 540
+# headless-timeout: 720
 # Recommendations and the switches for what is recorded and sent (YTM=1): an installation from before the switches is
 # asked until Done, which alone confirms; the page Online Services & Data Collection dark, light and narrow,
 # its one switch turning off everything online and bringing back only what was on, each switch reaching the daemon. Then a
-# seeded history of made-up artists: the shelves with data show with a reason per item and those without don't, the
+# seeded history of made-up artists: the shelves with data show with a reason per item and those without don't, new
+# releases of the account just connected among them, More like has another song in a new window, the
 # counts carry reason, seed and ranking, Block artist and Suggest less of this artist act at once and come back with
 # Undo, Settings lists a blocked artist, the shelves stay without similar artists from online, and nothing is stored
 # with the history off.
@@ -223,18 +224,21 @@ suggested() { # SHELF...: a Home of these shelves
 shelf_shown() { ask shelves | grep -q "^suggested:$1 shown [1-9]"; }
 suggested keepListening because discover newReleases forgotten timeOfDay weekly
 go home
-for which in keepListening because discover forgotten; do
-    wait_until "the shelf $which" 60 shelf_shown "$which"
+for which in keepListening because discover newReleases forgotten; do
+    # what the new account's artists released is read a minute or two after a start
+    wait_until "the shelf $which" 150 shelf_shown "$which"
 done
 settle 2
 ask shelves | cut -d' ' -f1-3 >>"$W/out/facts.txt"
-expect "a shelf without data isn't there" "$(ask shelves | grep -c '^suggested:\(newReleases\|timeOfDay\) hidden')" 2
+expect "a shelf without data isn't there" "$(ask shelves | grep -c '^suggested:timeOfDay hidden')" 1
+expect "Discover has songs only" "$(rpc recs.home '{}' | jsonq 'sorted({i["kind"] for s in d["shelves"] if s["id"] == "discover" for i in s["items"]})')" "['track']"
 check_text() { [ "$(ask mainShown "$1")" -ge 1 ]; }
 wait_until "the shelves on screen" 5 check_text "Keep listening"
 for repeated in "Played lately" "Similar" "Not played yet" "Not played lately"; do
     expect "no card repeats its shelf: $repeated" "$(ask mainShown "$repeated" | tr -d '\n')" 0
 done
-seed=$(rpc recs.home '{}' | jsonq 'next(s["seed"]["name"] for s in d["shelves"] if s["id"] == "because")')
+seed_name() { rpc recs.home '{}' | jsonq 'next((s["seed"]["name"] for s in d["shelves"] if s["id"] == "because"), "")'; }
+seed=$(seed_name)
 expect "the shelf is named after its seed" "$(ask mainShown "More like $seed" | tr -d '\n')" 1
 shot home-dark
 ui scrollToEnd
@@ -274,7 +278,7 @@ undo_gone() { ! undo_shown; }
 menu_has() { ask menuEntries | grep -q "\"$1\""; }
 menu_closed() { [ "$(ask menuEntries)" = "[]" ]; }
 open_tile_menu() {
-    read -r px py tile _ < <(ask tilePoint album "")
+    read -r px py tile _ < <(ask tilePoint track "")
     rclick "$((wx + px))" "$((wy + py))"
     wait_until "the menu" 10 menu_has "$1"
     settle 0.6
@@ -326,6 +330,8 @@ restart_app
 go home
 wait_until "Discover without similar artists" 60 shelf_shown discover
 wait_until "More like without similar artists" 60 shelf_shown because
+again=$(seed_name)
+[ -n "$again" ] && [ "$again" != "$seed" ] && fact "ok   another window has another song: $seed, then $again" || fail "the new window has More like '$again' again"
 
 # 6. off means off: with the history off nothing heard or seen is stored, with it on the same steps are
 counts() { query 'SELECT (SELECT count(*) FROM listens), (SELECT sum(shown) FROM suggestions)'; }

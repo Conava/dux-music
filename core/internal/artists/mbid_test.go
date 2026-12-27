@@ -2,6 +2,7 @@ package artists
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
@@ -48,4 +49,35 @@ func TestANameNoLongerAllowedIsNotSent(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, got)
 	assert.Empty(t, web.hits)
+}
+
+// Several artists are asked about at once. Of namesakes the one most people
+// tagged counts, and a name is matched however it is spelled.
+func TestGenresOfSeveralArtists(t *testing.T) {
+	var query string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query = r.URL.Query().Get("query")
+		_, _ = w.Write([]byte(`{"artists": [
+			{"name": "Sefa", "tags": [{"name": "folk", "count": 1}]},
+			{"name": "Måneskin", "tags": [{"name": "italian", "count": 2}, {"name": "rock", "count": 9}, {"name": "disputed", "count": 0}]},
+			{"name": "Sefa", "tags": [{"name": "frenchcore", "count": 3}]},
+			{"name": "Someone Else", "tags": [{"name": "jazz", "count": 50}]}]}`))
+	}))
+	defer srv.Close()
+	s := New(Config{CacheDir: t.TempDir()})
+	s.online.ep.MusicBrainz, s.online.mbGap = srv.URL, 0
+
+	got, err := s.Genres(t.Context(), []string{"Maneskin", `Se"fa`, "Nobody"}, func() bool { return true })
+	require.NoError(t, err)
+	assert.Equal(t, `artist:("Maneskin" OR "Sefa" OR "Nobody")`, query)
+	assert.Equal(t, map[string][]string{"Maneskin": {"rock", "italian"}}, got)
+
+	query = ""
+	got, err = s.Genres(t.Context(), []string{"Sefa"}, func() bool { return false })
+	require.NoError(t, err)
+	assert.Empty(t, got)
+	assert.Empty(t, query, "nothing is sent")
+	got, err = s.Genres(t.Context(), []string{"Sefa"}, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"frenchcore"}, got["Sefa"])
 }

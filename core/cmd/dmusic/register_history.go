@@ -35,6 +35,11 @@ func init() {
 				s.Sources = d.Libraries.Working
 				s.Moves = d.Libraries.Store().AlbumMoves
 				s.Recording = func() (bool, bool) { return d.Settings.Get().Recording() }
+				s.Released = func() {
+					if svc := recommender.Load(); svc != nil {
+						svc.ReleasesChanged()
+					}
+				}
 				s.Announce(d.Bus.Publish)
 				historyStore.Store(s)
 				d.Stats = s
