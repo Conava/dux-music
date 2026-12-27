@@ -165,6 +165,9 @@ func runDaemon() (*relaunch, error) {
 		defer tr.CloseIdleConnections()
 	}
 	defer netproxy.Default.Close()
+	// Shared and outliving its sources: what it holds would stay past a daemon that
+	// runs inside a longer-lived process, as in the tests.
+	defer ytmusic.CloseIdleConnections()
 	store, err := library.Open(ctx, filepath.Join(dataDir, "library.db"))
 	if err != nil {
 		return nil, err

@@ -211,10 +211,11 @@ func (b *blockRig) heartMeanwhile(t testing.TB, track source.Track) {
 func (b *blockRig) sent(t testing.TB, want ...string) {
 	t.Helper()
 	var got []string
-	require.Eventually(t, func() bool {
+	ok := testenv.Poll(func() bool {
 		got = append(got, b.acc.take()...)
 		return len(got) >= len(want) && b.deps.Marks.Len() == 0
-	}, testenv.Wait, 5*time.Millisecond, "told %v", &got)
+	})
+	require.True(t, ok, "told %v", got)
 	assert.Equal(t, want, got)
 }
 

@@ -43,6 +43,7 @@ var (
 type sharedFilter struct {
 	list   *aifilter.List
 	checks *aifilter.Checker
+	link   *link.Link
 
 	key string
 	// users and closed are guarded by filters; no users means it is closing,
@@ -87,6 +88,8 @@ func (f *sharedFilter) release() {
 	wg.Go(f.list.Close)
 	wg.Go(f.checks.Close)
 	wg.Wait()
+	// A request cancelled while it was dialing leaves its connection behind.
+	f.link.Close()
 	filters.Lock()
 	delete(filters.byKey, f.key)
 	filters.Unlock()
@@ -107,6 +110,7 @@ func newFilter(env source.Env, base string) *sharedFilter {
 	lk := link.New()
 	lk.HoldOn429()
 	return &sharedFilter{
+		link: lk,
 		list: aifilter.NewList(aifilter.ListOptions{URL: listURL, Dir: dir, Client: &http.Client{Transport: lk, Timeout: 60 * time.Second}, Metered: env.Metered}),
 		checks: aifilter.NewChecker(aifilter.CheckerOptions{Client: &http.Client{Transport: lk}, Base: origin,
 			Lang: source.SystemLanguage(), Region: systemRegion(), Dir: dir, Metered: env.Metered}),

@@ -125,22 +125,27 @@ func TestTheChainWithACorrection(t *testing.T) {
 }
 
 // sinks fakes PipeWire well enough for the equalizer to start; what it would
-// play is read from the chain's config. started counts the chains.
+// play is read from the chain's config. started counts the chains. A node shows
+// once its chain's process runs, so a chain that is up has been counted.
 func sinks(t *testing.T) (run string, started func() int) {
 	sleep, err := exec.LookPath("sleep")
 	require.NoError(t, err)
 	bin := t.TempDir()
 	log := filepath.Join(bin, "started")
+	run = t.TempDir()
 	for name, script := range map[string]string{
-		"pipewire": "#!/bin/sh\necho >>" + log + "\nexec " + sleep + " 600\n",
+		"pipewire": "#!/bin/sh\necho >>" + log + "\necho $$ >\"$2.up\"\nexec " + sleep + " 600\n",
 		"pw-play":  "#!/bin/sh\nexit 1\n",
-		"pw-cli": "#!/bin/sh\nif [ \"$1\" = info ]; then echo 'id: 7'; exit 0; fi\n" +
+		"pw-cli": "#!/bin/sh\nif [ \"$1\" = info ]; then\n" +
+			"conf=eq; [ \"$2\" = " + combineNode + " ] && conf=multi\n" +
+			"read -r pid 2>/dev/null <" + run + "/$conf.conf.up && kill -0 \"$pid\" 2>/dev/null && echo 'id: 7'\n" +
+			"exit 0; fi\n" +
 			"echo \">> remote 0 is named 'pipewire-0'\"\nwhile read -r l; do :; done\n",
 	} {
 		require.NoError(t, os.WriteFile(filepath.Join(bin, name), []byte(script), 0o700))
 	}
 	t.Setenv("PATH", bin)
-	return t.TempDir(), func() int {
+	return run, func() int {
 		data, _ := os.ReadFile(log)
 		return strings.Count(string(data), "\n")
 	}
@@ -198,12 +203,12 @@ func TestEachOutputKeepsItsSound(t *testing.T) {
 	}
 	on := func(key, name string) {
 		st.Helper()
-		assert.Eventually(st, func() bool {
+		testenv.Poll(func() bool {
 			for len(states) > 0 {
 				published = <-states
 			}
 			return published.EQOutput == key && published.EQOutputName == name
-		}, testenv.Wait, 5*time.Millisecond)
+		})
 		assert.Equal(st, []string{key, name}, []string{published.EQOutput, published.EQOutputName})
 	}
 

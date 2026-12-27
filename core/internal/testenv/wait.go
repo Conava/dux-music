@@ -10,6 +10,18 @@ import (
 // for a loaded machine under the race detector.
 const Wait = 10 * time.Second
 
+// Poll waits Wait for ok, calling it on the caller's goroutine, and says whether
+// it held. For an ok that writes what is read afterwards: assert.Eventually
+// leaves it running when it gives up.
+func Poll(ok func() bool) bool {
+	for deadline := time.Now().Add(Wait); !ok(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			return false
+		}
+	}
+	return true
+}
+
 // NotUnderRace skips t in a race build. Only for a test whose code starts no
 // goroutine and shares nothing, or whose goroutines another named test runs
 // under the race detector; reason says which.

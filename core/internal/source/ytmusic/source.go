@@ -270,6 +270,15 @@ func connTo(base string) *stream.Conn {
 	return c.(*stream.Conn)
 }
 
+// CloseIdleConnections drops the pooled connections to the service and ends the
+// dials nothing waits for. The daemon calls it as it ends.
+func CloseIdleConnections() {
+	conns.Range(func(_, c any) bool {
+		c.(*stream.Conn).Link.CloseIdleConnections()
+		return true
+	})
+}
+
 func (s *Source) Library() source.Library { return s.lib }
 
 // StreamsWait implements source.StreamGate.

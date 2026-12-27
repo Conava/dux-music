@@ -137,10 +137,10 @@ func (j *journey) ended() *relaunch {
 	}
 	j.conns = nil
 	var left []string
-	if !assert.Eventually(j, func() bool {
+	if !testenv.Poll(func() bool {
 		left = slices.DeleteFunc(appGoroutines(), func(g string) bool { return slices.Contains(j.before, g) })
 		return len(left) == 0
-	}, testenv.Wait, 5*time.Millisecond) {
+	}) {
 		j.Errorf("goroutines the daemon left:\n%s", strings.Join(left, "\n\n"))
 	}
 	sockets, _ := filepath.Glob(filepath.Join(j.home, "run", "*.sock"))
@@ -277,10 +277,10 @@ func (j *journey) status() player.Status { return request[player.Status](j, "pla
 func (j *journey) playing(title string) {
 	j.Helper()
 	var st player.Status
-	ok := assert.Eventually(j, func() bool {
+	ok := testenv.Poll(func() bool {
 		st = j.status()
 		return st.State == player.StatePlaying && st.Track != nil && st.Track.Title == title
-	}, testenv.Wait, 5*time.Millisecond)
+	})
 	require.True(j, ok, "%q never played; status %s", title, asJSON(st))
 }
 
