@@ -204,7 +204,7 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 			delete(fresh.Config, source.ConfigUncompared)
 		}
 		if unsure {
-			fresh.Config[source.ConfigUncompared] = float64(time.Now().Unix())
+			fresh.Config[source.ConfigUncompared] = float64(0)
 		}
 		lib = fresh
 		if reindex && markForget == nil {

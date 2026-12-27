@@ -1,7 +1,9 @@
 package library
 
 import (
+	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -21,15 +23,19 @@ func TestANewAddressIsComparedBeforeItIsTrusted(t *testing.T) {
 		off     *clearRecorder
 		dropped *int
 	}
-	// t0 is the account's heart, t1 and t2 are the app's own.
+	// Five songs are sampled. t0 is the account's heart, t1 and t2 are the
+	// app's own.
 	setUp := func(t *testing.T) rig {
 		m, store, server, _ := syncedFavorites(t)
 		server.named = true
+		server.set(func() { server.tracks = newCatalogServer(5).tracks })
+		_, err := m.Scan(t.Context(), "srv", nil)
+		require.NoError(t, err)
 		syncOff(t, m, "srv")
 		for _, id := range []string{"t1", "t2"} {
 			require.NoError(t, store.SetMark(t.Context(), "srv", source.ItemTrack, id, boolPtr(true), nil))
 		}
-		_, err := store.db.ExecContext(t.Context(), `INSERT INTO marks (library_id, kind, id, favorite, changed_at) VALUES ('srv', 'track', 't0', 1, 0)
+		_, err = store.db.ExecContext(t.Context(), `INSERT INTO marks (library_id, kind, id, favorite, changed_at) VALUES ('srv', 'track', 't0', 1, 0)
 			ON CONFLICT (library_id, kind, id) DO UPDATE SET favorite = 1, changed_at = 0`)
 		require.NoError(t, err)
 		r := rig{m, store, server, &clearRecorder{}, new(int)}
@@ -72,18 +78,31 @@ func TestANewAddressIsComparedBeforeItIsTrusted(t *testing.T) {
 		}
 		return codes
 	}
-	// Every song but t2 is another one under the same id.
-	another := func(s *catalogServer) {
+	// The songs under these ids are other ones.
+	others := func(s *catalogServer, ids ...string) {
 		for i := range s.tracks {
-			if s.tracks[i].ID != "t2" {
+			if slices.Contains(ids, s.tracks[i].ID) {
 				s.tracks[i].Title, s.tracks[i].Artist = "Somebody else's", "Somebody"
 			}
 		}
 	}
+	unknown := func(s *catalogServer, err error, ids ...string) {
+		s.trackErrs = map[string]error{}
+		for _, id := range ids {
+			s.trackErrs[id] = err
+		}
+	}
+	// What a reachable server has failed the lookups for adds up to a day.
+	spent := func(t *testing.T, r rig, d time.Duration) {
+		// Not while a comparison is writing its own count.
+		r.m.compareMu.Lock()
+		defer r.m.compareMu.Unlock()
+		require.NoError(t, r.m.SetConfig(t.Context(), "srv", source.ConfigUncompared, d.Seconds()))
+	}
 
 	t.Run("another server", func(t *testing.T) {
 		r := setUp(t)
-		r.server.set(func() { another(r.server) })
+		r.server.set(func() { others(r.server, "t0", "t1", "t3") })
 		move(t, r)
 		decided(t, r)
 
@@ -102,7 +121,18 @@ func TestANewAddressIsComparedBeforeItIsTrusted(t *testing.T) {
 				s.tracks[i].Title += " (Remastered)"
 			}
 		}, true},
-		"no song found":       {func(s *catalogServer) { s.trackErr = source.ErrNotFound }, true},
+		"no song found": {func(s *catalogServer) { s.trackErr = source.ErrNotFound }, true},
+		"one other song among unknown ones": {func(s *catalogServer) {
+			others(s, "t0")
+			unknown(s, source.ErrNotFound, "t1", "t2", "t3", "t4")
+		}, true},
+		"other songs, but not most of the sample": {func(s *catalogServer) {
+			others(s, "t0", "t1")
+			unknown(s, source.ErrNotFound, "t2", "t3", "t4")
+		}, true},
+		"some lookups fail and nothing is proven": {func(s *catalogServer) {
+			unknown(s, errors.New("HTTP 503"), "t1", "t2", "t3", "t4")
+		}, false},
 		"lookups that fail":   {func(s *catalogServer) { s.trackErr = errors.New("HTTP 503") }, false},
 		"server out of reach": {func(s *catalogServer) { s.pingErr = source.ErrNoConnection }, false},
 	} {
@@ -126,16 +156,49 @@ func TestANewAddressIsComparedBeforeItIsTrusted(t *testing.T) {
 		})
 	}
 
-	t.Run("after a day without an answer it is the same server", func(t *testing.T) {
+	t.Run("after a day of failing lookups it is the same server", func(t *testing.T) {
 		r := setUp(t)
 		r.server.set(func() { r.server.trackErr = errors.New("HTTP 503") })
 		move(t, r)
-		require.NoError(t, r.m.SetConfig(t.Context(), "srv", source.ConfigUncompared, float64(time.Now().Add(-25*time.Hour).Unix())))
+		spent(t, r, compareGiveUp)
 
 		decided(t, r)
 
 		assert.Equal(t, []string{"t0", "t1", "t2"}, hearts(t, r))
 		assert.Zero(t, *r.dropped)
+	})
+	for name, outage := range map[string]bool{"the day passes while it answers": false, "an outage doesn't count": true} {
+		t.Run(name, func(t *testing.T) {
+			r := setUp(t)
+			r.server.set(func() { r.server.trackErr = errors.New("HTTP 503") })
+			move(t, r)
+			spent(t, r, compareGiveUp-time.Minute)
+			scan := func() { _, _ = r.m.Scan(t.Context(), "srv", nil) }
+			scan()
+			r.m.compareMu.Lock()
+			r.m.reached["srv"] = time.Now().Add(-time.Hour)
+			r.m.compareMu.Unlock()
+			if outage {
+				r.server.set(func() { r.server.pingErr = source.ErrNoConnection })
+				scan()
+				r.server.set(func() { r.server.pingErr = nil })
+			}
+
+			scan()
+
+			assert.Equal(t, outage, r.m.Uncompared("srv"))
+		})
+	}
+	t.Run("an unreachable server isn't given up on", func(t *testing.T) {
+		r := setUp(t)
+		r.server.set(func() { r.server.pingErr = source.ErrNoConnection })
+		move(t, r)
+		spent(t, r, compareGiveUp)
+
+		_, err := r.m.Scan(t.Context(), "srv", nil)
+
+		require.Error(t, err)
+		assert.True(t, r.m.Uncompared("srv"))
 	})
 	t.Run("saving the address doesn't wait for the server", func(t *testing.T) {
 		r := setUp(t)
@@ -162,4 +225,27 @@ func TestANewAddressIsComparedBeforeItIsTrusted(t *testing.T) {
 
 		assert.Empty(t, hearts(t, r))
 	})
+}
+
+type queueKeeper struct{ *catalogServer }
+
+func (queueKeeper) SavedQueue(context.Context) (source.SavedQueue, error) {
+	return source.SavedQueue{}, nil
+}
+
+func (queueKeeper) SaveQueue(context.Context, []string, int, time.Duration) error { return nil }
+
+// A server not compared yet neither gives nor takes a play queue.
+func TestThePlayQueueWaitsForTheComparison(t *testing.T) {
+	server := newCatalogServer(2)
+	m, _ := catalogManagerOf(t, server, queueKeeper{server})
+	_, err := m.Scan(t.Context(), "srv", nil)
+	require.NoError(t, err)
+	require.Len(t, m.QueueStores(), 1)
+	server.set(func() { server.trackErr = errors.New("HTTP 503") })
+
+	_, err = m.Update(t.Context(), "srv", "", map[string]any{"url": "http://b"}, map[string]string{"password": "pw"})
+	require.NoError(t, err)
+
+	assert.Empty(t, m.QueueStores())
 }

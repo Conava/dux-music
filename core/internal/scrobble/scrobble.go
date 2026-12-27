@@ -40,6 +40,8 @@ type Libraries interface {
 	// Library is the stored library, ErrNotFound once it is removed.
 	Library(ctx context.Context, id string) (source.Library, error)
 	Tracks(ctx context.Context, refs []source.Ref) ([]source.Track, error)
+	// Uncompared says a library's server isn't to be sent anything yet.
+	Uncompared(id string) bool
 }
 
 type Config struct {
@@ -364,7 +366,11 @@ func (s *Service) deliver(src source.Source, li Listen, nowPlaying bool, down ma
 	sent, queued := false, false
 	for _, target := range s.targets(src, li.Library) {
 		p := pending{Target: target, Listen: li}
-		if down[p.route()] {
+		held := target == targetLibrary && s.cfg.Libraries.Uncompared(li.Library)
+		if held && nowPlaying {
+			continue
+		}
+		if held || down[p.route()] {
 			queued = s.keep(p) || queued
 			continue
 		}
@@ -527,7 +533,7 @@ func (s *Service) flushQueue() {
 				continue
 			}
 		}
-		if down[p.route()] {
+		if down[p.route()] || p.Target == targetLibrary && s.cfg.Libraries.Uncompared(p.Library) {
 			continue
 		}
 		err := s.send(s.ctx, src, p.Target, p.Listen, false)

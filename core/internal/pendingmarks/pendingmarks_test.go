@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -220,22 +222,31 @@ func TestPacedChangesGoSlowlyAndOnAfterARefusal(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		start := time.Now()
+		// The later runs come on their own goroutine.
+		var mu sync.Mutex
 		var at []time.Duration
+		times := func() []time.Duration {
+			mu.Lock()
+			defer mu.Unlock()
+			return slices.Clone(at)
+		}
 		q.FlushPaced(ctx, online, func(context.Context, Change) error {
+			mu.Lock()
+			defer mu.Unlock()
 			at = append(at, time.Since(start))
 			if len(at) >= 3 {
 				return ErrUnreachable
 			}
 			return nil
 		})
-		require.Equal(s, []time.Duration{0, q.Every, 2 * q.Every}, at)
+		require.Equal(s, []time.Duration{0, q.Every, 2 * q.Every}, times())
 		require.Equal(s, maxItems+3, Open(path).Len(), "the rest is kept for later")
 
 		s.Step("it goes on by itself while anything is owed")
 		time.Sleep(q.Again + 4*q.Every)
 		synctest.Wait()
-		require.Len(s, at, 3+1, "one more, which failed again")
-		assert.Equal(s, q.Again+3*q.Every, at[3])
+		require.Len(s, times(), 3+1, "one more, which failed again")
+		assert.Equal(s, q.Again+3*q.Every, times()[3])
 	})
 }
 
@@ -330,7 +341,7 @@ func TestRefusedHeartsDontStopTheRest(t *testing.T) {
 
 		assert.Equal(t, 7, sent, "all others went out in the first run")
 		assert.Equal(t, 10*q.Every, time.Since(start), "each tried once a run")
-		time.Sleep(32 * q.Again)
+		time.Sleep(4 * 24 * time.Hour)
 		synctest.Wait()
 		assert.Zero(t, q.Len())
 		assert.Equal(t, []int{3}, refused)
@@ -362,6 +373,76 @@ func TestAServerRefusingEverythingKeepsTheQueue(t *testing.T) {
 
 				assert.Equal(t, waiting, q.Len())
 				assert.Equal(t, 3*min(waiting, refusalsInARow), sends, "runs after 0, 5 and 15 minutes")
+			})
+		})
+	}
+}
+
+// However long a server refuses everything, a few waiting hearts keep their
+// tries and are sent for at least every hour. A change the server takes, or its
+// return, ends the pause.
+func TestAnOutageKeepsFewHeartsAndItsPausesShort(t *testing.T) {
+	for name, over := range map[string]func(t *testing.T, q *Queue, setOnline func(bool)){
+		"a change that succeeds": func(t *testing.T, q *Queue, _ func(bool)) {
+			require.NoError(t, q.Add(Change{Library: "l", Kind: "track", ID: "clicked", Favorite: fav(true)}))
+			q.Flush(context.Background(), func() map[string]bool { return map[string]bool{"l": true} }, func(context.Context, Change) error { return nil })
+		},
+		"the server comes back": func(t *testing.T, q *Queue, setOnline func(bool)) {
+			setOnline(false)
+			q.Flush(context.Background(), func() map[string]bool { return map[string]bool{"l": false} }, nil)
+			setOnline(true)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				q := Open(filepath.Join(t.TempDir(), FileName))
+				require.NoError(t, q.AddPaced([]Change{{Library: "l", Kind: "track", ID: "1", Favorite: fav(true)}}))
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				// The paced runs come on their own goroutines.
+				var mu sync.Mutex
+				online := true
+				var sends []time.Time
+				sent := func() int {
+					mu.Lock()
+					defer mu.Unlock()
+					return len(sends)
+				}
+				q.FlushPaced(ctx, func() map[string]bool {
+					mu.Lock()
+					defer mu.Unlock()
+					return map[string]bool{"l": online}
+				}, func(context.Context, Change) error {
+					mu.Lock()
+					defer mu.Unlock()
+					sends = append(sends, time.Now())
+					return errors.New("HTTP 500")
+				})
+				time.Sleep(12 * time.Hour)
+				synctest.Wait()
+
+				require.Equal(t, 1, q.Len())
+				mu.Lock()
+				for i := 1; i < len(sends); i++ {
+					assert.LessOrEqual(t, sends[i].Sub(sends[i-1]), time.Hour+q.Again)
+				}
+				mu.Unlock()
+				seen := sent()
+				for sent() == seen {
+					time.Sleep(time.Minute)
+					synctest.Wait()
+				}
+
+				seen = sent()
+				over(t, q, func(v bool) {
+					mu.Lock()
+					defer mu.Unlock()
+					online = v
+				})
+				time.Sleep(q.Again + time.Minute)
+				synctest.Wait()
+
+				assert.Greater(t, sent(), seen)
 			})
 		})
 	}

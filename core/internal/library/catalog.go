@@ -436,9 +436,6 @@ func (m *Manager) StartCatalogs(ctx context.Context, hooks CatalogHooks) {
 	run := &catalogRun{ctx, hooks, make(chan struct{})}
 	if hooks.Pending != nil {
 		m.pending.Store(&hooks.Pending)
-		if err := m.store.knowOlderMarks(ctx, hooks.Pending); err != nil {
-			log.Warnf("marks of an earlier version: %v", err)
-		}
 	}
 	m.catalog.Store(run)
 	m.upOnce.Do(func() { close(m.catalogUp) })

@@ -42,7 +42,9 @@ type catalogServer struct {
 	// named has Track answer with the listed title instead of "live".
 	named bool
 	// trackErr fails Track alone; trackHold keeps it waiting until it closes.
-	trackErr  error
+	trackErr error
+	// trackErrs fails Track for single ids.
+	trackErrs map[string]error
 	trackHold chan struct{}
 	onPage    func()
 	// onBusy runs once a walk has read its last page.
@@ -94,7 +96,7 @@ func (s *catalogServer) Track(_ context.Context, id string) (source.Track, error
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := cmp.Or(s.pingErr, s.trackErr); err != nil {
+	if err := cmp.Or(s.pingErr, s.trackErr, s.trackErrs[id]); err != nil {
 		return source.Track{}, err
 	}
 	title, artist := "live", ""

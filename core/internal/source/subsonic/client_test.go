@@ -573,3 +573,15 @@ func TestPublicCoverURL(t *testing.T) {
 		})
 	}
 }
+
+// A song the server doesn't have is told apart from a failed lookup.
+func TestTrackOfAnUnknownSongIsNotFound(t *testing.T) {
+	f := newFake(t, "demo", map[string]string{
+		"getSong": `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":70,"message":"Song not found"}}}`,
+	})
+	s := newSource(t, f, "demo")
+
+	_, err := s.Track(context.Background(), "s1")
+
+	assert.ErrorIs(t, err, source.ErrNotFound)
+}

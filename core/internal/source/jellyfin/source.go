@@ -474,6 +474,10 @@ func (s *Source) Ping(ctx context.Context) (source.ServerInfo, error) {
 func (s *Source) Track(ctx context.Context, id string) (source.Track, error) {
 	var it item
 	if err := s.client.get(ctx, "/Users/{user}/Items/"+url.PathEscape(id), url.Values{"Fields": {itemFields}}, &it); err != nil {
+		var he *httpError
+		if errors.As(err, &he) && he.code == http.StatusNotFound && s.gone(ctx, id) {
+			err = fmt.Errorf("%w: %w", source.ErrNotFound, err)
+		}
 		return source.Track{}, err
 	}
 	if it.Type != "Audio" {

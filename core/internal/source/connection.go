@@ -91,8 +91,9 @@ func ConfigStrings(config map[string]any, key string) []string {
 	return nil
 }
 
-// ConfigUncompared holds since when (unix seconds) a library's new address
-// waits to be compared with what the app holds of the old one.
+// ConfigUncompared is set while a library's new address waits to be compared
+// with what the app holds of the old one: the seconds its server was reachable
+// and failed the lookups.
 // ConfigOtherServer is set once that found another server, until the library
 // is saved again.
 const (

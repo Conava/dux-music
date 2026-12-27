@@ -521,45 +521,6 @@ func (s *Store) FavoritesShort(ctx context.Context, libID string, listed source.
 	return dropped, short, nil
 }
 
-// knowOlderMarks marks the hearts, ratings and follows that earlier versions
-// left on a syncing server as the account's, except those still waiting to be
-// sent. It does its work once.
-func (s *Store) knowOlderMarks(ctx context.Context, waiting func(lib, kind, id string) bool) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	rows, err := tx.QueryContext(ctx, `SELECT o.library_id, o.kind, o.id FROM older_marks o JOIN libraries l ON l.id = o.library_id
-		WHERE l.kind <> 'local' AND COALESCE(json_extract(l.config, '$.syncFavorites'), 1)`)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	var known [][3]string
-	for rows.Next() {
-		var m [3]string
-		if err := rows.Scan(&m[0], &m[1], &m[2]); err != nil {
-			return err
-		}
-		if !waiting(m[0], m[1], m[2]) {
-			known = append(known, m)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	for _, m := range known {
-		if _, err := tx.ExecContext(ctx, "UPDATE marks SET changed_at = 0 WHERE library_id = ? AND kind = ? AND id = ?", m[0], m[1], m[2]); err != nil {
-			return err
-		}
-	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM older_marks"); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
 // An unfollow in the app has nothing left to override once the account's list
 // lacks the artist too: a later follow from elsewhere shows.
 func endUnfollows(ctx context.Context, tx *sql.Tx, libID string, listed map[favoriteItem]bool, since int64, keep func(kind, id string) bool) error {

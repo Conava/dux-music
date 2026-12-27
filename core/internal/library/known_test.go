@@ -1,6 +1,7 @@
 package library
 
 import (
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -11,19 +12,16 @@ import (
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
-// Earlier versions kept the time of the click even for marks the account has
-// had ever since: at the upgrade those of a syncing source count as known,
-// unless they still wait to be sent.
-func TestMarksOfEarlierVersionsCountAsTheAccounts(t *testing.T) {
+// Hearts switched on in an earlier version, only some of them sent since, are
+// the app's until a list has them: none is taken off.
+func TestAnUpgradeTakesNoHeartOff(t *testing.T) {
 	ctx := t.Context()
 	path := filepath.Join(t.TempDir(), "library.db")
-	old, err := OpenDB(ctx, path, migrations[:len(migrations)-1])
+	old, err := OpenDB(ctx, path, migrations[:19])
 	require.NoError(t, err)
-	_, err = old.ExecContext(ctx, `INSERT INTO libraries (id, kind, name, config) VALUES
-			('srv', 'subsonic', 'S', '{}'), ('off', 'subsonic', 'O', '{"syncFavorites":false}'), ('files', 'local', 'F', '{}');
-		INSERT INTO marks (library_id, kind, id, favorite, rating, changed_at) VALUES
-			('srv', 'track', 'heart', 1, 0, 100), ('srv', 'track', 'rated', 0, 4, 100), ('srv', 'artist', 'follow', 1, 0, 100),
-			('srv', 'track', 'waiting', 1, 0, 100), ('off', 'track', 'app', 1, 0, 100), ('files', 'track', 'own', 1, 0, 100)`)
+	_, err = old.ExecContext(ctx, `INSERT INTO libraries (id, kind, name, config) VALUES ('srv', 'subsonic', 'S', '{}');
+		WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1500)
+		INSERT INTO marks (library_id, kind, id, favorite, changed_at) SELECT 'srv', 'track', 't' || i, 1, 100 FROM n`)
 	require.NoError(t, err)
 	require.NoError(t, old.Close())
 	store, err := Open(ctx, path)
@@ -31,12 +29,20 @@ func TestMarksOfEarlierVersionsCountAsTheAccounts(t *testing.T) {
 	t.Cleanup(func() { store.Close() })
 	m := NewManager(store, source.Registry{}, source.Env{})
 	t.Cleanup(m.Close)
+	m.StartCatalogs(ctx, CatalogHooks{Pending: func(_, _, _ string) bool { return false }})
+	var sent source.SearchResult
+	for i := range 1000 {
+		sent.Tracks = append(sent.Tracks, source.Track{ID: fmt.Sprintf("t%d", i+1)})
+	}
 
-	m.StartCatalogs(ctx, CatalogHooks{Pending: func(_, _, id string) bool { return id == "waiting" }})
+	for range 2 {
+		_, err = store.ApplyFavorites(ctx, "srv", sent, time.Now().Unix()+5, nil, false)
+		require.NoError(t, err)
+	}
 
-	known, err := store.queryStrings(ctx, "SELECT id FROM marks WHERE changed_at = 0 ORDER BY id")
+	hearted, err := store.queryStrings(ctx, "SELECT id FROM marks WHERE favorite = 1")
 	require.NoError(t, err)
-	assert.Equal(t, []string{"follow", "heart", "rated"}, known)
+	assert.Len(t, hearted, 1500)
 }
 
 // A list that has a heart is the account saying so, whatever is beside it.

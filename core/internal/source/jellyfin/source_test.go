@@ -526,6 +526,37 @@ func TestScrobbleOfADeletedTrackIsNotFound(t *testing.T) {
 	}
 }
 
+// A 404 for a song's lookup says the song is gone only when the item list
+// agrees: a proxy answers 404 too while the server restarts.
+func TestTrackOfADeletedSongIsNotFound(t *testing.T) {
+	for name, deleted := range map[string]bool{"deleted": true, "server restarting": false} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			s := newSource(t, f, memSecrets{"jf/password": ""})
+			_, err := s.Album(context.Background(), albumID) // signs in
+			require.NoError(t, err)
+			inner := f.Config.Handler
+			f.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.URL.Path == "/Users/"+userID+"/Items/a1":
+					w.WriteHeader(http.StatusNotFound)
+				case r.URL.Path == "/Users/"+userID+"/Items" && deleted:
+					_, _ = w.Write([]byte(`{"Items":[],"TotalRecordCount":0}`))
+				case r.URL.Path == "/Users/"+userID+"/Items":
+					w.WriteHeader(http.StatusNotFound)
+				default:
+					inner.ServeHTTP(w, r)
+				}
+			})
+
+			_, err = s.Track(context.Background(), "a1")
+
+			require.Error(t, err)
+			assert.Equal(t, deleted, errors.Is(err, source.ErrNotFound), "%v", err)
+		})
+	}
+}
+
 // Stream addresses carry the token and name the formats; errors carry neither
 // token nor address.
 func TestStreamURLAndErrorsKeepTheTokenPrivate(t *testing.T) {

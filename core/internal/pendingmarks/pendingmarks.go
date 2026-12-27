@@ -25,6 +25,10 @@ const (
 	// refusalsInARow end a paced run for a library: it is likelier the server
 	// than the items.
 	refusalsInARow = 4
+	// maxPause is the longest a refusing library is left alone, and countEvery
+	// how often its refusals use up a try while it takes nothing.
+	maxPause   = time.Hour
+	countEvery = 24 * time.Hour
 	// maxResends bounds how often one item is sent again because it changed
 	// while it was on its way.
 	maxResends = 5
@@ -60,11 +64,11 @@ type key struct{ library, kind, id string }
 
 func (c Change) key() key { return key{c.Library, c.Kind, c.ID} }
 
-// stall is how many paced runs in a row a library's server refused, and until
-// when it is left alone.
+// stall is how many paced runs in a row a library's server refused, until when
+// it is left alone, and when a refusal last used up a try.
 type stall struct {
-	runs  int
-	until time.Time
+	runs           int
+	until, counted time.Time
 }
 
 type Queue struct {
@@ -83,8 +87,8 @@ type Queue struct {
 	// again the timer that does.
 	Again time.Duration
 	again *time.Timer
-	// stalls holds back libraries whose paced runs only met refusals. Only the
-	// running FlushPaced touches it.
+	// stalls holds back libraries whose paced runs only met refusals, until one
+	// takes a change or comes back.
 	stalls map[string]stall
 	// GaveUp, when set, is told a change dropped after too many refusals. Set
 	// it before the first Flush.
@@ -182,6 +186,7 @@ func (q *Queue) Newer(library, kind, id string, since uint64) (favorite, rating 
 func (q *Queue) Sent(library, kind, id string, favorite, rating bool, since uint64) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	delete(q.stalls, library)
 	k := key{library, kind, id}
 	cur, ok := q.items[k]
 	if !ok {
@@ -322,12 +327,17 @@ func (q *Queue) FlushPaced(ctx context.Context, online func() map[string]bool, s
 	refused := map[string]int{}
 	inARow, sent := map[string]int{}, map[string]bool{}
 	defer func() {
+		q.mu.Lock()
+		defer q.mu.Unlock()
 		for library, n := range inARow {
 			if n >= refusalsInARow || n > 0 && !sent[library] {
 				st := q.stalls[library]
+				if st.runs == 0 || time.Since(st.counted) >= countEvery {
+					st.counted = time.Now()
+				}
 				// The first time, the run that comes by itself is pause enough.
 				if st.runs > 0 {
-					st.until = time.Now().Add(q.Again << min(st.runs, 8))
+					st.until = time.Now().Add(min(q.Again<<min(st.runs, 8), maxPause))
 				}
 				st.runs++
 				q.stalls[library] = st
@@ -348,7 +358,7 @@ func (q *Queue) FlushPaced(ctx context.Context, online func() map[string]bool, s
 		}
 		var next *Change
 		for _, c := range q.due(libs, true) {
-			if !failed[c.Library] && !tried[c.key()] && !time.Now().Before(q.stalls[c.Library].until) {
+			if !failed[c.Library] && !tried[c.key()] && !q.stalled(c.Library) {
 				next = &c
 				break
 			}
@@ -362,7 +372,6 @@ func (q *Queue) FlushPaced(ctx context.Context, online func() map[string]bool, s
 		switch {
 		case err == nil:
 			inARow[next.Library], sent[next.Library] = 0, true
-			delete(q.stalls, next.Library)
 		case !failed[next.Library]:
 			inARow[next.Library]++
 			failed[next.Library] = inARow[next.Library] >= refusalsInARow
@@ -375,6 +384,12 @@ func (q *Queue) FlushPaced(ctx context.Context, online func() map[string]bool, s
 		case <-time.After(q.Every):
 		}
 	}
+}
+
+func (q *Queue) stalled(library string) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return time.Now().Before(q.stalls[library].until)
 }
 
 // later arranges the next run while something paced is left.
@@ -415,6 +430,10 @@ func (q *Queue) due(libs map[string]bool, paced bool) []Change {
 	var todo []Change
 	for k, c := range q.items {
 		available, known := libs[c.Library]
+		if !available {
+			// Back again, it starts afresh.
+			delete(q.stalls, c.Library)
+		}
 		switch {
 		case !known:
 			delete(q.items, k)
@@ -454,7 +473,8 @@ func (q *Queue) sendOne(ctx context.Context, c Change, send func(context.Context
 			changed = true
 		case err == nil:
 			delete(q.items, c.key())
-		case errors.Is(err, ErrUnreachable):
+			delete(q.stalls, now.Library)
+		case errors.Is(err, ErrUnreachable) || q.free(now.Library):
 		case cur.Tries+1 >= maxTries:
 			log.Warnf("drop the %s change of %s %s after %d tries: %v", now.Kind, now.Library, now.ID, maxTries, err)
 			delete(q.items, c.key())
@@ -483,6 +503,13 @@ func (q *Queue) sendOne(ctx context.Context, c Change, send func(context.Context
 			return err
 		}
 	}
+}
+
+// free says a refusal uses up no try: the library took nothing since the last
+// one that did, less than countEvery ago.
+func (q *Queue) free(library string) bool {
+	st := q.stalls[library]
+	return st.runs > 0 && time.Since(st.counted) < countEvery
 }
 
 // saveLocked writes the queue and logs a failure.

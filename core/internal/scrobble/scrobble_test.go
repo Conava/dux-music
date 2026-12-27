@@ -14,6 +14,7 @@ import (
 	"slices"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -76,6 +77,8 @@ type serverSource struct {
 	plays []string
 	down  bool
 	gone  string // a track deleted on the server
+	// announced counts "now playing" calls.
+	announced int
 	// mute: the server turns out not to scrobble, which the first try shows.
 	mute, muted bool
 }
@@ -110,7 +113,12 @@ func (s *serverSource) setDown(v bool) {
 func (s *serverSource) Ping(context.Context) (source.ServerInfo, error) {
 	return source.ServerInfo{}, nil
 }
-func (s *serverSource) NowPlaying(context.Context, string) error { return nil }
+func (s *serverSource) NowPlaying(context.Context, string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.announced++
+	return nil
+}
 func (s *serverSource) Scrobble(_ context.Context, id string, _ time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -163,6 +171,37 @@ func (l libs) remove(id string) {
 	libsMu.Lock()
 	defer libsMu.Unlock()
 	delete(l, id)
+}
+
+func (l libs) Uncompared(string) bool { return false }
+
+// unchecked are libraries whose new address may not be compared yet.
+type unchecked struct {
+	libs
+	held *atomic.Bool
+}
+
+func (u unchecked) Uncompared(string) bool { return u.held.Load() }
+
+// Plays of a server not compared yet are kept and sent once it is.
+func TestPlaysWaitForAServerNotComparedYet(t *testing.T) {
+	server := &serverSource{localSource: localSource{"srv"}}
+	held := &atomic.Bool{}
+	held.Store(true)
+	s := newTestService(t, unchecked{libs{"srv": server}, held}, &fakeServices{}, t.TempDir())
+
+	s.report(track("srv", "song"), true, time.Time{})
+	s.report(track("srv", "song"), false, time.Now())
+	s.Flush()
+
+	assert.Empty(t, server.taken())
+	assert.Zero(t, server.announced)
+	require.Equal(t, 1, s.Status().Queued)
+
+	held.Store(false)
+	s.Flush()
+
+	assert.Equal(t, []string{"song"}, server.taken())
 }
 
 // Tracks names each ref after its id; a library that is down answers nothing.
@@ -300,7 +339,7 @@ func (f *fakeServices) take() (lb, fm []string) {
 	return lb, fm
 }
 
-func newTestService(t *testing.T, l libs, f *fakeServices, dir string) *Service {
+func newTestService(t *testing.T, l Libraries, f *fakeServices, dir string) *Service {
 	return New(context.Background(), Config{ConfigDir: dir, StateDir: dir, Libraries: l, Secrets: secrets(t, dir),
 		Publish: func(string, any) {}, HTTP: &http.Client{Transport: inProcess{f.handler(t)}},
 		ListenBrainzURL: "http://lb.example", LastFMURL: "http://fm.example/2.0/", LastFMAuthURL: "https://auth.example/"})

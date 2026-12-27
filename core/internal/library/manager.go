@@ -118,6 +118,9 @@ type Manager struct {
 	// uncompared holds the libraries whose new address wasn't compared yet.
 	uncompared map[string]bool
 	compareMu  sync.Mutex
+	// reached is when a comparison last found a library's server answering;
+	// compareMu guards it.
+	reached map[string]time.Time
 	// suspect holds servers being pinged after a track of theirs failed to
 	// load; the queue passes over their tracks until the ping answers.
 	suspect map[string]bool
@@ -224,6 +227,7 @@ func NewManager(store *Store, registry source.Registry, env source.Env, builtin 
 		refused:           make(map[string]bool),
 		queueOff:          make(map[string]bool),
 		uncompared:        make(map[string]bool),
+		reached:           make(map[string]time.Time),
 		suspect:           make(map[string]bool),
 		held:              make(map[string]*streamHold),
 		badCopy:           make(map[source.Ref]bool),

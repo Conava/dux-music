@@ -15,14 +15,18 @@ import (
 // A new address with the same user name is taken for the same server moved,
 // unless the songs found there under the ids the app holds are other ones.
 // Until a few were looked up, nothing is read from it into the index and
-// nothing is sent to it.
+// no change, play or play queue is sent to it.
 
 const (
 	// compareSample songs are looked up, marked ones first.
 	compareSample  = 5
 	compareTimeout = 30 * time.Second
-	// A server that never answers the lookups counts as the same one after this.
+	// A server that is reachable but fails the lookups for this long counts as
+	// the same one.
 	compareGiveUp = 24 * time.Hour
+	// compareStep is the most one attempt adds to that, so time the app was
+	// asleep or closed hardly counts.
+	compareStep = 2 * checkEvery
 )
 
 var errUncompared = errors.New("can't tell yet whether the new address is the same server")
@@ -60,15 +64,21 @@ func (m *Manager) settle(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	since, _ := lib.Config[source.ConfigUncompared].(float64)
 	src, err := m.get(id)
 	if err != nil {
 		return errUncompared
 	}
 	lctx, cancel := context.WithTimeout(ctx, compareTimeout)
 	defer cancel()
+	if p, ok := src.(source.Pinger); ok {
+		if _, err := p.Ping(lctx); err != nil {
+			delete(m.reached, id)
+			log.Infof("library %s: %v: %v", id, errUncompared, err)
+			return errUncompared
+		}
+	}
 	other, err := m.compare(lctx, id, src)
-	if err != nil && time.Since(time.Unix(int64(since), 0)) < compareGiveUp {
+	if err != nil && m.waited(ctx, lib) < compareGiveUp {
 		log.Infof("library %s: %v: %v", id, errUncompared, err)
 		return errUncompared
 	}
@@ -80,38 +90,46 @@ func (m *Manager) settle(ctx context.Context, id string) error {
 	return m.arrive(ctx, id, lib.Config["url"], other)
 }
 
-// compare says whether the server is proven to be another one: most of the
-// songs it has under the sampled ids match neither by title nor by artist. An
-// error says it answered no lookup.
-func (m *Manager) compare(ctx context.Context, id string, src source.Source) (bool, error) {
-	if p, ok := src.(source.Pinger); ok {
-		if _, err := p.Ping(ctx); err != nil {
-			return false, err
-		}
+// waited adds the time since the last attempt that reached the server to what
+// the library's config holds, and returns the sum.
+func (m *Manager) waited(ctx context.Context, lib source.Library) time.Duration {
+	seconds, _ := lib.Config[source.ConfigUncompared].(float64)
+	spent := time.Duration(seconds * float64(time.Second))
+	if last, ok := m.reached[lib.ID]; ok {
+		spent += min(time.Since(last), compareStep)
 	}
+	m.reached[lib.ID] = time.Now()
+	if err := m.SetConfig(ctx, lib.ID, source.ConfigUncompared, spent.Seconds()); err != nil {
+		log.Warnf("library %s: %v", lib.Name, err)
+	}
+	return spent
+}
+
+// compare says whether the server is proven to be another one: at least two of
+// the sampled ids, and more than half of the sample, name songs there that
+// match neither by title nor by artist. Without that proof, an error says that
+// a lookup got no answer; "not found" is one.
+func (m *Manager) compare(ctx context.Context, id string, src source.Source) (bool, error) {
 	ids, err := m.store.sampleTracks(ctx, id, compareSample)
 	if err != nil {
 		return false, err
 	}
-	same, different, answered := 0, 0, len(ids) == 0
+	different := 0
 	var failed error
 	for _, track := range ids {
 		fits, err := m.fits(ctx, id, src, track)
 		switch {
 		case errors.Is(err, source.ErrNotFound):
-			answered = true
 		case err != nil:
 			failed = err
-		case fits:
-			same, answered = same+1, true
-		default:
-			different, answered = different+1, true
+		case !fits:
+			different++
 		}
 	}
-	if !answered {
-		return false, failed
+	if different >= 2 && different*2 > len(ids) {
+		return true, nil
 	}
-	return different > same, nil
+	return false, failed
 }
 
 // fits says whether the server's song of an id is the one the app holds.

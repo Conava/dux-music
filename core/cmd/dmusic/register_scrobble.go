@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/Conava/dux-music/core/internal/ipc"
+	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/scrobble"
 	"github.com/Conava/dux-music/core/internal/source"
@@ -29,6 +30,12 @@ func init() {
 						svc.Played(v.Track, time.Unix(v.PlayedAt, 0))
 					}
 				}, player.TopicStatus, player.TopicPosition, player.TopicPlayed)
+				// Plays held back while a library's server wasn't to be sent to.
+				d.Bus.On(d.Ctx, func(_ string, data any) {
+					if ev, ok := data.(map[string]any); ok && ev["type"] == "changed" {
+						go svc.Flush()
+					}
+				}, library.TopicLibraries)
 				drain = heartReactions(d.Bus, svc.Heart)
 				return nil
 			},

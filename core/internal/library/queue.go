@@ -19,7 +19,7 @@ func (m *Manager) QueueStores() []QueueLibrary {
 	m.mu.RLock()
 	built := make(map[string]source.Source, len(m.sources))
 	for id, src := range m.sources {
-		if !m.queueOff[id] && !m.down[id] && !m.refused[id] {
+		if !m.queueOff[id] && !m.down[id] && !m.refused[id] && !m.uncompared[id] {
 			built[id] = src
 		}
 	}

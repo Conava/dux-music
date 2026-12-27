@@ -313,6 +313,9 @@ func (s *Source) artists(list []ArtistEntry) []source.Artist {
 
 func (s *Source) Track(ctx context.Context, id string) (source.Track, error) {
 	x, err := s.client.Song(ctx, id)
+	if apiCode(err) == 70 { // 70: not found
+		err = fmt.Errorf("%w: %w", source.ErrNotFound, err)
+	}
 	if err != nil {
 		return source.Track{}, err
 	}
