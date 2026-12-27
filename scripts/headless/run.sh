@@ -335,6 +335,21 @@ cat >>"$W/tree/shell.qml" <<'Q'
             }
             return out;
         }
+        function rowArts() {
+            const out = [];
+            const walk = item => {
+                if (!item || !item.visible || out.length > 1)
+                    return;
+                if (item.showsCover !== undefined && String(item.parent?.parent?.objectName) === "rowLead") {
+                    out.push(item);
+                    return;
+                }
+                for (const child of item.children)
+                    walk(child);
+            };
+            walk(window().contentItem);
+            return out;
+        }
         function allMenus() {
             const out = [];
             const walk = item => {
@@ -1984,6 +1999,24 @@ cat >>"$W/tree/shell.qml" <<'Q'
         }
         // one line "X Y W H" per visible item of the main window whose accessible name or text is `label`, in tree order,
         // relative to the window: the rail entry before the tile of the same name
+        // the first two track rows' covers are emptied and get their item back with a picture still on its way from
+        // url, as a reused row does
+        function coverGap(url: string): void {
+            for (const art of frameProbe.rowArts()) {
+                const item = art.item;
+                art.item = null;
+                art.imageUrl = url;
+                art.item = item;
+            }
+        }
+        // "SHOWS STATUS X Y W H" of each of those two covers
+        function coverStates(): string {
+            return frameProbe.rowArts().map(art => {
+                const image = art.children.find(c => c.retainWhileLoading !== undefined);
+                const p = art.mapToItem(null, 0, 0);
+                return [art.showsCover ? 1 : 0, image.status === Image.Loading ? "loading" : image.status, ...[p.x, p.y, art.width, art.height].map(Math.round)].join(" ");
+            }).join("\n");
+        }
         function namedAll(label: string): string {
             const out = [];
             const walk = item => {

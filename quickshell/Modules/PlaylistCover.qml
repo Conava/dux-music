@@ -1,13 +1,12 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Quickshell.Widgets
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
 
-// A playlist's cover: its own pick, or a mosaic of its first tracks. Only the mosaic is clipped here; a single picture
-// clips itself, as one clipped item inside another can stay undrawn.
+// A playlist's cover: its own pick, or a mosaic of its first tracks. Each picture rounds its own corners, as
+// Quickshell's ClippingRectangle can stay undrawn in a pooled list row.
 Item {
     id: root
 
@@ -45,32 +44,27 @@ Item {
         shape: root.cover.type === "shape" ? root.cover.shape : single.item?.shape ?? "circle"
     }
 
-    ClippingRectangle {
+    Grid {
         id: tiles
-        property int loaded: 0
         anchors.fill: parent
         visible: !serverArt.covers && root.cover.type === "auto" && root.mosaic.length === 4
-        radius: root.radius
-        // under four covers the color would show along the rounded corners
-        color: loaded === 4 ? "transparent" : root.restColor
+        columns: 2
 
-        Grid {
-            anchors.fill: parent
-            columns: 2
+        Repeater {
+            model: root.cover.type === "auto" && root.mosaic.length === 4 ? root.mosaic : []
 
-            Repeater {
-                model: root.cover.type === "auto" && root.mosaic.length === 4 ? root.mosaic : []
-
-                AlbumArt {
-                    required property var modelData
-                    width: root.width / 2
-                    height: root.height / 2
-                    radius: 0
-                    item: modelData
-                    onShowsCoverChanged: tiles.loaded += showsCover ? 1 : -1
-                    Component.onDestruction: if (showsCover)
-                        tiles.loaded--
-                }
+            // by position, not index: a mirrored Grid fills from the right
+            AlbumArt {
+                required property var modelData
+                readonly property bool atLeft: x === 0
+                readonly property bool atTop: y === 0
+                width: root.width / 2
+                height: root.height / 2
+                topLeftRadius: atLeft && atTop ? root.radius : 0
+                topRightRadius: !atLeft && atTop ? root.radius : 0
+                bottomLeftRadius: atLeft && !atTop ? root.radius : 0
+                bottomRightRadius: !atLeft && !atTop ? root.radius : 0
+                item: modelData
             }
         }
     }

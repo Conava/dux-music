@@ -3,7 +3,7 @@
 # albums with bright, dark, colored and missing covers and one-track albums, then checks the sheets on Home's shelves
 # (three tile sizes, mixed kinds) and on album and playlist rows, that every cover of a shelf keeps one size whatever
 # its kind, and the kind in the accessible name. Close-ups of each kind at each size, light and dark, go to
-# out/cover-*.png.
+# out/cover-*.png. Last, two track rows wait for a picture over an emptied one: they draw the placeholder.
 failed=0
 fact() {
     echo "$1" >>"$W/out/facts.txt"
@@ -241,5 +241,34 @@ labels=$(ask props MediaTile label)
 for want in "Lone Single, Single, Ed Frost" "Bright Day, Album, Ada Vale"; do
     case "$labels" in *"$want"*) fact "ok   accessible name: $want" ;; *) fail "accessible name lacks '$want': $labels" ;; esac
 done
+
+# rows whose picture is still loading over an emptied one draw the placeholder: the server takes the request and never
+# answers it
+python3 -I -c 'import socket, sys, time
+s = socket.create_server(("127.0.0.1", 0))
+open(sys.argv[1], "w").write(str(s.getsockname()[1]))
+time.sleep(600)' "$W/silent.port" &
+server=$!
+wait_until "the silent server" 10 test -s "$W/silent.port"
+go favorites
+settle 2
+ui coverGap "http://127.0.0.1:$(cat "$W/silent.port")/cover.png"
+settle 1 300
+shot cover-loading
+states=$(ask coverStates)
+expect "covers still on their way" "$(echo "$states" | cut -d' ' -f1,2 | xargs)" "0 loading 0 loading"
+read -r _ _ x y w h <<<"$states"
+crop cover-loading "$x" "$y" "$w" "$h" cover-loading-row
+# pixel NAME: "drawn" when the first cover's square holds more than one shade
+pixel() {
+    python3 -I -c 'import sys
+from PIL import Image
+png, s, wx, wy, x, y, w, h = sys.argv[1], *map(float, sys.argv[2:])
+c = Image.open(png).convert("L").crop((int((wx + x + 4) * s), int((wy + y + 4) * s), int((wx + x + w - 4) * s), int((wy + y + h - 4) * s)))
+lo, hi = c.getextrema()
+print("drawn" if hi - lo > 40 else "bare")' "$W/out/$1.png" "$scale" $(winat) "$x" "$y" "$w" "$h"
+}
+expect "the placeholder is drawn" "$(pixel cover-loading)" drawn
+kill "$server"
 
 [ "$failed" = 0 ]

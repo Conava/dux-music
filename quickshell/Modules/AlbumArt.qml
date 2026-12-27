@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Effects
-import Quickshell.Widgets
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
@@ -10,7 +9,7 @@ import qs.DCommon.Widgets
 // An item's cover from the daemon; until it loads, or without one, the accent with a Material shape, or
 // without an accent the placeholder icon. Once a picture of an item shows, one that replaces it takes over only
 // when it has loaded.
-ClippingRectangle {
+Rectangle {
     id: root
 
     // a track, album or artist; its cover and accent
@@ -36,7 +35,8 @@ ClippingRectangle {
     // Decoded in power-of-two steps, so resizing the window rarely reloads the cover; a reload keeps showing it.
     readonly property int decodeSize: Math.pow(2, Math.ceil(Math.log2(Math.max(width, height, 1) * Screen.devicePixelRatio)))
     property string readySource: ""
-    readonly property bool showsCover: cover.status === Image.Ready || cover.status === Image.Loading && (keeping || readySource === cover.source.toString())
+    // An Image has an implicit size only while it holds a picture, so a load over an emptied one shows the placeholder.
+    readonly property bool showsCover: cover.status === Image.Ready || cover.status === Image.Loading && cover.implicitWidth > 0 && (keeping || readySource === cover.source.toString())
 
     // Now-playing art: a new cover replaces the old one by a blur hand-off, not a cut. Tiles and rows leave it off.
     property bool handoff: false
@@ -148,16 +148,8 @@ ClippingRectangle {
     Image {
         id: cover
         anchors.fill: parent
-        visible: root.showsCover
+        visible: false
         source: root.handoff ? root.shown : root.source
-        opacity: 1 - 0.6 * Math.min(1, Math.max(0, root.blur))
-        scale: root.entering ? 1 + PlayerMetrics.handoffScalePush * Math.max(0, root.blur) : 1
-        layer.enabled: root.handingOff
-        layer.effect: MultiEffect {
-            blurEnabled: true
-            blurMax: 32
-            blur: Math.min(1, Math.max(0, root.blur))
-        }
         sourceSize.width: root.decodeSize
         sourceSize.height: root.decodeSize
         retainWhileLoading: true
@@ -168,6 +160,25 @@ ClippingRectangle {
             if (status === Image.Ready)
                 root.readySource = cover.source.toString();
             root.loaded(cover);
+        }
+    }
+
+    ShaderEffect {
+        readonly property Image source: cover
+        readonly property vector4d radii: Qt.vector4d(root.topLeftRadius, root.topRightRadius, root.bottomLeftRadius, root.bottomRightRadius)
+        readonly property real zoom: root.entering ? 1 + PlayerMetrics.handoffScalePush * Math.max(0, root.blur) : 1
+        readonly property size size: Qt.size(width, height)
+        readonly property size pictureSize: Qt.size(cover.implicitWidth, cover.implicitHeight)
+
+        anchors.fill: parent
+        visible: root.showsCover
+        opacity: 1 - 0.6 * Math.min(1, Math.max(0, root.blur))
+        fragmentShader: Qt.resolvedUrl("../Shaders/qsb/cover.frag.qsb")
+        layer.enabled: root.handingOff
+        layer.effect: MultiEffect {
+            blurEnabled: true
+            blurMax: 32
+            blur: Math.min(1, Math.max(0, root.blur))
         }
     }
 
