@@ -41,9 +41,7 @@ some_labelled_rows() { [ "$(labelled_rows)" -ge 1 ]; }
 switch_is() { [ "$(ask props HideAIRow checked | tr -d '[:space:]')" = "[$1]" ]; }
 # the row sits below the fold of the Privacy page
 to_hide_row() {
-    read -r x y w h _ <<<"$(ask rect allOnlineRow)"
-    read -r wx wy <<<"$(winat)"
-    pointer "$(printf 'm %s %s\nw 8' "$((wx + x + w / 2))" "$((wy + y + h / 2))")"
+    ask settingsReveal hideAIRow >/dev/null
     settle 1.5
 }
 set_hide() { rpc libraries.setOptions "{\"library\":\"$lib\",\"hideAI\":$1}" >/dev/null; }

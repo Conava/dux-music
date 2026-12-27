@@ -66,6 +66,12 @@
     "comment": "name of a duplicated custom page | name of a duplicated playlist"
   },
   {
+    "term": "%1 API key",
+    "context": "%1 API key",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:189",
+    "comment": "artist info API key field title, %1 is the service's name"
+  },
+  {
     "term": "%1 GB",
     "context": "%1 GB",
     "reference": "Common/Phrases.qml:208, Modules/DetailsDialog.qml:53",
@@ -104,7 +110,7 @@
   {
     "term": "%1 and %2",
     "context": "%1 and %2",
-    "reference": "Common/Phrases.qml:127, Modules/Settings/PrivacyCards.qml:23",
+    "reference": "Common/Phrases.qml:127, Modules/Settings/IntegrationsSettings.qml:26, Modules/Settings/PrivacyCards.qml:22",
     "comment": "the last two names of a list, %1 is the names before | two counts joined"
   },
   {
@@ -590,14 +596,8 @@
   {
     "term": "API key",
     "context": "API key",
-    "reference": "Modules/Settings/PrivacyCards.qml:153, Modules/Settings/ScrobbleSettings.qml:187",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:194, Modules/Settings/ScrobbleSettings.qml:187",
     "comment": "API key field"
-  },
-  {
-    "term": "API keys",
-    "context": "API keys",
-    "reference": "Modules/Settings/PrivacyCards.qml:125",
-    "comment": "general setting: keys for online artist info services"
   },
   {
     "term": "About",
@@ -632,7 +632,7 @@
   {
     "term": "Account couldn't be confirmed.",
     "context": "Account couldn't be confirmed.",
-    "reference": "Modules/Settings/PrivacyCards.qml:277",
+    "reference": "Modules/Settings/PrivacyCards.qml:200",
     "comment": "why no plays are reported: it isn't certain which account would get them"
   },
   {
@@ -650,7 +650,7 @@
   {
     "term": "Add a YouTube Music source first.",
     "context": "Add a YouTube Music source first.",
-    "reference": "Modules/Settings/PlaybackSettings.qml:71, Modules/Settings/PrivacyCards.qml:25, Services/PlaylistService.qml:706",
+    "reference": "Modules/Settings/PlaybackSettings.qml:72, Modules/Settings/PrivacyCards.qml:24, Services/PlaylistService.qml:706",
     "comment": "why a playlist or backup with YouTube songs can't be imported | why a setting of the online service is hidden"
   },
   {
@@ -876,6 +876,12 @@
     "comment": "general setting description"
   },
   {
+    "term": "Adds artist pictures.",
+    "context": "Adds artist pictures.",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:191",
+    "comment": "what an artist info API key is for"
+  },
+  {
     "term": "Adds mixes and new releases to Home.",
     "context": "Adds mixes and new releases to Home.",
     "reference": "Modules/ServiceSetupCard.qml:17",
@@ -884,7 +890,7 @@
   {
     "term": "Adds plays to the account's watch history.",
     "context": "Adds plays to the account's watch history.",
-    "reference": "Modules/Settings/PrivacyCards.qml:279",
+    "reference": "Modules/Settings/PrivacyCards.qml:202",
     "comment": "YouTube Music history setting description"
   },
   {
@@ -914,7 +920,7 @@
   {
     "term": "Album",
     "context": "Album",
-    "reference": "Common/Phrases.qml:105, Common/Phrases.qml:226, Common/UiConfig.qml:549, Common/UiLabels.qml:74, Modules/AlbumPage.qml:109, Modules/DetailsDialog.qml:72, Modules/SearchPage.qml:210, Modules/Settings/DownloadsSettings.qml:490, Modules/Settings/PlaybackSettings.qml:101, Modules/Settings/SaveRuleDialog.qml:108, Modules/Setup/PlaybackStep.qml:28",
+    "reference": "Common/Phrases.qml:105, Common/Phrases.qml:226, Common/UiConfig.qml:549, Common/UiLabels.qml:74, Modules/AlbumPage.qml:109, Modules/DetailsDialog.qml:72, Modules/SearchPage.qml:210, Modules/Settings/DownloadsSettings.qml:490, Modules/Settings/PlaybackSettings.qml:102, Modules/Settings/SaveRuleDialog.qml:108, Modules/Setup/PlaybackStep.qml:28",
     "comment": "an album: page label, list column, ReplayGain mode | kind of item, in an accessible name | kind of the top search result"
   },
   {
@@ -928,6 +934,12 @@
     "context": "Album count",
     "reference": "Common/UiLabels.qml:82",
     "comment": "view info line"
+  },
+  {
+    "term": "Album cover on Discord",
+    "context": "Album cover on Discord",
+    "reference": "Modules/Settings/PrivacyCards.qml:113",
+    "comment": "discord presence setting"
   },
   {
     "term": "Album details",
@@ -962,7 +974,7 @@
   {
     "term": "Aligns word and syllable timing to the singing in tracks stored on this device.",
     "context": "Aligns word and syllable timing to the singing in tracks stored on this device.",
-    "reference": "Modules/Settings/LyricsSettings.qml:45",
+    "reference": "Modules/Settings/LyricsSettings.qml:53",
     "comment": "lyrics setting description"
   },
   {
@@ -1016,7 +1028,7 @@
   {
     "term": "Allow volume above 100%",
     "context": "Allow volume above 100%",
-    "reference": "Modules/Settings/PlaybackSettings.qml:123",
+    "reference": "Modules/Settings/PlaybackSettings.qml:124",
     "comment": "playback setting"
   },
   {
@@ -1136,13 +1148,13 @@
   {
     "term": "App name",
     "context": "App name",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:110",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:138",
     "comment": "discord profile status option"
   },
   {
     "term": "App volume",
     "context": "App volume",
-    "reference": "Modules/Settings/PlaybackSettings.qml:114",
+    "reference": "Modules/Settings/PlaybackSettings.qml:115",
     "comment": "volume controls option"
   },
   {
@@ -1200,6 +1212,12 @@
     "comment": "about page credit"
   },
   {
+    "term": "Artist info",
+    "context": "Artist info",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:168, Modules/Settings/PrivacyCards.qml:228",
+    "comment": "online lookup of artist biographies and pictures: settings card and link"
+  },
+  {
     "term": "Artists",
     "context": "Artists",
     "reference": "Common/UiLabels.qml:36, Common/UiLabels.qml:409, Modules/StatisticsPage.qml:258",
@@ -1226,13 +1244,13 @@
   {
     "term": "Asks SponsorBlock about played music videos.",
     "context": "Asks SponsorBlock about played music videos.",
-    "reference": "Modules/Settings/PlaybackSettings.qml:75, Modules/Settings/PrivacyCards.qml:240",
+    "reference": "Modules/Settings/PlaybackSettings.qml:76, Modules/Settings/PrivacyCards.qml:28",
     "comment": "skip parts without music setting description"
   },
   {
     "term": "Asks YouTube Music about followed artists daily.",
     "context": "Asks YouTube Music about followed artists daily.",
-    "reference": "Modules/Settings/PrivacyCards.qml:253",
+    "reference": "Modules/Settings/PrivacyCards.qml:176",
     "comment": "new releases setting description"
   },
   {
@@ -1796,7 +1814,7 @@
   {
     "term": "Check for new releases",
     "context": "Check for new releases",
-    "reference": "Modules/Settings/PrivacyCards.qml:251",
+    "reference": "Modules/Settings/PrivacyCards.qml:174",
     "comment": "setting: look at followed artists' pages once a day"
   },
   {
@@ -2336,7 +2354,7 @@
   {
     "term": "Couldn't change the source",
     "context": "Couldn't change the source",
-    "reference": "Modules/Settings/LibraryPage.qml:149, Modules/Settings/LibraryPage.qml:164, Modules/Settings/LibraryPage.qml:200, Modules/Settings/PrivacyCards.qml:324, Services/CatalogService.qml:963, Services/CatalogService.qml:992",
+    "reference": "Modules/Settings/LibraryPage.qml:149, Modules/Settings/LibraryPage.qml:164, Modules/Settings/LibraryPage.qml:200, Services/CatalogService.qml:963, Services/CatalogService.qml:992",
     "comment": "toast when turning a source on or off fails"
   },
   {
@@ -3008,7 +3026,7 @@
   {
     "term": "Covers from the server",
     "context": "Covers from the server",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:135",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:97",
     "comment": "discord presence setting"
   },
   {
@@ -3140,7 +3158,7 @@
   {
     "term": "Data collection",
     "context": "Data collection",
-    "reference": "Modules/Settings/PrivacyCards.qml:332",
+    "reference": "Modules/Settings/PrivacyCards.qml:284",
     "comment": "privacy settings section: what is recorded locally"
   },
   {
@@ -3312,16 +3330,16 @@
     "comment": "template field"
   },
   {
-    "term": "Discord",
-    "context": "Discord",
-    "reference": "Modules/Settings/SettingsTabs.qml:96",
-    "comment": "settings sidebar tab hint"
-  },
-  {
     "term": "Discord Rich Presence",
     "context": "Discord Rich Presence",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:48, Modules/Settings/IntegrationsSettings.qml:60, Modules/Settings/PrivacyCards.qml:177",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:56, Modules/Settings/IntegrationsSettings.qml:68, Modules/Settings/PrivacyCards.qml:101, Modules/Settings/PrivacyCards.qml:238",
     "comment": "integrations setting"
+  },
+  {
+    "term": "Discord and artist info",
+    "context": "Discord and artist info",
+    "reference": "Modules/Settings/SettingsTabs.qml:96",
+    "comment": "settings sidebar tab hint"
   },
   {
     "term": "Discover",
@@ -3338,7 +3356,7 @@
   {
     "term": "Display",
     "context": "Display",
-    "reference": "Modules/Settings/LyricsSettings.qml:54",
+    "reference": "Modules/Settings/LyricsSettings.qml:62",
     "comment": "lyrics settings section label"
   },
   {
@@ -3830,7 +3848,7 @@
   {
     "term": "Fills the queue when it runs out.",
     "context": "Fills the queue when it runs out.",
-    "reference": "Modules/Settings/PlaybackSettings.qml:141",
+    "reference": "Modules/Settings/PlaybackSettings.qml:142",
     "comment": "playback setting description"
   },
   {
@@ -3932,7 +3950,7 @@
   {
     "term": "First line",
     "context": "First line",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:79, Modules/Settings/IntegrationsSettings.qml:110",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:107, Modules/Settings/IntegrationsSettings.qml:138",
     "comment": "discord presence template"
   },
   {
@@ -4304,7 +4322,7 @@
   {
     "term": "Highlights each word or syllable as it's sung.",
     "context": "Highlights each word or syllable as it's sung.",
-    "reference": "Modules/Settings/LyricsSettings.qml:72",
+    "reference": "Modules/Settings/LyricsSettings.qml:80",
     "comment": "lyrics setting description"
   },
   {
@@ -4454,7 +4472,7 @@
   {
     "term": "Improved discovery",
     "context": "Improved discovery",
-    "reference": "Modules/Settings/PrivacyCards.qml:214",
+    "reference": "Modules/Settings/PrivacyCards.qml:138",
     "comment": "setting: use every source to find new music online"
   },
   {
@@ -4598,7 +4616,7 @@
   {
     "term": "Keep playing",
     "context": "Keep playing",
-    "reference": "Modules/QueueList.qml:214, Modules/Settings/DevicesSettings.qml:148, Modules/Settings/PlaybackSettings.qml:139",
+    "reference": "Modules/QueueList.qml:214, Modules/Settings/DevicesSettings.qml:148, Modules/Settings/PlaybackSettings.qml:140",
     "comment": "on-disconnect option: the other outputs keep playing | playback setting and queue menu toggle: similar songs follow when the queue runs out"
   },
   {
@@ -4616,7 +4634,7 @@
   {
     "term": "Key stored in the system keyring",
     "context": "Key stored in the system keyring",
-    "reference": "Modules/Settings/PrivacyCards.qml:150",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:191",
     "comment": "artist info API key state"
   },
   {
@@ -4646,7 +4664,7 @@
   {
     "term": "Large",
     "context": "Large",
-    "reference": "Common/UiLabels.qml:387, Modules/PageEditor.qml:242, Modules/Settings/LyricsSettings.qml:59",
+    "reference": "Common/UiLabels.qml:387, Modules/PageEditor.qml:242, Modules/Settings/LyricsSettings.qml:67",
     "comment": "size option"
   },
   {
@@ -4664,7 +4682,7 @@
   {
     "term": "Last report didn't arrive",
     "context": "Last report didn't arrive",
-    "reference": "Modules/Settings/PrivacyCards.qml:273",
+    "reference": "Modules/Settings/PrivacyCards.qml:196",
     "comment": "reporting plays is paused: the watch history lacks what was sent"
   },
   {
@@ -4682,7 +4700,7 @@
   {
     "term": "Latin letters",
     "context": "Latin letters",
-    "reference": "Modules/LyricsView.qml:622, Modules/Settings/LyricsSettings.qml:80",
+    "reference": "Modules/LyricsView.qml:622, Modules/Settings/LyricsSettings.qml:88",
     "comment": "switch showing a reading in Latin letters below lyrics in other scripts"
   },
   {
@@ -4820,7 +4838,7 @@
   {
     "term": "Listening history",
     "context": "Listening history",
-    "reference": "Modules/Settings/PrivacyCards.qml:340, Services/BackupService.qml:70",
+    "reference": "Modules/Settings/PrivacyCards.qml:292, Services/BackupService.qml:70",
     "comment": "part of a backup | setting: record plays and skips on this device"
   },
   {
@@ -4892,13 +4910,13 @@
   {
     "term": "Look up artist info online",
     "context": "Look up artist info online",
-    "reference": "Modules/Settings/PrivacyCards.qml:112",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:172, Modules/Settings/PrivacyCards.qml:89",
     "comment": "general setting"
   },
   {
     "term": "Looks up artists and songs from all sources online to find new music.",
     "context": "Looks up artists and songs from all sources online to find new music.",
-    "reference": "Modules/Settings/PrivacyCards.qml:216",
+    "reference": "Modules/Settings/PrivacyCards.qml:140",
     "comment": "improved discovery setting description"
   },
   {
@@ -5000,7 +5018,7 @@
   {
     "term": "Match timing to the audio",
     "context": "Match timing to the audio",
-    "reference": "Modules/Settings/LyricsSettings.qml:43",
+    "reference": "Modules/Settings/LyricsSettings.qml:51",
     "comment": "lyrics setting"
   },
   {
@@ -5030,7 +5048,7 @@
   {
     "term": "Medium",
     "context": "Medium",
-    "reference": "Common/UiLabels.qml:385, Modules/PageEditor.qml:242, Modules/Settings/LyricsSettings.qml:59",
+    "reference": "Common/UiLabels.qml:385, Modules/PageEditor.qml:242, Modules/Settings/LyricsSettings.qml:67",
     "comment": "size option"
   },
   {
@@ -5108,7 +5126,7 @@
   {
     "term": "More reliable, but shows the server address on the profile.",
     "context": "More reliable, but shows the server address on the profile.",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:136",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:98",
     "comment": "discord server cover description"
   },
   {
@@ -5450,7 +5468,7 @@
   {
     "term": "No key set",
     "context": "No key set",
-    "reference": "Modules/Settings/PrivacyCards.qml:150",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:191",
     "comment": "artist info API key state"
   },
   {
@@ -5594,7 +5612,7 @@
   {
     "term": "Normalize volume",
     "context": "Normalize volume",
-    "reference": "Modules/Settings/PlaybackSettings.qml:98, Modules/Setup/PlaybackStep.qml:26",
+    "reference": "Modules/Settings/PlaybackSettings.qml:99, Modules/Setup/PlaybackStep.qml:26",
     "comment": "playback setting: ReplayGain mode"
   },
   {
@@ -5834,7 +5852,7 @@
   {
     "term": "Off",
     "context": "Off",
-    "reference": "Modules/Settings/AboutSettings.qml:146, Modules/Settings/CoverColorRow.qml:10, Modules/Settings/GeneralSettings.qml:391, Modules/Settings/PictureChoiceRow.qml:35, Modules/Settings/PlaybackSettings.qml:101, Modules/Settings/PlaybackSettings.qml:142, Modules/Setup/PlaybackStep.qml:28",
+    "reference": "Modules/Settings/AboutSettings.qml:146, Modules/Settings/CoverColorRow.qml:10, Modules/Settings/GeneralSettings.qml:391, Modules/Settings/PictureChoiceRow.qml:35, Modules/Settings/PlaybackSettings.qml:102, Modules/Settings/PlaybackSettings.qml:143, Modules/Settings/PrivacyCards.qml:35, Modules/Setup/PlaybackStep.qml:28",
     "comment": "auto-continue option | automatic backups option | option that turns something off"
   },
   {
@@ -5858,7 +5876,7 @@
   {
     "term": "On",
     "context": "On",
-    "reference": "Modules/Settings/PictureChoiceRow.qml:40",
+    "reference": "Modules/Settings/PictureChoiceRow.qml:40, Modules/Settings/PrivacyCards.qml:35",
     "comment": "option that turns something on"
   },
   {
@@ -5912,7 +5930,7 @@
   {
     "term": "Online lyrics",
     "context": "Online lyrics",
-    "reference": "Modules/Settings/PrivacyCards.qml:103",
+    "reference": "Modules/Settings/LyricsSettings.qml:43, Modules/Settings/PrivacyCards.qml:78, Modules/Settings/PrivacyCards.qml:218",
     "comment": "setting: ask the lyrics providers"
   },
   {
@@ -5936,7 +5954,7 @@
   {
     "term": "Online services",
     "context": "Online services",
-    "reference": "Modules/Settings/AboutSettings.qml:141, Modules/Settings/PrivacyCards.qml:82",
+    "reference": "Modules/Settings/AboutSettings.qml:141, Modules/Settings/PrivacyCards.qml:57",
     "comment": "about page section | privacy settings section: what goes to or comes from the internet"
   },
   {
@@ -6076,6 +6094,12 @@
     "context": "Other device: %1 · %2",
     "reference": "Modules/ContinueCard.qml:322",
     "comment": "offer to continue another device's queue: track title · artist"
+  },
+  {
+    "term": "Other online features",
+    "context": "Other online features",
+    "reference": "Modules/Settings/PrivacyCards.qml:211",
+    "comment": "privacy settings section: what is sent or fetched but set on other pages"
   },
   {
     "term": "Other style settings come from Dux Shell.",
@@ -6482,7 +6506,7 @@
   {
     "term": "Plays and skips, for History, Statistics and suggestions.",
     "context": "Plays and skips, for History, Statistics and suggestions.",
-    "reference": "Modules/Settings/PrivacyCards.qml:342",
+    "reference": "Modules/Settings/PrivacyCards.qml:294",
     "comment": "listening history setting description"
   },
   {
@@ -6524,7 +6548,7 @@
   {
     "term": "Power",
     "context": "Power",
-    "reference": "Modules/Settings/PlaybackSettings.qml:83",
+    "reference": "Modules/Settings/PlaybackSettings.qml:84",
     "comment": "playback settings section label"
   },
   {
@@ -6578,13 +6602,13 @@
   {
     "term": "Prevent suspend while playing",
     "context": "Prevent suspend while playing",
-    "reference": "Modules/Settings/PlaybackSettings.qml:86",
+    "reference": "Modules/Settings/PlaybackSettings.qml:87",
     "comment": "playback setting"
   },
   {
     "term": "Preview",
     "context": "Preview",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:144",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:153",
     "comment": "discord card preview"
   },
   {
@@ -6620,13 +6644,13 @@
   {
     "term": "Profile status",
     "context": "Profile status",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:105",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:133",
     "comment": "discord presence setting: the text after the icon on the profile"
   },
   {
     "term": "Providers",
     "context": "Providers",
-    "reference": "Modules/Settings/LyricsSettings.qml:91",
+    "reference": "Modules/Settings/LyricsSettings.qml:99",
     "comment": "lyrics settings section label"
   },
   {
@@ -6662,7 +6686,7 @@
   {
     "term": "Queue",
     "context": "Queue",
-    "reference": "Common/UiLabels.qml:219, Common/UiLabels.qml:425, Modules/ContinueCard.qml:293, Modules/MiniPanel.qml:86, Modules/MiniWindow.qml:425, Modules/Settings/FullViewPreview.qml:98, Modules/Settings/PlaybackSettings.qml:136, Modules/SidePanel.qml:16",
+    "reference": "Common/UiLabels.qml:219, Common/UiLabels.qml:425, Modules/ContinueCard.qml:293, Modules/MiniPanel.qml:86, Modules/MiniWindow.qml:425, Modules/Settings/FullViewPreview.qml:98, Modules/Settings/PlaybackSettings.qml:137, Modules/SidePanel.qml:16",
     "comment": "Queue | playback settings section label | the play queue: panel, toggle"
   },
   {
@@ -6722,7 +6746,7 @@
   {
     "term": "Random",
     "context": "Random",
-    "reference": "Common/UiLabels.qml:154, Modules/Settings/PlaybackSettings.qml:142",
+    "reference": "Common/UiLabels.qml:154, Modules/Settings/PlaybackSettings.qml:143",
     "comment": "auto-continue option | sort key: a new order each time the page opens"
   },
   {
@@ -6914,7 +6938,7 @@
   {
     "term": "Remove key",
     "context": "Remove key",
-    "reference": "Modules/Settings/PrivacyCards.qml:165",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:206",
     "comment": "artist info API key action"
   },
   {
@@ -7100,13 +7124,13 @@
   {
     "term": "Replaces the queue saved on %1.",
     "context": "Replaces the queue saved on %1.",
-    "reference": "Modules/Settings/PrivacyCards.qml:311",
+    "reference": "Modules/Settings/PrivacyCards.qml:277",
     "comment": "setting description, %1 is a server library's name"
   },
   {
     "term": "Replaces the queue saved on the server.",
     "context": "Replaces the queue saved on the server.",
-    "reference": "Modules/Settings/LibraryPage.qml:313, Modules/Settings/PrivacyCards.qml:311",
+    "reference": "Modules/Settings/LibraryPage.qml:313, Modules/Settings/PrivacyCards.qml:277",
     "comment": "description of the Sync play queue library setting"
   },
   {
@@ -7140,12 +7164,6 @@
     "comment": "an extra header sent with every request to the server"
   },
   {
-    "term": "Required by some services.",
-    "context": "Required by some services.",
-    "reference": "Modules/Settings/PrivacyCards.qml:127",
-    "comment": "general setting description"
-  },
-  {
     "term": "Requires Dux Shell.",
     "context": "Requires Dux Shell.",
     "reference": "Modules/Settings/AppearanceSettings.qml:92",
@@ -7172,7 +7190,7 @@
   {
     "term": "Requires ffmpeg to read the audio.",
     "context": "Requires ffmpeg to read the audio.",
-    "reference": "Modules/Settings/LyricsSettings.qml:45",
+    "reference": "Modules/Settings/LyricsSettings.qml:53",
     "comment": "why the lyrics audio timing setting is unavailable"
   },
   {
@@ -7424,7 +7442,7 @@
   {
     "term": "Scrobbling",
     "context": "Scrobbling",
-    "reference": "Modules/Settings/LibraryPage.qml:464, Modules/Settings/PrivacyCards.qml:291, Modules/Settings/SettingsTabs.qml:79, Services/CatalogService.qml:274",
+    "reference": "Modules/Settings/LibraryPage.qml:464, Modules/Settings/PrivacyCards.qml:248, Modules/Settings/SettingsTabs.qml:79, Services/CatalogService.qml:274",
     "comment": "scrobbling: feature and settings tab"
   },
   {
@@ -7580,7 +7598,7 @@
   {
     "term": "Second line",
     "context": "Second line",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:88, Modules/Settings/IntegrationsSettings.qml:110",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:116, Modules/Settings/IntegrationsSettings.qml:138",
     "comment": "discord presence template"
   },
   {
@@ -7646,44 +7664,50 @@
   {
     "term": "Sends artist and album to MusicBrainz.",
     "context": "Sends artist and album to MusicBrainz.",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:126, Modules/Settings/PrivacyCards.qml:190",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:88, Modules/Settings/PrivacyCards.qml:114",
     "comment": "discord album cover description"
   },
   {
     "term": "Sends artist names to %1.",
     "context": "Sends artist names to %1.",
-    "reference": "Modules/Settings/PrivacyCards.qml:114",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:174, Modules/Settings/PrivacyCards.qml:26",
     "comment": "artist info setting description, %1 lists online services"
   },
   {
     "term": "Sends artist names to ListenBrainz and MusicBrainz.",
     "context": "Sends artist names to ListenBrainz and MusicBrainz.",
-    "reference": "Modules/Settings/PrivacyCards.qml:203",
+    "reference": "Modules/Settings/PrivacyCards.qml:127",
     "comment": "similar artists setting description"
   },
   {
     "term": "Sends played tracks to ListenBrainz and Last.fm.",
     "context": "Sends played tracks to ListenBrainz and Last.fm.",
-    "reference": "Modules/Settings/PrivacyCards.qml:292",
+    "reference": "Modules/Settings/PrivacyCards.qml:249",
     "comment": "scrobbling switch description"
   },
   {
     "term": "Sends search words to YouTube Music.",
     "context": "Sends search words to YouTube Music.",
-    "reference": "Modules/Settings/PrivacyCards.qml:92",
+    "reference": "Modules/Settings/PrivacyCards.qml:67",
     "comment": "online search setting description"
+  },
+  {
+    "term": "Sends the playing track to Discord.",
+    "context": "Sends the playing track to Discord.",
+    "reference": "Modules/Settings/PrivacyCards.qml:239",
+    "comment": "what Discord Rich Presence sends"
+  },
+  {
+    "term": "Sends the track to Discord, artist and album to MusicBrainz.",
+    "context": "Sends the track to Discord, artist and album to MusicBrainz.",
+    "reference": "Modules/Settings/PrivacyCards.qml:239",
+    "comment": "what Discord Rich Presence with album covers sends"
   },
   {
     "term": "Sends title, artist, album and length to lyrics providers.",
     "context": "Sends title, artist, album and length to lyrics providers.",
-    "reference": "Modules/Settings/PrivacyCards.qml:104",
+    "reference": "Modules/Settings/LyricsSettings.qml:44, Modules/Settings/PrivacyCards.qml:25",
     "comment": "online lyrics setting description"
-  },
-  {
-    "term": "Sends title, artist, album and length to the providers below.",
-    "context": "Sends title, artist, album and length to the providers below.",
-    "reference": "Modules/Settings/LyricsSettings.qml:37",
-    "comment": "lyrics master setting description"
   },
   {
     "term": "Sent automatically when the connection is restored.",
@@ -7700,7 +7724,7 @@
   {
     "term": "Server",
     "context": "Server",
-    "reference": "Modules/DetailsDialog.qml:75, Modules/Settings/LibraryKindCards.qml:35, Modules/Settings/LibraryPage.qml:279, Modules/Settings/LibraryServerDialog.qml:54, Modules/Settings/LyricsSettings.qml:105",
+    "reference": "Modules/DetailsDialog.qml:75, Modules/Settings/LibraryKindCards.qml:35, Modules/Settings/LibraryPage.qml:279, Modules/Settings/LibraryServerDialog.qml:54, Modules/Settings/LyricsSettings.qml:113",
     "comment": "add library dialog, kind card for a music server | details field: the server address"
   },
   {
@@ -7808,7 +7832,7 @@
   {
     "term": "Show album cover",
     "context": "Show album cover",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:125, Modules/Settings/PrivacyCards.qml:188",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:86",
     "comment": "discord presence setting"
   },
   {
@@ -7862,7 +7886,7 @@
   {
     "term": "Shown under Korean, Chinese, Cyrillic and Greek lines.",
     "context": "Shown under Korean, Chinese, Cyrillic and Greek lines.",
-    "reference": "Modules/Settings/LyricsSettings.qml:82",
+    "reference": "Modules/Settings/LyricsSettings.qml:90",
     "comment": "lyrics setting description"
   },
   {
@@ -7874,7 +7898,7 @@
   {
     "term": "Shows the playing track on the Discord profile.",
     "context": "Shows the playing track on the Discord profile.",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:49, Modules/Settings/PrivacyCards.qml:179",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:57, Modules/Settings/PrivacyCards.qml:102",
     "comment": "discord presence description"
   },
   {
@@ -7928,7 +7952,7 @@
   {
     "term": "Sign in again to continue.",
     "context": "Sign in again to continue.",
-    "reference": "Modules/Settings/PrivacyCards.qml:275",
+    "reference": "Modules/Settings/PrivacyCards.qml:198",
     "comment": "why no plays are reported: the service refused the session"
   },
   {
@@ -7940,7 +7964,7 @@
   {
     "term": "Sign in on the Scrobbling page first.",
     "context": "Sign in on the Scrobbling page first.",
-    "reference": "Modules/Settings/LibraryPage.qml:478, Modules/Settings/PrivacyCards.qml:292",
+    "reference": "Modules/Settings/LibraryPage.qml:478, Modules/Settings/PrivacyCards.qml:249",
     "comment": "why a library's scrobbling setting is unavailable"
   },
   {
@@ -8012,13 +8036,13 @@
   {
     "term": "Similar",
     "context": "Similar",
-    "reference": "Common/Phrases.qml:75, Common/Phrases.qml:77, Modules/Settings/PlaybackSettings.qml:142",
+    "reference": "Common/Phrases.qml:75, Common/Phrases.qml:77, Modules/Settings/PlaybackSettings.qml:143",
     "comment": "auto-continue option | why an item is suggested: it is like what the shelf is named after"
   },
   {
     "term": "Similar artists",
     "context": "Similar artists",
-    "reference": "Modules/ArtistPage.qml:702, Modules/ArtistPage.qml:708, Modules/Settings/PrivacyCards.qml:201",
+    "reference": "Modules/ArtistPage.qml:702, Modules/ArtistPage.qml:708, Modules/Settings/PrivacyCards.qml:125",
     "comment": "artist page section | setting: ask ListenBrainz for artists similar to those played"
   },
   {
@@ -8066,7 +8090,7 @@
   {
     "term": "Skip parts without music",
     "context": "Skip parts without music",
-    "reference": "Modules/Settings/PlaybackSettings.qml:73, Modules/Settings/PrivacyCards.qml:238",
+    "reference": "Modules/Settings/PlaybackSettings.qml:74, Modules/Settings/PrivacyCards.qml:161, Modules/Settings/PrivacyCards.qml:260",
     "comment": "setting: jump over the parts of music videos without music"
   },
   {
@@ -8144,7 +8168,7 @@
   {
     "term": "Small",
     "context": "Small",
-    "reference": "Common/UiLabels.qml:383, Modules/PageEditor.qml:242, Modules/Settings/LyricsSettings.qml:59",
+    "reference": "Common/UiLabels.qml:383, Modules/PageEditor.qml:242, Modules/Settings/LyricsSettings.qml:67",
     "comment": "size option"
   },
   {
@@ -8240,7 +8264,7 @@
   {
     "term": "Sources without public covers show the logo.",
     "context": "Sources without public covers show the logo.",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:126, Modules/Settings/PrivacyCards.qml:190",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:88, Modules/Settings/PrivacyCards.qml:114",
     "comment": "discord album cover description with covers from the server"
   },
   {
@@ -8294,7 +8318,7 @@
   {
     "term": "Start playing",
     "context": "Start playing",
-    "reference": "Modules/ContinueCard.qml:14, Modules/Setup/WelcomePage.qml:220, Modules/Shelf.qml:628",
+    "reference": "Modules/ContinueCard.qml:14, Modules/Setup/WelcomePage.qml:220, Modules/Shelf.qml:629",
     "comment": "setup welcome page button"
   },
   {
@@ -8318,7 +8342,7 @@
   {
     "term": "Stays on this device.",
     "context": "Stays on this device.",
-    "reference": "Modules/Settings/PrivacyCards.qml:333",
+    "reference": "Modules/Settings/PrivacyCards.qml:285",
     "comment": "description of the Data collection settings section"
   },
   {
@@ -8444,7 +8468,7 @@
   {
     "term": "Suggestion activity",
     "context": "Suggestion activity",
-    "reference": "Modules/Settings/PrivacyCards.qml:353",
+    "reference": "Modules/Settings/PrivacyCards.qml:305",
     "comment": "setting: record what became of suggestions"
   },
   {
@@ -8474,7 +8498,7 @@
   {
     "term": "Sync play queue",
     "context": "Sync play queue",
-    "reference": "Modules/Settings/LibraryPage.qml:312, Modules/Settings/PrivacyCards.qml:309",
+    "reference": "Modules/Settings/LibraryPage.qml:312, Modules/Settings/PrivacyCards.qml:276",
     "comment": "library setting"
   },
   {
@@ -8510,19 +8534,19 @@
   {
     "term": "System volume",
     "context": "System volume",
-    "reference": "Common/Phrases.qml:268, Modules/Settings/PlaybackSettings.qml:114",
+    "reference": "Common/Phrases.qml:268, Modules/Settings/PlaybackSettings.qml:115",
     "comment": "volume controls option"
   },
   {
     "term": "System volume changes the volume of the default output.",
     "context": "System volume changes the volume of the default output.",
-    "reference": "Modules/Settings/PlaybackSettings.qml:112",
+    "reference": "Modules/Settings/PlaybackSettings.qml:113",
     "comment": "playback setting description"
   },
   {
     "term": "System volume requires wpctl (WirePlumber).",
     "context": "System volume requires wpctl (WirePlumber).",
-    "reference": "Modules/Settings/PlaybackSettings.qml:112",
+    "reference": "Modules/Settings/PlaybackSettings.qml:113",
     "comment": "why the system volume option is unavailable"
   },
   {
@@ -8570,7 +8594,7 @@
   {
     "term": "Text size",
     "context": "Text size",
-    "reference": "Modules/Settings/AppearanceSettings.qml:181, Modules/Settings/LyricsSettings.qml:57",
+    "reference": "Modules/Settings/AppearanceSettings.qml:181, Modules/Settings/LyricsSettings.qml:65",
     "comment": "appearance setting"
   },
   {
@@ -8786,7 +8810,7 @@
   {
     "term": "The screen can still turn off.",
     "context": "The screen can still turn off.",
-    "reference": "Modules/Settings/PlaybackSettings.qml:88",
+    "reference": "Modules/Settings/PlaybackSettings.qml:89",
     "comment": "playback setting description"
   },
   {
@@ -8870,7 +8894,7 @@
   {
     "term": "Third line",
     "context": "Third line",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:97",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:125",
     "comment": "discord presence template"
   },
   {
@@ -9002,7 +9026,7 @@
   {
     "term": "Track",
     "context": "Track",
-    "reference": "Common/Phrases.qml:101, Modules/DetailsDialog.qml:72, Modules/SearchPage.qml:214, Modules/Settings/PlaybackSettings.qml:101, Modules/Setup/PlaybackStep.qml:28",
+    "reference": "Common/Phrases.qml:101, Modules/DetailsDialog.qml:72, Modules/SearchPage.qml:214, Modules/Settings/PlaybackSettings.qml:102, Modules/Setup/PlaybackStep.qml:28",
     "comment": "details field: track and disc number | kind of item, in an accessible name | kind of the top search result | replaygain mode"
   },
   {
@@ -9098,7 +9122,7 @@
   {
     "term": "Turn on Discord Rich Presence first.",
     "context": "Turn on Discord Rich Presence first.",
-    "reference": "Modules/Settings/PrivacyCards.qml:190",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:88, Modules/Settings/PrivacyCards.qml:114",
     "comment": "why the Discord album cover switch is disabled"
   },
   {
@@ -9106,6 +9130,12 @@
     "context": "Turn on Opacity first.",
     "reference": "Modules/Settings/AppearanceSettings.qml:206, Modules/Settings/AppearanceSettings.qml:218",
     "comment": "why the opacity sliders are hidden"
+  },
+  {
+    "term": "Turn on Show lyrics first.",
+    "context": "Turn on Show lyrics first.",
+    "reference": "Modules/Settings/LyricsSettings.qml:44",
+    "comment": "why the online lyrics switch is disabled"
   },
   {
     "term": "Turn on YouTube Music in search first.",
@@ -9120,15 +9150,21 @@
     "comment": "why a library's scrobbling setting is unavailable"
   },
   {
+    "term": "Turn on artist info first.",
+    "context": "Turn on artist info first.",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:27",
+    "comment": "why the artist info API keys are disabled"
+  },
+  {
     "term": "Turn on online services first.",
     "context": "Turn on online services first.",
-    "reference": "Modules/Settings/PlaybackSettings.qml:75, Modules/Settings/PrivacyCards.qml:24, Modules/Settings/ScrobbleSettings.qml:58",
+    "reference": "Modules/Settings/PlaybackSettings.qml:76, Modules/Settings/PrivacyCards.qml:23, Modules/Settings/ScrobbleSettings.qml:58",
     "comment": "why a setting of an online service is disabled"
   },
   {
     "term": "Turned off after songs were refused to the account.",
     "context": "Turned off after songs were refused to the account.",
-    "reference": "Modules/Settings/PrivacyCards.qml:271",
+    "reference": "Modules/Settings/PrivacyCards.qml:194",
     "comment": "why the app turned reporting plays off"
   },
   {
@@ -9230,7 +9266,7 @@
   {
     "term": "Up to 130%. Loud tracks may distort.",
     "context": "Up to 130%. Loud tracks may distort.",
-    "reference": "Modules/Settings/PlaybackSettings.qml:125",
+    "reference": "Modules/Settings/PlaybackSettings.qml:126",
     "comment": "playback setting description"
   },
   {
@@ -9308,7 +9344,7 @@
   {
     "term": "Uses ReplayGain tags.",
     "context": "Uses ReplayGain tags.",
-    "reference": "Modules/Settings/PlaybackSettings.qml:100, Modules/Setup/PlaybackStep.qml:27",
+    "reference": "Modules/Settings/PlaybackSettings.qml:101, Modules/Setup/PlaybackStep.qml:27",
     "comment": "playback setting description"
   },
   {
@@ -9374,7 +9410,7 @@
   {
     "term": "Volume",
     "context": "Volume",
-    "reference": "Common/UiLabels.qml:423, Modules/MediaVolumeSlider.qml:13, Modules/NowPlayingElement.qml:241, Modules/Settings/DevicesSettings.qml:96, Modules/Settings/PlaybackSettings.qml:95, Modules/Setup/PlaybackStep.qml:22, Modules/VolumePanel.qml:60",
+    "reference": "Common/UiLabels.qml:423, Modules/MediaVolumeSlider.qml:13, Modules/NowPlayingElement.qml:241, Modules/Settings/DevicesSettings.qml:96, Modules/Settings/PlaybackSettings.qml:96, Modules/Setup/PlaybackStep.qml:22, Modules/VolumePanel.qml:60",
     "comment": "audio volume: settings section, slider"
   },
   {
@@ -9386,7 +9422,7 @@
   {
     "term": "Volume controls",
     "context": "Volume controls",
-    "reference": "Modules/Settings/PlaybackSettings.qml:110",
+    "reference": "Modules/Settings/PlaybackSettings.qml:111",
     "comment": "playback setting: what the volume slider changes"
   },
   {
@@ -9494,7 +9530,7 @@
   {
     "term": "Which suggestions are shown, opened, played or skipped.",
     "context": "Which suggestions are shown, opened, played or skipped.",
-    "reference": "Modules/Settings/PrivacyCards.qml:355",
+    "reference": "Modules/Settings/PrivacyCards.qml:307",
     "comment": "suggestion activity setting description"
   },
   {
@@ -9560,7 +9596,7 @@
   {
     "term": "Word and syllable sync",
     "context": "Word and syllable sync",
-    "reference": "Modules/Settings/LyricsSettings.qml:70",
+    "reference": "Modules/Settings/LyricsSettings.qml:78",
     "comment": "lyrics setting"
   },
   {
@@ -9626,7 +9662,7 @@
   {
     "term": "YouTube Music history",
     "context": "YouTube Music history",
-    "reference": "Modules/Settings/PrivacyCards.qml:264",
+    "reference": "Modules/Settings/PrivacyCards.qml:187",
     "comment": "setting: report plays to the account's watch history"
   },
   {
@@ -9638,7 +9674,7 @@
   {
     "term": "YouTube Music in search",
     "context": "YouTube Music in search",
-    "reference": "Modules/Settings/PrivacyCards.qml:91",
+    "reference": "Modules/Settings/PrivacyCards.qml:66",
     "comment": "setting: show the online catalog's results in search"
   },
   {

@@ -168,7 +168,7 @@ shot connection-confirmed
 fact "the sentence goes" "$(ask shown "$row")" 0
 fact "the button goes" "$(ask shown "Use here")" 0
 
-# what is sent has its switch with the others
+# the Privacy page links to the queue's switch on the source's page
 ui settings online
 wait_until "the Online services page" 10 eval '[ "$(ask shown "Sync play queue")" -ge 1 ]'
 read -r wx wy < <(winat "Dux Music Settings")
@@ -176,6 +176,13 @@ pointer m "$((wx + 600))" "$((wy + 500))"
 pointer w 30
 settle 1.5
 shot online-queue
-fact "the queue switch is listed" "$([ "$(ask shown "Replaces the queue saved on Server.")" -ge 1 ] && echo 1)" 1
+fact "the queue link is listed, without a switch" "$([ "$(ask shown "Replaces the queue saved on Server.")" -ge 1 ] && ! ask props DToggle text | grep -q "Sync play queue" && echo 1)" 1
+ask settingsReveal syncQueueLink >/dev/null
+settle 0.5
+read -r x y w h _ <<<"$(ask rect syncQueueLink)"
+wclick "$((x + w / 2))" "$((y + h / 2))" "Dux Music Settings"
+wait_until "the source's page" 10 eval '[ "$(ask shown "Sync play queue")" -ge 1 ] && ask props DToggle text | grep -q "Sync play queue"'
+settle 1
+shot online-queue-source
 
 [ "$failed" = 0 ] || exit 1

@@ -32,6 +32,9 @@
   "%1 (copy)": {
     "%1 (copy)": "%1 (Kopie)"
   },
+  "%1 API key": {
+    "%1 API key": "API-Schlüssel für %1"
+  },
   "%1 GB": {
     "%1 GB": "%1 GB"
   },
@@ -296,9 +299,6 @@
   "API key": {
     "API key": "API-Schlüssel"
   },
-  "API keys": {
-    "API keys": "API-Schlüssel"
-  },
   "About": {
     "About": "Info"
   },
@@ -437,6 +437,9 @@
   "Adds a window rule through Dux Shell.": {
     "Adds a window rule through Dux Shell.": "Legt über Dux Shell eine Fensterregel an."
   },
+  "Adds artist pictures.": {
+    "Adds artist pictures.": "Ergänzt Künstlerbilder."
+  },
   "Adds mixes and new releases to Home.": {
     "Adds mixes and new releases to Home.": "Ergänzt Home um Mixe und Neuerscheinungen."
   },
@@ -463,6 +466,9 @@
   },
   "Album count": {
     "Album count": "Anzahl Alben"
+  },
+  "Album cover on Discord": {
+    "Album cover on Discord": "Albumcover auf Discord"
   },
   "Album details": {
     "Album details": "Albumdetails"
@@ -598,6 +604,9 @@
   },
   "Artist images (requires an API key)": {
     "Artist images (requires an API key)": "Künstlerbilder (API-Schlüssel erforderlich)"
+  },
+  "Artist info": {
+    "Artist info": "Künstlerinfos"
   },
   "Artists": {
     "Artists": "Künstler"
@@ -1655,11 +1664,11 @@
   "Disc number": {
     "Disc number": "CD-Nummer"
   },
-  "Discord": {
-    "Discord": "Discord"
-  },
   "Discord Rich Presence": {
     "Discord Rich Presence": "Discord Rich Presence"
+  },
+  "Discord and artist info": {
+    "Discord and artist info": "Discord und Künstlerinfos"
   },
   "Discover": {
     "Discover": "Entdecken"
@@ -3038,6 +3047,9 @@
   "Other device: %1 · %2": {
     "Other device: %1 · %2": "Anderes Gerät: %1 · %2"
   },
+  "Other online features": {
+    "Other online features": "Weitere Online-Funktionen"
+  },
   "Other style settings come from Dux Shell.": {
     "Other style settings come from Dux Shell.": "Weitere Stileinstellungen kommen von Dux Shell."
   },
@@ -3569,9 +3581,6 @@
   "Request header": {
     "Request header": "Anfrage-Header"
   },
-  "Required by some services.": {
-    "Required by some services.": "Für manche Dienste erforderlich."
-  },
   "Requires Dux Shell.": {
     "Requires Dux Shell.": "Erfordert Dux Shell."
   },
@@ -3836,11 +3845,14 @@
   "Sends search words to YouTube Music.": {
     "Sends search words to YouTube Music.": "Sendet Suchbegriffe an YouTube Music."
   },
+  "Sends the playing track to Discord.": {
+    "Sends the playing track to Discord.": "Sendet den laufenden Titel an Discord."
+  },
+  "Sends the track to Discord, artist and album to MusicBrainz.": {
+    "Sends the track to Discord, artist and album to MusicBrainz.": "Sendet den Titel an Discord, Künstler und Album an MusicBrainz."
+  },
   "Sends title, artist, album and length to lyrics providers.": {
     "Sends title, artist, album and length to lyrics providers.": "Sendet Titel, Künstler, Album und Länge an Liedtextanbieter."
-  },
-  "Sends title, artist, album and length to the providers below.": {
-    "Sends title, artist, album and length to the providers below.": "Sendet Titel, Künstler, Album und Länge an die Anbieter unten."
   },
   "Sent automatically when the connection is restored.": {
     "Sent automatically when the connection is restored.": "Wird gesendet, sobald die Verbindung wieder steht."
@@ -4553,11 +4565,17 @@
   "Turn on Opacity first.": {
     "Turn on Opacity first.": "Zuerst Deckkraft einschalten."
   },
+  "Turn on Show lyrics first.": {
+    "Turn on Show lyrics first.": "Zuerst „Liedtext anzeigen“ einschalten."
+  },
   "Turn on YouTube Music in search first.": {
     "Turn on YouTube Music in search first.": "Zuerst YouTube Music in der Suche einschalten."
   },
   "Turn on an account on the Scrobbling page first.": {
     "Turn on an account on the Scrobbling page first.": "Zuerst auf der Seite Scrobbeln ein Konto einschalten."
+  },
+  "Turn on artist info first.": {
+    "Turn on artist info first.": "Zuerst Künstlerinfos einschalten."
   },
   "Turn on online services first.": {
     "Turn on online services first.": "Zuerst Online-Dienste einschalten."

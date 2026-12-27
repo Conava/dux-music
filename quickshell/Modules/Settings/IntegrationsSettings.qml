@@ -5,6 +5,7 @@ import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
 import qs.Modules
+import "../../Services/OnlineServices.js" as Online
 
 SettingsPage {
     id: root
@@ -18,6 +19,12 @@ SettingsPage {
     // the album and the source the preview shows a cover from, "" when it shows the logo
     readonly property string discordCoverAlbum: discordOpen && SettingsService.settings.discordCover && (discordSample?.album ?? "") !== "" ? [discordFromServer, discordSample.library, discordSample.albumId, discordSample.coverId, discordSample.albumArtist, discordSample.artist, discordSample.album].join("\n") : ""
     property string discordImage: ""
+    readonly property bool artistInfoOn: SettingsService.artistInfoKnown && SettingsService.settings.artistInfoOnline
+    readonly property var infoProviders: SettingsService.artistInfo.providers ?? []
+    readonly property var keyProviders: infoProviders.filter(p => p.needsKey)
+    readonly property var infoNames: Online.serviceNames(infoProviders)
+    readonly property string infoServices: infoNames.length < 2 ? infoNames.join("") : I18n.tr("%1 and %2", "the last two names of a list, %1 is the names before").arg(infoNames.slice(0, -1).join(", ")).arg(infoNames[infoNames.length - 1])
+    readonly property string keysDisabled: artistInfoOn ? "" : SettingsService.artistInfoKnown ? I18n.tr("Turn on artist info first.", "why the artist info API keys are disabled") : PlayerService.unavailableText
 
     onDiscordCoverAlbumChanged: {
         discordImage = "";
@@ -45,6 +52,7 @@ SettingsPage {
 
     SettingsCard {
         SettingsRow {
+            objectName: "discordRow"
             title: I18n.tr("Discord Rich Presence", "integrations setting")
             subtitle: I18n.tr("Shows the playing track on the Discord profile.", "discord presence description")
             keywords: "discord status activity"
@@ -70,6 +78,26 @@ SettingsPage {
                 size: Theme.iconSize
                 color: Theme.surfaceVariantText
             }
+        }
+
+        SettingsToggleRow {
+            objectName: "discordCoverRow"
+            enabled: root.discordOn
+            text: I18n.tr("Show album cover", "discord presence setting")
+            keywords: "discord artwork musicbrainz"
+            description: !root.discordOn ? I18n.tr("Turn on Discord Rich Presence first.", "why the Discord album cover switch is disabled") : root.discordFromServer ? I18n.tr("Sources without public covers show the logo.", "discord album cover description with covers from the server") : I18n.tr("Sends artist and album to MusicBrainz.", "discord album cover description")
+            checked: SettingsService.settings.discordCover
+            onToggled: value => SettingsService.setSetting("discordCover", value)
+        }
+
+        SettingsToggleRow {
+            visible: root.discordOpen
+            searchable: false
+            enabled: SettingsService.settings.discordCover
+            text: I18n.tr("Covers from the server", "discord presence setting")
+            description: I18n.tr("More reliable, but shows the server address on the profile.", "discord server cover description")
+            checked: root.discordFromServer
+            onToggled: value => SettingsService.setSetting("discordCoverServer", value)
         }
 
         TemplateRow {
@@ -119,25 +147,6 @@ SettingsPage {
             }
         }
 
-        SettingsToggleRow {
-            visible: root.discordOpen
-            searchable: false
-            text: I18n.tr("Show album cover", "discord presence setting")
-            description: root.discordFromServer ? I18n.tr("Sources without public covers show the logo.", "discord album cover description with covers from the server") : I18n.tr("Sends artist and album to MusicBrainz.", "discord album cover description")
-            checked: SettingsService.settings.discordCover
-            onToggled: value => SettingsService.setSetting("discordCover", value)
-        }
-
-        SettingsToggleRow {
-            visible: root.discordOpen
-            searchable: false
-            enabled: SettingsService.settings.discordCover
-            text: I18n.tr("Covers from the server", "discord presence setting")
-            description: I18n.tr("More reliable, but shows the server address on the profile.", "discord server cover description")
-            checked: root.discordFromServer
-            onToggled: value => SettingsService.setSetting("discordCoverServer", value)
-        }
-
         SettingsRow {
             visible: root.discordOpen
             searchable: false
@@ -151,6 +160,53 @@ SettingsPage {
                 stateText: UiConfig.templateText(SettingsService.settings.discordState, root.discordSample)
                 largeText: UiConfig.templateText(SettingsService.settings.discordLargeText, root.discordSample)
                 image: root.discordImage
+            }
+        }
+    }
+
+    SettingsCard {
+        title: I18n.tr("Artist info", "online lookup of artist biographies and pictures: settings card and link")
+
+        SettingsToggleRow {
+            objectName: "artistInfoRow"
+            text: I18n.tr("Look up artist info online", "general setting")
+            keywords: "biography image api key fanart"
+            description: SettingsService.artistInfoKnown ? I18n.tr("Sends artist names to %1.", "artist info setting description, %1 lists online services").arg(root.infoServices) : PlayerService.unavailableText
+            enabled: SettingsService.artistInfoKnown
+            checked: SettingsService.settings.artistInfoOnline
+            onToggled: value => SettingsService.setSetting("artistInfoOnline", value)
+        }
+
+        Repeater {
+            model: root.keyProviders
+
+            SettingsFieldRow {
+                id: keyRow
+                required property var modelData
+                objectName: "artistKeyRow"
+                width: parent?.width ?? 0
+                enabled: root.artistInfoOn
+                title: I18n.tr("%1 API key", "artist info API key field title, %1 is the service's name").arg(modelData.name)
+                keywords: "api key fanart"
+                subtitle: root.keysDisabled || I18n.tr("Adds artist pictures.", "what an artist info API key is for") + " " + (modelData.hasKey ? I18n.tr("Key stored in the system keyring", "artist info API key state") : I18n.tr("No key set", "artist info API key state"))
+                field.echoMode: TextInput.Password
+                field.showPasswordToggle: true
+                field.placeholderText: I18n.tr("API key", "API key field")
+                onAccepted: {
+                    if (field.text.trim() === "")
+                        return;
+                    SettingsService.setArtistInfoKey(modelData.id, field.text.trim());
+                    field.text = "";
+                }
+
+                DActionButton {
+                    visible: keyRow.modelData.hasKey
+                    anchors.verticalCenter: parent?.verticalCenter
+                    iconName: "delete"
+                    tooltipText: I18n.tr("Remove key", "artist info API key action")
+                    Accessible.name: tooltipText
+                    onClicked: SettingsService.setArtistInfoKey(keyRow.modelData.id, "")
+                }
             }
         }
     }

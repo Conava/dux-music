@@ -388,7 +388,12 @@ next_to 1
 fact "the Online step is titled Online Services & Data Collection" "$(objectText setupHeading)" "Online Services & Data Collection"
 fact "its choices start on" "$(checked choiceOnlineSearch) $(checked choiceSimilarArtists) $(checked choiceHistory) $(checked choiceSuggestions) $(checked choiceDiscord) $(checked choiceDiscordCover) $(checked choiceHideAI)" "true true true true true true true"
 fact "reporting plays and skipping parts start off" "$(checked choiceReportPlays) $(checked choiceSkipNonMusic)" "false false"
-fact "no page rows in the form" "$(ask rect scrobblingRow)" ""
+fact "no links in the form" "$(ask rect lyricsLink)$(ask rect scrobblingLink)" ""
+fact "lyrics and artist info are switches there" "$(checked choiceLyrics) $(checked choiceArtistInfo)" "true true"
+fact "the cover's label makes sense alone" "$(prop choiceDiscordCover text)" '"Album cover on Discord"'
+read -r _ dy _ dh _ < <(ask rect choiceDiscord)
+read -r _ cy _ < <(ask rect choiceDiscordCover)
+fact "and stands right under Discord" "$([ $((cy - dy - dh)) -ge 0 ] && [ $((cy - dy - dh)) -le 4 ] && echo yes || echo "no $dy+$dh $cy")" yes
 shot online
 resize_window 480 "$(ask defaultSize | cut -d' ' -f2)"
 settle 1.5

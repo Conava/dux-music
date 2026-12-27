@@ -34,9 +34,17 @@ SettingsPage {
     SettingsCard {
         SettingsToggleRow {
             text: I18n.tr("Show lyrics", "lyrics master setting")
-            description: I18n.tr("Sends title, artist, album and length to the providers below.", "lyrics master setting description")
             checked: SettingsService.settings.lyrics
             onToggled: value => SettingsService.setSetting("lyrics", value)
+        }
+
+        SettingsToggleRow {
+            objectName: "onlineLyricsRow"
+            text: I18n.tr("Online lyrics", "setting: ask the lyrics providers")
+            description: SettingsService.settings.lyrics ? I18n.tr("Sends title, artist, album and length to lyrics providers.", "online lyrics setting description") : I18n.tr("Turn on Show lyrics first.", "why the online lyrics switch is disabled")
+            enabled: SettingsService.settings.lyrics
+            checked: OnlineServices.lyrics
+            onToggled: value => OnlineServices.setLyrics(value)
         }
 
         SettingsToggleRow {

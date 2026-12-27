@@ -90,7 +90,36 @@ settle 1
 shot settings-dark
 expect "plays to YouTube Music start off" "$(checked reportPlaysRow)" false
 expect "the check for new releases starts on" "$(checked checkReleasesRow)" true
-expect "skipping parts without music starts off" "$(checked skipNonMusicRow)" false
+expect "skipping parts without music starts off" "$(ask objectProp skipNonMusicLink trailingBadge | tr -d '\n')" '"Off"'
+
+# what has its settings elsewhere has no switch here, only a link to the page with it
+toggles() { ask props DToggle text | jsonq '" / ".join(d)'; }
+expect "the switches that live only here are there" "$(toggles | grep -c 'Similar artists')" 1
+expect "no switch for a linked feature" "$(toggles | grep -oE 'Online lyrics|Look up artist info online|Discord Rich Presence|Show album cover|Scrobbling|Sync play queue|Skip parts without music' | tr '\n' ' ')" ""
+page_is() { [ "$(ask settingsPage)" = "$1" ]; }
+lands() { # LINK PAGE [ROW...]: the rows the page must show
+    local link=$1 page=$2 row
+    shift 2
+    ui settings online
+    wait_until "the page" 10 shown allOnlineRow
+    ask settingsReveal "$link" >/dev/null
+    settle 0.5
+    clickrect "$link"
+    wait_until "$link to open the page $page" 10 page_is "$page"
+    for row in "$@"; do
+        wait_until "$row on the page $page" 10 shown "$row"
+    done
+    settle 1
+    shot "linked-$link"
+}
+lands lyricsLink lyrics onlineLyricsRow
+lands artistInfoLink integrations artistInfoRow artistKeyRow
+lands discordLink integrations discordRow discordCoverRow
+lands scrobblingLink scrobble
+lands skipNonMusicLink playback skipNonMusicRow
+ui settings online
+wait_until "the page" 10 shown allOnlineRow
+settle 1
 read -r x y w h _ <<<"$(ask rect allOnlineRow)"
 read -r wx wy <<<"$(winat)"
 pointer "$(printf 'm %s %s\nw 30' "$((wx + x + w / 2))" "$((wy + y + h / 2))")"
@@ -110,6 +139,17 @@ expect "lyrics providers with online services off" "$(providers_on)" 0
 expect "lyrics files still show" "$(setting lyrics)" True
 expect "the history is still recorded" "$(setting recordHistory)" True
 expect "a row says it can't be used" "$(ask rect similarArtistsRow | awk '{print $5}')" false
+for link in lyricsLink artistInfoLink discordLink scrobblingLink skipNonMusicLink; do
+    expect "$link still opens and reads off" "$(ask rect "$link" | awk '{print $5}') $(ask objectProp "$link" trailingBadge | tr -d '\n')" 'true "Off"'
+done
+ui settings integrations
+wait_until "the Integrations page" 10 shown artistKeyRow
+expect "the keys wait for the switch" "$(ask rect artistKeyRow | awk '{print $5}') $(ask objectProp artistKeyRow subtitle | tr -d '\n')" 'false "Turn on artist info first."'
+settle 1
+shot integrations-off
+ui settings online
+wait_until "the page" 10 shown allOnlineRow
+settle 1
 clickrect allOnlineRow
 wait_until "what was on to come back" 10 setting_is similarArtistsOnline True
 settle 1
@@ -141,15 +181,19 @@ lib=$(rpc libraries.list '{}' | jsonq 'next(l["id"] for l in d if l["kind"] == "
 reported() { ytstate '" ".join(k + ":" + v for k, v in d["reports"])'; }
 reason_is() { [ "$(rpc playreport.status '{}' | jsonq 'd["reason"]')" = "$1" ]; }
 play_song() { rpc player.play "{\"tracks\":[{\"library\":\"$lib\",\"id\":\"$1\"}],\"index\":0}" >/dev/null; }
+to_report_row() {
+    ask settingsReveal reportPlaysRow >/dev/null
+    settle 1
+}
 row_shot() { # NAME
     ui settings online
     wait_until "the page" 10 shown reportPlaysRow
     settle 1
-    scroll_to_end
+    to_report_row
     shot "$1"
 }
 read -r wx wy <<<"$(winat)"
-scroll_to_end
+to_report_row
 clickrect reportPlaysRow
 wait_until "reporting to be on" 10 setting_is reportPlays True
 
@@ -181,6 +225,7 @@ wait_until "the session to be refused" 60 reason_is signedOut
 row_shot settings-signed-out
 dp stop >/dev/null 2>&1
 rm "$W/ytm/refuse"
+to_report_row
 clickrect reportPlaysRow
 wait_until "reporting to be off" 10 setting_is reportPlays False
 

@@ -7,8 +7,8 @@ import qs.DCommon.Widgets
 import qs.Modules
 import "../../Services/OnlineServices.js" as Online
 
-// What goes to or comes from the internet and what is recorded on this device, a switch each. The Privacy page
-// shows all of it; the setup and the one-time notice ask the same rows without the ones that need a page of their own.
+// What goes to or comes from the internet and what is recorded on this device. The Privacy page has a switch for
+// what is set nowhere else and a link for the rest; the setup and the one-time notice ask a switch for each.
 Column {
     id: root
 
@@ -18,15 +18,21 @@ Column {
     // the form has no switch for all of them to turn back on
     readonly property bool online: inForm || !OnlineServices.off
     readonly property bool recording: settings.recordHistory === true
-    readonly property var keyProviders: (SettingsService.artistInfo.providers ?? []).filter(p => p.needsKey)
     readonly property var infoNames: Online.serviceNames(SettingsService.artistInfo.providers ?? [])
     readonly property string infoServices: infoNames.length < 2 ? infoNames.join("") : I18n.tr("%1 and %2", "the last two names of a list, %1 is the names before").arg(infoNames.slice(0, -1).join(", ")).arg(infoNames[infoNames.length - 1])
     readonly property string onlineFirst: I18n.tr("Turn on online services first.", "why a setting of an online service is disabled")
     readonly property string serviceFirst: I18n.tr("Add a YouTube Music source first.", "why a setting of the online service is hidden")
-    property bool keysShown: false
+    readonly property string lyricsSent: I18n.tr("Sends title, artist, album and length to lyrics providers.", "online lyrics setting description")
+    readonly property string artistInfoSent: SettingsService.artistInfoKnown ? I18n.tr("Sends artist names to %1.", "artist info setting description, %1 lists online services").arg(infoServices) : PlayerService.unavailableText
+
+    readonly property string skipSent: I18n.tr("Asks SponsorBlock about played music videos.", "skip parts without music setting description")
 
     function focusFirst() {
         (searchRow.visible ? searchRow : lyricsRow).forceActiveFocus();
+    }
+
+    function stateText(on: bool): string {
+        return on ? I18n.tr("On", "option that turns something on") : I18n.tr("Off", "option that turns something off");
     }
 
     function rowName(form: string, page: string): string {
@@ -36,46 +42,15 @@ Column {
     width: parent?.width ?? 0
     spacing: Theme.spacingL
 
-    // a service with a page of its own: on the Privacy page the row opens it and the switch turns it on and off
-    component PageToggleRow: SettingsRow {
-        id: pageRow
-
+    // a feature that is set on another page
+    component LinkRow: SettingsRow {
         property string page: ""
-        property bool checked: false
-        property bool switchEnabled: true
-
-        signal toggled(bool checked)
+        property bool on: false
 
         clickable: true
-        Accessible.role: root.inForm ? Accessible.CheckBox : Accessible.Button
-        Accessible.checkable: root.inForm
-        Accessible.checked: checked
-        onClicked: {
-            if (!root.inForm)
-                Router.openSettings(page);
-            else if (enabled && switchEnabled)
-                toggled(!checked);
-        }
-
-        DIcon {
-            anchors.verticalCenter: parent.verticalCenter
-            visible: !root.inForm
-            name: "chevron_right"
-            size: Theme.iconSize
-            color: Theme.surfaceVariantText
-            rotation: I18n.isRtl ? 180 : 0
-            opacity: pageRow.enabled ? 1 : Theme.disabledOpacity
-        }
-
-        DToggle {
-            anchors.verticalCenter: parent.verticalCenter
-            hideText: true
-            text: pageRow.title
-            activeFocusOnTab: !root.inForm
-            enabled: pageRow.enabled && pageRow.switchEnabled
-            checked: pageRow.checked
-            onToggled: value => pageRow.toggled(value)
-        }
+        showChevron: true
+        trailingBadge: root.stateText(on)
+        onClicked: Router.openSettings(page)
     }
 
     SettingsCard {
@@ -94,100 +69,49 @@ Column {
             onToggled: value => UiConfig.setOnlineSearch(value)
         }
 
-        PageToggleRow {
+        SettingsToggleRow {
             id: lyricsRow
-            objectName: root.rowName("choiceLyrics", "onlineLyricsRow")
-            enabled: root.online
-            page: "lyrics"
+            objectName: "choiceLyrics"
+            visible: root.inForm
+            searchable: false
             iconName: "lyrics"
-            title: I18n.tr("Online lyrics", "setting: ask the lyrics providers")
-            subtitle: root.online ? I18n.tr("Sends title, artist, album and length to lyrics providers.", "online lyrics setting description") : root.onlineFirst
+            text: I18n.tr("Online lyrics", "setting: ask the lyrics providers")
+            description: root.lyricsSent
             checked: OnlineServices.lyrics
             onToggled: value => OnlineServices.setLyrics(value)
         }
 
         SettingsToggleRow {
-            objectName: root.rowName("choiceArtistInfo", "artistInfoRow")
+            objectName: "choiceArtistInfo"
+            visible: root.inForm
+            searchable: false
             iconName: "artist"
             text: I18n.tr("Look up artist info online", "general setting")
-            keywords: "biography image"
-            description: !root.online ? root.onlineFirst : SettingsService.artistInfoKnown ? I18n.tr("Sends artist names to %1.", "artist info setting description, %1 lists online services").arg(root.infoServices) : PlayerService.unavailableText
-            enabled: root.online && SettingsService.artistInfoKnown
+            description: root.artistInfoSent
+            enabled: SettingsService.artistInfoKnown
             checked: root.settings.artistInfoOnline
             onToggled: value => SettingsService.setSetting("artistInfoOnline", value)
         }
 
-        SettingsRow {
-            visible: !root.inForm && root.keyProviders.length > 0
-            unavailableReason: SettingsService.artistInfoKnown ? "" : PlayerService.unavailableText
-            enabled: root.online && root.settings.artistInfoOnline
-            iconName: "key"
-            title: I18n.tr("API keys", "general setting: keys for online artist info services")
-            keywords: "fanart"
-            subtitle: root.online ? I18n.tr("Required by some services.", "general setting description") : root.onlineFirst
-            clickable: true
-            Accessible.checkable: true
-            Accessible.checked: root.keysShown
-            onClicked: root.keysShown = !root.keysShown
-
-            DIcon {
-                anchors.verticalCenter: parent.verticalCenter
-                name: root.keysShown ? "expand_less" : "expand_more"
-                size: Theme.iconSize
-                color: Theme.surfaceVariantText
-            }
-        }
-
-        Repeater {
-            model: root.keysShown ? root.keyProviders : []
-
-            SettingsFieldRow {
-                id: keyRow
-                required property var modelData
-                width: parent?.width ?? 0
-                enabled: root.online && root.settings.artistInfoOnline
-                title: modelData.name
-                subtitle: !root.online ? root.onlineFirst : modelData.hasKey ? I18n.tr("Key stored in the system keyring", "artist info API key state") : I18n.tr("No key set", "artist info API key state")
-                field.echoMode: TextInput.Password
-                field.showPasswordToggle: true
-                field.placeholderText: I18n.tr("API key", "API key field")
-                onAccepted: {
-                    if (field.text.trim() === "")
-                        return;
-                    SettingsService.setArtistInfoKey(modelData.id, field.text.trim());
-                    field.text = "";
-                }
-
-                DActionButton {
-                    visible: keyRow.modelData.hasKey
-                    anchors.verticalCenter: parent?.verticalCenter
-                    iconName: "delete"
-                    tooltipText: I18n.tr("Remove key", "artist info API key action")
-                    Accessible.name: tooltipText
-                    onClicked: SettingsService.setArtistInfoKey(keyRow.modelData.id, "")
-                }
-            }
-        }
-
-        PageToggleRow {
-            objectName: root.rowName("choiceDiscord", "discordRow")
-            enabled: root.online
-            page: "integrations"
+        SettingsToggleRow {
+            objectName: "choiceDiscord"
+            visible: root.inForm
+            searchable: false
             iconName: "extension"
-            title: I18n.tr("Discord Rich Presence", "integrations setting")
-            keywords: "status activity"
-            subtitle: root.online ? I18n.tr("Shows the playing track on the Discord profile.", "discord presence description") : root.onlineFirst
+            text: I18n.tr("Discord Rich Presence", "integrations setting")
+            description: I18n.tr("Shows the playing track on the Discord profile.", "discord presence description")
             checked: root.settings.discordPresence
             onToggled: value => SettingsService.setSetting("discordPresence", value)
         }
 
         SettingsToggleRow {
-            objectName: root.rowName("choiceDiscordCover", "discordCoverRow")
-            enabled: root.online && root.settings.discordPresence
+            objectName: "choiceDiscordCover"
+            visible: root.inForm
+            searchable: false
+            enabled: root.settings.discordPresence
             iconName: "image"
-            text: I18n.tr("Show album cover", "discord presence setting")
-            keywords: "discord artwork"
-            description: !root.online ? root.onlineFirst : !root.settings.discordPresence ? I18n.tr("Turn on Discord Rich Presence first.", "why the Discord album cover switch is disabled") : root.settings.discordCoverServer ? I18n.tr("Sources without public covers show the logo.", "discord album cover description with covers from the server") : I18n.tr("Sends artist and album to MusicBrainz.", "discord album cover description")
+            text: I18n.tr("Album cover on Discord", "discord presence setting")
+            description: !root.settings.discordPresence ? I18n.tr("Turn on Discord Rich Presence first.", "why the Discord album cover switch is disabled") : root.settings.discordCoverServer ? I18n.tr("Sources without public covers show the logo.", "discord album cover description with covers from the server") : I18n.tr("Sends artist and album to MusicBrainz.", "discord album cover description")
             checked: root.settings.discordCover
             onToggled: value => SettingsService.setSetting("discordCover", value)
         }
@@ -230,14 +154,13 @@ Column {
         }
 
         SettingsToggleRow {
-            objectName: root.rowName("choiceSkipNonMusic", "skipNonMusicRow")
-            enabled: root.online
-            visible: OnlineServices.searchable && SettingsService.has("skipNonMusic")
-            unavailableReason: root.serviceFirst
+            objectName: "choiceSkipNonMusic"
+            searchable: false
+            visible: root.inForm && OnlineServices.searchable && SettingsService.has("skipNonMusic")
             iconName: "fast_forward"
             text: I18n.tr("Skip parts without music", "setting: jump over the parts of music videos without music")
             keywords: "sponsorblock intro outro music video"
-            description: root.online ? I18n.tr("Asks SponsorBlock about played music videos.", "skip parts without music setting description") : root.onlineFirst
+            description: root.skipSent
             checked: root.settings.skipNonMusic === true
             onToggled: value => SettingsService.setSetting("skipNonMusic", value)
         }
@@ -281,49 +204,78 @@ Column {
             checked: root.settings.reportPlays === true
             onToggled: value => SettingsService.setSetting("reportPlays", value)
         }
+    }
 
-        PageToggleRow {
-            objectName: "scrobblingRow"
-            visible: !root.inForm
-            enabled: root.online
+    SettingsCard {
+        visible: !root.inForm
+        title: I18n.tr("Other online features", "privacy settings section: what is sent or fetched but set on other pages")
+
+        LinkRow {
+            objectName: "lyricsLink"
+            searchable: false
+            page: "lyrics"
+            iconName: "lyrics"
+            title: I18n.tr("Online lyrics", "setting: ask the lyrics providers")
+            subtitle: root.lyricsSent
+            on: OnlineServices.lyrics
+        }
+
+        LinkRow {
+            objectName: "artistInfoLink"
+            searchable: false
+            page: "integrations"
+            iconName: "artist"
+            title: I18n.tr("Artist info", "online lookup of artist biographies and pictures: settings card and link")
+            subtitle: root.artistInfoSent
+            on: SettingsService.artistInfoKnown && root.settings.artistInfoOnline
+        }
+
+        LinkRow {
+            objectName: "discordLink"
+            searchable: false
+            page: "integrations"
+            iconName: "extension"
+            title: I18n.tr("Discord Rich Presence", "integrations setting")
+            subtitle: root.settings.discordCover && !root.settings.discordCoverServer ? I18n.tr("Sends the track to Discord, artist and album to MusicBrainz.", "what Discord Rich Presence with album covers sends") : I18n.tr("Sends the playing track to Discord.", "what Discord Rich Presence sends")
+            on: root.settings.discordPresence
+        }
+
+        LinkRow {
+            objectName: "scrobblingLink"
+            searchable: false
             page: "scrobble"
             iconName: "podcasts"
             title: I18n.tr("Scrobbling", "scrobbling: feature and settings tab")
-            subtitle: !root.online ? root.onlineFirst : OnlineServices.hasAccount ? I18n.tr("Sends played tracks to ListenBrainz and Last.fm.", "scrobbling switch description") : I18n.tr("Sign in on the Scrobbling page first.", "why a library's scrobbling setting is unavailable")
-            switchEnabled: OnlineServices.hasAccount
-            checked: OnlineServices.scrobbling
-            onToggled: value => OnlineServices.setScrobbling(value)
+            subtitle: OnlineServices.hasAccount ? I18n.tr("Sends played tracks to ListenBrainz and Last.fm.", "scrobbling switch description") : I18n.tr("Sign in on the Scrobbling page first.", "why a library's scrobbling setting is unavailable")
+            on: OnlineServices.scrobbling
+        }
+
+        LinkRow {
+            objectName: "skipNonMusicLink"
+            searchable: false
+            visible: OnlineServices.searchable && SettingsService.has("skipNonMusic")
+            unavailableReason: root.serviceFirst
+            page: "playback"
+            iconName: "fast_forward"
+            title: I18n.tr("Skip parts without music", "setting: jump over the parts of music videos without music")
+            subtitle: root.skipSent
+            on: root.settings.skipNonMusic === true
         }
 
         // goes to the library's own server, so the switch for online services doesn't stop it
         Repeater {
             model: root.inForm ? [] : CatalogService.libraries.filter(l => l.syncQueue !== undefined)
 
-            SettingsToggleRow {
-                id: queueRow
+            LinkRow {
                 required property var modelData
-                property var pending: null
-                objectName: "syncQueueRow"
+                objectName: "syncQueueLink"
+                searchable: false
                 width: parent?.width ?? 0
+                page: "libraries/" + modelData.id
                 iconName: "queue_music"
-                text: I18n.tr("Sync play queue", "library setting")
-                keywords: "resume handoff"
-                description: CatalogService.manyLibraries ? I18n.tr("Replaces the queue saved on %1.", "setting description, %1 is a server library's name").arg(modelData.name) : I18n.tr("Replaces the queue saved on the server.", "description of the Sync play queue library setting")
-                toggling: pending !== null
-                checked: pending ?? modelData.syncQueue
-                onToggled: value => {
-                    // the delegate is rebuilt once the list reports the value
-                    const self = queueRow;
-                    pending = value;
-                    CatalogService.setLibraryOptions(modelData.id, {
-                        "syncQueue": value
-                    }, reply => {
-                        if (self)
-                            self.pending = null;
-                        if (reply.error)
-                            DaemonBridge.notice(I18n.tr("Couldn't change the source", "toast when turning a source on or off fails"));
-                    });
-                }
+                title: I18n.tr("Sync play queue", "library setting")
+                subtitle: CatalogService.manyLibraries ? I18n.tr("Replaces the queue saved on %1.", "setting description, %1 is a server library's name").arg(modelData.name) : I18n.tr("Replaces the queue saved on the server.", "description of the Sync play queue library setting")
+                on: modelData.syncQueue
             }
         }
     }

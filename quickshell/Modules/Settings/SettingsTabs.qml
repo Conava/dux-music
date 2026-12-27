@@ -93,7 +93,7 @@ Singleton {
             "group": 2,
             "accent": "blue",
             "label": I18n.tr("Integrations", "settings sidebar tab label"),
-            "hint": I18n.tr("Discord", "settings sidebar tab hint"),
+            "hint": I18n.tr("Discord and artist info", "settings sidebar tab hint"),
             "icon": "extension"
         },
         {

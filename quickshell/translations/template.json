@@ -77,6 +77,13 @@
     "comment": ""
   },
   {
+    "term": "%1 API key",
+    "translation": "",
+    "context": "artist info API key field title, %1 is the service's name",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "%1 GB",
     "translation": "",
     "context": "file size",
@@ -693,13 +700,6 @@
     "comment": ""
   },
   {
-    "term": "API keys",
-    "translation": "",
-    "context": "general setting: keys for online artist info services",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "About",
     "translation": "",
     "context": "settings sidebar tab label",
@@ -1022,6 +1022,13 @@
     "comment": ""
   },
   {
+    "term": "Adds artist pictures.",
+    "translation": "",
+    "context": "what an artist info API key is for",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Adds mixes and new releases to Home.",
     "translation": "",
     "context": "home card that offers to add an online library",
@@ -1081,6 +1088,13 @@
     "term": "Album count",
     "translation": "",
     "context": "view info line",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Album cover on Discord",
+    "translation": "",
+    "context": "discord presence setting",
     "reference": "",
     "comment": ""
   },
@@ -1396,6 +1410,13 @@
     "term": "Artist images (requires an API key)",
     "translation": "",
     "context": "about page credit",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Artist info",
+    "translation": "",
+    "context": "online lookup of artist biographies and pictures: settings card and link",
     "reference": "",
     "comment": ""
   },
@@ -3864,16 +3885,16 @@
     "comment": ""
   },
   {
-    "term": "Discord",
+    "term": "Discord Rich Presence",
     "translation": "",
-    "context": "settings sidebar tab hint",
+    "context": "integrations setting",
     "reference": "",
     "comment": ""
   },
   {
-    "term": "Discord Rich Presence",
+    "term": "Discord and artist info",
     "translation": "",
-    "context": "integrations setting",
+    "context": "settings sidebar tab hint",
     "reference": "",
     "comment": ""
   },
@@ -7091,6 +7112,13 @@
     "comment": ""
   },
   {
+    "term": "Other online features",
+    "translation": "",
+    "context": "privacy settings section: what is sent or fetched but set on other pages",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Other style settings come from Dux Shell.",
     "translation": "",
     "context": "setup note under Style while following the shell, next to the cover colors",
@@ -8330,13 +8358,6 @@
     "comment": ""
   },
   {
-    "term": "Required by some services.",
-    "translation": "",
-    "context": "general setting description",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Requires Dux Shell.",
     "translation": "",
     "context": "why the Dux Shell settings are hidden",
@@ -8953,16 +8974,23 @@
     "comment": ""
   },
   {
-    "term": "Sends title, artist, album and length to lyrics providers.",
+    "term": "Sends the playing track to Discord.",
     "translation": "",
-    "context": "online lyrics setting description",
+    "context": "what Discord Rich Presence sends",
     "reference": "",
     "comment": ""
   },
   {
-    "term": "Sends title, artist, album and length to the providers below.",
+    "term": "Sends the track to Discord, artist and album to MusicBrainz.",
     "translation": "",
-    "context": "lyrics master setting description",
+    "context": "what Discord Rich Presence with album covers sends",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Sends title, artist, album and length to lyrics providers.",
+    "translation": "",
+    "context": "online lyrics setting description",
     "reference": "",
     "comment": ""
   },
@@ -10626,6 +10654,13 @@
     "comment": ""
   },
   {
+    "term": "Turn on Show lyrics first.",
+    "translation": "",
+    "context": "why the online lyrics switch is disabled",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Turn on YouTube Music in search first.",
     "translation": "",
     "context": "why the online search page is empty",
@@ -10636,6 +10671,13 @@
     "term": "Turn on an account on the Scrobbling page first.",
     "translation": "",
     "context": "why a library's scrobbling setting is unavailable",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Turn on artist info first.",
+    "translation": "",
+    "context": "why the artist info API keys are disabled",
     "reference": "",
     "comment": ""
   },

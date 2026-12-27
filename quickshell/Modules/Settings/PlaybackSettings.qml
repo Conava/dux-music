@@ -67,6 +67,7 @@ SettingsPage {
         }
 
         SettingsToggleRow {
+            objectName: "skipNonMusicRow"
             visible: OnlineServices.searchable && SettingsService.has("skipNonMusic")
             unavailableReason: I18n.tr("Add a YouTube Music source first.", "why a setting of the online service is hidden")
             enabled: !OnlineServices.off

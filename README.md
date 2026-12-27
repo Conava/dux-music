@@ -186,7 +186,7 @@ Optional, picked up when installed:
 
 ## Privacy and online services
 
-Dux Music talks to the servers you add and, for the features below, to a few services. Settings > Privacy turns each one off, or all of them at once. Discord Rich Presence and its album cover are on in a new installation and send nothing before the setup or the notice about online services is confirmed.
+Dux Music talks to the servers you add and, for the features below, to a few services. Settings > Privacy turns them off one by one or all at once, or links to the page that does. Discord Rich Presence and its album cover are on in a new installation and send nothing before the setup or the notice about online services is confirmed.
 
 | Service | When | What is sent | Why |
 |---|---|---|---|
