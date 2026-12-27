@@ -371,6 +371,44 @@ settle 1.5
 clickunder pageTabs Sources
 settle 2
 shot sources
+
+# one card a source, all one size, in the order of the sources; Tab and the arrows reach them and Enter opens one
+cards() { ask rects sourceCard; }
+columns() { cards | awk 'NR == 1 { y = $2 } $2 == y { n++ } END { print n + 0 }'; }
+sizes() { cards | awk '{ print $3 "x" $4 }' | sort -u | wc -l; }
+card() { rpc libraries.list '{}' | jsonq "[l['name'] for l in d if l['enabled']][$1]"; }
+focused() { ask focusName | tr -d '\n' | cut -d, -f1; }
+key() {
+    wtype -k "$1"
+    settle 0.5 150
+}
+n=$(rpc libraries.list '{}' | jsonq 'sum(l["enabled"] for l in d)')
+cols=$(columns)
+fact "a card per source" "$(cards | wc -l)" "$n"
+fact "cards are one size" "$(sizes)" 1
+fact "several columns in a wide window" "$([ "$cols" -ge 3 ] && echo 1)" 1
+ui focusItem sourceCard
+settle 0.5 150
+fact "the first card takes the focus" "$(focused)" "$(card 0)"
+key Tab
+fact "Tab goes to the next card" "$(focused)" "$(card 1)"
+key Right
+fact "Right goes to the next card" "$(focused)" "$(card 2)"
+key Left
+fact "Left goes back" "$(focused)" "$(card 1)"
+key Down
+fact "Down goes to the card below" "$(focused)" "$(card $((cols + 1)))"
+shot sources-focus
+key Up
+fact "Up goes to the card above" "$(focused)" "$(card 1)"
+key Left
+first=$(rpc libraries.list '{}' | jsonq "[l['id'] for l in d if l['enabled']][0]")
+wtype -k Return
+settle 2
+fact "Enter opens the source" "$(ask props SourcesPage library | jsonlist 'd[0]')" "$first"
+wtype -k BackSpace
+settle 1.5
+
 clickunder sourcesPage Drive
 settle 2
 fact "a local source with one folder opens in it" "$(folder_at)" drive
@@ -422,5 +460,20 @@ clickunder sourcesPage Drive
 settle 2
 fact "and can still be opened" "$(listed Trip)" 1
 shot folders-away-inside
+
+# the narrowest window has one column, and the arrows scroll the focused card into the page
+wtype -k BackSpace
+settle 1.5
+hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
+hyprctl dispatch 'hl.dsp.window.resize({x=640,y=600})' >/dev/null
+settle 2
+fact "one column in a narrow window" "$(columns) $(sizes)" "1 1"
+ui focusItem sourceCard
+settle 0.5 150
+for _ in $(seq 2 "$n"); do key Down; done
+settle 1
+fact "Down reaches the last card" "$(focused)" "$(card -1)"
+fact "and it is in view" "$(ask focusInView)" true
+shot sources-narrow
 
 [ "$failed" = 0 ]

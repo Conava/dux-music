@@ -53,6 +53,8 @@ Singleton {
     readonly property real tileReasonHeight: Math.ceil(Theme.fontSizeSmall * 1.3) + Theme.spacingXXS
     // a tile's play button at tile sizes Medium and Large, between the S and M button heights
     readonly property real tilePlayButtonSize: (Theme.buttonHeightS + Theme.buttonHeightM) / 2
+    // the Sources tab fits as many cards of at least this width as it can
+    readonly property real sourceCardMinWidth: 280
     readonly property real shelfArtSize: 152
     // M3 title-large
     readonly property int shelfTitleSize: Math.round(Theme.fontScale * 22)

@@ -2000,6 +2000,22 @@ cat >>"$W/tree/shell.qml" <<'Q'
             walk(frameProbe.window().contentItem);
             return out.join("\n");
         }
+        // one line "X Y W H" per visible item of the main window with that objectName, in tree order, relative to the window
+        function rects(objectName: string): string {
+            const out = [];
+            const walk = item => {
+                if (!item || !item.visible)
+                    return;
+                if (item.objectName === objectName) {
+                    const p = item.mapToItem(null, 0, 0);
+                    out.push([p.x, p.y, item.width, item.height].map(Math.round).join(" "));
+                }
+                for (const child of item.children)
+                    walk(child);
+            };
+            walk(frameProbe.window().contentItem);
+            return out.join("\n");
+        }
         // "X Y": the centre of the first visible text of the main window that reads `label`, "" when none
         function textPoint(label: string): string {
             const item = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && i.width > 0 && i.opacity > 0 && i.text === label);

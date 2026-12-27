@@ -5084,7 +5084,7 @@
   {
     "term": "More",
     "context": "More",
-    "reference": "Modules/AlbumPage.qml:102, Modules/ArtistPage.qml:475, Modules/FolderEntry.qml:153, Modules/MediaTile.qml:272, Modules/NowPlayingView.qml:181, Modules/NowPlayingZone.qml:354, Modules/PlaylistPage.qml:310, Modules/QueueList.qml:341, Modules/RowEnd.qml:396, Modules/SourcesPage.qml:508",
+    "reference": "Modules/AlbumPage.qml:102, Modules/ArtistPage.qml:475, Modules/FolderEntry.qml:153, Modules/MediaTile.qml:272, Modules/NowPlayingView.qml:181, Modules/NowPlayingZone.qml:354, Modules/PlaylistPage.qml:310, Modules/QueueList.qml:341, Modules/RowEnd.qml:396, Modules/SourcesPage.qml:589",
     "comment": "track row menu button"
   },
   {
@@ -5576,7 +5576,7 @@
   {
     "term": "No tracks",
     "context": "No tracks",
-    "reference": "Modules/BrowseList.qml:457, Modules/ContinueCard.qml:41, Modules/PlaylistPage.qml:284, Modules/SourcesPage.qml:532",
+    "reference": "Modules/BrowseList.qml:457, Modules/ContinueCard.qml:41, Modules/PlaylistPage.qml:284, Modules/SourcesPage.qml:613",
     "comment": "browse page empty state"
   },
   {
@@ -5768,7 +5768,7 @@
   {
     "term": "Nothing matches \"%1\".",
     "context": "Nothing matches \"%1\".",
-    "reference": "Modules/ArtistPage.qml:849, Modules/CatalogSearchPage.qml:173, Modules/PlaylistPage.qml:284, Modules/SearchPage.qml:565, Modules/SourcesPage.qml:532",
+    "reference": "Modules/ArtistPage.qml:849, Modules/CatalogSearchPage.qml:173, Modules/PlaylistPage.qml:284, Modules/SearchPage.qml:565, Modules/SourcesPage.qml:613",
     "comment": "search page empty result"
   },
   {
@@ -6242,7 +6242,7 @@
   {
     "term": "Play",
     "context": "Play",
-    "reference": "Common/UiLabels.qml:490, Modules/ArtistSongsPage.qml:177, Modules/ContinueCard.qml:285, Modules/ContinueCard.qml:287, Modules/MiniWindow.qml:406, Modules/NowPlayingElement.qml:302, Modules/PlayButtons.qml:39, Modules/SearchPage.qml:907, Modules/SelectionBar.qml:95, Modules/Settings/DevicesSettings.qml:233, Modules/Settings/DevicesSettings.qml:235, Modules/SourcesPage.qml:267, Modules/SourcesPage.qml:500",
+    "reference": "Common/UiLabels.qml:490, Modules/ArtistSongsPage.qml:177, Modules/ContinueCard.qml:285, Modules/ContinueCard.qml:287, Modules/MiniWindow.qml:406, Modules/NowPlayingElement.qml:302, Modules/PlayButtons.qml:39, Modules/SearchPage.qml:907, Modules/SelectionBar.qml:95, Modules/Settings/DevicesSettings.qml:233, Modules/Settings/DevicesSettings.qml:235, Modules/SourcesPage.qml:267, Modules/SourcesPage.qml:581",
     "comment": "Play | button that starts playback"
   },
   {
@@ -7838,7 +7838,7 @@
   {
     "term": "Show more",
     "context": "Show more",
-    "reference": "Modules/ArtistPage.qml:793, Modules/ArtistPage.qml:795, Modules/ImportPage.qml:302, Modules/SourcesPage.qml:522",
+    "reference": "Modules/ArtistPage.qml:793, Modules/ArtistPage.qml:795, Modules/ImportPage.qml:302, Modules/SourcesPage.qml:603",
     "comment": "button that shows more of a long list | expands an artist's biography"
   },
   {
@@ -9152,7 +9152,7 @@
   {
     "term": "Unavailable",
     "context": "Unavailable",
-    "reference": "Modules/SourcesPage.qml:442",
+    "reference": "Modules/SourcesPage.qml:523",
     "comment": "a folder whose files aren't there"
   },
   {

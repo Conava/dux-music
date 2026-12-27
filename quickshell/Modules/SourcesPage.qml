@@ -367,17 +367,53 @@ Item {
                             })
                     }
 
-                    Column {
+                    Grid {
+                        id: sourceGrid
+                        readonly property real cellWidth: Math.floor((width - spacing * (columns - 1)) / columns)
+
                         width: parent.width
-                        spacing: Theme.groupedListGap
+                        columns: Math.max(1, Math.floor((width + spacing) / (PlayerMetrics.sourceCardMinWidth + spacing)))
+                        spacing: Theme.spacingM
+
+                        // Right and Left mean the screen side; Down into a shorter last row takes its last card
+                        Keys.onPressed: event => {
+                            const side = I18n.isRtl ? -1 : 1;
+                            let step = 0;
+                            switch (event.key) {
+                            case Qt.Key_Left:
+                                step = -side;
+                                break;
+                            case Qt.Key_Right:
+                                step = side;
+                                break;
+                            case Qt.Key_Up:
+                                step = -columns;
+                                break;
+                            case Qt.Key_Down:
+                                step = columns;
+                                break;
+                            }
+                            if (step === 0 || event.modifiers & ~Qt.KeypadModifier)
+                                return;
+                            event.accepted = true;
+                            const count = sourceCards.count;
+                            let at = 0;
+                            while (at < count && !sourceCards.itemAt(at).activeFocus)
+                                at++;
+                            let to = at + step;
+                            if (step === columns && to >= count && Math.floor(at / columns) < Math.floor((count - 1) / columns))
+                                to = count - 1;
+                            sourceCards.itemAt(to)?.forceActiveFocus(Qt.TabFocusReason);
+                        }
 
                         Repeater {
+                            id: sourceCards
                             model: root.library === "" ? root.sources : []
 
                             DListItem {
-                                id: sourceRow
+                                id: sourceCard
                                 required property var modelData
-                                required property int index
+                                readonly property bool remote: PlayerService.isRemote(modelData.id)
                                 readonly property string detail: {
                                     const status = Phrases.libraryStatus(modelData);
                                     // a source that keeps no catalog here has nothing to count
@@ -385,52 +421,97 @@ Item {
                                     return Phrases.joinAll([CatalogService.kindLabel(modelData.kind), status || counts]);
                                 }
 
-                                objectName: "sourceRow"
-                                width: parent.width
+                                objectName: "sourceCard"
+                                width: sourceGrid.cellWidth
+                                implicitHeight: cardContent.height + Theme.spacingXL * 2
+                                radius: Theme.groupedListOuterRadius
                                 surfaceColor: PlayerMetrics.listRowColor
-                                firstInGroup: index === 0
-                                lastInGroup: index === root.sources.length - 1
                                 Accessible.name: Phrases.named(modelData.name, detail)
                                 onClicked: root.openSource(modelData)
-
-                                DIcon {
-                                    id: sourceIcon
-                                    anchors.left: parent.left
-                                    anchors.leftMargin: Theme.spacingL
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    name: CatalogService.hasCapability(sourceRow.modelData.id, "folders") ? "folder" : "cloud"
-                                    size: Theme.iconSize
-                                    color: sourceRow.contentColor
+                                // the list doesn't follow the focus into its header
+                                onVisualFocusChanged: {
+                                    if (!visualFocus)
+                                        return;
+                                    const top = mapToItem(list.view.contentItem, 0, 0).y;
+                                    list.view.revealRange(top - Theme.spacingXS, top + height + Router.pageEndInset);
                                 }
 
                                 Column {
-                                    anchors.left: sourceIcon.right
-                                    anchors.leftMargin: Theme.spacingL
-                                    anchors.right: parent.right
-                                    anchors.rightMargin: Theme.spacingL
-                                    anchors.verticalCenter: parent.verticalCenter
+                                    id: cardContent
+                                    x: Theme.spacingL
+                                    y: Theme.spacingXL
+                                    width: sourceCard.width - Theme.spacingL * 2
+                                    spacing: Theme.spacingXS
 
-                                    StyledText {
-                                        width: parent.width
-                                        text: sourceRow.modelData.name
-                                        elide: Text.ElideRight
-                                        wrapMode: Text.NoWrap
-                                        color: sourceRow.contentColor
-                                        horizontalAlignment: Text.AlignLeft
+                                    Rectangle {
+                                        anchors.left: parent.left
+                                        width: Theme.buttonHeightM
+                                        height: Theme.buttonHeightM
+                                        radius: Theme.fullRadius(width, height)
+                                        color: sourceCard.remote ? Theme.tertiaryContainer : Theme.secondaryContainer
+
+                                        DBrandIcon {
+                                            anchors.centerIn: parent
+                                            name: UiConfig.entryIcon({
+                                                "kind": "library",
+                                                "target": sourceCard.modelData.id
+                                            })
+                                            brand: sourceCard.modelData.kind
+                                            size: Theme.iconSizeLarge
+                                            color: sourceCard.remote ? Theme.onTertiaryContainer : Theme.onSecondaryContainer
+                                        }
+                                    }
+
+                                    Item {
+                                        width: 1
+                                        height: Theme.spacingS
                                     }
 
                                     StyledText {
                                         width: parent.width
-                                        text: sourceRow.detail
+                                        text: sourceCard.modelData.name
                                         elide: Text.ElideRight
                                         wrapMode: Text.NoWrap
+                                        font.pixelSize: Theme.fontSizeLarge
+                                        font.weight: Theme.fontWeightMedium
+                                        color: sourceCard.contentColor
+                                        horizontalAlignment: Text.AlignLeft
+                                    }
+
+                                    // two lines, kept when one is enough, so the cards are all one height
+                                    StyledText {
+                                        id: detailText
+                                        width: parent.width
+                                        height: Math.ceil(detailMetrics.lineSpacing * maximumLineCount)
+                                        text: sourceCard.detail
+                                        elide: Text.ElideRight
+                                        wrapMode: Text.Wrap
+                                        maximumLineCount: 2
+                                        verticalAlignment: Text.AlignTop
                                         font.pixelSize: Theme.fontSizeSmall
-                                        color: sourceRow.supportingContentColor
+                                        color: sourceCard.supportingContentColor
                                         horizontalAlignment: Text.AlignLeft
+
+                                        FontMetrics {
+                                            id: detailMetrics
+                                            font: detailText.font
+                                        }
                                     }
+                                }
+
+                                // inside the card: the list clips what reaches past its edge
+                                FocusRing {
+                                    anchors.margins: 0
+                                    radius: sourceCard.radius
+                                    visible: sourceCard.visualFocus
                                 }
                             }
                         }
+                    }
+
+                    Column {
+                        width: parent.width
+                        spacing: Theme.groupedListGap
 
                         Repeater {
                             model: root.folders.slice(0, root.shownFolders)
