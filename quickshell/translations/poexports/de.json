@@ -1370,6 +1370,9 @@
   "Couldn't read the theme file": {
     "Couldn't read the theme file": "Designdatei konnte nicht gelesen werden"
   },
+  "Couldn't refresh": {
+    "Couldn't refresh": "Aktualisieren fehlgeschlagen"
+  },
   "Couldn't remove from the queue": {
     "Couldn't remove from the queue": "Entfernen aus der Warteschlange fehlgeschlagen"
   },
@@ -3418,6 +3421,9 @@
   },
   "Reduce motion": {
     "Reduce motion": "Bewegung reduzieren"
+  },
+  "Refresh suggestions": {
+    "Refresh suggestions": "Vorschläge neu laden"
   },
   "Reload, then select a request to %1.": {
     "Reload, then select a request to %1.": "Neu laden, dann eine Anfrage an %1 auswählen."

@@ -3199,6 +3199,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't refresh",
+    "translation": "",
+    "context": "toast when new suggestions can't be loaded",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't remove from the queue",
     "translation": "",
     "context": "toast when removing a queue entry fails",
@@ -7976,6 +7983,13 @@
     "term": "Reduce motion",
     "translation": "",
     "context": "appearance setting",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Refresh suggestions",
+    "translation": "",
+    "context": "tooltip of the button that loads new suggestions",
     "reference": "",
     "comment": ""
   },

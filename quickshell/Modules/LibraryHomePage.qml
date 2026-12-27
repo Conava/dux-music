@@ -180,6 +180,17 @@ Item {
         subtitle: root.curated ? "" : Phrases.libraryCounts(root.libraryId)
         editable: !root.curated
         onEditRequested: Router.editing = true
+
+        DRefreshButton {
+            objectName: "refreshButton"
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.curated
+            buttonSize: Theme.buttonHeightS
+            iconSize: Theme.iconSize
+            busy: RefreshService.busy
+            tooltipText: I18n.tr("Refresh suggestions", "tooltip of the button that loads new suggestions")
+            onClicked: RefreshService.start(root.libraryId)
+        }
     }
 
     DFlickable {

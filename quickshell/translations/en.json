@@ -224,7 +224,7 @@
   {
     "term": "%1 is empty",
     "context": "%1 is empty",
-    "reference": "Modules/LibraryHomePage.qml:280",
+    "reference": "Modules/LibraryHomePage.qml:291",
     "comment": "library page without sections, %1 is the library"
   },
   {
@@ -662,7 +662,7 @@
   {
     "term": "Add a music folder or server.",
     "context": "Add a music folder or server.",
-    "reference": "Modules/BrowseList.qml:706, Modules/ContinueCard.qml:41, Modules/HomePage.qml:318",
+    "reference": "Modules/BrowseList.qml:706, Modules/ContinueCard.qml:41, Modules/HomePage.qml:329",
     "comment": "home empty state when no library is set up"
   },
   {
@@ -758,13 +758,13 @@
   {
     "term": "Add shelf",
     "context": "Add shelf",
-    "reference": "Modules/AddShelfSheet.qml:113, Modules/HomePage.qml:357, Modules/Setup/PagesStep.qml:246",
+    "reference": "Modules/AddShelfSheet.qml:113, Modules/HomePage.qml:368, Modules/Setup/PagesStep.qml:246",
     "comment": "home edit action"
   },
   {
     "term": "Add source",
     "context": "Add source",
-    "reference": "Modules/BrowseList.qml:716, Modules/HomePage.qml:319, Modules/Settings/LibrariesSettings.qml:174, Modules/Settings/LibraryDialog.qml:292",
+    "reference": "Modules/BrowseList.qml:716, Modules/HomePage.qml:330, Modules/Settings/LibrariesSettings.qml:174, Modules/Settings/LibraryDialog.qml:292",
     "comment": "libraries settings primary action"
   },
   {
@@ -896,7 +896,7 @@
   {
     "term": "Adds your library and mixes.",
     "context": "Adds your library and mixes.",
-    "reference": "Modules/LibraryHomePage.qml:260",
+    "reference": "Modules/LibraryHomePage.qml:271",
     "comment": "library page card that offers to log in to an online library"
   },
   {
@@ -908,7 +908,7 @@
   {
     "term": "Afternoon",
     "context": "Afternoon",
-    "reference": "Services/RecommendationService.qml:84",
+    "reference": "Services/RecommendationService.qml:109",
     "comment": "home shelf title: suggestions for this time of day"
   },
   {
@@ -1994,7 +1994,7 @@
   {
     "term": "Close",
     "context": "Close",
-    "reference": "Modules/CoverDialog.qml:166, Modules/DevicePickerDialog.qml:44, Modules/HomePage.qml:482, Modules/MiniWindow.qml:211, Modules/Settings/BrowserAccessDialog.qml:123, Modules/Settings/SettingsView.qml:601, Modules/SleepTimerDialog.qml:83, Modules/SpeedDialog.qml:29, DCommon/Widgets/DWindowHandle.qml:159",
+    "reference": "Modules/CoverDialog.qml:166, Modules/DevicePickerDialog.qml:44, Modules/HomePage.qml:493, Modules/MiniWindow.qml:211, Modules/Settings/BrowserAccessDialog.qml:123, Modules/Settings/SettingsView.qml:601, Modules/SleepTimerDialog.qml:83, Modules/SpeedDialog.qml:29, DCommon/Widgets/DWindowHandle.qml:159",
     "comment": "close button | dialog dismiss button | window handle menu item that closes the window"
   },
   {
@@ -2078,7 +2078,7 @@
   {
     "term": "Columns",
     "context": "Columns",
-    "reference": "Modules/HomePage.qml:463, Modules/PageEditor.qml:185",
+    "reference": "Modules/HomePage.qml:474, Modules/PageEditor.qml:185",
     "comment": "home shelf list columns section | page options section: the columns of a track list"
   },
   {
@@ -2510,7 +2510,7 @@
   {
     "term": "Couldn't load %1",
     "context": "Couldn't load %1",
-    "reference": "Modules/ExplorePage.qml:133, Modules/ServiceShelfPage.qml:223, Modules/ServiceShelfPage.qml:258, Services/CatalogService.qml:243",
+    "reference": "Modules/ExplorePage.qml:133, Modules/ServiceShelfPage.qml:268, Modules/ServiceShelfPage.qml:303, Services/CatalogService.qml:243",
     "comment": "toast when a library's albums or tracks can't be loaded, %1 is the library"
   },
   {
@@ -2594,7 +2594,7 @@
   {
     "term": "Couldn't load the tracks",
     "context": "Couldn't load the tracks",
-    "reference": "Modules/ArtistSongsPage.qml:98, Modules/ArtistSongsPage.qml:228, Services/OnlineCatalogService.qml:291, Services/PlayerService.qml:616",
+    "reference": "Modules/ArtistSongsPage.qml:98, Modules/ArtistSongsPage.qml:228, Services/OnlineCatalogService.qml:307, Services/PlayerService.qml:616",
     "comment": "toast when the tracks of an album or playlist can't be loaded"
   },
   {
@@ -2742,6 +2742,12 @@
     "comment": "custom theme import failed"
   },
   {
+    "term": "Couldn't refresh",
+    "context": "Couldn't refresh",
+    "reference": "Services/RefreshService.qml:58",
+    "comment": "toast when new suggestions can't be loaded"
+  },
+  {
     "term": "Couldn't remove from the queue",
     "context": "Couldn't remove from the queue",
     "reference": "Services/PlayerService.qml:738",
@@ -2834,7 +2840,7 @@
   {
     "term": "Couldn't save the choice",
     "context": "Couldn't save the choice",
-    "reference": "Services/BlockService.qml:68, Services/RecommendationService.qml:108",
+    "reference": "Services/BlockService.qml:68, Services/RecommendationService.qml:133",
     "comment": "toast when suggesting less of an artist or blocking one fails"
   },
   {
@@ -2876,7 +2882,7 @@
   {
     "term": "Couldn't scan %1",
     "context": "Couldn't scan %1",
-    "reference": "Services/CatalogService.qml:1533",
+    "reference": "Services/CatalogService.qml:1545",
     "comment": "toast when a library scan fails, %1 is the library"
   },
   {
@@ -3656,7 +3662,7 @@
   {
     "term": "Evening",
     "context": "Evening",
-    "reference": "Services/RecommendationService.qml:85",
+    "reference": "Services/RecommendationService.qml:110",
     "comment": "home shelf title: suggestions for this time of day"
   },
   {
@@ -4328,7 +4334,7 @@
   {
     "term": "History",
     "context": "History",
-    "reference": "Common/UiLabels.qml:296, Modules/HistoryPage.qml:43, Modules/HomePage.qml:154",
+    "reference": "Common/UiLabels.qml:296, Modules/HistoryPage.qml:43, Modules/HomePage.qml:165",
     "comment": "navigation destination"
   },
   {
@@ -4352,7 +4358,7 @@
   {
     "term": "Home is empty. Use the pen button to add shelves.",
     "context": "Home is empty. Use the pen button to add shelves.",
-    "reference": "Modules/HomePage.qml:327",
+    "reference": "Modules/HomePage.qml:338",
     "comment": "home empty state"
   },
   {
@@ -4376,7 +4382,7 @@
   {
     "term": "Home shelves are reset.",
     "context": "Home shelves are reset.",
-    "reference": "Modules/HomePage.qml:494",
+    "reference": "Modules/HomePage.qml:505",
     "comment": "reset home confirmation"
   },
   {
@@ -4706,7 +4712,7 @@
   {
     "term": "Layout",
     "context": "Layout",
-    "reference": "Modules/HomePage.qml:426, Modules/PageEditor.qml:206, Modules/PageEditor.qml:228, Modules/Settings/AppearanceSettings.qml:251, Modules/Settings/GeneralSettings.qml:238, DCommon/Settings/SettingsWindowLayoutPicker.qml:61",
+    "reference": "Modules/HomePage.qml:437, Modules/PageEditor.qml:206, Modules/PageEditor.qml:228, Modules/Settings/AppearanceSettings.qml:251, Modules/Settings/GeneralSettings.qml:238, DCommon/Settings/SettingsWindowLayoutPicker.qml:61",
     "comment": "appearance settings section label | general setting: every customization as one file | noun, settings section title for arrangement options | page options section | view options section"
   },
   {
@@ -4856,7 +4862,7 @@
   {
     "term": "Loading",
     "context": "Loading",
-    "reference": "Modules/ArtistReleasesPage.qml:147, Modules/ArtistSongsPage.qml:217, Modules/ExplorePage.qml:125, Modules/NowPlayingElement.qml:302, Modules/PlaylistPickList.qml:197, Modules/PlaylistSharingDialog.qml:32, Modules/SearchPage.qml:598, Modules/ServiceShelfPage.qml:206, Modules/ServiceShelfPage.qml:248, Modules/Settings/DownloadedTracks.qml:208",
+    "reference": "Modules/ArtistReleasesPage.qml:147, Modules/ArtistSongsPage.qml:217, Modules/ExplorePage.qml:125, Modules/NowPlayingElement.qml:302, Modules/PlaylistPickList.qml:197, Modules/PlaylistSharingDialog.qml:32, Modules/SearchPage.qml:598, Modules/ServiceShelfPage.qml:250, Modules/ServiceShelfPage.qml:293, Modules/Settings/DownloadedTracks.qml:208",
     "comment": "something still waiting for data: the play button, a list"
   },
   {
@@ -4886,7 +4892,7 @@
   {
     "term": "Log in to %1",
     "context": "Log in to %1",
-    "reference": "Modules/LibraryHomePage.qml:259",
+    "reference": "Modules/LibraryHomePage.qml:270",
     "comment": "library page card that offers to log in to an online library, %1 is the service"
   },
   {
@@ -5090,7 +5096,7 @@
   {
     "term": "Moods and genres",
     "context": "Moods and genres",
-    "reference": "Modules/LibraryHomePage.qml:270",
+    "reference": "Modules/LibraryHomePage.qml:281",
     "comment": "library page shelf: chips of the moods and genres to explore"
   },
   {
@@ -5132,7 +5138,7 @@
   {
     "term": "Morning",
     "context": "Morning",
-    "reference": "Services/RecommendationService.qml:82",
+    "reference": "Services/RecommendationService.qml:107",
     "comment": "home shelf title: suggestions for this time of day"
   },
   {
@@ -5378,7 +5384,7 @@
   {
     "term": "Night",
     "context": "Night",
-    "reference": "Services/RecommendationService.qml:80",
+    "reference": "Services/RecommendationService.qml:105",
     "comment": "home shelf title: suggestions for this time of day"
   },
   {
@@ -5492,7 +5498,7 @@
   {
     "term": "No music",
     "context": "No music",
-    "reference": "Modules/BrowseList.qml:699, Modules/HomePage.qml:317, Modules/ServiceShelfPage.qml:216",
+    "reference": "Modules/BrowseList.qml:699, Modules/HomePage.qml:328, Modules/ServiceShelfPage.qml:260",
     "comment": "home empty state title when no library is set up"
   },
   {
@@ -6230,7 +6236,7 @@
   {
     "term": "Picks another song each time the app opens.",
     "context": "Picks another song each time the app opens.",
-    "reference": "Modules/HomePage.qml:200",
+    "reference": "Modules/HomePage.qml:211",
     "comment": "home edit mode: what the More like shelf does"
   },
   {
@@ -6840,6 +6846,12 @@
     "comment": "appearance setting"
   },
   {
+    "term": "Refresh suggestions",
+    "context": "Refresh suggestions",
+    "reference": "Modules/HomePage.qml:158, Modules/LibraryHomePage.qml:191, Modules/ServiceShelfPage.qml:196",
+    "comment": "tooltip of the button that loads new suggestions"
+  },
+  {
     "term": "Reload, then select a request to %1.",
     "context": "Reload, then select a request to %1.",
     "reference": "Modules/Settings/SessionSignIn.qml:735",
@@ -7220,7 +7232,7 @@
   {
     "term": "Reset",
     "context": "Reset",
-    "reference": "Modules/HomePage.qml:495, Modules/PageEditor.qml:116, Modules/PageEditor.qml:305, Modules/PageHeader.qml:233, Modules/Settings/GeneralSettings.qml:284, Modules/Settings/GeneralSettings.qml:542, Modules/Settings/NowPlayingSettings.qml:154, Modules/Settings/PagesSettings.qml:243, Modules/Settings/ShortcutsPage.qml:69, Widgets/DMenu.qml:494",
+    "reference": "Modules/HomePage.qml:506, Modules/PageEditor.qml:116, Modules/PageEditor.qml:305, Modules/PageHeader.qml:233, Modules/Settings/GeneralSettings.qml:284, Modules/Settings/GeneralSettings.qml:542, Modules/Settings/NowPlayingSettings.qml:154, Modules/Settings/PagesSettings.qml:243, Modules/Settings/ShortcutsPage.qml:69, Widgets/DMenu.qml:494",
     "comment": "Reset | button that restores the defaults"
   },
   {
@@ -7256,7 +7268,7 @@
   {
     "term": "Reset home?",
     "context": "Reset home?",
-    "reference": "Modules/HomePage.qml:493",
+    "reference": "Modules/HomePage.qml:504",
     "comment": "reset home confirmation title"
   },
   {
@@ -7604,7 +7616,7 @@
   {
     "term": "Sections",
     "context": "Sections",
-    "reference": "Modules/ArtistPage.qml:939, Modules/LibraryHomePage.qml:291",
+    "reference": "Modules/ArtistPage.qml:939, Modules/LibraryHomePage.qml:302",
     "comment": "page options: the artist page's sections that can be shown | page options: the sections of a library page that can be shown"
   },
   {
@@ -8174,7 +8186,7 @@
   {
     "term": "Some tracks couldn't be loaded",
     "context": "Some tracks couldn't be loaded",
-    "reference": "Modules/PlaylistPage.qml:213, Services/OnlineCatalogService.qml:232, Services/PlaylistService.qml:824, Services/PlaylistService.qml:934",
+    "reference": "Modules/PlaylistPage.qml:213, Services/OnlineCatalogService.qml:248, Services/PlaylistService.qml:824, Services/PlaylistService.qml:934",
     "comment": "toast when a playlist of an online library loaded only in part"
   },
   {
@@ -8318,7 +8330,7 @@
   {
     "term": "Start playing",
     "context": "Start playing",
-    "reference": "Modules/ContinueCard.qml:14, Modules/Setup/WelcomePage.qml:220, Modules/Shelf.qml:629",
+    "reference": "Modules/ContinueCard.qml:14, Modules/Setup/WelcomePage.qml:220, Modules/Shelf.qml:731",
     "comment": "setup welcome page button"
   },
   {
@@ -8972,7 +8984,7 @@
   {
     "term": "Tile size",
     "context": "Tile size",
-    "reference": "Modules/HomePage.qml:445, Modules/PageEditor.qml:241",
+    "reference": "Modules/HomePage.qml:456, Modules/PageEditor.qml:241",
     "comment": "page options section | view options section"
   },
   {
@@ -9086,7 +9098,7 @@
   {
     "term": "Try again",
     "context": "Try again",
-    "reference": "Modules/AlbumPage.qml:236, Modules/ArtistPage.qml:758, Modules/ArtistReleasesPage.qml:158, Modules/ArtistSongsPage.qml:229, Modules/CatalogSearchPage.qml:153, Modules/ExplorePage.qml:134, Modules/PlaylistPage.qml:272, Modules/ServiceShelfPage.qml:224, Modules/ServiceShelfPage.qml:259, Modules/Settings/AccountsFailed.qml:20, Modules/Settings/LibraryDialog.qml:607, Modules/Settings/LibraryDialog.qml:610, Modules/Settings/LibraryPage.qml:509, Modules/Settings/ServerSignIn.qml:575, Modules/Settings/SessionSignIn.qml:484, Modules/Settings/SessionSignIn.qml:607",
+    "reference": "Modules/AlbumPage.qml:236, Modules/ArtistPage.qml:758, Modules/ArtistReleasesPage.qml:158, Modules/ArtistSongsPage.qml:229, Modules/CatalogSearchPage.qml:153, Modules/ExplorePage.qml:134, Modules/PlaylistPage.qml:272, Modules/ServiceShelfPage.qml:269, Modules/ServiceShelfPage.qml:304, Modules/Settings/AccountsFailed.qml:20, Modules/Settings/LibraryDialog.qml:607, Modules/Settings/LibraryDialog.qml:610, Modules/Settings/LibraryPage.qml:509, Modules/Settings/ServerSignIn.qml:575, Modules/Settings/SessionSignIn.qml:484, Modules/Settings/SessionSignIn.qml:607",
     "comment": "library action that checks an unavailable library again"
   },
   {
@@ -9692,7 +9704,7 @@
   {
     "term": "Your library",
     "context": "Your library",
-    "reference": "Modules/LibraryHomePage.qml:248",
+    "reference": "Modules/LibraryHomePage.qml:259",
     "comment": "library page row of the lists saved in an online library"
   },
   {

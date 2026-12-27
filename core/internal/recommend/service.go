@@ -95,6 +95,17 @@ type Service struct {
 	// restore are the shelves an undo brings back with the next build.
 	restore   []history.Recommended
 	fetchedOn int
+	// sift has Discover checked against what was played and hearted.
+	sift bool
+	// searchAll is the setting last told, nil before; awaited has Discover drawn
+	// anew once the answers it asked for are in.
+	searchAll               *bool
+	redrawDiscover, awaited bool
+	// reasked is when a refresh last had the services asked again.
+	reasked time.Time
+	// redraws counts the refreshes, so that a choice made during one doesn't
+	// keep the shelves from before it for Undo.
+	redraws int
 	// busy are the kinds of question to ask again at retryAt, retries how
 	// often that was arranged on retryDay.
 	busy              []string
@@ -206,7 +217,7 @@ func New(cfg Config) *Service {
 	if cfg.Publish == nil {
 		cfg.Publish = func(string, any) {}
 	}
-	return &Service{cfg: cfg, wake: make(chan struct{}, 1), choices: map[string]history.ArtistChoice{}, songs: map[source.Ref]history.BlockedSong{}, told: map[source.Ref]bool{}, before: map[string][]history.Recommended{}, memory: newMemory(), short: map[shelfDay]int{}, again: map[string]bool{}}
+	return &Service{cfg: cfg, wake: make(chan struct{}, 1), choices: map[string]history.ArtistChoice{}, songs: map[source.Ref]history.BlockedSong{}, told: map[source.Ref]bool{}, sift: true, before: map[string][]history.Recommended{}, memory: newMemory(), short: map[shelfDay]int{}, again: map[string]bool{}}
 }
 
 func (s *Service) store() (*history.Store, error) {
@@ -255,7 +266,27 @@ func (s *Service) LibrariesChanged(ctx context.Context, read bool) {
 // WindowOpened has More like named after another song than last time.
 func (s *Service) WindowOpened() {
 	s.mu.Lock()
-	s.reseed = true
+	s.reseed, s.sift = true, true
+	s.mu.Unlock()
+	s.poke()
+}
+
+// SearchAll says whether online catalogs are searched for the music of every
+// library. Switching draws Discover anew, and switching it on asks the services
+// for it first, as far as the day's requests go.
+func (s *Service) SearchAll(on bool) {
+	s.mu.Lock()
+	was := s.searchAll
+	s.searchAll = &on
+	if was == nil || *was == on {
+		s.mu.Unlock()
+		return
+	}
+	s.redrawDiscover = true
+	if on {
+		s.fetchedOn, s.awaited = 0, true
+		clear(s.short)
+	}
 	s.mu.Unlock()
 	s.poke()
 }
@@ -319,7 +350,7 @@ func (s *Service) Run(ctx context.Context) {
 		switch {
 		case s.wanted, s.asked && watched && (s.urgent || s.homeSlot != slotName(now)):
 			wait = 0
-		case s.asked && watched && (s.reseed || len(s.again) > 0):
+		case s.asked && watched && (s.reseed || s.redrawDiscover || len(s.again) > 0):
 			wait, build = 0, s.remake
 		case s.asked:
 			wait = lookAgain
@@ -362,8 +393,52 @@ func (s *Service) Run(ctx context.Context) {
 	}
 }
 
+// Refresh draws Home's shelves anew, or only the one named, and returns them.
+// What they show now only comes back where there is too little else.
+func (s *Service) Refresh(ctx context.Context, shelf string) (Home, error) {
+	var only map[string]bool
+	if shelf != "" {
+		if !slices.Contains(fillOrder, shelf) {
+			return Home{}, fmt.Errorf("unknown shelf %q", shelf)
+		}
+		only = map[string]bool{shelf: true}
+	}
+	h, err := s.store()
+	if err != nil {
+		return Home{}, err
+	}
+	s.mu.Lock()
+	s.asked = true
+	clear(s.short)
+	s.mu.Unlock()
+	if err := s.prepare(ctx, true, only); err != nil {
+		return Home{}, err
+	}
+	s.mu.Lock()
+	home := s.home
+	// An Undo from here on has no earlier shelves to bring back.
+	s.redraws++
+	s.before, s.restore = map[string][]history.Recommended{}, nil
+	// The services are asked again, as far as the day's requests go.
+	if now := h.Now(); now.Sub(s.reasked) >= reaskGap {
+		s.fetchedOn, s.reasked = 0, now
+	}
+	s.mu.Unlock()
+	if home == nil {
+		return Home{}, history.ErrCleared
+	}
+	out, err := s.shown(ctx, *home, h.Now(), false)
+	s.Changed(true)
+	return out, err
+}
+
+// reaskGap keeps clicks on refresh from asking the services each time.
+const reaskGap = 30 * time.Second
+
 // Prepare reads the history and puts today's shelves together.
-func (s *Service) Prepare(ctx context.Context) (err error) {
+func (s *Service) Prepare(ctx context.Context) error { return s.prepare(ctx, false, nil) }
+
+func (s *Service) prepare(ctx context.Context, redraw bool, only map[string]bool) (err error) {
 	s.building.Lock()
 	defer s.building.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, buildTimeout)
@@ -400,7 +475,13 @@ func (s *Service) Prepare(ctx context.Context) (err error) {
 	if !asked {
 		return nil
 	}
-	return s.build(ctx, h, generation, m, now, nil)
+	// One shelf can only be drawn beside the others of the same time.
+	s.mu.Lock()
+	if s.home == nil || s.homeSlot != slotName(now) {
+		only = nil
+	}
+	s.mu.Unlock()
+	return s.build(ctx, h, generation, m, now, only, redraw)
 }
 
 // remake puts together only the shelves that are to change by themselves. The
@@ -417,7 +498,13 @@ func (s *Service) remake(ctx context.Context) error {
 	now := h.Now()
 	m := s.model.Load()
 	s.mu.Lock()
-	whole := m == nil || s.home == nil || m.generation != h.Generation() || s.homeSlot != slotName(now)
+	// Discover is checked against what was played by now, which takes a new read.
+	whole := m == nil || s.home == nil || m.generation != h.Generation() || s.homeSlot != slotName(now) || s.sift && s.dirty
+	if !whole && s.redrawDiscover {
+		s.redrawDiscover = false
+		s.mu.Unlock()
+		return s.build(ctx, h, m.generation, m, now, map[string]bool{ShelfDiscover: true}, true)
+	}
 	s.wanted = s.wanted || whole
 	// What is asked for from here on is the next turn's.
 	var only map[string]bool
@@ -427,12 +514,15 @@ func (s *Service) remake(ctx context.Context) error {
 		if s.reseed {
 			only[ShelfBecause] = true
 		}
+		if s.sift {
+			only[ShelfDiscover] = true
+		}
 	}
 	s.mu.Unlock()
 	if whole {
 		return nil
 	}
-	return s.build(ctx, h, m.generation, m, now, only)
+	return s.build(ctx, h, m.generation, m, now, only, false)
 }
 
 func (s *Service) read(ctx context.Context, h *history.Store, now time.Time) (*Model, error) {
@@ -497,6 +587,72 @@ type keptShelf struct {
 	// Before are the seeds the shelf had earlier that day, the latest first.
 	Before []Seed     `json:"before,omitempty"`
 	Items  []keptItem `json:"items"`
+	// Rules is the version of Discover's rules the items were drawn by.
+	Rules int `json:"rules,omitempty"`
+	// Aside are the new releases refreshes have gone past, which come last.
+	Aside []keptKey `json:"aside,omitempty"`
+}
+
+type keptKey struct {
+	Kind    string `json:"kind"`
+	Library string `json:"library"`
+	ID      string `json:"id"`
+}
+
+func (k itemKey) kept() keptKey { return keptKey{k.kind, k.library, k.id} }
+
+func keysOf(items []Item) map[itemKey]bool {
+	out := map[itemKey]bool{}
+	for _, it := range items {
+		out[it.key()] = true
+	}
+	return out
+}
+
+// discoverRules tells a stored Discover drawn by the present rules.
+const discoverRules = 1
+
+// newPlan notes how many new songs Discover could not get past.
+var newPlan = shelfPlan{id: ShelfDiscover + ".new", size: discoverMore}
+
+// standing are the stored items of Discover that stay. One drawn by other rules
+// goes whole. With sift, what was played or hearted since goes too; else it
+// stays on screen until then.
+func (s *Service) standing(k *maker, old keptShelf, sift bool, now time.Time) []Item {
+	if old.Rules < discoverRules {
+		return nil
+	}
+	items := old.items()
+	if !sift {
+		return items
+	}
+	left := filter(items, func(it Item) bool { return it.Track != nil && !k.m.had(*it.Track) })
+	if len(left) < len(items) {
+		s.mu.Lock()
+		delete(s.short, shortKey(planOf(ShelfDiscover), now))
+		delete(s.short, shortKey(newPlan, now))
+		s.mu.Unlock()
+	}
+	return left
+}
+
+// aside are the releases that come after the others. A refresh adds what the
+// shelf holds, and starts the round again once it has gone past all that can be
+// shown.
+func (k keptShelf) aside(found []candidate, redraw bool, can func(candidate) bool) []keptKey {
+	if !redraw {
+		return k.Aside
+	}
+	var shown []keptKey
+	for _, it := range k.items() {
+		shown = append(shown, it.key().kept())
+	}
+	all := slices.Concat(k.Aside, shown)
+	left := slices.ContainsFunc(found, func(c candidate) bool { return can(c) && !slices.Contains(all, c.item.key().kept()) })
+	if !left {
+		return shown
+	}
+	return all
 }
 
 func (k keptShelf) items() []Item {
@@ -593,19 +749,24 @@ func (m *Model) standing(k kept, on int) func(shelf, artist string) bool {
 }
 
 // build fills today's shelves: what they hold already stays, unless it was
-// turned down or is gone. With only, the other shelves of Home aren't touched.
-func (s *Service) build(ctx context.Context, h *history.Store, generation int, m *Model, now time.Time, only map[string]bool) (err error) {
+// turned down or is gone, or redraw asks for other things. With only, the other
+// shelves of Home aren't touched.
+func (s *Service) build(ctx context.Context, h *history.Store, generation int, m *Model, now time.Time, only map[string]bool, redraw bool) (err error) {
 	s.mu.Lock()
 	last, again := s.home, only
 	if only == nil {
 		again = maps.Clone(s.again)
 		clear(s.again)
 	}
-	reseed := s.reseed && (only == nil || only[ShelfBecause])
+	reseed := redraw && only == nil || s.reseed && (only == nil || only[ShelfBecause])
+	sift := s.sift
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		if err == nil && (only == nil || only[ShelfDiscover]) {
+			s.sift = false
+		}
 		if err != nil {
 			maps.Copy(s.again, again)
 		} else if reseed {
@@ -637,6 +798,8 @@ func (s *Service) build(ctx context.Context, h *history.Store, generation int, m
 	mk.barred = barred
 	b := newBoard(m, s.cfg.Rand, barred, m.standing(k, on))
 	b.blocked = s.blockedItem
+	discover := sync.OnceValues(func() (fresh, held []candidate) { return mk.discover(ctx) })
+	var more []Item
 	stay := map[string]keptShelf{}
 	made := map[string]Shelf{}
 	// Shelves that follow what was just heard or released are made anew.
@@ -648,7 +811,7 @@ func (s *Service) build(ctx context.Context, h *history.Store, generation int, m
 			}
 			continue
 		}
-		if p.ordered || p.id == ShelfBecause && reseed {
+		if redraw || p.ordered || p.id == ShelfBecause && reseed {
 			continue
 		}
 		at := on
@@ -656,9 +819,18 @@ func (s *Service) build(ctx context.Context, h *history.Store, generation int, m
 			at = monday(on)
 		}
 		old := k.at(partOf(p.id, now), at)
-		stay[p.id] = keptShelf{Seed: old.Seed, Items: mk.stay(ctx, b, old.items())}
+		items := old.items()
+		if p.id == ShelfDiscover {
+			items = s.standing(mk, old, sift, now)
+			// The rest waits until the other shelves have what they need.
+			if len(items) > p.size {
+				items, more = items[:p.size], items[p.size:]
+			}
+		}
+		stay[p.id] = keptShelf{Seed: old.Seed, Items: mk.stay(ctx, b, items)}
 	}
 	used := k.seedsUsed(on)
+	var aside []keptKey
 	for _, id := range fillOrder {
 		if only != nil && !only[id] {
 			continue
@@ -666,11 +838,28 @@ func (s *Service) build(ctx context.Context, h *history.Store, generation int, m
 		p := planOf(id)
 		shelf := Shelf{ID: id, Seed: stay[id].Seed}
 		items := stay[id].items()
+		at := on
+		if p.fixed {
+			at = monday(on)
+		}
+		old := k.at(partOf(id, now), at)
+		b.stale = nil
+		if redraw && !p.ordered {
+			b.stale = keysOf(old.items())
+		}
 		switch id {
 		case ShelfBecause:
 			shelf.Items = items
 			if reseed || s.fillable(p, items, now) {
 				shelf.Seed, shelf.Items = mk.fillBecause(ctx, b, p, stay[id], used)
+			}
+			// What the replaced songs go with is another song, so a shelf that
+			// can't match them keeps the old one.
+			if redraw && old.Seed != nil && len(shelf.Items) < len(old.items()) {
+				for _, it := range shelf.Items {
+					b.drop(it)
+				}
+				shelf.Seed, shelf.Items = mk.fillBecause(ctx, b, p, keptShelf{Seed: old.Seed}, used)
 			}
 		case ShelfWeekly:
 			shelf.Items = items
@@ -681,10 +870,13 @@ func (s *Service) build(ctx context.Context, h *history.Store, generation int, m
 				shelf.Items = b.fill(p, b.fill(first, items, known), fresh)
 			}
 		case ShelfDiscover:
+			// Answers bring new songs to a shelf made up with the libraries' own,
+			// so the new ones are counted apart.
 			shelf.Items = items
-			if s.fillable(p, items, now) {
-				fresh, held := mk.discover(ctx)
-				shelf.Items = b.fillDiscover(p, items, mk.isHeld, fresh, held)
+			fresh := filter(items, mk.isNew)
+			if s.fillable(p, items, now) || len(fresh) < len(items) && s.fillable(newPlan, fresh, now) {
+				found, held := discover()
+				shelf.Items = b.fillDiscover(p, items, mk.isNew, mk.hardlyKnown, found, held)
 			}
 		case ShelfNewReleases:
 			// By itself it is filled last, and a followed artist doesn't miss out
@@ -692,7 +884,13 @@ func (s *Service) build(ctx context.Context, h *history.Store, generation int, m
 			if only != nil {
 				b.host = func(string) bool { return true }
 			}
-			shelf.Items = b.fill(p, nil, mk.newReleases())
+			found := mk.newReleases()
+			aside = old.aside(found, redraw, func(c candidate) bool { return b.allowed(p, c, map[string]int{}, p.perArtist) })
+			b.stale = map[itemKey]bool{}
+			for _, a := range aside {
+				b.stale[itemKey{a.Kind, a.Library, a.ID}] = true
+			}
+			shelf.Items = b.fill(p, nil, found)
 			b.host = nil
 		default:
 			shelf.Items = items
@@ -700,10 +898,35 @@ func (s *Service) build(ctx context.Context, h *history.Store, generation int, m
 				shelf.Items = b.fill(p, items, mk.candidates(ctx, id))
 			}
 		}
+		// Releases are all found again, so what a redraw leaves out of those is gone.
+		if redraw && !p.ordered && id != ShelfNewReleases && (id != ShelfBecause || sameSeed(shelf.Seed, old.Seed)) {
+			shelf.Items = mk.topUp(ctx, b, p, shelf.Items, old.items())
+			if id == ShelfDiscover {
+				// New songs come first.
+				own := filter(shelf.Items, func(it Item) bool { return !mk.isNew(it) })
+				shelf.Items = append(filter(shelf.Items, mk.isNew), own...)
+			}
+		}
 		if len(shelf.Items) >= p.least {
 			made[id] = shelf
 		}
 		s.noteShort(p, len(shelf.Items), now)
+	}
+	// Discover grows past what Home shows once no other shelf goes short by it.
+	if shelf, ok := made[ShelfDiscover]; ok && (only == nil || only[ShelfDiscover]) {
+		long := planOf(ShelfDiscover)
+		long.size = discoverMore
+		items := shelf.Items
+		for _, it := range mk.stay(ctx, b, more) {
+			items = append(items, Item(it))
+		}
+		if fresh := filter(items, mk.isNew); len(fresh) >= discoverSize && s.fillable(newPlan, fresh, now) {
+			found, held := discover()
+			items = b.fillDiscover(long, items, mk.isNew, mk.hardlyKnown, found, held)
+			s.noteShort(newPlan, len(filter(items, mk.isNew)), now)
+		}
+		shelf.Items = items
+		made[ShelfDiscover] = shelf
 	}
 	home := Home{Day: now.Format(time.DateOnly), Shelves: []Shelf{}}
 	var keep []history.Recommended
@@ -724,8 +947,13 @@ func (s *Service) build(ctx context.Context, h *history.Store, generation int, m
 			continue
 		}
 		stored := keepShelf(shelf)
-		if p.id == ShelfBecause {
+		switch p.id {
+		case ShelfBecause:
 			stored.Before = k.at(id, at).before(shelf.Seed)
+		case ShelfDiscover:
+			stored.Rules = discoverRules
+		case ShelfNewReleases:
+			stored.Aside = aside
 		}
 		data, err := json.Marshal(stored)
 		if err != nil {
@@ -923,6 +1151,47 @@ func (k *maker) stay(ctx context.Context, b *board, items []Item) []keptItem {
 		out = append(out, keptItem(it))
 	}
 	return out
+}
+
+// topUp fills the places a redraw left empty with the items it replaces. A
+// shelf doesn't shrink: a second song of an artist, then what another shelf shows,
+// are taken last.
+func (k *maker) topUp(ctx context.Context, b *board, p shelfPlan, items, replaced []Item) []Item {
+	shown := keysOf(items)
+	artists := map[string]bool{}
+	for _, it := range items {
+		for _, a := range k.m.artistsOf(it) {
+			artists[a] = true
+		}
+	}
+	// It only makes up for what the shelf lost in size.
+	upTo := min(len(replaced), p.size)
+	take := func(repeats, elsewhere bool) {
+		for _, it := range replaced {
+			key := it.key()
+			if len(items) >= upTo || shown[key] || !elsewhere && (b.items[key] || b.seeds[key]) ||
+				p.id == ShelfDiscover && it.Track != nil && k.m.had(*it.Track) ||
+				!repeats && slices.ContainsFunc(k.m.artistsOf(it), func(a string) bool { return artists[a] }) {
+				continue
+			}
+			// One at a time, since stay counts whatever it is given.
+			for _, kept := range k.stay(ctx, b, []Item{it}) {
+				items = append(items, Item(kept))
+				shown[key] = true
+				for _, a := range k.m.artistsOf(it) {
+					artists[a] = true
+				}
+			}
+		}
+	}
+	take(false, false)
+	take(true, false)
+	take(true, true)
+	return items
+}
+
+func sameSeed(a, b *Seed) bool {
+	return a != nil && b != nil && a.Kind == b.Kind && a.Library == b.Library && a.ID == b.ID
 }
 
 // fillBecause keeps the shelf's seed, or finds one with enough tracks like it:

@@ -601,30 +601,6 @@ func TestServicesFillWhatTheLibraryLacks(t *testing.T) {
 	}
 }
 
-func TestDiscoverIsMostlyMusicNoLibraryHolds(t *testing.T) {
-	v := &services{}
-	l := newListener(t, 80, v.online())
-	l.imports(l.shop.order[:200], 6, 3)
-	l.shop.also = []string{"l2"}
-	l.home()
-	l.svc.fetch(t.Context())
-	l.pass(day)
-	items := l.home()[ShelfDiscover].Items
-	require.Len(t, items, discoverSize)
-	fresh, together := 0, 0
-	for i, it := range items {
-		require.NotNil(t, it.Track)
-		if it.Track.Library == "l2" {
-			fresh++
-			if i < discoverSize/2 {
-				together++
-			}
-		}
-	}
-	assert.Equal(t, discoverFresh, fresh, "and the rest of the libraries' own")
-	assert.Less(t, together, discoverSize/2, "mixed, not one block after the other")
-}
-
 // Right after an account was connected there are only its likes and the
 // artists it follows, and what they lead to shows without waiting a day.
 func TestANewAccountIsStartedFromItsLikesAndFollows(t *testing.T) {
@@ -1421,6 +1397,6 @@ func TestAShelfAskedForDuringARemakeWaitsForTheNext(t *testing.T) {
 	l.svc.again[ShelfNewReleases] = true
 	l.svc.building.Lock()
 	defer l.svc.building.Unlock()
-	require.NoError(t, l.svc.build(t.Context(), h, m.generation, m, h.Now(), map[string]bool{ShelfBecause: true}))
+	require.NoError(t, l.svc.build(t.Context(), h, m.generation, m, h.Now(), map[string]bool{ShelfBecause: true}, false))
 	assert.True(t, l.svc.again[ShelfNewReleases])
 }

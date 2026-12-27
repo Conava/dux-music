@@ -1395,6 +1395,13 @@ Singleton {
         Qt.callLater(root._fetchFavorites);
     }
 
+    // "library:rawId" -> unix seconds of an album hearted in this window: albums carry no such date of their own
+    property var _hearted: ({})
+
+    function heartedAt(album) {
+        return _hearted[album.library + ":" + album.rawId] ?? 0;
+    }
+
     function _applyMark(m) {
         if (m.reset === true && typeof m.library === "string") {
             _resetMarks(m.library);
@@ -1421,6 +1428,11 @@ Singleton {
         case "album":
         case "artist":
             {
+                // before the list changes, so it shows with its date
+                if (m.kind === "album" && m.favorite === true)
+                    for (const id of ids)
+                        if (!albums.some(a => a.favorite && a.library === m.library && a.rawId === id))
+                            _hearted[m.library + ":" + id] = Math.floor(Date.now() / 1000);
                 for (const id of ids) {
                     const k = m.kind + "|" + m.library + ":" + id;
                     _marks[k] = Object.assign({}, _marks[k], patch);

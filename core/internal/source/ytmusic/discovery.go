@@ -62,6 +62,10 @@ type discovery struct {
 	home  homeShelves
 	// catRef is the ids of the moods and genres, read once.
 	catRef *categoryReference
+	// refreshed is when a key was last asked for again.
+	refreshed map[string]time.Time
+	// reads are the refreshable reads running, by key.
+	reads map[string]*readFlight
 	// exploring is the explore read in progress, if any.
 	exploring *exploreFlight
 	// pagesGen counts the times kept album and playlist pages were dropped, so
@@ -80,6 +84,95 @@ type discovery struct {
 type discoveryCached struct {
 	val any
 	at  time.Time
+}
+
+// refreshGap is how long what was just asked for again stays, so that clicks
+// can't hammer the service.
+const refreshGap = 30 * time.Second
+
+// claim says it is time to ask for key again, and counts this as asking.
+func (d *discovery) claim(key string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.claimLocked(key)
+}
+
+func (d *discovery) claimLocked(key string) bool {
+	now := d.now()
+	if at, ok := d.refreshed[key]; ok && now.Sub(at) < refreshGap {
+		return false
+	}
+	if d.refreshed == nil {
+		d.refreshed = map[string]time.Time{}
+	}
+	d.refreshed[key] = now
+	return true
+}
+
+// readFlight is a read a refresh can wait for; anew says it asks past what is
+// kept.
+type readFlight struct {
+	done chan struct{}
+	anew bool
+	val  any
+	err  error
+}
+
+// refreshable is cachedLoad for what a refresh asks for again. What is kept
+// stays until a new read succeeds. A refresh gets no answer older than itself
+// from a read already running, and shares one that asks anew.
+func refreshable[T any](ctx context.Context, d *discovery, key string, load func() (T, error)) (T, error) {
+	var zero T
+	wants := source.IsRefresh(ctx)
+	for {
+		d.mu.Lock()
+		f := d.reads[key]
+		if wants && f != nil {
+			d.mu.Unlock()
+			select {
+			case <-f.done:
+			case <-ctx.Done():
+				return zero, ctx.Err()
+			}
+			if !f.anew || errors.Is(f.err, context.Canceled) && ctx.Err() == nil {
+				continue
+			}
+			v, _ := f.val.(T)
+			return v, f.err
+		}
+		anew := wants && d.claimLocked(key)
+		e, ok := d.cache[key]
+		if v, isT := e.val.(T); !anew && ok && isT && d.now().Sub(e.at) < discoveryTTL {
+			d.mu.Unlock()
+			return v, nil
+		}
+		f = &readFlight{done: make(chan struct{}), anew: anew}
+		if d.reads == nil {
+			d.reads = map[string]*readFlight{}
+		}
+		d.reads[key] = f
+		d.mu.Unlock()
+		return runRead(d, key, f, load)
+	}
+}
+
+// runRead reads for a flight and always ends it, so a panic leaves no caller
+// waiting.
+func runRead[T any](d *discovery, key string, f *readFlight, load func() (T, error)) (T, error) {
+	defer func() {
+		d.mu.Lock()
+		if d.reads[key] == f {
+			delete(d.reads, key)
+		}
+		d.mu.Unlock()
+		close(f.done)
+	}()
+	v, err := load()
+	if err == nil {
+		d.store(key, v)
+	}
+	f.val, f.err = v, err
+	return v, err
 }
 
 func newDiscovery(c *innertube.Client, remember func([]source.Track)) *discovery {

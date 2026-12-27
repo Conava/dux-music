@@ -30,6 +30,7 @@ const (
 	// What was suggested has a lane of its own: no page shows it.
 	laneSuggestions = "suggestions"
 	laneRecs        = "recs"
+	laneRedraw      = "redraw"
 	laneScrobble    = "scrobble"
 	laneLyrics      = "lyrics"
 	laneDevices     = "devices"
@@ -219,6 +220,8 @@ var lanes = map[string]access{
 
 	"recs.home": reads(laneRecs, laneMarks, laneLibs),
 	"recs.less": writes(laneRecs), "recs.undo": writes(laneRecs),
+	// A redraw takes long, so it has a lane nothing else waits for.
+	"recs.refresh": writes(laneRedraw, laneRecs, laneMarks, laneLibs),
 	// A block is ordered with the hearts and play commands around it.
 	"blocked.list":       reads(laneRecs),
 	"blocked.addSong":    {writes: []string{laneRecs, laneMarks}, reads: []string{lanePlay, laneLibs}},

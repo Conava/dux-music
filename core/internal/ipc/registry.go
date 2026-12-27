@@ -134,6 +134,10 @@ func (r *Registry) priority(req Request) source.Priority {
 	if v, _ := Bool(req.Params, "prefetch"); v && read {
 		return source.PriorityPrefetch
 	}
+	// Somebody waits for what they asked to have again.
+	if v, _ := Bool(req.Params, "refresh"); v && read {
+		return source.PriorityForeground
+	}
 	switch {
 	case !read:
 		return source.PriorityForeground

@@ -29,6 +29,8 @@ type shelfPlan struct {
 	ordered bool
 	// fixed shelves stand longer than a day, so artists don't rest on them.
 	fixed bool
+	// paged shelves have a page of their own besides Home.
+	paged bool
 }
 
 // board is Home while it is filled: what all shelves together may hold.
@@ -46,6 +48,9 @@ type board struct {
 	// host says an artist may stand on the shelf being filled whatever they
 	// hold elsewhere; nil is nobody.
 	host func(artist string) bool
+	// stale are the items of the shelf being filled that take a place only
+	// after all others.
+	stale map[itemKey]bool
 }
 
 func newBoard(m *Model, r *rand.Rand, barred func(string) bool, resting func(shelf, artist string) bool) *board {
@@ -95,6 +100,8 @@ func (b *board) fill(p shelfPlan, kept []Item, candidates []candidate) []Item {
 		order = b.draw(candidates)
 	}
 	untried := b.tryOuts(candidates)
+	b.staleLast(order)
+	b.staleLast(untried)
 	take := func(from []candidate, n, perArtist, policy int) (taken []Item) {
 		for _, c := range from {
 			if len(taken) >= n {
@@ -116,6 +123,19 @@ func (b *board) fill(p shelfPlan, kept []Item, candidates []candidate) []Item {
 		known = append(known, take(order, places-len(known), limit, policyRanked)...)
 	}
 	return append(out, spread(known, fresh)...)
+}
+
+func (b *board) staleLast(candidates []candidate) {
+	if len(b.stale) == 0 {
+		return
+	}
+	rank := func(c candidate) int {
+		if b.stale[c.item.key()] {
+			return 1
+		}
+		return 0
+	}
+	slices.SortStableFunc(candidates, func(x, y candidate) int { return cmp.Compare(rank(x), rank(y)) })
 }
 
 // spread puts the items of b evenly between those of a.

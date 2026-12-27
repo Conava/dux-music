@@ -30,6 +30,8 @@ const known = { "track": () => null, "album": id => id === "local:al1" ? { "libr
     const shelves = R.shelves(answer, known, () => true);
     assert.deepStrictEqual(shelves.map(s => [s.id, s.items.length]), [["because", 5]], "an empty or damaged shelf isn't there");
     assert.strictEqual(shelves[0].seed, "Seed");
+    const paged = { "shelves": [{ "id": "discover", "first": 20, "items": answer.shelves[0].items }] };
+    assert.deepStrictEqual([R.shelves(paged, known, () => true)[0].first, shelves[0].first], [20, 0], "a shelf with a page says how much of it Home shows");
     const [album, mine, artist, track, gone] = shelves[0].items;
     assert.deepStrictEqual([gone.item.id, gone.item.live], ["local:gone", undefined], "only an online catalog's items open and play from there");
     assert.deepStrictEqual([album.type, album.item.id, album.item.rawId, album.item.title, album.item.artistId, album.item.coverId, album.item.live], ["album", "yt:MP", "MP", "New", "yt:UCa", "c", true]);

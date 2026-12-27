@@ -151,16 +151,23 @@ function queued(log, entries) {
     }
 }
 
-// Ends the visit: what stood beside an opened or played item in its list was passed over.
-function visit(log) {
+// What stood beside an opened or played item in its list was passed over. What was shown until now is done with: it
+// stays counted for this visit, and nothing taken up later passes it over.
+function settle(log) {
     const picked = new Set(log.acted.values());
     for (const [key, seen] of log.seen) {
-        if (picked.has(placeOf(seen.entry, seen.row)) && !log.acted.has(key) && !log.rejected.has(key) && !log.queued.has(key))
+        if (!seen.settled && picked.has(placeOf(seen.entry, seen.row)) && !log.acted.has(key) && !log.rejected.has(key) && !log.queued.has(key))
             waiting(log, seen.entry).passed = true;
+        seen.settled = true;
     }
     log.acted.clear();
     log.rejected.clear();
     log.queued.clear();
+}
+
+// Ends the visit.
+function visit(log) {
+    settle(log);
     log.seen.clear();
 }
 

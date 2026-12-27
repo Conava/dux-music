@@ -50,6 +50,7 @@ func init() {
 					Publish: d.Bus.Publish,
 				})
 				recommender.Store(svc)
+				svc.SearchAll(may.allSources())
 				// The queue and library shuffles ask from memory.
 				if err := svc.Load(d.Ctx); err != nil {
 					log.Warnf("recommendations: blocks: %v", err)
@@ -66,9 +67,13 @@ func init() {
 					<-done
 				}
 				d.Bus.On(ctx, func(topic string, data any) {
+					if topic == ipc.TopicSettings {
+						svc.SearchAll(may.allSources())
+						return
+					}
 					ev, _ := data.(map[string]any)
 					followSuggestions(ctx, svc, topic, ev)
-				}, history.Topic, ipc.TopicReaction, library.TopicLibraries, playlists.Topic)
+				}, history.Topic, ipc.TopicReaction, library.TopicLibraries, playlists.Topic, ipc.TopicSettings)
 				return nil
 			},
 			stop: func() {
@@ -495,10 +500,28 @@ func autoplayTaste(ctx context.Context) recommend.Autoplay {
 func suggestionsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "suggestions",
-		Short: "Suggest an artist less",
+		Short: "Manage the app's suggestions",
 		Args:  cobra.NoArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
+	cmd.AddCommand(&cobra.Command{
+		Use:   "refresh [shelf]",
+		Short: "Draw new suggestions for Home, or for one shelf like discover",
+		Args:  cobra.MaximumNArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			var params map[string]any
+			if len(args) > 0 {
+				params = map[string]any{"shelf": args[0]}
+			}
+			if err := call(true, "recs.refresh", params, nil); err != nil {
+				return err
+			}
+			if !jsonOutput {
+				fmt.Println("Drew new suggestions")
+			}
+			return nil
+		},
+	})
 	for _, c := range []struct{ use, short, method, done string }{
 		{"less", "Suggest an artist less for half a year", "recs.less", "Suggesting %s less\n"},
 		{"undo", "Take the last less or block of an artist back", "recs.undo", "Took back the last choice about %s\n"},

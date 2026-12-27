@@ -59,7 +59,7 @@ func (d *discovery) Recommendations(ctx context.Context) ([]source.Shelf, error)
 }
 
 func (d *discovery) recommendations(ctx context.Context) ([]source.Shelf, error) {
-	return cachedLoad(d, "home", func() ([]source.Shelf, error) {
+	return refreshable(ctx, d, "home", func() ([]source.Shelf, error) {
 		n, err := d.c.Browse(ctx, homeBrowse, "")
 		if err != nil {
 			return nil, err
@@ -201,6 +201,7 @@ func (d *discovery) shelfItem(it innertube.Item) (source.ShelfItem, bool) {
 // exploreFlight is a read of the explore page that later callers join.
 type exploreFlight struct {
 	done chan struct{}
+	anew bool
 	page source.ExplorePage
 	err  error
 }
@@ -219,27 +220,35 @@ func (d *discovery) Explore(ctx context.Context) (source.ExplorePage, error) {
 }
 
 func (d *discovery) explorePage(ctx context.Context) (source.ExplorePage, error) {
+	wants := source.IsRefresh(ctx)
 	for {
-		if e, ok := d.fresh("explore"); ok {
-			if v, isPage := e.(source.ExplorePage); isPage {
-				return v, nil
+		d.mu.Lock()
+		f := d.exploring
+		anew := false
+		if f == nil || !wants {
+			anew = wants && d.claimLocked("explore")
+			if e, ok := d.cache["explore"]; !anew && ok && d.now().Sub(e.at) < discoveryTTL {
+				if v, isPage := e.val.(source.ExplorePage); isPage {
+					d.mu.Unlock()
+					return v, nil
+				}
 			}
 		}
-		d.mu.Lock()
-		if f := d.exploring; f != nil {
+		if f != nil {
 			d.mu.Unlock()
 			select {
 			case <-f.done:
 			case <-ctx.Done():
 				return source.ExplorePage{}, ctx.Err()
 			}
-			// The reader gave up because its own caller did; try again.
-			if errors.Is(f.err, context.Canceled) && ctx.Err() == nil {
+			// The reader gave up because its own caller did, or read from
+			// before the refresh.
+			if wants && !f.anew || errors.Is(f.err, context.Canceled) && ctx.Err() == nil {
 				continue
 			}
 			return f.page, f.err
 		}
-		f := &exploreFlight{done: make(chan struct{})}
+		f = &exploreFlight{done: make(chan struct{}), anew: anew}
 		d.exploring = f
 		d.mu.Unlock()
 		return d.runExplore(ctx, f)
@@ -274,7 +283,8 @@ func (d *discovery) readExplore(ctx context.Context) (source.ExplorePage, error)
 	}
 	wg.Go(func() { ref = d.categoryReference(ctx) })
 	wg.Wait()
-	if errs[0] != nil && errs[1] != nil {
+	// Half a page would take the place of the whole one a refresh started from.
+	if errs[0] != nil && (errs[1] != nil || source.IsRefresh(ctx)) {
 		return source.ExplorePage{}, errs[0]
 	}
 	page := source.ExplorePage{Charts: []source.Shelf{}, NewReleases: []source.Album{}, Moods: []source.Category{}, Genres: []source.Category{}}
@@ -525,7 +535,8 @@ func (s *Source) HomeShelf(ctx context.Context, id string) (source.Shelf, error)
 		}
 		return shelf, err
 	}
-	shelf, err := s.home.get(ctx, id, ttl, s.now, build)
+	// The built shelves and the pages they are built from are counted apart.
+	shelf, err := s.home.get(ctx, id, ttl, s.now, func() bool { return s.claim("shelf|" + id) }, build)
 	if source.IsSeeAll(ctx) {
 		return s.hide.page(ctx, shelf), s.fail(err)
 	}
@@ -553,6 +564,7 @@ type builtShelf struct {
 
 type shelfFlight struct {
 	done  chan struct{}
+	anew  bool
 	shelf source.Shelf
 	err   error
 }
@@ -561,21 +573,34 @@ type shelfFlight struct {
 // shelf past its ttl but within homeShelfStale is returned at once while the
 // build refreshes it, so Home never waits for a shelf it has shown before.
 // The build keeps the first caller's context values but not its
-// cancellation, bounded by homeShelfBudget.
-func (h *homeShelves) get(ctx context.Context, id string, ttl time.Duration, now func() time.Time, build func(context.Context) (source.Shelf, error)) (source.Shelf, error) {
+// cancellation, bounded by homeShelfBudget. For a refresh the kept shelf
+// doesn't count when claim says so, and a build from before it is waited out.
+func (h *homeShelves) get(ctx context.Context, id string, ttl time.Duration, now func() time.Time, claim func() bool, build func(context.Context) (source.Shelf, error)) (source.Shelf, error) {
 	if err := ctx.Err(); err != nil {
 		return source.Shelf{}, err
 	}
+	wants := source.IsRefresh(ctx)
 	h.mu.Lock()
+	f := h.flights[id]
+	for wants && f != nil && !f.anew {
+		h.mu.Unlock()
+		select {
+		case <-f.done:
+		case <-ctx.Done():
+			return source.Shelf{}, ctx.Err()
+		}
+		h.mu.Lock()
+		f = h.flights[id]
+	}
 	b, built := h.built[id]
 	age := now().Sub(b.at)
-	if built && age < ttl {
+	anew := wants && (f != nil || claim())
+	if built && age < ttl && !anew {
 		h.mu.Unlock()
 		return b.shelf, nil
 	}
-	f := h.flights[id]
 	if f == nil {
-		f = &shelfFlight{done: make(chan struct{})}
+		f = &shelfFlight{done: make(chan struct{}), anew: anew}
 		if h.flights == nil {
 			h.flights, h.built = map[string]*shelfFlight{}, map[string]builtShelf{}
 		}
@@ -586,7 +611,7 @@ func (h *homeShelves) get(ctx context.Context, id string, ttl time.Duration, now
 			close(f.done)
 		}
 	}
-	if built && age < homeShelfStale {
+	if built && age < homeShelfStale && !anew {
 		h.mu.Unlock()
 		return b.shelf, nil
 	}
@@ -634,7 +659,7 @@ type mixCard struct {
 // mixes reads the Mixed for you page: its title and every mix but Liked
 // Music, in page order.
 func (s *Source) mixes(ctx context.Context) (string, []mixCard, error) {
-	page, err := cachedLoad(s.discovery, "mixes-page", func() (mixesPage, error) { return s.readMixes(ctx) })
+	page, err := refreshable(ctx, s.discovery, "mixes-page", func() (mixesPage, error) { return s.readMixes(ctx) })
 	return page.title, page.cards, err
 }
 

@@ -4,20 +4,29 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
+import "../Services/Catalog.js" as Catalog
 
 // Everything an online library offers for one of Home's service shelves, as tiles. The route's id is
 // "<library>/<shelf>"; a shelf that has more than its first page loads the rest as the view nears its end.
-// Recently added, of no library, has the id "recent".
+// Recently added, of no library, has the id "recent", and a shelf of the app's own "suggested:<shelf>".
 Item {
     id: root
 
     // the window sets it at creation
     property string itemId
     readonly property bool recent: itemId === "recent"
+    readonly property string ownShelf: itemId.startsWith("suggested:") ? itemId.slice(10) : ""
+    readonly property bool own: ownShelf !== ""
     readonly property int idCut: itemId.lastIndexOf("/")
     readonly property string libraryId: idCut > 0 ? itemId.slice(0, idCut) : ""
-    readonly property string shelfId: recent ? "recentlyAdded" : itemId.slice(idCut + 1)
-    readonly property string title: UiConfig.shelfSourceLabel(shelfId)
+    readonly property string shelfId: recent ? "recentlyAdded" : own ? Catalog.shelfId(suggestedShelf) : itemId.slice(idCut + 1)
+    readonly property var suggestedShelf: ({
+            "type": "suggested",
+            "options": {
+                "shelf": ownShelf
+            }
+        })
+    readonly property string title: own ? UiConfig.suggestedTitle(ownShelf) : UiConfig.shelfSourceLabel(shelfId)
     // [{type, item}] of the shelf's feed, mixed kinds
     property var entries: []
     // the next page's cursor
@@ -25,12 +34,14 @@ Item {
     property bool loading: false
     property bool failed: false
     // no answer to show at all
-    readonly property bool loadFailed: recent ? CatalogService.recentFailed : failed
+    readonly property bool loadFailed: recent ? CatalogService.recentFailed : own ? RecommendationService.failed : failed
+    // no library's pages to come: the list is there or isn't
+    readonly property bool waiting: own ? !RecommendationService.loaded : loading || recent && !CatalogService.recentLoaded && !loadFailed
     // a new shelf drops the answers asked for the one before
     property int generation: 0
     readonly property real tileWidth: PlayerMetrics.gridCellWidth
     // the pages only exist while the library can answer for its shelves
-    readonly property bool gone: !recent && CatalogService.librariesLoaded && OnlineCatalogService.homeShelfLibrary(libraryId) !== libraryId
+    readonly property bool gone: !recent && !own && CatalogService.librariesLoaded && OnlineCatalogService.homeShelfLibrary(libraryId) !== libraryId
     onGoneChanged: {
         if (!gone)
             return;
@@ -54,6 +65,21 @@ Item {
     }
 
     Binding {
+        target: RecommendationService
+        property: "onPage"
+        value: true
+        when: root.own && root.visible
+    }
+
+    Binding {
+        target: root
+        property: "entries"
+        when: root.own
+        value: (RecommendationService.shelf(root.ownShelf)?.items ?? []).filter(e => !BlockService.hides(e.type, e.item))
+        restoreMode: Binding.RestoreNone
+    }
+
+    Binding {
         target: root
         property: "entries"
         when: root.recent
@@ -64,6 +90,12 @@ Item {
     function restart() {
         if (recent) {
             CatalogService.wantRecent();
+            return;
+        }
+        if (own) {
+            // on the way in, the binding above asks
+            if (RecommendationService.failed)
+                RecommendationService.refresh();
             return;
         }
         askedAccount = account;
@@ -153,6 +185,17 @@ Item {
         anchors.rightMargin: PlayerMetrics.pagePadding
         title: root.title
         subtitle: CatalogService.libraryName(root.libraryId)
+
+        DRefreshButton {
+            objectName: "refreshButton"
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.own
+            buttonSize: Theme.buttonHeightS
+            iconSize: Theme.iconSize
+            busy: RefreshService.busy
+            tooltipText: I18n.tr("Refresh suggestions", "tooltip of the button that loads new suggestions")
+            onClicked: RefreshService.start("", root.ownShelf)
+        }
     }
 
     DGridView {
@@ -183,7 +226,8 @@ Item {
         readonly property int columnCount: Math.max(1, Math.floor(countWidth.width / root.tileWidth))
         clip: true
         cellWidth: Math.floor(width / columnCount)
-        cellHeight: cellWidth + PlayerMetrics.gridCaptionHeight
+        // the app's own suggestions say why they are there
+        cellHeight: cellWidth + PlayerMetrics.gridCaptionHeight + (root.own ? PlayerMetrics.tileReasonHeight : 0)
         model: RowModel {
             rows: root.entries.length
         }
@@ -192,7 +236,7 @@ Item {
             width: grid.width
 
             Row {
-                visible: (root.loading || root.recent && !CatalogService.recentLoaded && !root.loadFailed) && root.entries.length === 0
+                visible: root.waiting && root.entries.length === 0
                 spacing: Theme.spacingM
                 topPadding: Theme.spacingL
 
@@ -211,9 +255,10 @@ Item {
 
             EmptyState {
                 width: parent.width
-                visible: root.recent && CatalogService.recentLoaded && !root.loadFailed && root.entries.length === 0
+                visible: (root.recent && CatalogService.recentLoaded || root.own && RecommendationService.loaded) && !root.loadFailed && root.entries.length === 0
                 iconName: "library_music"
                 title: I18n.tr("No music", "home empty state title when no library is set up")
+                text: root.own ? UiConfig.shelfEmptyHint(root.suggestedShelf) : ""
             }
 
             EmptyState {
@@ -275,6 +320,7 @@ Item {
             height: grid.cellHeight
             kind: type
             item: root.entries[index]?.item ?? null
+            explained: root.own
             lines: UiConfig.pageOptions(type + "s", "").lines
             onActivated: root.play(index)
         }

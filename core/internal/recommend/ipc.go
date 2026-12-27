@@ -14,6 +14,7 @@ func Register(r *ipc.Registry, svc func() *Service, finish func(context.Context,
 	artist := []ipc.ParamSpec{ipc.Opt("artist", "the artist's name, which holds in every source"), ipc.Opt("library", "with artistId, for an artist without a name"), ipc.Opt("artistId", "")}
 	r.Group("recs", Handler(svc, finish, unblocked),
 		ipc.MethodSpec{Name: "recs.home", Desc: "The app's own shelves for Home as they are prepared, at once: because, discover, newReleases, forgotten, keepListening, timeOfDay and weekly, without those that lack data. Each item has a reason and the policy that placed it. preparing says a fuller answer follows, which topic recs tells", Read: true},
+		ipc.MethodSpec{Name: "recs.refresh", Desc: "Draw the app's own shelves anew and answer like recs.home. What they show comes back only where there is too little else, and keepListening stays", Params: []ipc.ParamSpec{ipc.Opt("shelf", "only this one of them, like discover")}},
 		ipc.MethodSpec{Name: "recs.less", Desc: "Suggest an artist less for half a year, and not at all today", Params: artist},
 		ipc.MethodSpec{Name: "recs.undo", Desc: "Take the last recs.less or block of an artist back", Params: artist},
 	)
@@ -35,6 +36,12 @@ func Handler(svc func() *Service, finish func(context.Context, *Home), unblocked
 		case "recs.home":
 			var h Home
 			if h, err = s.Home(ctx); err == nil {
+				finish(ctx, &h)
+				v = h
+			}
+		case "recs.refresh":
+			var h Home
+			if h, err = s.Refresh(ctx, ipc.Str(p, "shelf")); err == nil {
 				finish(ctx, &h)
 				v = h
 			}

@@ -1014,6 +1014,17 @@ func WithSeeAll(ctx context.Context) context.Context {
 // IsSeeAll says whether ctx comes from WithSeeAll.
 func IsSeeAll(ctx context.Context) bool { return ctx.Value(seeAllKey{}) != nil }
 
+type refreshKey struct{}
+
+// WithRefresh marks a read of suggestions the user asked for again: a source
+// asks its service rather than answer from what it kept.
+func WithRefresh(ctx context.Context) context.Context {
+	return context.WithValue(ctx, refreshKey{}, true)
+}
+
+// IsRefresh says whether ctx comes from WithRefresh.
+func IsRefresh(ctx context.Context) bool { return ctx.Value(refreshKey{}) != nil }
+
 // ConfigAnonymous is the library config key (bool, false when absent) of a
 // session-based library used without an account: it makes no request with a
 // session, has no sync, and keeps its favorites in the app.

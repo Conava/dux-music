@@ -240,6 +240,11 @@ func TestLaneOrder(t *testing.T) {
 		{"marks.setFavorite", a, "marks.setRating", b, false},
 		{"marks.setFavorite", a, "marks.favorites", nil, true},
 		// Undo of a block hearts the song again.
+		// A redraw takes long, and playback waits behind a block.
+		{"recs.refresh", nil, "blocked.addArtist", nil, false},
+		{"recs.refresh", nil, "blocked.addSong", a, false},
+		{"recs.refresh", nil, "player.pause", nil, false},
+		{"recs.less", nil, "recs.refresh", nil, true},
 		{"blocked.addSong", a, "marks.setFavorite", a, true},
 		{"blocked.addSong", a, "marks.setFavorite", b, false},
 		{"marks.setRating", a, "browse.tracks", a, true},

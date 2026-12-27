@@ -97,6 +97,9 @@ type Shelf struct {
 	ID    string `json:"id"`
 	Seed  *Seed  `json:"seed,omitempty"`
 	Items []Item `json:"items"`
+	// First is how many of the items Home shows; set for a shelf with a page of
+	// its own, which shows them all.
+	First int `json:"first,omitempty"`
 }
 
 // Home is the answer to recs.home. Preparing says a fuller one follows.

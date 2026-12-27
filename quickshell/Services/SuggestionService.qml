@@ -69,6 +69,12 @@ Singleton {
         poke();
     }
 
+    // the shelves are about to show other things
+    function renewed() {
+        Suggestions.settle(_log);
+        _later();
+    }
+
     function input() {
         if (touched)
             return;

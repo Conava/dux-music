@@ -63,7 +63,7 @@ function stands(raw, known, usable) {
     return usable(raw.library);
 }
 
-// [{id, seed, items: [{type, item}]}] of recs.home, without empty shelves. known: {track, album, artist, playlist}, each
+// [{id, seed, first, items: [{type, item}]}] of recs.home, without empty shelves. known: {track, album, artist, playlist}, each
 // (id, library) => the catalog's item or null, and online(library), whether it has an online catalog. usable(library) is
 // false for one that is turned off.
 function shelves(answer, known, usable) {
@@ -71,6 +71,8 @@ function shelves(answer, known, usable) {
     return list.map(s => ({
                 "id": text(s?.id),
                 "seed": text(s?.seed?.name),
+                // how many Home shows of a shelf that has a page of its own, 0 for one without
+                "first": Number.isInteger(s?.first) ? s.first : 0,
                 "items": (Array.isArray(s?.items) ? s.items : []).filter(i => stands(i, known, usable)).map(i => ({
                             "type": i.kind,
                             "item": itemOf(i, known, s.id)

@@ -5,6 +5,7 @@ import QtQuick
 import Quickshell
 import qs.Common
 import "Catalog.js" as Catalog
+import "Refresh.js" as Refresh
 import "Blocked.js" as Blocked
 
 // What online libraries add to the library catalog: search, live album, artist and playlist pages for items
@@ -51,7 +52,11 @@ Singleton {
     }
 
     // Forgets everything held of a library's old account.
+    // answers asked for this library so far are about to be dropped
+    signal forgetting(string libraryId)
+
     function forgetAccount(libraryId) {
+        forgetting(libraryId);
         const prefix = libraryId + "\n";
         const without = (map, match) => {
             const out = {};
@@ -64,8 +69,15 @@ Singleton {
         for (const channel in tickets)
             if (channel.split("\n").indexOf(libraryId) >= 0)
                 tickets[channel]++;
+        // those still waiting for one are told it won't come
+        const dropped = [];
+        for (const flights of [_recommending, _homeShelving])
+            for (const k in flights)
+                if (k.split("\n")[0] === libraryId)
+                    dropped.push(...flights[k]);
+        _draws = without(_draws, k => k.startsWith(prefix));
         _recommended = without(_recommended, k => k === libraryId);
-        _recommending = without(_recommending, k => k === libraryId);
+        _recommending = without(_recommending, k => k.split("\n")[0] === libraryId);
         _homeShelves = without(_homeShelves, k => k.startsWith(prefix));
         _homeShelving = without(_homeShelving, k => k.startsWith(prefix));
         _owned = without(_owned, k => k === libraryId);
@@ -73,6 +85,10 @@ Singleton {
         _searches = [];
         _answers = without(_answers, k => k.startsWith(prefix));
         forgetPages();
+        dropped.forEach(w => w?.({
+                "error": "account changed",
+                "code": ""
+            }));
         // last, as the views ask again at once
         accountRevisions = Object.assign({}, accountRevisions, {
             [libraryId]: accountRevision(libraryId) + 1
@@ -335,8 +351,8 @@ Singleton {
     }
 
     // _ask for an answer worth keeping: a hit answers at once, a failure isn't kept
-    function _askKept(key, channel, method, params, convert, then) {
-        const hit = _known(key);
+    function _askKept(key, channel, method, params, convert, then, anew) {
+        const hit = anew ? undefined : _known(key);
         if (hit !== undefined) {
             then?.(hit);
             return;
@@ -448,28 +464,50 @@ Singleton {
     // callbacks of the request in flight by library
     property var _recommending: ({})
 
+    // by "library\nshelf", the seed of the last refresh that answered
+    property var _draws: ({})
+
+    function drew(libraryId, shelfId, seed) {
+        _draws[libraryId + "\n" + shelfId] = seed;
+    }
+
+    // the seed of a shelf's last refresh, 0 before one
+    function drawOf(libraryId, shelfId) {
+        return _draws[libraryId + "\n" + shelfId] ?? 0;
+    }
+
+    // the entries of a shelf as the last refresh has them
+    function drawn(libraryId, shelfId, entries) {
+        return Refresh.vary(entries, shelfId, drawOf(libraryId, shelfId));
+    }
+
     // then([{id, title, library, items: [{type, track|album|playlist|artist}]}]); asks once per library
-    // while several shelves wait for the same answer.
-    function recommendations(libraryId, then) {
+    // while several shelves wait for the same answer. anew: past what is kept.
+    function recommendations(libraryId, then, anew) {
         const hit = _recommended[libraryId];
-        if (hit && Date.now() - hit.at < recommendationsMaxAge) {
+        if (!anew && hit && Date.now() - hit.at < recommendationsMaxAge) {
             then?.(hit.shelves);
             return;
         }
-        const waiting = _recommending[libraryId];
+        // a refresh isn't answered by a request from before it
+        const key = libraryId + (anew ? "\nanew" : "");
+        const waiting = _recommending[key];
         if (waiting) {
             waiting.push(then);
             return;
         }
-        _recommending[libraryId] = [then];
+        _recommending[key] = [then];
         const account = accountRevision(libraryId);
-        DaemonBridge.call("catalog.recommendations", {
+        const params = {
             "library": libraryId
-        }, reply => {
+        };
+        if (anew)
+            params.refresh = true;
+        DaemonBridge.call("catalog.recommendations", params, reply => {
             if (root.accountRevision(libraryId) !== account)
                 return;
-            const waiters = root._recommending[libraryId] ?? [];
-            delete root._recommending[libraryId];
+            const waiters = root._recommending[key] ?? [];
+            delete root._recommending[key];
             if (reply.error) {
                 const failure = {
                     "error": reply.error,
@@ -513,15 +551,16 @@ Singleton {
 
     // then({id, title, library, items: [{type, track|album|playlist|artist}]}) with one of Home's shelves for a
     // library's account; asks once while several shelves wait for the same answer. page: the shelf is the page the
-    // user opened, which the daemon serves before the Home shelves it fills in the background.
-    function homeShelf(libraryId, shelfId, then, page) {
+    // user opened, which the daemon serves before the Home shelves it fills in the background. anew: past what is
+    // kept.
+    function homeShelf(libraryId, shelfId, then, page, anew) {
         const cacheKey = libraryId + "\n" + shelfId;
         const hit = _homeShelves[cacheKey];
-        if (hit && hit.shelf.unchecked !== true && Date.now() - hit.at < recommendationsMaxAge) {
+        if (!anew && hit && hit.shelf.unchecked !== true && Date.now() - hit.at < recommendationsMaxAge) {
             then?.(hit.shelf);
             return;
         }
-        const key = page === true ? cacheKey + "\npage" : cacheKey;
+        const key = cacheKey + (page === true ? "\npage" : "") + (anew ? "\nanew" : "");
         const waiting = _homeShelving[key];
         if (waiting) {
             waiting.push(then);
@@ -535,6 +574,8 @@ Singleton {
         };
         if (page === true)
             params.page = true;
+        if (anew)
+            params.refresh = true;
         DaemonBridge.call("catalog.homeShelf", params, reply => {
             if (root.accountRevision(libraryId) !== account)
                 return;
@@ -607,16 +648,21 @@ Singleton {
     }
 
     // then({library, charts: [shelf], newReleases: [album], moods: [{id, name, color}], genres: [...]})
-    // `asker` keeps a request of the Explore page and one of a library page from replacing each other
-    function explore(libraryId, then, asker) {
-        _askKept(libraryId + "\nexplore", "explore\n" + (asker ?? "") + "\n" + libraryId, "catalog.explore", {
+    // `asker` keeps a request of the Explore page and one of a library page from replacing each other. anew: past what
+    // is kept.
+    function explore(libraryId, then, asker, anew) {
+        const key = libraryId + "\nexplore";
+        const params = {
             "library": libraryId
-        }, reply => {
+        };
+        if (anew)
+            params.refresh = true;
+        _askKept(key, "explore\n" + (asker ?? "") + "\n" + libraryId, "catalog.explore", params, reply => {
             const page = Catalog.liveExplore(reply, libraryId);
             return Object.assign({}, page, {
                 "charts": Blocked.shelves(root.blocked, page.charts ?? [])
             });
-        }, then);
+        }, then, anew);
     }
 
     // then([shelf]) for a mood or genre of Explore

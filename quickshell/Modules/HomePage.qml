@@ -32,7 +32,7 @@ Item {
 
     Binding {
         target: RecommendationService
-        property: "active"
+        property: "onHome"
         value: root.onScreen && root.shown.some(s => s.type === "suggested")
     }
 
@@ -147,6 +147,17 @@ Item {
         onEditRequested: Router.editing = true
         onResetRequested: resetDialog.ask()
         onDone: Router.editing = false
+
+        DRefreshButton {
+            objectName: "refreshButton"
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.hasLibraries
+            buttonSize: Theme.buttonHeightS
+            iconSize: Theme.iconSize
+            busy: RefreshService.busy
+            tooltipText: I18n.tr("Refresh suggestions", "tooltip of the button that loads new suggestions")
+            onClicked: RefreshService.start("")
+        }
 
         DIconButton {
             anchors.verticalCenter: parent.verticalCenter

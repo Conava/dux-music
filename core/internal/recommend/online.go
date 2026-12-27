@@ -153,15 +153,19 @@ func (s *Service) fetch(ctx context.Context) {
 	s.mu.Lock()
 	day := today(now)
 	due := s.asked && s.fetchedOn != day
-	// only are the kinds asked again; nil is all of them.
-	var only []string
+	// only are the kinds asked again; nil is all of them. waiting are those a
+	// busy service is still to be left alone with.
+	var only, waiting []string
 	if due {
 		s.fetchedOn = day
+		if !s.retryDue(now) {
+			waiting = s.busy
+		}
 	} else if s.asked && s.retryDue(now) {
 		due, only = true, s.busy
 	}
 	if due {
-		s.busy = nil
+		s.busy = waiting
 		if s.retryDay != day {
 			s.retryDay, s.retries = day, 0
 		}
@@ -172,7 +176,7 @@ func (s *Service) fetch(ctx context.Context) {
 	}
 	ctx, cancel := context.WithTimeout(source.WithPriority(ctx, source.PriorityPrefetch), fetchTimeout)
 	defer cancel()
-	added, sent, busy, err := s.ask(ctx, h, now, only)
+	added, sent, busy, err := s.ask(ctx, h, now, only, waiting)
 	switch {
 	case errors.Is(err, history.ErrCleared), ctx.Err() != nil:
 	case err != nil:
@@ -182,7 +186,7 @@ func (s *Service) fetch(ctx context.Context) {
 	later := len(busy) > 0 && s.retries < askAgain
 	if later {
 		s.retries++
-		s.busy, s.retryAt = busy, h.Now().Add(askAgainAfter)
+		s.busy, s.retryAt = append(busy, waiting...), h.Now().Add(askAgainAfter)
 	}
 	if sent == 0 && only == nil {
 		// Nothing could be asked, which may change during the day.
@@ -193,6 +197,11 @@ func (s *Service) fetch(ctx context.Context) {
 		// Run sleeps longer than that.
 		s.poke()
 	}
+	s.mu.Lock()
+	redraw := s.awaited && added > 0
+	s.redrawDiscover = s.redrawDiscover || redraw
+	s.awaited = false
+	s.mu.Unlock()
 	if added > 0 {
 		s.mu.Lock()
 		clear(s.short)
@@ -204,7 +213,7 @@ func (s *Service) fetch(ctx context.Context) {
 // retryDue says a busy service's question is up again. Callers hold mu.
 func (s *Service) retryDue(now time.Time) bool { return len(s.busy) > 0 && !now.Before(s.retryAt) }
 
-func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time, only []string) (added, sent int, busy []string, err error) {
+func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time, only, waiting []string) (added, sent int, busy []string, err error) {
 	m := s.model.Load()
 	if m == nil {
 		return 0, 0, nil, nil
@@ -325,7 +334,7 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time, only
 				n--
 			}
 		}
-		if only != nil && !slices.Contains(only, kind) {
+		if only != nil && !slices.Contains(only, kind) || slices.Contains(waiting, kind) {
 			return
 		}
 		turn(mine)

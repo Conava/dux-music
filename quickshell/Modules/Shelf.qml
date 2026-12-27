@@ -5,6 +5,7 @@ import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
 import "../Services/Catalog.js" as Catalog
+import "../Services/Refresh.js" as Refresh
 import "../Services/Releases.js" as Releases
 
 // One shelf of Home or a library page: a source of items shown as a carousel row, a grid, a list, a ranked list or a
@@ -78,7 +79,8 @@ Column {
     readonly property var items: {
         switch (source.type) {
         case "favoriteTracks":
-            return library === "" ? PlayerService.favoriteTracks() : PlayerService.favoriteTracks().filter(t => t.library === library);
+            // Home previews a sample of them, the library's page the newest
+            return library === "" ? Refresh.sample(PlayerService.favoriteTracks(), RefreshService.favorites) : PlayerService.favoriteTracks().filter(t => t.library === library);
         case "tracks":
             // in the index's order: sorting a large library on every publish would stall the page
             return PlayerService.query("tracks", {
@@ -108,7 +110,7 @@ Column {
         case "recentlyAdded":
             return datedEntries.map(e => e.item);
         case "favoriteAlbums":
-            return PlayerService.visibleAlbums().filter(a => a.favorite);
+            return Refresh.sample(PlayerService.visibleAlbums().filter(a => a.favorite), RefreshService.favorites, a => CatalogService.heartedAt(a));
         case "playlists":
             {
                 const all = PlayerService.query("playlists", {
@@ -180,7 +182,7 @@ Column {
 
     // New from followed artists: the followed artists' releases and the service's new releases by artists any library
     // holds, without the albums already played, kept offline or on a playlist. owned: OnlineCatalogService.owned()
-    function composeReleases(followed, explore, owned) {
+    function composeReleases(followed, explore, owned, library) {
         const names = {};
         for (const a of PlayerService.query("artists", {
             "sort": "",
@@ -203,7 +205,7 @@ Column {
             "fold": Catalog.fold,
             "listened": album => Releases.has(have, album, Catalog.fold),
             "year": new Date().getFullYear(),
-            "seed": seed,
+            "seed": OnlineCatalogService.drawOf(library, "new-from-artists") || seed,
             "limit": PlayerMetrics.shelfFetchLimit
         });
     }
@@ -221,11 +223,15 @@ Column {
                 root.feedWaiting = false;
                 return;
             }
-            const entries = root.entriesOf(shelves.find(s => s.id === wanted));
-            SettingsData.setShelfEmpty(library, "feed:" + wanted, entries.length === 0);
-            root.arrive(entries);
-            root.feedLoaded = true;
+            root.arriveFeed(library, wanted, shelves);
         });
+    }
+
+    function arriveFeed(library, wanted, shelves) {
+        const entries = entriesOf(shelves.find(s => s.id === wanted));
+        SettingsData.setShelfEmpty(library, "feed:" + wanted, entries.length === 0);
+        arrive(OnlineCatalogService.drawn(library, "feed:" + wanted, entries));
+        feedLoaded = true;
     }
 
     onFeedCapableChanged: {
@@ -258,7 +264,7 @@ Column {
         const have = releases ? OnlineCatalogService.knownOwned(library) : null;
         // without what the user has, the last answer would show albums that are about to leave
         if (known && (!releases || have)) {
-            feedAll = releases ? composeReleases(known, OnlineCatalogService.knownHomeShelf(library, "new-releases"), have) : entriesOf(known);
+            feedAll = releases ? composeReleases(known, OnlineCatalogService.knownHomeShelf(library, "new-releases"), have, library) : OnlineCatalogService.drawn(library, wanted, entriesOf(known));
         } else {
             // empty last time: no room until the answer says otherwise
             feedWaiting = !SettingsData.shelfKnownEmpty(library, wanted);
@@ -278,7 +284,7 @@ Column {
                 return shown(null);
             const entries = root?.entriesOf(answer) ?? [];
             SettingsData.setShelfEmpty(library, wanted, entries.length === 0);
-            shown(entries);
+            shown(OnlineCatalogService.drawn(library, wanted, entries));
         });
     }
 
@@ -308,10 +314,14 @@ Column {
                 root.feedWaiting = false;
                 return;
             }
-            const entries = Catalog.exploreEntries(wanted, page);
-            SettingsData.setShelfEmpty(library, wanted, entries.length === 0);
-            root.arrive(entries);
+            root.arriveExplore(library, wanted, page);
         }, "shelf:" + wanted);
+    }
+
+    function arriveExplore(library, wanted, page) {
+        const entries = Catalog.exploreEntries(wanted, page);
+        SettingsData.setShelfEmpty(library, wanted, entries.length === 0);
+        arrive(OnlineCatalogService.drawn(library, wanted, entries));
     }
 
     onExploreLibraryChanged: loadExplore()
@@ -330,9 +340,9 @@ Column {
     onOwnChanged: loadOwn()
 
     function loadOwn() {
-        if (!suggested)
+        if (!suggested || releasesHeld && feedAll.length > 0)
             return;
-        const mine = own?.items ?? [];
+        const mine = own?.first ? own.items.slice(0, own.first) : own?.items ?? [];
         const all = releaseLibrary === "" ? mine : Releases.join(mine, serviceReleases, Catalog.fold, PlayerMetrics.shelfFetchLimit);
         if (all.length === 0 && (own === null && ownExpected || releasesWaiting))
             feedWaiting = true;
@@ -345,6 +355,11 @@ Column {
     property var serviceReleases: []
     property bool releasesWaiting: false
     readonly property int releaseAccount: OnlineCatalogService.accountRevision(releaseLibrary)
+    // during a refresh both halves are waited for, so the shelf changes once
+    property bool releasesAsked: false
+    readonly property bool releasesHeld: releaseLibrary !== "" && (releasesAsked || RecommendationService.redrawing)
+    onReleasesHeldChanged: if (!releasesHeld)
+        loadOwn()
     onReleaseLibraryChanged: loadReleases()
     onReleaseAccountChanged: loadReleases()
 
@@ -357,33 +372,118 @@ Column {
         const known = OnlineCatalogService.knownHomeShelf(library, "new-from-artists");
         const have = OnlineCatalogService.knownOwned(library);
         if (known && have)
-            serviceReleases = composeReleases(known, OnlineCatalogService.knownHomeShelf(library, "new-releases"), have);
+            serviceReleases = composeReleases(known, OnlineCatalogService.knownHomeShelf(library, "new-releases"), have, library);
         else
             releasesWaiting = !SettingsData.shelfKnownEmpty(library, "new-from-artists");
         loadOwn();
         fetchReleases(library, entries => {
+            if (!root)
+                return;
             root.releasesWaiting = false;
             root.serviceReleases = entries ?? root.serviceReleases;
             root.loadOwn();
         });
     }
 
-    // done(entries) with what New from followed artists shows of this library, null when it couldn't be read
-    function fetchReleases(library, done) {
+    // done(entries) with what New from followed artists shows of this library, null when it couldn't be read. anew: the
+    // seed of a refresh, which asks the service again
+    function fetchReleases(library, done, anew) {
         OnlineCatalogService.homeShelf(library, "new-from-artists", answer => {
-            if (!answer || answer.error !== undefined) {
-                if (root)
-                    done(null);
-                return;
-            }
+            if (!answer || answer.error !== undefined)
+                return done(null);
             OnlineCatalogService.homeShelf(library, "new-releases", explore => OnlineCatalogService.owned(library, owned => {
                     if (!root)
-                        return;
-                    const entries = root.composeReleases(answer, explore, owned);
+                        return done([]);
+                    if (anew)
+                        OnlineCatalogService.drew(library, "new-from-artists", anew);
+                    const entries = root.composeReleases(answer, explore, owned, library);
                     SettingsData.setShelfEmpty(library, "new-from-artists", entries.length === 0);
                     done(entries);
-                }));
-        });
+                }), false, anew);
+        }, false, anew);
+    }
+
+    // asks the services again for what this shelf shows; the tiles stay until they answer
+    function refresh(seed) {
+        if (serviceLibrary !== "")
+            refreshService(serviceLibrary, seed);
+        else if (exploreLibrary !== "")
+            refreshExplore(exploreLibrary, seed);
+        else if (feedCapable)
+            refreshFeed(source.id, seed);
+        else if (releaseLibrary !== "")
+            refreshReleases(releaseLibrary, seed);
+    }
+
+    function refreshService(library, seed) {
+        const wanted = shelf.options.shelf ?? "";
+        const done = RefreshService.hold();
+        const shown = entries => {
+            done(entries !== null);
+            if (entries !== null && root?.serviceLibrary === library)
+                root.arrive(entries);
+        };
+        if (wanted === "new-from-artists")
+            return fetchReleases(library, shown, seed);
+        OnlineCatalogService.homeShelf(library, wanted, answer => {
+            if (!answer || answer.error !== undefined)
+                return shown(null);
+            if (!root)
+                return done(true);
+            const entries = root.entriesOf(answer);
+            SettingsData.setShelfEmpty(library, wanted, entries.length === 0);
+            OnlineCatalogService.drew(library, wanted, seed);
+            shown(OnlineCatalogService.drawn(library, wanted, entries));
+        }, false, seed);
+    }
+
+    function refreshExplore(library, seed) {
+        const wanted = shelf.options.shelf ?? "";
+        const done = RefreshService.hold();
+        OnlineCatalogService.explore(library, page => {
+            done(page.error === undefined);
+            if (page.error !== undefined || root?.exploreLibrary !== library)
+                return;
+            OnlineCatalogService.drew(library, wanted, seed);
+            root.arriveExplore(library, wanted, page);
+        }, "refresh:" + shelf.id, seed);
+    }
+
+    function refreshFeed(library, seed) {
+        const wanted = feed;
+        const done = RefreshService.hold();
+        OnlineCatalogService.recommendations(library, shelves => {
+            done(shelves.error === undefined);
+            if (shelves.error !== undefined || root?.source.id !== library || root.feed !== wanted)
+                return;
+            OnlineCatalogService.drew(library, "feed:" + wanted, seed);
+            root.arriveFeed(library, wanted, shelves);
+        }, seed);
+    }
+
+    // the app's own shelf is drawn by the daemon; this asks for the service's releases that join it
+    function refreshReleases(library, seed) {
+        const done = RefreshService.hold();
+        releasesAsked = true;
+        fetchReleases(library, entries => {
+            done(entries !== null);
+            if (!root)
+                return;
+            if (entries !== null && root.releaseLibrary === library) {
+                root.serviceReleases = entries;
+                root.releasesWaiting = false;
+            }
+            root.releasesAsked = false;
+        }, seed);
+    }
+
+    Connections {
+        target: RefreshService
+
+        function onStarted(library, seed) {
+            if (library === root.library)
+                root.refresh(seed);
+        }
     }
 
     NumberAnimation {
@@ -497,6 +597,8 @@ Column {
         case "recommendation":
             return null;
         case "suggested":
+            if (own?.first)
+                return ["serviceShelf", "suggested:" + ownId];
             return releaseLibrary !== "" ? ["serviceShelf", releaseLibrary + "/new-from-artists"] : null;
         case "serviceShelf":
             if (exploreLibrary !== "")

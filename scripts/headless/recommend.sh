@@ -277,6 +277,7 @@ settle 2
 ask shelves | cut -d' ' -f1-3 >>"$W/out/facts.txt"
 expect "a shelf without data isn't there" "$(ask shelves | grep -c '^suggested:timeOfDay hidden')" 1
 expect "Discover has songs only" "$(rpc recs.home '{}' | jsonq 'sorted({i["kind"] for s in d["shelves"] if s["id"] == "discover" for i in s["items"]})')" "['track']"
+expect "and none that is a favorite or was played" "$(rpc recs.home '{}' | jsonq '[i["title"] for s in d["shelves"] if s["id"] == "discover" for i in s["items"] if i.get("favorite") or i.get("playCount")]')" "[]"
 check_text() { [ "$(ask mainShown "$1")" -ge 1 ]; }
 wait_until "the shelves on screen" 5 check_text "Keep listening"
 for repeated in "Played lately" "Similar" "Not played yet" "Not played lately"; do

@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Suggestions.js"), "utf8").replace(".pragma library", "");
-const S = new Function(source + "; return { halfVisible, itemEntry, positionOf, newLog, shown, acted, visit, take, pending, shelvesOf, rowOf, moved, takesUp, queued };")();
+const S = new Function(source + "; return { halfVisible, itemEntry, positionOf, newLog, shown, acted, visit, settle, take, pending, shelvesOf, rowOf, moved, takesUp, queued };")();
 
 const rect = (x, y, w, h) => ({ "x": x, "y": y, "w": w, "h": h });
 
@@ -185,6 +185,20 @@ assert.deepStrictEqual([[null, { "x": 1, "y": 1 }], [{ "x": 1, "y": 1 }, { "x": 
     assert.deepStrictEqual(S.shelvesOf(log, "other", "a"), []);
     S.visit(log);
     assert.deepStrictEqual(S.shelvesOf(log, "yt", "a"), []);
+}
+
+// a refresh closes off what was shown: it isn't counted again, and what is taken up later doesn't pass it over
+{
+    const log = S.newLog();
+    S.shown(log, item("old"), 0, 0);
+    S.shown(log, item("beside"), 1, 0);
+    S.acted(log, item("old"), "played", 0, 0);
+    S.settle(log);
+    S.take(log, 10);
+    assert.strictEqual(S.shown(log, item("beside"), 1, 0), false);
+    S.acted(log, item("new"), "played", 0, 0);
+    S.visit(log);
+    assert.deepStrictEqual(S.take(log, 10).map(e => [e.id, e.passed === true]), [["new", false]]);
 }
 
 console.log("suggestions.test.js: ok");

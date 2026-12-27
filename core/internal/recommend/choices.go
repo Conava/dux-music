@@ -210,6 +210,9 @@ func (s *Service) choose(ctx context.Context, a Artist, change func(c *history.A
 	if c == was {
 		return nil
 	}
+	s.mu.Lock()
+	redraws := s.redraws
+	s.mu.Unlock()
 	var rows []history.Recommended
 	against := c.HiddenAt > was.HiddenAt || c.LessAt > was.LessAt
 	if against {
@@ -234,7 +237,10 @@ func (s *Service) choose(ctx context.Context, a Artist, change func(c *history.A
 	if against {
 		// Only the last choice can be undone into the same shelves: later ones
 		// changed them again.
-		s.before = map[string][]history.Recommended{key: rows}
+		s.before = map[string][]history.Recommended{}
+		if redraws == s.redraws {
+			s.before[key] = rows
+		}
 	} else {
 		s.restore = s.before[key]
 		delete(s.before, key)
@@ -349,6 +355,10 @@ func (s *Service) stored(ctx context.Context, h *history.Store, now time.Time) (
 			at = monday(on)
 		}
 		shelf := k.at(partOf(p.id, now), at)
+		// Songs from before the rules would be gone again in a moment.
+		if p.id == ShelfDiscover && shelf.Rules < discoverRules {
+			continue
+		}
 		if items := shelf.items(); len(items) >= p.least {
 			home.Shelves = append(home.Shelves, Shelf{ID: p.id, Seed: shelf.Seed, Items: items})
 		}
@@ -385,6 +395,9 @@ func (s *Service) shown(ctx context.Context, home Home, now time.Time, pending b
 				k.kind == kindPlaylist && s.cfg.Catalog.PlaylistGone(ctx, k.library, k.id)
 		})
 		if len(shelf.Items) > 0 {
+			if i := slices.IndexFunc(shelfPlans, func(p shelfPlan) bool { return p.id == shelf.ID }); i >= 0 && shelfPlans[i].paged {
+				shelf.First = shelfPlans[i].size
+			}
 			out.Shelves = append(out.Shelves, shelf)
 		}
 	}

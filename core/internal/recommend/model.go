@@ -8,9 +8,11 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Conava/dux-music/core/internal/history"
+	"github.com/Conava/dux-music/core/internal/match"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
 )
@@ -127,6 +129,11 @@ type Model struct {
 	// distinct is how many tracks were heard.
 	distinct int
 	started  []startedList
+	// songs are the libraries', loved what was played or is a favorite; they are
+	// matched when first asked for, since most builds don't need it.
+	songs, loved []source.Track
+	matched      sync.Once
+	held, taken  map[string]bool
 }
 
 // startedList is an album or playlist something was played from lately.
@@ -275,7 +282,55 @@ func NewModel(r Records, now time.Time) *Model {
 	m.readMarks(r)
 	m.sumUp()
 	m.readSuggestions(r, kept)
+	m.songs, m.loved = r.Songs, loved(r)
 	return m
+}
+
+// loved are the tracks heard here, played on a server or hearted.
+func loved(r Records) []source.Track {
+	out := slices.Clone(r.Favorites.Tracks)
+	heard := map[int64]bool{}
+	for _, l := range r.Listens {
+		if t, ok := r.Tracks[l.Track]; ok && !heard[l.Track] {
+			heard[l.Track] = true
+			out = append(out, t)
+		}
+	}
+	for _, p := range r.Server {
+		if p.Count > 0 {
+			out = append(out, p.Track)
+		}
+	}
+	return out
+}
+
+// matches reads which songs the libraries hold and which were taken up, by what
+// copies of one recording share.
+func (m *Model) matches() {
+	m.matched.Do(func() {
+		m.held, m.taken = map[string]bool{}, map[string]bool{}
+		for _, t := range m.songs {
+			m.held[match.Key(t)] = true
+		}
+		for _, t := range m.loved {
+			m.taken[match.Key(t)] = true
+		}
+		delete(m.held, "")
+		delete(m.taken, "")
+		m.songs, m.loved = nil, nil
+	})
+}
+
+// holds says whether a library has the song.
+func (m *Model) holds(t source.Track) bool {
+	m.matches()
+	return m.held[match.Key(t)]
+}
+
+// had says whether the song is a favorite or was played, in whichever library.
+func (m *Model) had(t source.Track) bool {
+	m.matches()
+	return m.taken[match.Key(t)]
 }
 
 func (m *Model) learnNames(r Records) {

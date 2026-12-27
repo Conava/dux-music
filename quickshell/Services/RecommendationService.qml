@@ -9,18 +9,26 @@ import "Recommend.js" as Recommend
 Singleton {
     id: root
 
-    // [{id, seed, items: [{type, item}]}]; a shelf with too little to go by isn't there
+    // [{id, seed, first, items: [{type, item}]}]; a shelf with too little to go by isn't there
     property var shelves: []
     // the daemon has answered in full, so a missing shelf is empty rather than on its way
     property bool loaded: false
     // an answer that never gets complete must not hold the room of its shelves for good
     readonly property int waitMax: 10000
     property string timeOfDayTitle: _partOfDay()
-    // Home shows one of these shelves; without it nothing is asked for
-    property bool active: false
+    // Home or a shelf's own page shows these shelves; without either nothing is asked for
+    property bool onHome: false
+    property bool onPage: false
+    readonly property bool active: onHome || onPage
+    // the last answer was an error
+    property bool failed: false
     property real _asked: 0
     property bool _asking: false
     property bool _again: false
+    // a refresh is being answered
+    property bool redrawing: false
+    // putting every shelf together anew takes a while
+    readonly property int redrawTimeout: 90000
     // the daemon says when a shelf changed; this only follows the time of day
     readonly property int maxAge: 1800000
 
@@ -42,6 +50,7 @@ Singleton {
         _again = false;
         DaemonBridge.call("recs.home", null, reply => {
             root._asking = false;
+            root.failed = reply.error !== undefined;
             root.loaded = root.loaded || reply.preparing !== true && reply.code !== "daemonOffline";
             if (!reply.error) {
                 root._asked = Date.now();
@@ -51,6 +60,22 @@ Singleton {
             if (root._again)
                 root.refresh();
         }, undefined, true);
+    }
+
+    // draws every shelf anew, or the one named; done(ok)
+    function redraw(done, shelf) {
+        redrawing = true;
+        DaemonBridge.call("recs.refresh", shelf ? {
+            "shelf": shelf
+        } : null, reply => {
+            if (!reply.error) {
+                root._asked = Date.now();
+                root._answer = reply;
+                root._apply();
+            }
+            root.redrawing = false;
+            done(!reply.error);
+        }, redrawTimeout, true);
     }
 
     function _apply() {
