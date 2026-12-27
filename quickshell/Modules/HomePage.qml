@@ -316,7 +316,7 @@ Item {
                 iconName: "library_music"
                 title: I18n.tr("No music", "home empty state title when no library is set up")
                 text: I18n.tr("Add a music folder or server.", "home empty state when no library is set up")
-                actionText: I18n.tr("Add library", "libraries settings primary action")
+                actionText: I18n.tr("Add source", "libraries settings primary action")
                 actionIcon: "add"
                 onActionClicked: Router.addLibrary()
             }

@@ -40,7 +40,7 @@ func (s *Source) AccountShape(ctx context.Context) string {
 	return out.String()
 }
 
-var errNoAccounts = errors.New("a library without an account has no accounts to choose from")
+var errNoAccounts = errors.New("a source without an account has no accounts to choose from")
 
 // identityOf reads the account a library acts as. Stored values are checked,
 // as the file can be edited; anything out of range means the first account.

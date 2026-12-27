@@ -48,7 +48,7 @@ settle 2
 # without a YouTube Music library
 focus_search
 paste "$album"
-wait_until "the popup for a link" 10 named "Add a YouTube Music library to open this link."
+wait_until "the popup for a link" 10 named "Add a YouTube Music source to open this link."
 shot links-nolibrary
 key -k Escape
 fact "escape closes the popup" "$(no_popup && echo yes || echo no)" yes

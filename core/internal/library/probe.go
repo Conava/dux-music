@@ -83,7 +83,7 @@ func (m *Manager) test(ctx context.Context, kind string, config map[string]any, 
 	defer done()
 	p, ok := src.(source.Pinger)
 	if !ok {
-		return source.ServerInfo{}, fmt.Errorf("a %s library has no server to test", kind)
+		return source.ServerInfo{}, fmt.Errorf("a %s source has no server to test", kind)
 	}
 	pctx, cancel := context.WithTimeout(ctx, pingTimeout)
 	defer cancel()
@@ -105,7 +105,7 @@ func (m *Manager) Accounts(ctx context.Context, kind string, config map[string]a
 	defer done()
 	p, ok := src.(source.AccountPicker)
 	if !ok {
-		return nil, Reason{Code: CodeNoAccounts, Message: fmt.Sprintf("a %s library has no accounts to choose from", kind)}
+		return nil, Reason{Code: CodeNoAccounts, Message: fmt.Sprintf("a %s source has no accounts to choose from", kind)}
 	}
 	pctx, cancel := context.WithTimeout(ctx, pingTimeout)
 	defer cancel()
@@ -121,7 +121,7 @@ func (m *Manager) Accounts(ctx context.Context, kind string, config map[string]a
 // seed puts state of an existing library into the scratch directory.
 func (m *Manager) buildUnstored(kind string, config map[string]any, secrets map[string]string, seed func(dir, id string)) (source.Source, func(), error) {
 	if _, ok := m.registry[kind]; !ok {
-		return nil, nil, fmt.Errorf("unknown library kind %q (known: %s)", kind, strings.Join(m.Kinds(), ", "))
+		return nil, nil, fmt.Errorf("unknown source kind %q (known: %s)", kind, strings.Join(m.Kinds(), ", "))
 	}
 	dir, err := os.MkdirTemp("", "dmusic-test-")
 	if err != nil {
@@ -178,7 +178,7 @@ func reachedServer(err error) bool {
 
 func (m *Manager) probeAddress(ctx context.Context, kind, addr string, conn Connection) (source.ProbeResult, error) {
 	if _, ok := m.registry[kind]; !ok {
-		return source.ProbeResult{}, fmt.Errorf("unknown library kind %q (known: %s)", kind, strings.Join(m.Kinds(), ", "))
+		return source.ProbeResult{}, fmt.Errorf("unknown source kind %q (known: %s)", kind, strings.Join(m.Kinds(), ", "))
 	}
 	dir, err := os.MkdirTemp("", "dmusic-probe-")
 	if err != nil {
@@ -198,7 +198,7 @@ func (m *Manager) probeAddress(ctx context.Context, kind, addr string, conn Conn
 	defer src.Close()
 	p, ok := src.(source.Prober)
 	if !ok {
-		return source.ProbeResult{}, fmt.Errorf("a %s library has no server to check", kind)
+		return source.ProbeResult{}, fmt.Errorf("a %s source has no server to check", kind)
 	}
 	res, err := p.Probe(ctx)
 	if errors.Is(err, source.ErrNotRecognized) {

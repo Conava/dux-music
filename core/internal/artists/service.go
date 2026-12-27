@@ -153,7 +153,7 @@ func (s *Service) Info(ctx context.Context, lib, id string) (source.ArtistInfo, 
 	}
 	d, ok := src.(source.ArtistDetailer)
 	if !ok {
-		return source.ArtistInfo{}, fmt.Errorf("library %s does not support artist info", lib)
+		return source.ArtistInfo{}, fmt.Errorf("source %s does not support artist info", lib)
 	}
 	info, err := d.ArtistInfo(ctx, id)
 	if err != nil {

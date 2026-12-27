@@ -49,7 +49,7 @@ func (r Ref) Check() error {
 	case r.ID == "" || r.ID != source.Clean(r.ID) || len(r.ID) > maxID:
 		return errors.New("give the item's id")
 	case r.Library != source.Clean(r.Library):
-		return errors.New("give the item's library")
+		return errors.New("give the item's source")
 	}
 	return nil
 }

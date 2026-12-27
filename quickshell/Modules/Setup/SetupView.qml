@@ -30,7 +30,7 @@ FocusScope {
     readonly property real stageWidth: Math.min((stepLoader.item as SetupStep)?.wantedWidth || PlayerMetrics.setupWidth, width - 2 * PlayerMetrics.pagePadding)
     readonly property bool canNext: Setup.reachable(step, step + 1, libraryCount) || last
     readonly property bool blocked: step === 0 && libraryCount === 0
-    readonly property var labels: [I18n.tr("Libraries", "the music libraries: page, settings tab, section"), I18n.tr("Privacy", "setup step: online services and the listening history"), I18n.tr("Interface", "setup step: which pages and Home shelves show"), I18n.tr("Appearance", "settings sidebar tab label"), I18n.tr("Dependencies", "setup step: the programs the player can use"), I18n.tr("Playback", "settings sidebar tab label")]
+    readonly property var labels: [I18n.tr("Sources", "the music sources: page, settings tab, section, Library tab, folder path"), I18n.tr("Privacy", "setup step: online services and the listening history"), I18n.tr("Interface", "setup step: which pages and Home shelves show"), I18n.tr("Appearance", "settings sidebar tab label"), I18n.tr("Dependencies", "setup step: the programs the player can use"), I18n.tr("Playback", "settings sidebar tab label")]
     // the friendlier title each step shows over its body; the stepper keeps the plain names
     readonly property var titles: [I18n.tr("Add your music", "setup step title: the libraries"), I18n.tr("Online Services & Data Collection", "setup step title: online services and the listening history"), I18n.tr("Make it yours", "setup step title: which pages and Home shelves show and the player look"), I18n.tr("Choose your style", "setup step title: colors and window style"), I18n.tr("Dependencies", "setup step: the programs the player can use"), I18n.tr("Play it your way", "setup step title: playback settings")]
     readonly property var parts: [librariesPart, onlinePart, pagesPart, appearancePart, dependenciesPart, playbackPart]
@@ -235,7 +235,7 @@ FocusScope {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: root.blocked
                 horizontalAlignment: Text.AlignLeft
-                text: I18n.tr("Add a library to continue.", "setup footer reason while no library is added")
+                text: I18n.tr("Add a source to continue.", "setup footer reason while no library is added")
                 color: Theme.hostTextVariant
                 elide: Text.ElideRight
             }

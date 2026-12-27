@@ -98,7 +98,7 @@ func (c *Conn) Stream(ctx context.Context, stream string, err error) (string, er
 	}
 	rest, ok := strings.CutPrefix(u.EscapedPath(), c.addrs[0].url.EscapedPath())
 	if !ok || !sameOrigin(u, c.addrs[0].url) {
-		return "", errors.New("the stream is not on the library's server")
+		return "", errors.New("the stream is not on the source's server")
 	}
 	if source.IsForReceiver(ctx) {
 		if len(c.opts.Trust) > 0 || c.opts.Cert != nil || len(c.opts.Headers) > 0 {

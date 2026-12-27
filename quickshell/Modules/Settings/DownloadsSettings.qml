@@ -17,7 +17,7 @@ Item {
     property bool quiet: false
     readonly property var servers: CatalogService.libraries.filter(l => CatalogService.isRemote(l.id))
     readonly property var subViews: servers.map(l => l.id)
-    readonly property string noServerReason: I18n.tr("Add a server or YouTube Music library first.", "why the offline settings are hidden")
+    readonly property string noServerReason: I18n.tr("Add a server or YouTube Music source first.", "why the offline settings are hidden")
     readonly property var ruleKinds: ["everything", "favorites", "played", "mostPlayed", "playlist", "album", "artist"]
     // General adds rules for all servers, and local playlists
     readonly property var generalKinds: ["everything", "favorites", "played", "mostPlayed"].filter(k => servers.some(l => l.enabled && supports(l.id, k))).concat(["playlist"])
@@ -192,7 +192,7 @@ Item {
 
         SettingsPageIntro {
             visible: root.servers.length === 0 && !SaveService.available
-            text: I18n.tr("Add a server or YouTube Music library to cache or download its tracks.", "downloads settings page without a server library")
+            text: I18n.tr("Add a server or YouTube Music source to cache or download its tracks.", "downloads settings page without a server library")
         }
 
         SettingsCard {
@@ -436,7 +436,7 @@ Item {
 
         Column {
             // read by the settings search
-            property string unavailableReason: I18n.tr("Add a server or YouTube Music library first.", "why the offline settings are hidden")
+            property string unavailableReason: I18n.tr("Add a server or YouTube Music source first.", "why the offline settings are hidden")
             width: parent.width
             visible: root.subPage === "" && SaveService.available
 
@@ -483,7 +483,7 @@ Item {
         case "favorites":
             return I18n.tr("Favorites", "favorite tracks: page, cache mode, library feature");
         case "everything":
-            return I18n.tr("Whole library", "download rule: every track of a library");
+            return I18n.tr("Whole source", "download rule: every track of a source");
         case "playlist":
             return Phrases.join(I18n.tr("Playlist", "home shelf source kind"), rule.name || rule.itemId);
         case "album":

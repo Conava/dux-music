@@ -105,7 +105,7 @@ func (s *Store) merge(ctx context.Context, kind string, local []played) ([]playe
 }
 
 // errNoServers comes with a top list that lacks the servers' counts.
-var errNoServers = errors.New("can't tell which libraries are servers")
+var errNoServers = errors.New("can't tell which sources are servers")
 
 // shown is Top for a view, which shows what there is without the servers' counts.
 func (s *Store) shown(ctx context.Context, kind string, limit int, recent bool) ([]Count, error) {
@@ -388,7 +388,7 @@ func (s *Store) writeRows(ctx context.Context, lib string, tracks []source.Track
 }
 
 // errForgotten ends a read that began before its library's account changed.
-var errForgotten = errors.New("the library's account changed during the read")
+var errForgotten = errors.New("the source's account changed during the read")
 
 type epochKey struct{}
 

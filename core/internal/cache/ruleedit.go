@@ -58,7 +58,7 @@ func (c *Cache) rules(ctx context.Context, libID string) ([]Rule, source.Source,
 func (c *Cache) servers(ctx context.Context) ([]string, error) {
 	infos, err := c.cfg.Libraries.List(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("list the libraries: %w", err)
+		return nil, fmt.Errorf("list the sources: %w", err)
 	}
 	var out []string
 	for _, info := range infos {
@@ -114,7 +114,7 @@ func (c *Cache) checkScope(ctx context.Context, scope, kind string) error {
 	}
 	_, src, ok := c.rules(ctx, scope)
 	if !ok {
-		return fmt.Errorf("library %s isn't a working server library", scope)
+		return fmt.Errorf("source %s isn't a working server source", scope)
 	}
 	if !supports(src, kind) {
 		return fmt.Errorf("this server can't keep %s offline", kind)
@@ -191,7 +191,7 @@ func (c *Cache) UpdateRule(ctx context.Context, scope, kind, id string, limit *L
 	moved := newScope != nil && *newScope != scope
 	if moved {
 		if !slices.Contains(globalKinds, kind) {
-			return fmt.Errorf("a %s rule can't change its library", kind)
+			return fmt.Errorf("a %s rule can't change its source", kind)
 		}
 		if err := c.checkScope(ctx, *newScope, kind); err != nil {
 			return err
@@ -216,7 +216,7 @@ func (c *Cache) UpdateRule(ctx context.Context, scope, kind, id string, limit *L
 		if moved {
 			r.Library = *newScope
 			if slices.ContainsFunc(rules, r.same) {
-				return nil, errors.New("that library already has this rule")
+				return nil, errors.New("that source already has this rule")
 			}
 			// Before the rule changes, so no sync drops the old key first: the
 			// new key takes over its rows in the library both scopes reach,

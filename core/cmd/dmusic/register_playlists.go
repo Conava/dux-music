@@ -53,7 +53,7 @@ func (o ownPlaylists) Playlist(ctx context.Context, id string) (source.Playlist,
 	return source.Playlist{ID: p.ID, Name: p.Name, Tracks: p.Tracks}, err
 }
 
-var errNeedsYouTube = source.CodeError{Code: "needsYouTubeMusic", Message: "add a YouTube Music library first"}
+var errNeedsYouTube = source.CodeError{Code: "needsYouTubeMusic", Message: "add a YouTube Music source first"}
 
 func init() {
 	importCmd.Flags().BoolVar(&importYes, "yes", false, "import the songs that match for certain, without checking the rest")
@@ -158,9 +158,9 @@ func runImport(path string, yes bool, out io.Writer) error {
 	fmt.Fprintf(out, "Matched: %d. To check: %d. Not found: %d.\n", st.Matched, st.ToCheck, st.NotFound)
 	switch st.Online {
 	case "off":
-		fmt.Fprintln(out, "Online search is off, only the libraries were searched.")
+		fmt.Fprintln(out, "Online search is off, only the sources were searched.")
 	case "failed":
-		fmt.Fprintln(out, "Online search failed, only the libraries were searched after that.")
+		fmt.Fprintln(out, "Online search failed, only the sources were searched after that.")
 	case "skipped":
 		fmt.Fprintln(out, "Online search was skipped.")
 	}

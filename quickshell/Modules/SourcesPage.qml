@@ -83,7 +83,7 @@ Item {
             {
                 "library": "",
                 "path": "",
-                "name": I18n.tr("Sources", "Library tab and the first step of a folder path: the music sources")
+                "name": I18n.tr("Sources", "the music sources: page, settings tab, section, Library tab, folder path")
             },
             top].concat(single ? own.slice(1) : own);
     }

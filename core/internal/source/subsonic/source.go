@@ -80,7 +80,7 @@ func Factory(lib source.Library, env source.Env) (source.Source, error) {
 	user, _ := lib.Config["username"].(string)
 	auth, _ := lib.Config["auth"].(string)
 	if user == "" && auth != AuthAPIKey {
-		return nil, errors.New("an (Open)Subsonic library needs a username")
+		return nil, errors.New("an (Open)Subsonic source needs a username")
 	}
 	password, err := env.Secrets.Get(lib.ID, "password")
 	if err != nil {

@@ -17,9 +17,6 @@
   "%1 (Snap)": {
     "%1 (Snap)": "%1 (Snap)"
   },
-  "%1 (added)": {
-    "%1 (added)": "%1 (hinzugefügt)"
-  },
   "%1 (all servers)": {
     "%1 (all servers)": "%1 (alle Server)"
   },
@@ -68,9 +65,6 @@
   "%1 can't delete playlists": {
     "%1 can't delete playlists": "%1 kann keine Playlists löschen"
   },
-  "%1 can't go in %2": {
-    "%1 can't go in %2": "%1 passt nicht in %2"
-  },
   "%1 can't reorder playlists": {
     "%1 can't reorder playlists": "%1 kann Playlists nicht neu ordnen"
   },
@@ -95,9 +89,6 @@
   "%1 elapsed": {
     "%1 elapsed": "%1 vergangen"
   },
-  "%1 elements": {
-    "%1 elements": "%1 Elemente"
-  },
   "%1 favorites": {
     "%1 favorites": "%1 Favoriten"
   },
@@ -116,9 +107,6 @@
   "%1 genres": {
     "%1 genres": "%1 Genres"
   },
-  "%1 in the ⋮ menu": {
-    "%1 in the ⋮ menu": "%1 im Menü ⋮"
-  },
   "%1 is empty": {
     "%1 is empty": "%1 ist leer"
   },
@@ -127,6 +115,9 @@
   },
   "%1 is unavailable": {
     "%1 is unavailable": "%1 ist nicht verfügbar"
+  },
+  "%1 isn't responding": {
+    "%1 isn't responding": "%1 antwortet nicht"
   },
   "%1 kHz": {
     "%1 kHz": "%1 kHz"
@@ -170,8 +161,8 @@
   "%1 selected": {
     "%1 selected": "%1 ausgewählt"
   },
-  "%1 skipped: their library doesn't support this": {
-    "%1 skipped: their library doesn't support this": "%1 übersprungen: von ihrer Mediathek nicht unterstützt"
+  "%1 skipped: their source doesn't support this": {
+    "%1 skipped: their source doesn't support this": "%1 übersprungen: von ihrer Quelle nicht unterstützt"
   },
   "%1 songs": {
     "%1 songs": "%1 Titel"
@@ -248,9 +239,6 @@
   "1 artist": {
     "1 artist": "1 Künstler"
   },
-  "1 element": {
-    "1 element": "1 Element"
-  },
   "1 favorite": {
     "1 favorite": "1 Favorit"
   },
@@ -290,8 +278,8 @@
   "A bar at the top needs title bars.": {
     "A bar at the top needs title bars.": "Eine Leiste oben erfordert Titelleisten."
   },
-  "A play is scrobbled after half the track or four minutes, whichever comes first. Scrobbling is toggled %1per library%2.": {
-    "A play is scrobbled after half the track or four minutes, whichever comes first. Scrobbling is toggled %1per library%2.": "Eine Wiedergabe wird nach der Hälfte des Titels oder nach vier Minuten gescrobbelt, je nachdem, was zuerst eintritt. Scrobbeln wird %1je Mediathek%2 eingeschaltet."
+  "A play is scrobbled after half the track or four minutes, whichever comes first. Scrobbling is toggled %1per source%2.": {
+    "A play is scrobbled after half the track or four minutes, whichever comes first. Scrobbling is toggled %1per source%2.": "Eine Wiedergabe wird nach der Hälfte des Titels oder nach vier Minuten gescrobbelt, je nachdem, was zuerst eintritt. Scrobbeln wird %1je Quelle%2 eingeschaltet."
   },
   "A rule may cache this track again. Exclude leaves it out of all rules.": {
     "A rule may cache this track again. Exclude leaves it out of all rules.": "Eine Regel könnte den Titel erneut in den Cache laden. Ausschließen nimmt ihn aus allen Regeln."
@@ -305,9 +293,6 @@
   "AI": {
     "AI": "KI"
   },
-  "AI label check": {
-    "AI label check": "KI-Kennzeichnung prüfen"
-  },
   "API key": {
     "API key": "API-Schlüssel"
   },
@@ -316,9 +301,6 @@
   },
   "About": {
     "About": "Info"
-  },
-  "Above the seekbar": {
-    "Above the seekbar": "Über der Fortschrittsleiste"
   },
   "Accept": {
     "Accept": "Akzeptieren"
@@ -338,35 +320,26 @@
   "Account has no password": {
     "Account has no password": "Konto ohne Passwort"
   },
-  "Across the top": {
-    "Across the top": "Ganz oben"
-  },
-  "Adaptive width": {
-    "Adaptive width": "Breite anpassen"
-  },
   "Add": {
     "Add": "Hinzufügen"
   },
-  "Add %1 first.": {
-    "Add %1 first.": "Zuerst %1 hinzufügen."
+  "Add a YouTube Music source first.": {
+    "Add a YouTube Music source first.": "Zuerst eine YouTube-Music-Quelle hinzufügen."
   },
-  "Add a YouTube Music library first.": {
-    "Add a YouTube Music library first.": "Zuerst eine YouTube-Music-Mediathek hinzufügen."
-  },
-  "Add a YouTube Music library to open this link.": {
-    "Add a YouTube Music library to open this link.": "Zum Öffnen des Links eine YouTube-Music-Mediathek hinzufügen."
-  },
-  "Add a library to continue.": {
-    "Add a library to continue.": "Zum Fortfahren eine Mediathek hinzufügen."
+  "Add a YouTube Music source to open this link.": {
+    "Add a YouTube Music source to open this link.": "Zum Öffnen des Links eine YouTube-Music-Quelle hinzufügen."
   },
   "Add a music folder or server.": {
     "Add a music folder or server.": "Musikordner oder Server hinzufügen."
   },
-  "Add a server or YouTube Music library first.": {
-    "Add a server or YouTube Music library first.": "Zuerst einen Server oder YouTube Music hinzufügen."
+  "Add a server or YouTube Music source first.": {
+    "Add a server or YouTube Music source first.": "Zuerst einen Server oder YouTube Music hinzufügen."
   },
-  "Add a server or YouTube Music library to cache or download its tracks.": {
-    "Add a server or YouTube Music library to cache or download its tracks.": "Einen Server oder YouTube Music hinzufügen, um Titel zwischenzuspeichern oder herunterzuladen."
+  "Add a server or YouTube Music source to cache or download its tracks.": {
+    "Add a server or YouTube Music source to cache or download its tracks.": "Einen Server oder YouTube Music hinzufügen, um Titel zwischenzuspeichern oder herunterzuladen."
+  },
+  "Add a source to continue.": {
+    "Add a source to continue.": "Zum Fortfahren eine Quelle hinzufügen."
   },
   "Add album": {
     "Add album": "Album hinzufügen"
@@ -380,9 +353,6 @@
   "Add at least one folder.": {
     "Add at least one folder.": "Mindestens einen Ordner hinzufügen."
   },
-  "Add element": {
-    "Add element": "Element hinzufügen"
-  },
   "Add entry": {
     "Add entry": "Eintrag hinzufügen"
   },
@@ -391,9 +361,6 @@
   },
   "Add header": {
     "Add header": "Header hinzufügen"
-  },
-  "Add library": {
-    "Add library": "Mediathek hinzufügen"
   },
   "Add music folder": {
     "Add music folder": "Musikordner hinzufügen"
@@ -412,6 +379,9 @@
   },
   "Add shelf": {
     "Add shelf": "Reihe hinzufügen"
+  },
+  "Add source": {
+    "Add source": "Quelle hinzufügen"
   },
   "Add this folder": {
     "Add this folder": "Diesen Ordner hinzufügen"
@@ -434,6 +404,9 @@
   "Add to playlist": {
     "Add to playlist": "Zu Playlist hinzufügen"
   },
+  "Add to playlist button": {
+    "Add to playlist button": "Schaltfläche „Zur Playlist hinzufügen“"
+  },
   "Add to playlist…": {
     "Add to playlist…": "Zu Playlist hinzufügen …"
   },
@@ -454,9 +427,6 @@
   },
   "Added manually": {
     "Added manually": "Manuell hinzugefügt"
-  },
-  "Added to the queue": {
-    "Added to the queue": "Zur Warteschlange hinzugefügt"
   },
   "Adding likes and follows: %1.": {
     "Adding likes and follows: %1.": "Likes und Abos werden übernommen: %1."
@@ -485,23 +455,20 @@
   "Age-restricted tracks can't be played or downloaded.": {
     "Age-restricted tracks can't be played or downloaded.": "Titel mit Altersbeschränkung können weder abgespielt noch heruntergeladen werden."
   },
-  "AirPlay": {
-    "AirPlay": "AirPlay"
-  },
   "Album": {
     "Album": "Album"
   },
   "Album artist": {
     "Album artist": "Albumkünstler"
   },
-  "Album buttons and menus": {
-    "Album buttons and menus": "Albummenüs"
-  },
   "Album count": {
     "Album count": "Anzahl Alben"
   },
   "Album details": {
     "Album details": "Albumdetails"
+  },
+  "Album name": {
+    "Album name": "Albumname"
   },
   "Album, artist and playlist pages.": {
     "Album, artist and playlist pages.": "Seiten von Alben, Künstlern und Playlists."
@@ -521,9 +488,6 @@
   "All artists": {
     "All artists": "Alle Künstler"
   },
-  "All libraries": {
-    "All libraries": "Alle Mediatheken"
-  },
   "All of %1 is cached": {
     "All of %1 is cached": "%1 ist vollständig im Cache"
   },
@@ -535,6 +499,9 @@
   },
   "All songs": {
     "All songs": "Alle Titel"
+  },
+  "All sources": {
+    "All sources": "Alle Quellen"
   },
   "All style settings come from Dux Shell.": {
     "All style settings come from Dux Shell.": "Alle Stileinstellungen kommen von Dux Shell."
@@ -577,12 +544,6 @@
   },
   "Always a slim bar": {
     "Always a slim bar": "Immer eine schmale Leiste"
-  },
-  "Always in ⋮": {
-    "Always in ⋮": "Immer unter ⋮"
-  },
-  "Always shown": {
-    "Always shown": "Immer sichtbar"
   },
   "Always the same folder": {
     "Always the same folder": "Immer derselbe Ordner"
@@ -629,9 +590,6 @@
   "Artist biographies (CC BY-SA)": {
     "Artist biographies (CC BY-SA)": "Künstlerbiografien (CC BY-SA)"
   },
-  "Artist buttons and menus": {
-    "Artist buttons and menus": "Künstlermenüs"
-  },
   "Artist details": {
     "Artist details": "Künstlerdetails"
   },
@@ -659,20 +617,11 @@
   "Asks YouTube Music about followed artists daily.": {
     "Asks YouTube Music about followed artists daily.": "Fragt YouTube Music täglich zu abonnierten Künstlern ab."
   },
-  "Asks YouTube Music about shown songs and GitHub for a blocklist.": {
-    "Asks YouTube Music about shown songs and GitHub for a blocklist.": "Fragt YouTube Music zu angezeigten Titeln ab und lädt eine Sperrliste von GitHub."
-  },
-  "Asks a service": {
-    "Asks a service": "Fragt einen Dienst"
-  },
   "Audio playback": {
     "Audio playback": "Audiowiedergabe"
   },
   "Auto": {
     "Auto": "Auto"
-  },
-  "Auto moves it to ⋮ when space runs out.": {
-    "Auto moves it to ⋮ when space runs out.": "Auto verschiebt es unter ⋮, wenn der Platz nicht reicht."
   },
   "AutoEQ or Equalizer APO file": {
     "AutoEQ or Equalizer APO file": "Datei von AutoEQ oder Equalizer APO"
@@ -752,9 +701,6 @@
   "Bass boost": {
     "Bass boost": "Bassverstärkung"
   },
-  "Below the seekbar": {
-    "Below the seekbar": "Unter der Fortschrittsleiste"
-  },
   "Best quality": {
     "Best quality": "Beste Qualität"
   },
@@ -785,6 +731,9 @@
   "Blue": {
     "Blue": "Blau"
   },
+  "Blue hour": {
+    "Blue hour": "Blaue Stunde"
+  },
   "Bluetooth outputs play later than wired ones. Delay the others until the test tone is in sync.": {
     "Bluetooth outputs play later than wired ones. Delay the others until the test tone is in sync.": "Bluetooth-Geräte spielen später ab als kabelgebundene. Die anderen verzögern, bis der Testton synchron ist."
   },
@@ -811,12 +760,6 @@
   },
   "Built-in player": {
     "Built-in player": "Integrierter Player"
-  },
-  "Buttons": {
-    "Buttons": "Schaltflächen"
-  },
-  "Buttons and menus": {
-    "Buttons and menus": "Schaltflächen und Menüs"
   },
   "Buttons share the title row": {
     "Buttons share the title row": "Schaltflächen in der Titelzeile"
@@ -938,11 +881,8 @@
   "Change cover": {
     "Change cover": "Cover ändern"
   },
-  "Change later in Settings > Online services.": {
-    "Change later in Settings > Online services.": "Später änderbar unter Einstellungen > Online-Dienste."
-  },
-  "Changed": {
-    "Changed": "Geändert"
+  "Change later in Settings > Privacy.": {
+    "Change later in Settings > Privacy.": "Später änderbar unter Einstellungen > Datenschutz."
   },
   "Changes on disk show only after a rescan": {
     "Changes on disk show only after a rescan": "Änderungen auf dem Datenträger erscheinen erst nach erneutem Einlesen"
@@ -995,6 +935,9 @@
   "Choose folder": {
     "Choose folder": "Ordner wählen"
   },
+  "Choose the Card look first.": {
+    "Choose the Card look first.": "Zuerst das Aussehen „Karte“ wählen."
+  },
   "Choose the browser": {
     "Choose the browser": "Browser wählen"
   },
@@ -1024,9 +967,6 @@
   },
   "Clear filters": {
     "Clear filters": "Filter zurücksetzen"
-  },
-  "Clear library": {
-    "Clear library": "Mediathek leeren"
   },
   "Clear queue": {
     "Clear queue": "Warteschlange leeren"
@@ -1066,6 +1006,9 @@
   },
   "Close the sign-in window": {
     "Close the sign-in window": "Anmeldefenster schließen"
+  },
+  "Coffee by an open window": {
+    "Coffee by an open window": "Kaffee am offenen Fenster"
   },
   "Collection tiles": {
     "Collection tiles": "Sammlungskacheln"
@@ -1211,9 +1154,6 @@
   "Couldn't change the import": {
     "Couldn't change the import": "Import konnte nicht geändert werden"
   },
-  "Couldn't change the library": {
-    "Couldn't change the library": "Mediathek konnte nicht geändert werden"
-  },
   "Couldn't change the lyrics": {
     "Couldn't change the lyrics": "Liedtext konnte nicht geändert werden"
   },
@@ -1222,6 +1162,9 @@
   },
   "Couldn't change the playlist": {
     "Couldn't change the playlist": "Playlist konnte nicht geändert werden"
+  },
+  "Couldn't change the source": {
+    "Couldn't change the source": "Quelle konnte nicht geändert werden"
   },
   "Couldn't change the volume": {
     "Couldn't change the volume": "Lautstärke konnte nicht geändert werden"
@@ -1295,8 +1238,8 @@
   "Couldn't import the theme: %1": {
     "Couldn't import the theme: %1": "Design konnte nicht importiert werden: %1"
   },
-  "Couldn't list the lyrics sources": {
-    "Couldn't list the lyrics sources": "Liedtextquellen konnten nicht abgerufen werden"
+  "Couldn't list the lyrics providers": {
+    "Couldn't list the lyrics providers": "Liedtext-Anbieter konnten nicht gelesen werden"
   },
   "Couldn't load %1": {
     "Couldn't load %1": "%1 konnte nicht geladen werden"
@@ -1322,9 +1265,6 @@
   "Couldn't load the history": {
     "Couldn't load the history": "Verlauf konnte nicht geladen werden"
   },
-  "Couldn't load the library": {
-    "Couldn't load the library": "Mediathek konnte nicht geladen werden"
-  },
   "Couldn't load the most played tracks": {
     "Couldn't load the most played tracks": "Meistgespielte Titel konnten nicht geladen werden"
   },
@@ -1336,6 +1276,9 @@
   },
   "Couldn't load the releases": {
     "Couldn't load the releases": "Veröffentlichungen konnten nicht geladen werden"
+  },
+  "Couldn't load the source": {
+    "Couldn't load the source": "Quelle konnte nicht geladen werden"
   },
   "Couldn't load the statistics": {
     "Couldn't load the statistics": "Statistik konnte nicht geladen werden"
@@ -1355,14 +1298,14 @@
   "Couldn't open the folder": {
     "Couldn't open the folder": "Ordner konnte nicht geöffnet werden"
   },
-  "Couldn't open the library": {
-    "Couldn't open the library": "Mediathek konnte nicht geöffnet werden"
-  },
   "Couldn't open the link": {
     "Couldn't open the link": "Link konnte nicht geöffnet werden"
   },
   "Couldn't open the playlists file.": {
     "Couldn't open the playlists file.": "Datei der Playlists konnte nicht geöffnet werden."
+  },
+  "Couldn't open the source": {
+    "Couldn't open the source": "Quelle konnte nicht geöffnet werden"
   },
   "Couldn't play the test tone": {
     "Couldn't play the test tone": "Testton konnte nicht abgespielt werden"
@@ -1406,11 +1349,11 @@
   "Couldn't read the layout file": {
     "Couldn't read the layout file": "Layoutdatei konnte nicht gelesen werden"
   },
-  "Couldn't read the library's marked tracks": {
-    "Couldn't read the library's marked tracks": "Markierte Titel der Mediathek konnten nicht gelesen werden"
-  },
   "Couldn't read the sharing settings": {
     "Couldn't read the sharing settings": "Freigabeeinstellungen konnten nicht gelesen werden"
+  },
+  "Couldn't read the source's marked tracks": {
+    "Couldn't read the source's marked tracks": "Markierte Titel der Quelle konnten nicht gelesen werden"
   },
   "Couldn't read the theme file": {
     "Couldn't read the theme file": "Designdatei konnte nicht gelesen werden"
@@ -1427,11 +1370,11 @@
   "Couldn't remove the dislike in %1": {
     "Couldn't remove the dislike in %1": "„Gefällt mir nicht“ in %1 konnte nicht entfernt werden"
   },
-  "Couldn't remove the library": {
-    "Couldn't remove the library": "Mediathek konnte nicht entfernt werden"
-  },
   "Couldn't remove the rule": {
     "Couldn't remove the rule": "Regel konnte nicht entfernt werden"
+  },
+  "Couldn't remove the source": {
+    "Couldn't remove the source": "Quelle konnte nicht entfernt werden"
   },
   "Couldn't remove the track": {
     "Couldn't remove the track": "Titel konnte nicht entfernt werden"
@@ -1469,9 +1412,6 @@
   "Couldn't save the favorite": {
     "Couldn't save the favorite": "Favorit konnte nicht gespeichert werden"
   },
-  "Couldn't save the library": {
-    "Couldn't save the library": "Mediathek konnte nicht gespeichert werden"
-  },
   "Couldn't save the password": {
     "Couldn't save the password": "Passwort konnte nicht gespeichert werden"
   },
@@ -1481,11 +1421,14 @@
   "Couldn't save the setting": {
     "Couldn't save the setting": "Einstellung konnte nicht gespeichert werden"
   },
+  "Couldn't save the source": {
+    "Couldn't save the source": "Quelle konnte nicht gespeichert werden"
+  },
   "Couldn't scan %1": {
     "Couldn't scan %1": "%1 konnte nicht eingelesen werden"
   },
-  "Couldn't scan the library": {
-    "Couldn't scan the library": "Mediathek konnte nicht eingelesen werden"
+  "Couldn't scan the source": {
+    "Couldn't scan the source": "Quelle konnte nicht eingelesen werden"
   },
   "Couldn't search %1": {
     "Couldn't search %1": "Suche in %1 fehlgeschlagen"
@@ -1493,8 +1436,8 @@
   "Couldn't search for cast devices": {
     "Couldn't search for cast devices": "Suche nach Übertragungsgeräten fehlgeschlagen"
   },
-  "Couldn't search the library": {
-    "Couldn't search the library": "Suche in der Mediathek fehlgeschlagen"
+  "Couldn't search the source": {
+    "Couldn't search the source": "Suche in der Quelle fehlgeschlagen"
   },
   "Couldn't send the dislike to %1": {
     "Couldn't send the dislike to %1": "„Gefällt mir nicht“ konnte nicht an %1 gesendet werden"
@@ -1529,11 +1472,11 @@
   "Couldn't switch outputs": {
     "Couldn't switch outputs": "Wechsel der Ausgabegeräte fehlgeschlagen"
   },
-  "Couldn't switch the library": {
-    "Couldn't switch the library": "Mediathek konnte nicht gewechselt werden"
-  },
   "Couldn't switch the playback device": {
     "Couldn't switch the playback device": "Wiedergabegerät konnte nicht gewechselt werden"
+  },
+  "Couldn't switch the source": {
+    "Couldn't switch the source": "Quelle konnte nicht gewechselt werden"
   },
   "Couldn't use the audio output": {
     "Couldn't use the audio output": "Audioausgabe nicht nutzbar"
@@ -1546,9 +1489,6 @@
   },
   "Couldn't write to %1": {
     "Couldn't write to %1": "Schreiben nach %1 fehlgeschlagen"
-  },
-  "Cover": {
-    "Cover": "Cover"
   },
   "Cover and tracks": {
     "Cover and tracks": "Cover und Titel"
@@ -1625,6 +1565,9 @@
   "Dark": {
     "Dark": "Dunkel"
   },
+  "Data collection": {
+    "Data collection": "Datenerfassung"
+  },
   "Data from %1": {
     "Data from %1": "Daten vom %1"
   },
@@ -1697,6 +1640,9 @@
   "Details": {
     "Details": "Details"
   },
+  "Device button": {
+    "Device button": "Gerätetaste"
+  },
   "Disc %1": {
     "Disc %1": "CD %1"
   },
@@ -1720,9 +1666,6 @@
   },
   "Display": {
     "Display": "Anzeige"
-  },
-  "Divider": {
-    "Divider": "Trennlinie"
   },
   "Don't stop": {
     "Don't stop": "Nicht anhalten"
@@ -1787,14 +1730,8 @@
   "Drag to reorder": {
     "Drag to reorder": "Zum Neuordnen ziehen"
   },
-  "Drag to reorder or move between zones. Select an element for its options.": {
-    "Drag to reorder or move between zones. Select an element for its options.": "Zum Neuordnen oder Verschieben zwischen Zonen ziehen. Element für Optionen wählen."
-  },
   "Drag to reorder.": {
     "Drag to reorder.": "Zum Neuordnen ziehen."
-  },
-  "Drop elements here": {
-    "Drop elements here": "Elemente hier ablegen"
   },
   "Duplicate": {
     "Duplicate": "Duplizieren"
@@ -1826,9 +1763,6 @@
   "Edit queue rows": {
     "Edit queue rows": "Zeilen der Warteschlange bearbeiten"
   },
-  "Elapsed time": {
-    "Elapsed time": "Vergangene Zeit"
-  },
   "Electronic": {
     "Electronic": "Elektronisch"
   },
@@ -1840,9 +1774,6 @@
   },
   "Enabled": {
     "Enabled": "Aktiv"
-  },
-  "End of row": {
-    "End of row": "Zeilenende"
   },
   "End of track": {
     "End of track": "Ende des Titels"
@@ -1934,6 +1865,9 @@
   "Fallback for online streams": {
     "Fallback for online streams": "Ersatzweg für Online-Streams"
   },
+  "Far fewer tracks on the server": {
+    "Far fewer tracks on the server": "Viel weniger Titel auf dem Server"
+  },
   "Favorite": {
     "Favorite": "Favorit"
   },
@@ -1961,8 +1895,47 @@
   "File tags": {
     "File tags": "Datei-Tags"
   },
-  "Fill": {
-    "Fill": "Füllend"
+  "Fills after a few favorite songs.": {
+    "Fills after a few favorite songs.": "Füllt sich nach einigen Lieblingstiteln."
+  },
+  "Fills as music is added.": {
+    "Fills as music is added.": "Füllt sich mit neuer Musik."
+  },
+  "Fills as music plays.": {
+    "Fills as music plays.": "Füllt sich beim Hören."
+  },
+  "Fills once a playlist exists.": {
+    "Fills once a playlist exists.": "Füllt sich ab der ersten Playlist."
+  },
+  "Fills once it holds music.": {
+    "Fills once it holds music.": "Füllt sich, sobald Musik da ist."
+  },
+  "Fills when followed artists release music.": {
+    "Fills when followed artists release music.": "Füllt sich, wenn gefolgte Künstler veröffentlichen."
+  },
+  "Fills with a new mix each week.": {
+    "Fills with a new mix each week.": "Füllt sich wöchentlich mit neuem Mix."
+  },
+  "Fills with favorites not played lately.": {
+    "Fills with favorites not played lately.": "Füllt sich mit länger nicht gehörten Favoriten."
+  },
+  "Fills with favorites.": {
+    "Fills with favorites.": "Füllt sich mit Favoriten."
+  },
+  "Fills with music often played at this hour.": {
+    "Fills with music often played at this hour.": "Füllt sich mit Musik, die oft um diese Zeit läuft."
+  },
+  "Fills with new music after some listening.": {
+    "Fills with new music after some listening.": "Füllt sich nach etwas Hören mit neuer Musik."
+  },
+  "Fills with started albums and playlists.": {
+    "Fills with started albums and playlists.": "Füllt sich mit begonnenen Alben und Playlists."
+  },
+  "Fills with suggestions from the service.": {
+    "Fills with suggestions from the service.": "Füllt sich mit Vorschlägen des Dienstes."
+  },
+  "Fills with the genres of the music.": {
+    "Fills with the genres of the music.": "Füllt sich mit den Genres der Musik."
   },
   "Filters cleared": {
     "Filters cleared": "Filter zurückgesetzt"
@@ -2018,8 +1991,8 @@
   "Folders and servers": {
     "Folders and servers": "Ordner und Server"
   },
-  "Folders in this library": {
-    "Folders in this library": "Ordner dieser Mediathek"
+  "Folders in this source": {
+    "Folders in this source": "Ordner dieser Quelle"
   },
   "Folders not found. They were removed or their drive isn't mounted.": {
     "Folders not found. They were removed or their drive isn't mounted.": "Ordner nicht gefunden. Sie wurden entfernt oder das Laufwerk ist nicht eingehängt."
@@ -2045,8 +2018,8 @@
   "For %1": {
     "For %1": "Für %1"
   },
-  "For songs in several libraries.": {
-    "For songs in several libraries.": "Für Titel in mehreren Mediatheken."
+  "For songs in several sources.": {
+    "For songs in several sources.": "Für Titel in mehreren Quellen."
   },
   "For this time of day": {
     "For this time of day": "Passend zur Tageszeit"
@@ -2095,9 +2068,6 @@
   },
   "Genre": {
     "Genre": "Genre"
-  },
-  "Genre buttons and menus": {
-    "Genre buttons and menus": "Genremenüs"
   },
   "Genres": {
     "Genres": "Genres"
@@ -2174,17 +2144,14 @@
   "Hide known AI songs": {
     "Hide known AI songs": "Bekannte KI-Titel ausblenden"
   },
-  "Hide while lyrics are open": {
-    "Hide while lyrics are open": "Bei offenem Liedtext ausblenden"
-  },
   "Highlights each word or syllable as it's sung.": {
     "Highlights each word or syllable as it's sung.": "Hebt jedes Wort oder jede Silbe beim Singen hervor."
   },
   "History": {
     "History": "Verlauf"
   },
-  "Holds tracks from any library.": {
-    "Holds tracks from any library.": "Nimmt Titel aus jeder Mediathek auf."
+  "Holds tracks from any source.": {
+    "Holds tracks from any source.": "Nimmt Titel aus jeder Quelle auf."
   },
   "Holds tracks from this server only. Available on all devices.": {
     "Holds tracks from this server only. Available on all devices.": "Nimmt nur Titel dieses Servers auf. Auf allen Geräten verfügbar."
@@ -2206,9 +2173,6 @@
   },
   "Home shelves are reset.": {
     "Home shelves are reset.": "Die Reihen auf Home werden zurückgesetzt."
-  },
-  "How it looks": {
-    "How it looks": "So sieht es aus"
   },
   "How to get the cookies": {
     "How to get the cookies": "So kommt man an die Cookies"
@@ -2254,6 +2218,9 @@
   },
   "Import…": {
     "Import…": "Importieren …"
+  },
+  "Improved discovery": {
+    "Improved discovery": "Bessere Entdeckungen"
   },
   "In radios and autoplay.": {
     "In radios and autoplay.": "In Radios und bei automatischer Wiedergabe."
@@ -2333,9 +2300,6 @@
   "Keeps the newest five.": {
     "Keeps the newest five.": "Behält die fünf neuesten."
   },
-  "Kept on this device": {
-    "Kept on this device": "Bleibt auf diesem Gerät"
-  },
   "Key stored in the system keyring": {
     "Key stored in the system keyring": "Schlüssel im Schlüsselbund gespeichert"
   },
@@ -2354,9 +2318,6 @@
   "Large": {
     "Large": "Groß"
   },
-  "Largest": {
-    "Largest": "Sehr groß"
-  },
   "Last backup %1": {
     "Last backup %1": "Letzte Sicherung %1"
   },
@@ -2368,6 +2329,9 @@
   },
   "Last scanned %1": {
     "Last scanned %1": "Zuletzt eingelesen %1"
+  },
+  "Late train": {
+    "Late train": "Spätzug"
   },
   "Latin letters": {
     "Latin letters": "Lateinische Umschrift"
@@ -2393,41 +2357,14 @@
   "Leave out": {
     "Leave out": "Auslassen"
   },
-  "Left": {
-    "Left": "Links"
-  },
   "Left out": {
     "Left out": "Ausgelassen"
   },
   "Length": {
     "Length": "Länge"
   },
-  "Libraries": {
-    "Libraries": "Mediatheken"
-  },
-  "Libraries still connect to their servers.": {
-    "Libraries still connect to their servers.": "Mediatheken verbinden sich weiter mit ihren Servern."
-  },
-  "Libraries without public covers show the logo.": {
-    "Libraries without public covers show the logo.": "Mediatheken ohne öffentliche Cover zeigen das Logo."
-  },
   "Library": {
     "Library": "Mediathek"
-  },
-  "Library badge": {
-    "Library badge": "Mediathek-Kennzeichen"
-  },
-  "Library is empty on the server": {
-    "Library is empty on the server": "Mediathek auf dem Server ist leer"
-  },
-  "Library page": {
-    "Library page": "Mediathekseite"
-  },
-  "Library shrank on the server": {
-    "Library shrank on the server": "Mediathek auf dem Server ist geschrumpft"
-  },
-  "Library turned off or removed": {
-    "Library turned off or removed": "Mediathek ausgeschaltet oder entfernt"
   },
   "Light": {
     "Light": "Hell"
@@ -2504,6 +2441,9 @@
   "Look up artist info online": {
     "Look up artist info online": "Künstlerinfos online suchen"
   },
+  "Looks up artists and songs from all sources online to find new music.": {
+    "Looks up artists and songs from all sources online to find new music.": "Sucht Künstler und Titel aus allen Quellen online, um neue Musik zu finden."
+  },
   "Lost the connection to the cast device": {
     "Lost the connection to the cast device": "Verbindung zum Übertragungsgerät verloren"
   },
@@ -2512,9 +2452,6 @@
   },
   "Loudness and silence measurement": {
     "Loudness and silence measurement": "Messung von Lautheit und Stille"
-  },
-  "Lyric line": {
-    "Lyric line": "Liedtextzeile"
   },
   "Lyrics": {
     "Lyrics": "Liedtext"
@@ -2531,8 +2468,8 @@
   "Lyrics of another version": {
     "Lyrics of another version": "Liedtext einer anderen Version"
   },
-  "Lyrics source": {
-    "Lyrics source": "Liedtextquelle"
+  "Lyrics provider": {
+    "Lyrics provider": "Liedtext-Anbieter"
   },
   "Lyrics unavailable": {
     "Lyrics unavailable": "Liedtext nicht verfügbar"
@@ -2548,9 +2485,6 @@
   },
   "Make it yours": {
     "Make it yours": "Nach eigenem Geschmack"
-  },
-  "Makes the server address public on the profile.": {
-    "Makes the server address public on the profile.": "Macht die Serveradresse im Profil öffentlich."
   },
   "Manual adjustment": {
     "Manual adjustment": "Manuelle Anpassung"
@@ -2609,11 +2543,17 @@
   "More like %1": {
     "More like %1": "Ähnlich wie %1"
   },
-  "More like recent plays": {
-    "More like recent plays": "Ähnlich wie zuletzt Gehörtes"
+  "More like a recent favorite": {
+    "More like a recent favorite": "Ähnlich wie ein neuer Favorit"
+  },
+  "More reliable, but shows the server address on the profile.": {
+    "More reliable, but shows the server address on the profile.": "Zuverlässiger, zeigt aber die Serveradresse im Profil."
   },
   "Morning": {
     "Morning": "Morgen"
+  },
+  "Morning light across the floor": {
+    "Morning light across the floor": "Morgenlicht auf dem Boden"
   },
   "Most on %1": {
     "Most on %1": "Meiste am %1"
@@ -2630,20 +2570,11 @@
   "Move %1": {
     "Move %1": "%1 verschieben"
   },
-  "Move down": {
-    "Move down": "Nach unten"
-  },
-  "Move to %1": {
-    "Move to %1": "Nach %1 verschieben"
-  },
   "Move to folder": {
     "Move to folder": "In Ordner verschieben"
   },
   "Move to folder…": {
     "Move to folder…": "In Ordner verschieben …"
-  },
-  "Move up": {
-    "Move up": "Nach oben"
   },
   "Moved %1 s and stretched to match the audio": {
     "Moved %1 s and stretched to match the audio": "Um %1 s verschoben und an das Audio gestreckt"
@@ -2717,9 +2648,6 @@
   "New folder": {
     "New folder": "Neuer Ordner"
   },
-  "New from artists you follow": {
-    "New from artists you follow": "Neues von abonnierten Künstlern"
-  },
   "New from followed artists": {
     "New from followed artists": "Neues von abonnierten Künstlern"
   },
@@ -2753,12 +2681,6 @@
   "No EPs or singles": {
     "No EPs or singles": "Keine EPs oder Singles"
   },
-  "No actions": {
-    "No actions": "Keine Aktionen"
-  },
-  "No actions. Set them up in Buttons and menus.": {
-    "No actions. Set them up in Buttons and menus.": "Keine Aktionen. Unter Schaltflächen und Menüs einrichten."
-  },
   "No albums": {
     "No albums": "Keine Alben"
   },
@@ -2770,9 +2692,6 @@
   },
   "No connection to YouTube": {
     "No connection to YouTube": "Keine Verbindung zu YouTube"
-  },
-  "No cover, title or open button. The full view can't be opened from the bar.": {
-    "No cover, title or open button. The full view can't be opened from the bar.": "Weder Cover noch Titel noch Öffnen-Schaltfläche. Die Vollansicht lässt sich nicht aus der Leiste öffnen."
   },
   "No custom theme loaded": {
     "No custom theme loaded": "Kein eigenes Design geladen"
@@ -2801,9 +2720,6 @@
   "No key set": {
     "No key set": "Kein Schlüssel hinterlegt"
   },
-  "No libraries": {
-    "No libraries": "Keine Mediatheken"
-  },
   "No limit": {
     "No limit": "Unbegrenzt"
   },
@@ -2821,9 +2737,6 @@
   },
   "No permission to read the playlists file.": {
     "No permission to read the playlists file.": "Keine Leseberechtigung für die Datei der Playlists."
-  },
-  "No play/pause button. Media keys and the CLI still work.": {
-    "No play/pause button. Media keys and the CLI still work.": "Keine Wiedergabe/Pause-Schaltfläche. Medientasten und Befehlszeile funktionieren weiterhin."
   },
   "No playlists": {
     "No playlists": "Keine Playlists"
@@ -2849,6 +2762,9 @@
   "No songs in the file": {
     "No songs in the file": "Keine Titel in der Datei"
   },
+  "No sources": {
+    "No sources": "Keine Quellen"
+  },
   "No star ratings": {
     "No star ratings": "Keine Sternebewertungen"
   },
@@ -2867,14 +2783,17 @@
   "No tracks": {
     "No tracks": "Keine Titel"
   },
-  "No ⋮ button. Right-click and the Menu key still open the menu.": {
-    "No ⋮ button. Right-click and the Menu key still open the menu.": "Keine ⋮-Schaltfläche. Rechtsklick und Menütaste öffnen das Menü weiterhin."
+  "No tracks left on the server": {
+    "No tracks left on the server": "Keine Titel mehr auf dem Server"
   },
   "None": {
     "None": "Keine"
   },
   "Normalize volume": {
     "Normalize volume": "Lautstärke angleichen"
+  },
+  "Northern lights": {
+    "Northern lights": "Nordlichter"
   },
   "Not a key combination": {
     "Not a key combination": "Keine Tastenkombination"
@@ -2951,9 +2870,6 @@
   "Not running. Passwords and keys can't be saved.": {
     "Not running. Passwords and keys can't be saved.": "Nicht aktiv. Passwörter und Schlüssel können nicht gespeichert werden."
   },
-  "Not shown by the floating player": {
-    "Not shown by the floating player": "Im schwebenden Player nicht sichtbar"
-  },
   "Not signed in to this account": {
     "Not signed in to this account": "Nicht bei diesem Konto angemeldet"
   },
@@ -2981,8 +2897,8 @@
   "Now playing": {
     "Now playing": "Wiedergabeansicht"
   },
-  "Now playing, pages, rows and menus, home and navigation in one file.": {
-    "Now playing, pages, rows and menus, home and navigation in one file.": "Wiedergabeansicht, Seiten, Zeilen und Menüs, Home und Navigation in einer Datei."
+  "Now playing, pages, home and navigation in one file.": {
+    "Now playing, pages, home and navigation in one file.": "Aktuelle Wiedergabe, Seiten, Start und Navigation in einer Datei."
   },
   "Number": {
     "Number": "Nummer"
@@ -3011,9 +2927,6 @@
   "On a signed-in device, open Settings, then Quick Connect, and enter this code.": {
     "On a signed-in device, open Settings, then Quick Connect, and enter this code.": "Auf einem angemeldeten Gerät Einstellungen, dann Quick Connect öffnen und diesen Code eingeben."
   },
-  "On hover": {
-    "On hover": "Beim Überfahren"
-  },
   "On servers": {
     "On servers": "Auf Servern"
   },
@@ -3035,8 +2948,8 @@
   "Online lyrics": {
     "Online lyrics": "Liedtexte online"
   },
-  "Online search failed. Only the libraries were searched after that.": {
-    "Online search failed. Only the libraries were searched after that.": "Online-Suche fehlgeschlagen. Danach wurden nur die Mediatheken durchsucht."
+  "Online search failed. Only the sources were searched after that.": {
+    "Online search failed. Only the sources were searched after that.": "Online-Suche fehlgeschlagen. Danach wurden nur die Quellen durchsucht."
   },
   "Online search is off.": {
     "Online search is off.": "Online-Suche ist ausgeschaltet."
@@ -3046,6 +2959,9 @@
   },
   "Online services": {
     "Online services": "Online-Dienste"
+  },
+  "Online services and data": {
+    "Online services and data": "Online-Dienste und Daten"
   },
   "Only local playlists can be exported": {
     "Only local playlists can be exported": "Nur lokale Playlists lassen sich exportieren"
@@ -3137,6 +3053,9 @@
   "Palette": {
     "Palette": "Palette"
   },
+  "Paper boats": {
+    "Paper boats": "Papierboote"
+  },
   "Parts without music in videos (CC BY-NC-SA 4.0)": {
     "Parts without music in videos (CC BY-NC-SA 4.0)": "Abschnitte ohne Musik in Videos (CC BY-NC-SA 4.0)"
   },
@@ -3173,6 +3092,9 @@
   "Pick a match to import.": {
     "Pick a match to import.": "Zum Importieren einen Treffer wählen."
   },
+  "Picks another song each time the app opens.": {
+    "Picks another song each time the app opens.": "Wählt bei jedem App-Start einen anderen Titel."
+  },
   "Pin to navigation": {
     "Pin to navigation": "An die Navigation anheften"
   },
@@ -3190,9 +3112,6 @@
   },
   "Pitch is preserved.": {
     "Pitch is preserved.": "Die Tonhöhe bleibt erhalten."
-  },
-  "Placement": {
-    "Placement": "Platzierung"
   },
   "Play": {
     "Play": "Abspielen"
@@ -3214,9 +3133,6 @@
   },
   "Play song": {
     "Play song": "Titel abspielen"
-  },
-  "Play/pause": {
-    "Play/pause": "Wiedergabe/Pause"
   },
   "Playback": {
     "Playback": "Wiedergabe"
@@ -3254,9 +3170,6 @@
   "Playing now": {
     "Playing now": "Spielt gerade"
   },
-  "Playing on": {
-    "Playing on": "Wiedergabe auf"
-  },
   "Playing on %1": {
     "Playing on %1": "Wiedergabe auf %1"
   },
@@ -3268,9 +3181,6 @@
   },
   "Playlist": {
     "Playlist": "Playlist"
-  },
-  "Playlist buttons and menus": {
-    "Playlist buttons and menus": "Playlist-Menüs"
   },
   "Playlist cover": {
     "Playlist cover": "Cover der Playlist"
@@ -3347,8 +3257,8 @@
   "Prefer songs over videos": {
     "Prefer songs over videos": "Titel statt Videos bevorzugen"
   },
-  "Preferred library": {
-    "Preferred library": "Bevorzugte Mediathek"
+  "Preferred source": {
+    "Preferred source": "Bevorzugte Quelle"
   },
   "Preset": {
     "Preset": "Voreinstellung"
@@ -3383,8 +3293,8 @@
   "Previous track": {
     "Previous track": "Vorheriger Titel"
   },
-  "Privacy and history": {
-    "Privacy and history": "Datenschutz und Verlauf"
+  "Privacy": {
+    "Privacy": "Datenschutz"
   },
   "Private": {
     "Private": "Privat"
@@ -3412,9 +3322,6 @@
   },
   "Queue": {
     "Queue": "Warteschlange"
-  },
-  "Queue buttons and menus": {
-    "Queue buttons and menus": "Warteschlangenmenüs"
   },
   "Queue cleared": {
     "Queue cleared": "Warteschlange geleert"
@@ -3542,9 +3449,6 @@
   "Remove key": {
     "Remove key": "Schlüssel entfernen"
   },
-  "Remove library": {
-    "Remove library": "Mediathek entfernen"
-  },
   "Remove password": {
     "Remove password": "Passwort entfernen"
   },
@@ -3553,6 +3457,9 @@
   },
   "Remove second address": {
     "Remove second address": "Zweite Adresse entfernen"
+  },
+  "Remove source": {
+    "Remove source": "Quelle entfernen"
   },
   "Remove tracks": {
     "Remove tracks": "Titel entfernen"
@@ -3593,9 +3500,6 @@
   "Rename folder": {
     "Rename folder": "Ordner umbenennen"
   },
-  "Rename library": {
-    "Rename library": "Mediathek umbenennen"
-  },
   "Rename page": {
     "Rename page": "Seite umbenennen"
   },
@@ -3604,6 +3508,9 @@
   },
   "Rename preset": {
     "Rename preset": "Voreinstellung umbenennen"
+  },
+  "Rename source": {
+    "Rename source": "Quelle umbenennen"
   },
   "Rename…": {
     "Rename…": "Umbenennen …"
@@ -3701,9 +3608,6 @@
   "Reset all now playing": {
     "Reset all now playing": "Wiedergabeansicht zurücksetzen"
   },
-  "Reset buttons and menus": {
-    "Reset buttons and menus": "Schaltflächen und Menüs zurücksetzen"
-  },
   "Reset home?": {
     "Reset home?": "Home zurücksetzen?"
   },
@@ -3716,11 +3620,8 @@
   "Reset now playing?": {
     "Reset now playing?": "Wiedergabeansicht zurücksetzen?"
   },
-  "Resets its elements.": {
-    "Resets its elements.": "Setzt die Elemente zurück."
-  },
-  "Resets now playing, pages, rows and menus, home and navigation. Custom pages are kept.": {
-    "Resets now playing, pages, rows and menus, home and navigation. Custom pages are kept.": "Setzt Wiedergabeansicht, Seiten, Zeilen und Menüs, Home und Navigation zurück. Eigene Seiten bleiben erhalten."
+  "Resets now playing, pages, home and navigation. Custom pages are kept.": {
+    "Resets now playing, pages, home and navigation. Custom pages are kept.": "Setzt Wiedergabe, Seiten, Start und Navigation zurück. Eigene Seiten bleiben."
   },
   "Resets the player and the full view.": {
     "Resets the player and the full view.": "Setzt Player und Vollansicht zurück."
@@ -3755,20 +3656,8 @@
   "Results for \"%1\"": {
     "Results for \"%1\"": "Ergebnisse für „%1“"
   },
-  "Right": {
-    "Right": "Rechts"
-  },
-  "Right-click menu": {
-    "Right-click menu": "Rechtsklickmenü"
-  },
-  "Right-click shows the ⋮ menu": {
-    "Right-click shows the ⋮ menu": "Rechtsklick zeigt das Menü ⋮"
-  },
   "Rock": {
     "Rock": "Rock"
-  },
-  "Row buttons, the ⋮ menu and the right-click menu, shared by all pages.": {
-    "Row buttons, the ⋮ menu and the right-click menu, shared by all pages.": "Zeilenschaltflächen, Menü ⋮ und Rechtsklickmenü für alle Seiten."
   },
   "Rules and downloaded files stay.": {
     "Rules and downloaded files stay.": "Regeln und heruntergeladene Dateien bleiben."
@@ -3779,8 +3668,8 @@
   "SHA-256 fingerprint: %1": {
     "SHA-256 fingerprint: %1": "SHA-256-Fingerabdruck: %1"
   },
-  "Same as the ⋮ menu": {
-    "Same as the ⋮ menu": "Wie das Menü ⋮"
+  "Sample artist": {
+    "Sample artist": "Beispielkünstler"
   },
   "Save": {
     "Save": "Speichern"
@@ -3830,8 +3719,8 @@
   "Search albums, artists and tracks": {
     "Search albums, artists and tracks": "Alben, Künstler und Titel suchen"
   },
-  "Search all enabled libraries.": {
-    "Search all enabled libraries.": "Durchsucht alle aktiven Mediatheken."
+  "Search all enabled sources.": {
+    "Search all enabled sources.": "Durchsucht alle aktiven Quellen."
   },
   "Search artists": {
     "Search artists": "Künstler suchen"
@@ -3908,9 +3797,6 @@
   "Seekbar": {
     "Seekbar": "Fortschrittsleiste"
   },
-  "Seekbar row": {
-    "Seekbar row": "Zeile der Fortschrittsleiste"
-  },
   "Select": {
     "Select": "Auswählen"
   },
@@ -3959,14 +3845,8 @@
   "Server address": {
     "Server address": "Serveradresse"
   },
-  "Server library": {
-    "Server library": "Server-Mediathek"
-  },
   "Server passwords and service keys": {
     "Server passwords and service keys": "Serverpasswörter und Dienstschlüssel"
-  },
-  "Server status": {
-    "Server status": "Serverstatus"
   },
   "Server unreachable": {
     "Server unreachable": "Server nicht erreichbar"
@@ -3989,8 +3869,8 @@
   "Settings and layout": {
     "Settings and layout": "Einstellungen und Layout"
   },
-  "Settings, libraries, playlists, favorites and history. Logins aren't included.": {
-    "Settings, libraries, playlists, favorites and history. Logins aren't included.": "Einstellungen, Mediatheken, Playlists, Favoriten und Verlauf. Ohne Anmeldungen."
+  "Settings, sources, playlists, favorites and history. Logins aren't included.": {
+    "Settings, sources, playlists, favorites and history. Logins aren't included.": "Einstellungen, Quellen, Playlists, Favoriten und Verlauf. Ohne Anmeldungen."
   },
   "Several outputs": {
     "Several outputs": "Mehrere Ausgabegeräte"
@@ -4007,9 +3887,6 @@
   "Sharing…": {
     "Sharing…": "Freigabe …"
   },
-  "Shelves": {
-    "Shelves": "Reihen"
-  },
   "Show": {
     "Show": "Einblenden"
   },
@@ -4024,9 +3901,6 @@
   },
   "Show in folder": {
     "Show in folder": "Im Ordner anzeigen"
-  },
-  "Show label": {
-    "Show label": "Beschriftung zeigen"
   },
   "Show labels": {
     "Show labels": "Beschriftungen zeigen"
@@ -4054,9 +3928,6 @@
   },
   "Shows the playing track on the Discord profile.": {
     "Shows the playing track on the Discord profile.": "Zeigt den laufenden Titel im Discord-Profil."
-  },
-  "Shows the progress in the floating player": {
-    "Shows the progress in the floating player": "Zeigt den Fortschritt im schwebenden Player"
   },
   "Shuffle": {
     "Shuffle": "Zufallswiedergabe"
@@ -4176,7 +4047,7 @@
     "Skipped a track that couldn't play": "Nicht abspielbaren Titel übersprungen"
   },
   "Skipped tracks from %1 because it's unavailable": {
-    "Skipped tracks from %1 because it's unavailable": "Titel aus %1 übersprungen, weil die Mediathek nicht verfügbar ist"
+    "Skipped tracks from %1 because it's unavailable": "Titel aus %1 übersprungen, weil die Quelle nicht verfügbar ist"
   },
   "Skipped tracks that require mpv": {
     "Skipped tracks that require mpv": "Titel übersprungen, die mpv erfordern"
@@ -4196,11 +4067,11 @@
   "Small": {
     "Small": "Klein"
   },
-  "Smooth highlight": {
-    "Smooth highlight": "Weiche Hervorhebung"
-  },
   "Some tracks couldn't be loaded": {
     "Some tracks couldn't be loaded": "Einige Titel konnten nicht geladen werden"
+  },
+  "Somewhere a radio is playing": {
+    "Somewhere a radio is playing": "Irgendwo läuft ein Radio"
   },
   "Songs": {
     "Songs": "Songs"
@@ -4223,14 +4094,29 @@
   "Sorted descending": {
     "Sorted descending": "Absteigend sortiert"
   },
+  "Source": {
+    "Source": "Quelle"
+  },
   "Source code": {
     "Source code": "Quellcode"
   },
+  "Source page": {
+    "Source page": "Seite der Quelle"
+  },
+  "Source turned off or removed": {
+    "Source turned off or removed": "Quelle ausgeschaltet oder entfernt"
+  },
+  "Sources": {
+    "Sources": "Quellen"
+  },
+  "Sources still connect to their servers.": {
+    "Sources still connect to their servers.": "Quellen verbinden sich weiter mit ihren Servern."
+  },
+  "Sources without public covers show the logo.": {
+    "Sources without public covers show the logo.": "Quellen ohne öffentliche Cover zeigen das Logo."
+  },
   "Space used": {
     "Space used": "Belegter Speicher"
-  },
-  "Spacer": {
-    "Spacer": "Abstand"
   },
   "Spacing of lists, tiles, sections and navigation.": {
     "Spacing of lists, tiles, sections and navigation.": "Abstände in Listen, Kacheln, Abschnitten und Navigation."
@@ -4382,9 +4268,6 @@
   "Teal": {
     "Teal": "Türkis"
   },
-  "Tells a service": {
-    "Tells a service": "Meldet an einen Dienst"
-  },
   "Template": {
     "Template": "Vorlage"
   },
@@ -4396,9 +4279,6 @@
   },
   "Test tone": {
     "Test tone": "Testton"
-  },
-  "Text": {
-    "Text": "Text"
   },
   "Text size": {
     "Text size": "Schriftgröße"
@@ -4448,6 +4328,9 @@
   "The current track is written when the next one starts": {
     "The current track is written when the next one starts": "Der laufende Titel wird geschrieben, sobald der nächste beginnt"
   },
+  "The day can wait a while": {
+    "The day can wait a while": "Der Tag kann noch warten"
+  },
   "The equalizer couldn't start: %1": {
     "The equalizer couldn't start: %1": "Equalizer konnte nicht starten: %1"
   },
@@ -4487,8 +4370,8 @@
   "The list": {
     "The list": "Die Liste"
   },
-  "The matched library is turned off": {
-    "The matched library is turned off": "Die zugeordnete Mediathek ist ausgeschaltet"
+  "The matched source is turned off": {
+    "The matched source is turned off": "Die zugeordnete Quelle ist ausgeschaltet"
   },
   "The player didn't answer in time": {
     "The player didn't answer in time": "Der Player hat nicht rechtzeitig geantwortet"
@@ -4531,9 +4414,6 @@
   },
   "The service sent no tracks": {
     "The service sent no tracks": "Der Dienst hat keine Titel geliefert"
-  },
-  "The sung line fills gradually instead of in steps.": {
-    "The sung line fills gradually instead of in steps.": "Die gesungene Zeile füllt sich fließend statt in Schritten."
   },
   "The system keyring is locked": {
     "The system keyring is locked": "Der Schlüsselbund ist gesperrt"
@@ -4619,20 +4499,11 @@
   "Track": {
     "Track": "Track"
   },
-  "Track actions": {
-    "Track actions": "Titelaktionen"
-  },
-  "Track buttons and menus": {
-    "Track buttons and menus": "Titelmenüs"
-  },
   "Track count": {
     "Track count": "Anzahl Titel"
   },
   "Track details": {
     "Track details": "Titeldetails"
-  },
-  "Track info": {
-    "Track info": "Titelinfos"
   },
   "Track number": {
     "Track number": "Titelnummer"
@@ -4648,9 +4519,6 @@
   },
   "Transparency": {
     "Transparency": "Transparenz"
-  },
-  "Transport row": {
-    "Transport row": "Steuerungszeile"
   },
   "Treble boost": {
     "Treble boost": "Höhenverstärkung"
@@ -4673,6 +4541,9 @@
   "Turn on Always the same folder first.": {
     "Turn on Always the same folder first.": "Zuerst Immer derselbe Ordner wählen."
   },
+  "Turn on Discord Rich Presence first.": {
+    "Turn on Discord Rich Presence first.": "Zuerst Discord Rich Presence einschalten."
+  },
   "Turn on Opacity first.": {
     "Turn on Opacity first.": "Zuerst Deckkraft einschalten."
   },
@@ -4685,17 +4556,14 @@
   "Turn on online services first.": {
     "Turn on online services first.": "Zuerst Online-Dienste einschalten."
   },
-  "Turn on word and syllable sync in the lyrics settings": {
-    "Turn on word and syllable sync in the lyrics settings": "In den Liedtext-Einstellungen die Wort- und Silbensynchronisation einschalten"
-  },
   "Turned off after songs were refused to the account.": {
     "Turned off after songs were refused to the account.": "Ausgeschaltet, nachdem dem Konto Titel verweigert wurden."
   },
   "Turned off in settings": {
     "Turned off in settings": "In den Einstellungen ausgeschaltet"
   },
-  "Turning a library off hides its music without removing it.": {
-    "Turning a library off hides its music without removing it.": "Eine ausgeschaltete Mediathek wird ausgeblendet, nicht entfernt."
+  "Turning a source off hides its music without removing it.": {
+    "Turning a source off hides its music without removing it.": "Eine ausgeschaltete Quelle wird ausgeblendet, nicht entfernt."
   },
   "Type": {
     "Type": "Typ"
@@ -4814,6 +4682,9 @@
   "Volume": {
     "Volume": "Lautstärke"
   },
+  "Volume control": {
+    "Volume control": "Lautstärkeregler"
+  },
   "Volume controls": {
     "Volume controls": "Lautstärkeregler wirkt auf"
   },
@@ -4880,11 +4751,8 @@
   "Whole app": {
     "Whole app": "Ganze App"
   },
-  "Whole library": {
-    "Whole library": "Ganze Mediathek"
-  },
-  "Width": {
-    "Width": "Breite"
+  "Whole source": {
+    "Whole source": "Ganze Quelle"
   },
   "Window and pages": {
     "Window and pages": "Fenster und Seiten"
@@ -4964,8 +4832,8 @@
   "ffmpeg is not installed. Tracks without ReplayGain tags play without loudness correction.": {
     "ffmpeg is not installed. Tracks without ReplayGain tags play without loudness correction.": "ffmpeg ist nicht installiert. Titel ohne ReplayGain-Tags spielen ohne Lautheitskorrektur."
   },
-  "from %1 libraries": {
-    "from %1 libraries": "aus %1 Mediatheken"
+  "from %1 sources": {
+    "from %1 sources": "aus %1 Quellen"
   },
   "https://music.example.net": {
     "https://music.example.net": "https://music.example.net"
@@ -4984,8 +4852,5 @@
   },
   "“%1” is already in the playlist.": {
     "“%1” is already in the playlist.": "„%1“ ist bereits in der Playlist."
-  },
-  "⋮ menu": {
-    "⋮ menu": "Menü ⋮"
   }
 }

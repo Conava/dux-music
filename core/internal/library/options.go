@@ -26,11 +26,11 @@ type Options struct {
 
 var (
 	errNoOptions    = errors.New("no option given")
-	errOwnFavorites = errors.New("this library keeps its favorites itself")
-	errUnavailable  = errors.New("library isn't available")
-	errNoAIFilter   = errors.New("this library can't hide AI-generated music")
-	errNoQueue      = errors.New("this library's server keeps no play queue")
-	errNoSongs      = errors.New("this library can't prefer songs over videos")
+	errOwnFavorites = errors.New("this source keeps its favorites itself")
+	errUnavailable  = errors.New("source isn't available")
+	errNoAIFilter   = errors.New("this source can't hide AI-generated music")
+	errNoQueue      = errors.New("this source's server keeps no play queue")
+	errNoSongs      = errors.New("this source can't prefer songs over videos")
 )
 
 // configOn reads a switch that is on by default: anything but false is on, so

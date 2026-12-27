@@ -53,7 +53,7 @@ func publishHistory(d *daemon) func(string, any) {
 }
 
 var linkCmd = &cobra.Command{
-	Use:   "link <track|album|artist|playlist> <library id> <item id>",
+	Use:   "link <track|album|artist|playlist> <source id> <item id>",
 	Short: "Print the web link of a YouTube Music item",
 	Args:  cobra.ExactArgs(3),
 	RunE: func(_ *cobra.Command, args []string) error {

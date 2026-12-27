@@ -456,7 +456,7 @@ Singleton {
         case "noKeyring":
             return I18n.tr("No system keyring is running", "why a server library can't sign in");
         case "openFailed":
-            return I18n.tr("Couldn't open the library", "library error");
+            return I18n.tr("Couldn't open the source", "library error");
         case "folderMissing":
             if (detail)
                 return I18n.tr("Folder not found: %1. It was removed or its drive isn't mounted.", "library error, %1 is the folder").arg(FilesService.label(detail));
@@ -481,7 +481,7 @@ Singleton {
         case "needsMpv":
             return I18n.tr("Requires mpv to play this format", "why a track can't play");
         case "libraryOff":
-            return I18n.tr("Library turned off or removed", "why a track can't play");
+            return I18n.tr("Source turned off or removed", "why a track can't play");
         case "outputFailed":
             return I18n.tr("Couldn't switch outputs", "playback device error");
         case "eqNoPipeWire":
@@ -503,9 +503,9 @@ Singleton {
         case "writeFailed":
             return I18n.tr("Couldn't write the file", "why ratings weren't written to a file");
         case "listFailed":
-            return I18n.tr("Couldn't read the library's marked tracks", "why writing ratings to files couldn't start");
+            return I18n.tr("Couldn't read the source's marked tracks", "why writing ratings to files couldn't start");
         case "scanFailed":
-            return I18n.tr("Couldn't scan the library", "library error");
+            return I18n.tr("Couldn't scan the source", "library error");
         case "noFFmpeg":
             return I18n.tr("ffmpeg is not installed. Tracks without ReplayGain tags play without loudness correction.", "library notice");
         case "watchFailed":

@@ -7,7 +7,7 @@ import (
 )
 
 // ErrLibraryChanged ends a long job whose library changed where its writes go.
-var ErrLibraryChanged = errors.New("the library changed")
+var ErrLibraryChanged = errors.New("the source changed")
 
 type writeGuard struct {
 	mu       sync.RWMutex

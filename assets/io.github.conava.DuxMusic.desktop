@@ -2,7 +2,7 @@
 Type=Application
 Name=Music
 GenericName=Music Player
-Comment=Play your music libraries and stream from your servers
+Comment=Play local music and stream from your servers
 Exec=dmusic open %U
 Icon=dev.duxlabs.music
 Terminal=false

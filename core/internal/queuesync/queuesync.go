@@ -400,7 +400,7 @@ func (s *Sync) Offer(ctx context.Context) (*Offer, error) {
 func (s *Sync) Take(ctx context.Context, id string) error {
 	lib, ok := s.library(id)
 	if !ok {
-		return errors.New("this library keeps no play queue")
+		return errors.New("this source keeps no play queue")
 	}
 	q, err := s.read(ctx, lib)
 	if err != nil {

@@ -91,10 +91,10 @@ func (m *Manager) QuickConnectStart(ctx context.Context, libID, kind, name strin
 		config = maps.Clone(lib.Config)
 	} else {
 		if _, ok := m.registry[kind]; !ok {
-			return "", "", errors.New("unknown library kind " + kind)
+			return "", "", errors.New("unknown source kind " + kind)
 		}
 		if name = source.Clean(name); name == "" {
-			return "", "", errors.New("a library needs a name")
+			return "", "", errors.New("a source needs a name")
 		}
 		lib = source.Library{ID: source.NewID(), Kind: kind, Name: name, Enabled: true}
 	}
@@ -113,7 +113,7 @@ func (m *Manager) QuickConnectStart(ctx context.Context, libID, kind, name strin
 	q, ok := src.(source.QuickConnect)
 	if !ok {
 		_ = src.Close()
-		return "", "", errors.New("this library can't sign in with Quick Connect")
+		return "", "", errors.New("this source can't sign in with Quick Connect")
 	}
 	sctx, cancel := context.WithTimeout(ctx, source.CallTimeout)
 	code, secret, err := q.QuickConnectStart(sctx)
@@ -140,7 +140,7 @@ func (m *Manager) QuickConnectStart(ctx context.Context, libID, kind, name strin
 			m.qc = nil
 		}
 		m.qcMu.Unlock()
-		return "", "", errors.New("the library manager has stopped")
+		return "", "", errors.New("the source manager has stopped")
 	}
 	return s.id, code, nil
 }

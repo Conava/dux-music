@@ -2323,7 +2323,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
         function settings(page: string): void {
             Router.openSettings(page);
         }
-        // Add library as Home's empty state and a service's Log in card ask for it; KIND "" lets the dialog ask
+        // Add source as Home's empty state and a service's Log in card ask for it; KIND "" lets the dialog ask
         function addLibrary(kind: string): void {
             Router.addLibrary(kind);
         }

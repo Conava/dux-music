@@ -39,7 +39,7 @@ yes_no() { "$@" && echo yes || echo no; }
 sid="sidcanary$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
 cookie="SAPISID=headless; SID=$sid"
 shell_file="$XDG_CONFIG_HOME/dms/settings.json"
-# the music folder the Add library dialog starts with: the XDG one, as a localized system has it
+# the music folder the Add source dialog starts with: the XDG one, as a localized system has it
 printf 'XDG_MUSIC_DIR="%s"\n' "$W/music" >"$XDG_CONFIG_HOME/user-dirs.dirs"
 
 # --- helpers ---
@@ -153,7 +153,7 @@ add_folder() {
     settle 0.5
     fact "Browse is centered on the field's outline" "$(browse_offset)" yes
     fact "nothing is added before Add" "$(library_count)" "$count"
-    fact "the folder isn't listed before Add" "$(ask mainShown "Folders in this library" | tr -d '\n')" 0
+    fact "the folder isn't listed before Add" "$(ask mainShown "Folders in this source" | tr -d '\n')" 0
     shot folder-prefilled
     clicknamed Add
 }
@@ -379,7 +379,7 @@ for al in $saved_albums; do
     rpc marks.setFavorite "{\"library\":\"$ytm_id\",\"kind\":\"album\",\"id\":\"$al\",\"favorite\":true}" >/dev/null
 done
 settle 1
-fact "Libraries with two libraries fits the default window" "$(fits)" fits
+fact "Sources with two sources fits the default window" "$(fits)" fits
 footer_check "step 0"
 
 # 5. what goes online and what is kept: asked before anything new is sent, and answered by going on
@@ -694,7 +694,7 @@ wait_until "the Interface step in RTL" 10 step_is 2
 settle 1
 shot pages-rtl
 fact "RTL: the heading sits at the right edge" "$(prop setupHeading effectiveHorizontalAlignment)" 2
-read -r first_x _ < <(ask namedAll "Libraries, step 1 of 6" | sed -n 1p)
+read -r first_x _ < <(ask namedAll "Sources, step 1 of 6" | sed -n 1p)
 read -r last_x _ < <(ask namedAll "Playback, step 6 of 6" | sed -n 1p)
 fact "RTL: the stepper runs right to left" "$([ "$first_x" -gt "$last_x" ] && echo yes || echo "no $first_x $last_x")" yes
 clickrect setupNext

@@ -37,7 +37,7 @@ var (
 	_ source.Radio           = (*discovery)(nil)
 	_ source.SimilarTracks   = (*discovery)(nil)
 
-	errClosed = errors.New("the YouTube Music library is closed")
+	errClosed = errors.New("the YouTube Music source is closed")
 
 	catalogIDPattern    = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 	browseParamsPattern = regexp.MustCompile(`^[A-Za-z0-9%_=.-]{1,1000}$`)

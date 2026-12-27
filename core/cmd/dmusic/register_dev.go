@@ -23,8 +23,8 @@ var devCmd = &cobra.Command{
 }
 
 var pageShapeCmd = &cobra.Command{
-	Use:   "pageshape <library> <page>",
-	Short: "Print the structure of a YouTube Music page as the library's session receives it",
+	Use:   "pageshape <source> <page>",
+	Short: "Print the structure of a YouTube Music page as the source's session receives it",
 	Long: `Reads one page with the request the app makes and prints its structure: renderer and endpoint names, counts, six-character id prefixes and what the app's parser takes from it.
 No title, name, URL, full id or other text of the reply is printed, so the output can be shared.
 
@@ -47,8 +47,8 @@ The library is an id from 'dmusic ipc libraries.list'.`,
 }
 
 var accountShapeCmd = &cobra.Command{
-	Use:   "accountshape <library>",
-	Short: "Print the structure of a library's account list, without any name, email or id",
+	Use:   "accountshape <source>",
+	Short: "Print the structure of a source's account list, without any name, email or id",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(_ *cobra.Command, args []string) error {
 		var out struct {
@@ -149,7 +149,7 @@ func init() {
 					}
 					w.Respond(req.ID, map[string]string{"shape": shaper.AccountShape(ctx)})
 				},
-					ipc.MethodSpec{Name: "dev.accountShape", Desc: "Dev build: the structure of a library's account list with every string reduced to its kind and length", Params: []ipc.ParamSpec{ipc.Req("library", "id or name")}, Read: true},
+					ipc.MethodSpec{Name: "dev.accountShape", Desc: "Dev build: the structure of a source's account list with every string reduced to its kind and length", Params: []ipc.ParamSpec{ipc.Req("library", "id or name")}, Read: true},
 				)
 			},
 		}
@@ -167,5 +167,5 @@ func libraryID(ctx context.Context, d *daemon, key string) (string, error) {
 			return in.ID, nil
 		}
 	}
-	return "", fmt.Errorf("no library %q", key)
+	return "", fmt.Errorf("no source %q", key)
 }

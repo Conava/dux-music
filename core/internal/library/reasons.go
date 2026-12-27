@@ -174,7 +174,7 @@ func testFailure(err error) Reason {
 var (
 	TrackMissing  = Reason{CodeTrackFolderMissing, "Folder not found. It was removed or its drive isn't mounted."}
 	NeedsMPV      = Reason{CodeNeedsMPV, "Requires mpv to play this format"}
-	libraryOff    = Reason{CodeLibraryOff, "Library turned off or removed"}
+	libraryOff    = Reason{CodeLibraryOff, "Source turned off or removed"}
 	unreachable   = Reason{CodeServerUnreachable, "Server unreachable"}
 	signInExpired = Reason{CodeSignInExpired, "The sign-in expired; sign in again"}
 )
@@ -190,7 +190,7 @@ func buildReason(err error) Reason {
 	case errors.Is(err, source.ErrClientCertificate):
 		return testFailure(err)
 	}
-	return Reason{CodeOpenFailed, "Couldn't open the library"}
+	return Reason{CodeOpenFailed, "Couldn't open the source"}
 }
 
 // offlineCaps is what a synced library can do without a source (a locked

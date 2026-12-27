@@ -13,7 +13,7 @@ const pageShapeTimeout = 60 * time.Second
 // RegisterDev adds the developer diagnostics.
 func RegisterDev(r *Registry, d *Deps) {
 	r.Group("dev", func(ctx context.Context, w *ConnWriter, req Request) { handleDev(ctx, w, req, *d) },
-		MethodSpec{Name: "dev.pageShape", Desc: "Structure of one page of a library's service as its session receives it, without any of its text: renderer names, counts, id prefixes and what the parser takes", Params: []ParamSpec{Req("library", ""), Req("page", "songs, liked, albums, artists, subscriptions, mixes, home, explore or moods (YouTube Music)")}, Read: true},
+		MethodSpec{Name: "dev.pageShape", Desc: "Structure of one page of a source's service as its session receives it, without any of its text: renderer names, counts, id prefixes and what the parser takes", Params: []ParamSpec{Req("library", ""), Req("page", "songs, liked, albums, artists, subscriptions, mixes, home, explore or moods (YouTube Music)")}, Read: true},
 	)
 }
 

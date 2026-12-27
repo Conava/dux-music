@@ -138,7 +138,7 @@ func (s *Store) adopt(b backend, libraryID, key string) (string, bool, error) {
 }
 
 func entryLabel(libraryID, key string) string {
-	return fmt.Sprintf("Dux Music: library %s (%s)", libraryID, key)
+	return fmt.Sprintf("Dux Music: source %s (%s)", libraryID, key)
 }
 
 func (s *Store) Set(libraryID, key, value string) error {

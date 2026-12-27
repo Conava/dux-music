@@ -50,14 +50,14 @@ func (r *Runner) saver(ctx context.Context, lib string) error {
 		return err
 	}
 	if !info.Enabled {
-		return fmt.Errorf("library %s is turned off", info.Name)
+		return fmt.Errorf("source %s is turned off", info.Name)
 	}
 	src, err := r.cfg.Libraries.Get(lib)
 	if err != nil {
 		return err
 	}
 	if !source.CanSave(src) {
-		return fmt.Errorf("library %s can't save files", info.Name)
+		return fmt.Errorf("source %s can't save files", info.Name)
 	}
 	return nil
 }

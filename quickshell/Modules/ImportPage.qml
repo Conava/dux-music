@@ -63,7 +63,7 @@ Item {
         case "off":
             return I18n.tr("Online search is off.", "import check page: only the libraries were searched");
         case "failed":
-            return I18n.tr("Online search failed. Only the libraries were searched after that.", "import: the online search kept failing");
+            return I18n.tr("Online search failed. Only the sources were searched after that.", "import: the online search kept failing");
         case "skipped":
             return I18n.tr("Online search was skipped.", "import: the user went on without the online search");
         }
@@ -348,7 +348,7 @@ Item {
         StyledText {
             id: reasonText
             anchors.centerIn: parent
-            text: (root.job.turnedOff ?? 0) > 0 ? I18n.tr("The matched library is turned off", "toast and reason when an import can't be finished") : I18n.tr("Pick a match to import.", "import: why the import button is disabled")
+            text: (root.job.turnedOff ?? 0) > 0 ? I18n.tr("The matched source is turned off", "toast and reason when an import can't be finished") : I18n.tr("Pick a match to import.", "import: why the import button is disabled")
             font.pixelSize: Theme.fontSizeSmall
             color: Theme.surfaceVariantText
         }

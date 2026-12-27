@@ -22,7 +22,7 @@ func (m *Manager) FavoritesFor(id string) (source.Favorites, error) {
 	}
 	f, ok := src.(source.Favorites)
 	if !ok {
-		return nil, errors.New("library " + id + " does not support favorites")
+		return nil, errors.New("source " + id + " does not support favorites")
 	}
 	return f, nil
 }

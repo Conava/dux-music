@@ -119,7 +119,7 @@ func (m *Manager) walk(ctx context.Context, id string, src source.Source, cs sou
 	browser, ok := src.(source.Browser)
 	pager, paged := src.(source.TrackPager)
 	if !ok || !paged {
-		return stats, fmt.Errorf("library %s can't list its catalog", id)
+		return stats, fmt.Errorf("source %s can't list its catalog", id)
 	}
 	since := time.Now().Unix()
 	old, _, err := m.store.CatalogState(ctx, id)
@@ -213,10 +213,10 @@ func (m *Manager) walk(ctx context.Context, id string, src source.Source, cs sou
 	}
 	stats.Seen, stats.Updated = len(seen), len(seen)
 	if offset >= m.maxCatalog {
-		return stats, fmt.Errorf("library %s: %w", id, errCatalogTooLarge)
+		return stats, fmt.Errorf("source %s: %w", id, errCatalogTooLarge)
 	}
 	if len(seen) < total || cs.CatalogBusy(ctx) || len(seen) == 0 && (mode == syncAuto || mode == syncAsked && stored == 0) {
-		return stats, fmt.Errorf("library %s: the walk saw %d of %d tracks or the server is scanning; nothing removed", id, len(seen), total)
+		return stats, fmt.Errorf("source %s: the walk saw %d of %d tracks or the server is scanning; nothing removed", id, len(seen), total)
 	}
 	// A server whose disk is unmounted lists little, and answers as if all
 	// were well.
@@ -358,7 +358,7 @@ func (m *Manager) Browser(ctx context.Context, id string) (source.Browser, error
 		// itself, so the albums among them still open.
 		return storeBrowser{m.store, id}, nil
 	}
-	return nil, fmt.Errorf("library %s does not support browsing", id)
+	return nil, fmt.Errorf("source %s does not support browsing", id)
 }
 
 const (
@@ -769,7 +769,7 @@ func (m *Manager) indexed(ctx context.Context, lib, kind, id string) bool {
 // liveAlbum asks the server's browser for an album, then its online catalog.
 func liveAlbum(ctx context.Context, src source.Source, id string) (source.Album, error) {
 	var a source.Album
-	err := fmt.Errorf("library can't open album %s: %w", id, source.ErrNotFound)
+	err := fmt.Errorf("source can't open album %s: %w", id, source.ErrNotFound)
 	if b, ok := src.(source.Browser); ok {
 		bctx, cancel := context.WithTimeout(ctx, source.CallTimeout)
 		defer cancel()

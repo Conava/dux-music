@@ -123,7 +123,7 @@ SettingsPage {
             visible: root.discordOpen
             searchable: false
             text: I18n.tr("Show album cover", "discord presence setting")
-            description: root.discordFromServer ? I18n.tr("Libraries without public covers show the logo.", "discord album cover description with covers from the server") : I18n.tr("Sends artist and album to MusicBrainz.", "discord album cover description")
+            description: root.discordFromServer ? I18n.tr("Sources without public covers show the logo.", "discord album cover description with covers from the server") : I18n.tr("Sends artist and album to MusicBrainz.", "discord album cover description")
             checked: SettingsService.settings.discordCover
             onToggled: value => SettingsService.setSetting("discordCover", value)
         }
@@ -147,9 +147,9 @@ SettingsPage {
                 playing: PlayerService.playing && root.discordSample === PlayerService.current
                 position: PlayerService.position
                 duration: root.discordSample === PlayerService.current && PlayerService.duration > 0 ? PlayerService.duration : (root.discordSample?.duration ?? 0)
-                detailsText: UiConfig.templateText(SettingsService.settings.discordDetails, root.discordSample, false)
-                stateText: UiConfig.templateText(SettingsService.settings.discordState, root.discordSample, false)
-                largeText: UiConfig.templateText(SettingsService.settings.discordLargeText, root.discordSample, false)
+                detailsText: UiConfig.templateText(SettingsService.settings.discordDetails, root.discordSample)
+                stateText: UiConfig.templateText(SettingsService.settings.discordState, root.discordSample)
+                largeText: UiConfig.templateText(SettingsService.settings.discordLargeText, root.discordSample)
                 image: root.discordImage
             }
         }

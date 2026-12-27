@@ -46,7 +46,7 @@ const (
 var (
 	// ErrImportRunning refuses a second file while one is imported.
 	ErrImportRunning = source.CodeError{Code: "importRunning", Message: "an import is still running"}
-	errLibraryOff    = source.CodeError{Code: "importLibraryOff", Message: "the matched library is turned off"}
+	errLibraryOff    = source.CodeError{Code: "importLibraryOff", Message: "the matched source is turned off"}
 	errNoImport      = errors.New("there is no such import")
 )
 

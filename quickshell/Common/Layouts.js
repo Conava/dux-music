@@ -66,27 +66,22 @@ const itemCatalog = dict({
     },
     "album": {
         "trailing": ["play", "more"],
-        "hover": [],
         "menu": [["play", "shuffle", "playNext", "addToQueue"], ["addToPlaylist", "favorite"], ["goToArtist", "details"], fileActions, aboutActions]
     },
     "artist": {
         "trailing": ["more"],
-        "hover": [],
         "menu": [["play", "shuffle"], ["favorite", "pin"], ["details"], fileActions, aboutActions]
     },
     "playlist": {
         "trailing": ["play", "more"],
-        "hover": [],
         "menu": [["play", "shuffle", "playNext", "addToQueue"], ["rename", "cover", "duplicate", "export"], ["share", "moveToFolder", "removeFromFolder", "addToHome", "pin"], fileActions, ["delete"]]
     },
     "genre": {
         "trailing": ["more"],
-        "hover": [],
         "menu": [["shuffle"], ["pin"]]
     },
     "queue": {
         "trailing": ["addedByYou", "remove", "more"],
-        "hover": [],
         "menu": [["playAfter", "stopAfter", "addToQueue", "startRadio"], ["addToPlaylist", "favorite", "rate"], goToActions, trackFileActions, ["select"], aboutActions.concat("hide"), ["removeFromQueue"]]
     }
 });

@@ -67,6 +67,10 @@ const (
 	// maxRequests is what all of them may send on a day. A song of a local file
 	// takes two, to find it online and to ask for songs like it.
 	maxRequests = 40
+	// The requests each kind of question has for itself on a first turn; what
+	// one leaves over goes to the others on a second. They add up to maxRequests.
+	shareStarters, shareTracks, shareGenres, sharePlaylists = 3, 12, 3, 4
+	shareArtists, shareFind                                 = 8, 10
 	// maxListed bounds a stored list, maxPlaylist the tracks of a stored playlist.
 	maxListed   = 50
 	maxPlaylist = 200
@@ -210,13 +214,15 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time, only
 	if err != nil {
 		return 0, 0, nil, err
 	}
+	// share is what is left to the question at hand on its first turn.
+	share := maxRequests
 	// Counted before they are sent, so that a restart can't forget them.
 	spend := func(n int) error {
 		// What would be sent comes from the model's history.
 		if h.Generation() != m.generation {
 			return history.ErrCleared
 		}
-		if spent+n > maxRequests {
+		if n > share || spent+n > maxRequests {
 			return ErrSpent
 		}
 		if err := h.NoteRequests(ctx, day, spent+n, failed); err != nil {
@@ -224,6 +230,7 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time, only
 		}
 		spent += n
 		sent += n
+		share -= n
 		return nil
 	}
 	stored, err := h.SimilarLists(ctx, now.Add(-listsKept))
@@ -289,55 +296,66 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time, only
 			lost = err
 		}
 	}
-	// each asks one question at a time. A busy service is asked again later,
-	// one that fails otherwise not again that day; what it said isn't logged: it
-	// can name what was asked about.
-	each := func(kind string, n int, next func(ctx context.Context) (asked bool, err error)) {
-		if slices.Contains(failed, kind) || slices.Contains(busy, kind) || only != nil && !slices.Contains(only, kind) {
+	// each asks one question at a time, up to n of them. A busy or unreachable
+	// service is asked again later, one that fails otherwise not again that day;
+	// what it said isn't logged: it can name what was asked about.
+	var again []func()
+	each := func(kind string, mine, n int, next func(ctx context.Context) (asked bool, err error)) {
+		turn := func(limit int) {
+			share = limit
+			for n > 0 {
+				if ctx.Err() != nil || lost != nil || slices.Contains(failed, kind) || slices.Contains(busy, kind) {
+					return
+				}
+				actx, cancel := context.WithTimeout(ctx, askTimeout)
+				asked, err := next(actx)
+				cancel()
+				switch {
+				case errors.Is(err, ErrSpent):
+					return
+				case errors.Is(err, history.ErrCleared):
+					lost = err
+					return
+				case errors.Is(err, source.ErrBusy), errors.Is(source.Unreachable(err), source.ErrNoConnection):
+					busy = append(busy, kind)
+					return
+				case err != nil:
+					if ctx.Err() == nil {
+						failed = append(failed, kind)
+						log.Infof("recommendations: a service for similar %s failed and is left alone today", kind)
+						lost = h.NoteRequests(ctx, day, spent, failed)
+					}
+					return
+				case !asked:
+					return
+				}
+				n--
+			}
+		}
+		if only != nil && !slices.Contains(only, kind) {
 			return
 		}
-		for range n {
-			if ctx.Err() != nil || lost != nil {
-				return
-			}
-			actx, cancel := context.WithTimeout(ctx, askTimeout)
-			asked, err := next(actx)
-			cancel()
-			switch {
-			case errors.Is(err, ErrSpent):
-				return
-			case errors.Is(err, history.ErrCleared):
-				lost = err
-				return
-			case errors.Is(err, source.ErrBusy):
-				busy = append(busy, kind)
-				return
-			case err != nil:
-				if ctx.Err() == nil {
-					failed = append(failed, kind)
-					log.Infof("recommendations: a service for similar %s failed and is left alone today", kind)
-					lost = h.NoteRequests(ctx, day, spent, failed)
-				}
-				return
-			case !asked:
-				return
-			}
-		}
+		turn(mine)
+		again = append(again, func() { turn(maxRequests) })
 	}
 
-	find := func(n int, wanted []string, name func(key string) string) {
+	find := func(mine, n int, wanted []string, name func(key string) string) {
 		ask := s.cfg.Online.Find
 		if ask == nil {
 			return
 		}
-		each(listFound, n, func(ctx context.Context) (bool, error) {
+		each(listFound, mine, n, func(ctx context.Context) (bool, error) {
 			for len(wanted) > 0 {
 				key := wanted[0]
-				wanted = wanted[1:]
 				if _, ok := l.found[key]; ok || name(key) == "" {
+					wanted = wanted[1:]
 					continue
 				}
 				f, ok, err := ask(ctx, name(key), spend)
+				// One the share had no room for stays for the second turn.
+				if !errors.Is(err, ErrSpent) {
+					wanted = wanted[1:]
+				}
 				if err != nil || !ok {
 					return false, err
 				}
@@ -357,7 +375,7 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time, only
 		}
 		return ""
 	}
-	find(askStarters, slices.DeleteFunc(slices.Clone(followed), func(key string) bool { return !mayArtist(key) }), nameOf)
+	find(shareStarters, askStarters, slices.DeleteFunc(slices.Clone(followed), func(key string) bool { return !mayArtist(key) }), nameOf)
 	var starters []source.Track
 	for _, key := range followed {
 		if f := l.found[key]; f != nil && len(f.Songs) > 0 {
@@ -366,14 +384,17 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time, only
 	}
 	if ask := s.cfg.Online.Similar; ask != nil {
 		from := uniqueBy(alternate(seeds, starters), source.Track.Ref)
-		each(listTracks, askTracks, func(ctx context.Context) (bool, error) {
+		each(listTracks, shareTracks, askTracks, func(ctx context.Context) (bool, error) {
 			for len(from) > 0 {
 				seed := from[0]
-				from = from[1:]
 				if _, ok := l.tracks[seed.Ref()]; ok {
+					from = from[1:]
 					continue
 				}
 				ts, ok, err := ask(ctx, seed, spend)
+				if !errors.Is(err, ErrSpent) {
+					from = from[1:]
+				}
 				if err != nil {
 					return false, err
 				}
@@ -388,17 +409,19 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time, only
 	}
 	if ask := s.cfg.Online.Genres; ask != nil {
 		wanted := k.withoutGenre(ctx, seeds, mayArtist)
-		each(listGenres, askGenres, func(ctx context.Context) (bool, error) {
+		each(listGenres, shareGenres, askGenres, func(ctx context.Context) (bool, error) {
 			if len(wanted) == 0 {
 				return false, nil
 			}
 			some := wanted[:min(len(wanted), namesAtOnce)]
-			wanted = wanted[len(some):]
 			names := make([]string, len(some))
 			for i, a := range some {
 				names[i] = a.name
 			}
 			answer, ok, err := ask(ctx, names, spend)
+			if !errors.Is(err, ErrSpent) {
+				wanted = wanted[len(some):]
+			}
 			if err != nil || !ok {
 				return false, err
 			}
@@ -419,15 +442,19 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time, only
 			}
 		}
 		libs := sortedKeys(k.on)
-		each(listPlaylists, len(libs), func(ctx context.Context) (bool, error) {
+		each(listPlaylists, sharePlaylists, len(libs), func(ctx context.Context) (bool, error) {
 			for len(libs) > 0 {
 				lib := libs[0]
-				libs = libs[1:]
 				lists, ok, err := ask(ctx, lib, func(id string) bool { return fresh[source.Ref{Library: lib, ID: id}] }, spend)
 				for _, p := range lists {
 					p.TrackCount = max(p.TrackCount, len(p.Tracks))
 					p.Tracks = p.Tracks[:min(len(p.Tracks), maxPlaylist)]
 					keep(listPlaylists, lib, p.ID, p)
+					fresh[source.Ref{Library: lib, ID: p.ID}] = true
+				}
+				// The rest of a library's are read on the second turn.
+				if !errors.Is(err, ErrSpent) {
+					libs = libs[1:]
 				}
 				if ok || err != nil {
 					return ok, err
@@ -437,14 +464,17 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time, only
 		})
 	}
 	if ask := s.cfg.Online.Artists; ask != nil {
-		each(listArtists, askArtists, func(ctx context.Context) (bool, error) {
+		each(listArtists, shareArtists, askArtists, func(ctx context.Context) (bool, error) {
 			for len(artists) > 0 {
 				key := artists[0]
-				artists = artists[1:]
 				if _, ok := l.artists[key]; ok {
+					artists = artists[1:]
 					continue
 				}
 				as, ok, err := ask(ctx, m.artists[key].name, "", spend)
+				if !errors.Is(err, ErrSpent) {
+					artists = artists[1:]
+				}
 				if err != nil || !ok {
 					return false, err
 				}
@@ -468,7 +498,10 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time, only
 	wanted = slices.DeleteFunc(wanted, func(key string) bool {
 		return len(k.byArtist[key]) > 0 || !m.unheard([]string{key}) || barred(key)
 	})
-	find(askFind, wanted, func(key string) string { return names[key] })
+	find(shareFind, askFind, wanted, func(key string) string { return names[key] })
+	for _, turn := range again {
+		turn()
+	}
 	return added, sent, busy, lost
 }
 
@@ -512,7 +545,7 @@ func (k *maker) withoutGenre(ctx context.Context, seeds []source.Track, may func
 		}
 		for _, a := range by {
 			key := k.m.key(t.Library, a.ID, a.Name)
-			if _, asked := k.lists.genres[key]; asked || a.Name == "" || s.ofArtist(key).exact() || mine && !may(key) {
+			if _, asked := k.lists.genres[key]; asked || a.Name == "" || k.barred(key) || s.ofArtist(key).exact() || mine && !may(key) {
 				continue
 			}
 			*to = append(*to, namedArtist{key, a.Name})

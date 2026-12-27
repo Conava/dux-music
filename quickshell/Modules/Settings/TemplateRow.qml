@@ -8,13 +8,10 @@ SettingsRow {
     id: root
 
     property string template: ""
-    // offers the fields only the playing track has
-    property bool nowPlaying: false
     property bool showPreview: true
 
     readonly property var sample: PlayerService.current ?? CatalogService.sampleTrack()
-    readonly property var fieldNames: UiConfig.templateFieldNames.filter(f => nowPlaying || f !== "playingfrom")
-    readonly property string preview: UiConfig.templateText(template, sample, nowPlaying)
+    readonly property string preview: UiConfig.templateText(template, sample)
 
     signal edited(string value)
 
@@ -56,8 +53,8 @@ SettingsRow {
             id: insertField
             dropdownWidth: SettingsMetrics.dropdownWidth
             emptyText: I18n.tr("Insert field", "template field: menu of track fields")
-            options: root.fieldNames.map(f => UiConfig.templateFieldLabel(f))
-            optionValues: root.fieldNames
+            options: UiConfig.templateFieldNames.map(f => UiConfig.templateFieldLabel(f))
+            optionValues: UiConfig.templateFieldNames
             onValueChanged: value => {
                 root.insert(value);
                 currentValue = "";

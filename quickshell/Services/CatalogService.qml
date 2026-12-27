@@ -232,7 +232,7 @@ Singleton {
     // a library that is gone has no name to show
     function loadFailedText(id) {
         const name = libraryName(id);
-        return name ? I18n.tr("Couldn't load %1", "toast when a library's albums or tracks can't be loaded, %1 is the library").arg(name) : I18n.tr("Couldn't load the library", "toast when a library that no longer exists can't be loaded");
+        return name ? I18n.tr("Couldn't load %1", "toast when a library's albums or tracks can't be loaded, %1 is the library").arg(name) : I18n.tr("Couldn't load the source", "toast when a source that no longer exists can't be loaded");
     }
 
     function hasCapability(libraryId, capability) {
@@ -360,7 +360,7 @@ Singleton {
 
     function reportSkipped(count) {
         if (count > 0)
-            DaemonBridge.notice(I18n.tr("%1 skipped: their library doesn't support this", "snackbar after acting on a mixed selection, %1 is a count").arg(count));
+            DaemonBridge.notice(I18n.tr("%1 skipped: their source doesn't support this", "snackbar after acting on a mixed selection, %1 is a count").arg(count));
     }
 
     function albumTracks(albumId) {
@@ -708,7 +708,7 @@ Singleton {
                         return;
                     if (result.error) {
                         root.log.warn("search failed in", lib, result.error);
-                        DaemonBridge.notice(root.libraryName(lib) ? I18n.tr("Couldn't search %1", "toast when searching a library fails, %1 is the library").arg(root.libraryName(lib)) : I18n.tr("Couldn't search the library", "toast when searching a library that no longer exists fails"));
+                        DaemonBridge.notice(root.libraryName(lib) ? I18n.tr("Couldn't search %1", "toast when searching a library fails, %1 is the library").arg(root.libraryName(lib)) : I18n.tr("Couldn't search the source", "toast when searching a source that no longer exists fails"));
                         return;
                     }
                     const r = root.searchResults;
@@ -910,7 +910,7 @@ Singleton {
                 done(r);
             if (r.error) {
                 // a refusal names the folder or the library that already holds it
-                DaemonBridge.notice(Phrases.reason(r.code, "", r.detail) || I18n.tr("Couldn't save the library", "toast when editing a library's name, folders or server fails"));
+                DaemonBridge.notice(Phrases.reason(r.code, "", r.detail) || I18n.tr("Couldn't save the source", "toast when editing a source's name, folders or server fails"));
                 if (old)
                     root.patchLibrary(id, undo);
                 return;
@@ -937,7 +937,7 @@ Singleton {
         DaemonBridge.request("libraries.setEnabled", {
             "library": id,
             "enabled": enabled
-        }, I18n.tr("Couldn't change the library", "toast when turning a library on or off fails"), () => root.refreshLibraries(false), () => {
+        }, I18n.tr("Couldn't change the source", "toast when turning a source on or off fails"), () => root.refreshLibraries(false), () => {
             if (!root._unsettled[id])
                 return;
             delete root._unsettled[id];
@@ -966,7 +966,7 @@ Singleton {
                 "hideAI": value
             }, reply => {
                 if (reply.error)
-                    DaemonBridge.notice(I18n.tr("Couldn't change the library", "toast when turning a library on or off fails"));
+                    DaemonBridge.notice(I18n.tr("Couldn't change the source", "toast when turning a source on or off fails"));
             });
     }
 
@@ -1018,7 +1018,7 @@ Singleton {
     function removeLibrary(id) {
         DaemonBridge.request("libraries.remove", {
             "library": id
-        }, I18n.tr("Couldn't remove the library", "toast when removing a library fails"));
+        }, I18n.tr("Couldn't remove the source", "toast when removing a source fails"));
     }
 
     // every track of an album into the queue, at the end or next

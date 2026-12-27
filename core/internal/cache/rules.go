@@ -119,7 +119,7 @@ func validRule(r Rule) (Rule, error) {
 	}
 	needsID := r.Kind == KindPlaylist || r.Kind == KindAlbum || r.Kind == KindArtist
 	if needsID && r.Library == "" {
-		return r, fmt.Errorf("a %s rule belongs to one library", r.Kind)
+		return r, fmt.Errorf("a %s rule belongs to one source", r.Kind)
 	}
 	if needsID != (r.ID != "") {
 		if needsID {

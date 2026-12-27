@@ -124,6 +124,9 @@ func (s Settings) SimilarArtistsAllowed() bool { return s.SimilarArtistsOnline &
 // DiscoverAllSourcesAllowed says whether suggestions may look every library's music up online.
 func (s Settings) DiscoverAllSourcesAllowed() bool { return s.DiscoverAllSources && s.ServicesSeen }
 
+// CheckNewReleasesAllowed says whether followed artists may be checked for new releases.
+func (s Settings) CheckNewReleasesAllowed() bool { return s.CheckNewReleases && s.ServicesSeen }
+
 // ReportPlaysAllowed says whether plays may be reported to the service.
 func (s Settings) ReportPlaysAllowed() bool { return s.ReportPlays && s.ServicesSeen }
 
@@ -163,7 +166,7 @@ var offWhenDamaged = []string{"recordHistory", "recordSuggestions", "similarArti
 	"discordPresence", "discordCover"}
 
 // newInstallOnly are on by default, but a file that doesn't name them keeps them off.
-var newInstallOnly = []string{"discordPresence", "discordCover"}
+var newInstallOnly = []string{"discoverAllSources", "discordPresence", "discordCover"}
 
 func Defaults() Settings {
 	return Settings{
@@ -501,7 +504,7 @@ func apply(s Settings, key string, v any) (Settings, error) {
 	case "preferredLibrary":
 		id, ok := v.(string)
 		if !ok || len(id) > 128 || strings.ContainsFunc(id, unicode.IsControl) {
-			return s, errors.New("preferredLibrary must be a library id or empty")
+			return s, errors.New("preferredLibrary must be a source id or empty")
 		}
 		s.PreferredLibrary = id
 	case "backupFolder":

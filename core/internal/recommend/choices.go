@@ -168,7 +168,7 @@ func (s *Service) name(ctx context.Context, h *history.Store, a Artist) (key, na
 			}
 		}
 	}
-	return "", "", errors.New("the library doesn't know this artist")
+	return "", "", errors.New("the source doesn't know this artist")
 }
 
 // creditsOf are the artists an item names.

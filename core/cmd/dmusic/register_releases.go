@@ -61,9 +61,22 @@ func (r releaseStore) StaleAfter() time.Duration {
 	return releasesStaleUnchecked
 }
 
-// newReleaseChecker rests while the checks are off or the connection is metered.
+// newReleaseChecker rests while the checks are off or not confirmed, or the
+// connection is metered. Once confirmed, the first check doesn't wait.
 func newReleaseChecker(s *history.Store, sources func(context.Context) ([]source.Source, error), prefs *settings.Store, metered func() bool) *history.Checker {
-	return history.NewChecker(s, sources, func() bool { return !prefs.Get().CheckNewReleases || metered() })
+	var checker *history.Checker
+	unconfirmed := false // only read and written by the checker's own goroutine
+	checker = history.NewChecker(s, sources, func() bool {
+		p := prefs.Get()
+		if !p.ServicesSeen {
+			unconfirmed = true
+		} else if unconfirmed {
+			unconfirmed = false
+			checker.Now()
+		}
+		return !p.CheckNewReleasesAllowed() || metered()
+	})
+	return checker
 }
 
 // runReleaseChecks runs the background checks for new releases until stop.

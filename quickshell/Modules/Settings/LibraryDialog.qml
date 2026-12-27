@@ -289,7 +289,7 @@ WindowDialog {
         case "offer":
             return I18n.tr("Add pages", "add library dialog title of the step that offers pages for the new library");
         }
-        return I18n.tr("Add library", "libraries settings primary action");
+        return I18n.tr("Add source", "libraries settings primary action");
     }
     acceptEnabled: canSubmit
     onAccepted: save()
@@ -377,7 +377,7 @@ WindowDialog {
         StyledText {
             width: parent.width
             bottomPadding: Theme.spacingXS
-            text: I18n.tr("Folders in this library", "library dialog heading of the folder list, which becomes one library")
+            text: I18n.tr("Folders in this source", "library dialog heading of the folder list, which becomes one library")
             font.pixelSize: Theme.fontSizeSmall
             color: Theme.surfaceVariantText
             wrapMode: Text.WordWrap

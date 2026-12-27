@@ -23,7 +23,7 @@ func TestServiceSwitches(t *testing.T) {
 		"skipNonMusic":         func(s Settings) bool { return s.PlayerOptions().SkipOfftopic },
 	}
 	for key, byDefault := range map[string]bool{
-		"recordHistory": true, "recordSuggestions": true, "similarArtistsOnline": true, "onlineSearch": true, "discoverAllSources": true, "reportPlays": false,
+		"recordHistory": true, "recordSuggestions": true, "similarArtistsOnline": true, "onlineSearch": true, "discoverAllSources": false, "reportPlays": false,
 		"checkNewReleases": true, "skipNonMusic": false,
 	} {
 		t.Run(key, func(t *testing.T) {
@@ -106,11 +106,13 @@ func TestADamagedSwitchIsOff(t *testing.T) {
 	assert.False(t, got.ServicesSeen)
 }
 
-// Discord is on for a new install. A file that says nothing about it stays off,
-// and nothing is shown before the notice is confirmed.
-func TestDiscordIsOnOnlyForANewInstall(t *testing.T) {
+// Discord and looking all sources up are on for a new install. A file that says
+// nothing about them stays off, and nothing happens before the notice is
+// confirmed.
+func TestSomeSwitchesAreOnOnlyForANewInstall(t *testing.T) {
 	fresh, err := Open(t.TempDir())
 	require.NoError(t, err)
+	assert.True(t, fresh.Get().DiscoverAllSources)
 	assert.True(t, fresh.Get().DiscordPresence)
 	assert.True(t, fresh.Get().DiscordCover)
 	assert.False(t, fresh.Get().DiscordCoverServer)

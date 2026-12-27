@@ -134,7 +134,7 @@ ItemMenu {
         const params = Object.assign(songParams(copiesOf), {
             "from": library
         });
-        DaemonBridge.request("tracks.pickCopy", params, I18n.tr("Couldn't switch the library", "toast when a song can't be played from the chosen library"), () => Router.notify(I18n.tr("Plays from %1", "toast after choosing which library a song plays from, %1 is the library").arg(CatalogService.libraryName(library))));
+        DaemonBridge.request("tracks.pickCopy", params, I18n.tr("Couldn't switch the source", "toast when a song can't be played from the chosen source"), () => Router.notify(I18n.tr("Plays from %1", "toast after choosing which library a song plays from, %1 is the library").arg(CatalogService.libraryName(library))));
     }
 
     // removing queue entries is the list's job (one undo for many)

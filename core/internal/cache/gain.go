@@ -74,7 +74,7 @@ func (c *Cache) Probe(ctx context.Context, ref source.Ref) (float64, error) {
 		return 0, errors.New("ffmpeg is not installed")
 	}
 	if c.cfg.Libraries.Unavailable(ctx, ref).Code != "" {
-		return 0, errors.New("the track's library is unavailable")
+		return 0, errors.New("the track's source is unavailable")
 	}
 	src, err := c.cfg.Libraries.Get(ref.Library)
 	if err != nil {

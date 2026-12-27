@@ -562,7 +562,7 @@ Item {
             StyledText {
                 width: parent.width
                 visible: root.empty
-                text: root.query === "" || SearchPopup.isLink(root.query) ? I18n.tr("Search all enabled libraries.", "search page hint") : I18n.tr("Nothing matches \"%1\".", "search page empty result").arg(PlayerService.searchQuery)
+                text: root.query === "" || SearchPopup.isLink(root.query) ? I18n.tr("Search all enabled sources.", "search page hint") : I18n.tr("Nothing matches \"%1\".", "search page empty result").arg(PlayerService.searchQuery)
                 font.pixelSize: Theme.fontSizeMedium
                 color: Theme.surfaceVariantText
                 horizontalAlignment: Text.AlignHCenter

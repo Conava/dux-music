@@ -6,8 +6,9 @@
 
 const switches = ["artistInfoOnline", "similarArtistsOnline", "discoverAllSources", "onlineSearch", "checkNewReleases", "discordPresence", "skipNonMusic", "reportPlays"];
 const accounts = ["listenbrainz", "lastfm"];
-// what a fresh installation has on; no account is signed in there
-const defaults = ["artistInfoOnline", "similarArtistsOnline", "discoverAllSources", "onlineSearch", "checkNewReleases", "discordPresence"];
+// what a fresh installation has on, without Discord, which shows listening to others and is only switched on by
+// itself or by the setup
+const defaults = ["artistInfoOnline", "similarArtistsOnline", "discoverAllSources", "onlineSearch", "checkNewReleases"];
 
 function askable(provider) {
     return provider.id !== "server";

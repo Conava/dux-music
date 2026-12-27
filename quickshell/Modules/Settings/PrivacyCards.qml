@@ -22,7 +22,7 @@ Column {
     readonly property var infoNames: Online.serviceNames(SettingsService.artistInfo.providers ?? [])
     readonly property string infoServices: infoNames.length < 2 ? infoNames.join("") : I18n.tr("%1 and %2", "the last two names of a list, %1 is the names before").arg(infoNames.slice(0, -1).join(", ")).arg(infoNames[infoNames.length - 1])
     readonly property string onlineFirst: I18n.tr("Turn on online services first.", "why a setting of an online service is disabled")
-    readonly property string serviceFirst: I18n.tr("Add a YouTube Music library first.", "why a setting of the online service is hidden")
+    readonly property string serviceFirst: I18n.tr("Add a YouTube Music source first.", "why a setting of the online service is hidden")
     property bool keysShown: false
 
     function focusFirst() {
@@ -187,7 +187,7 @@ Column {
             iconName: "image"
             text: I18n.tr("Show album cover", "discord presence setting")
             keywords: "discord artwork"
-            description: !root.online ? root.onlineFirst : !root.settings.discordPresence ? I18n.tr("Turn on Discord Rich Presence first.", "why the Discord album cover switch is disabled") : root.settings.discordCoverServer ? I18n.tr("Libraries without public covers show the logo.", "discord album cover description with covers from the server") : I18n.tr("Sends artist and album to MusicBrainz.", "discord album cover description")
+            description: !root.online ? root.onlineFirst : !root.settings.discordPresence ? I18n.tr("Turn on Discord Rich Presence first.", "why the Discord album cover switch is disabled") : root.settings.discordCoverServer ? I18n.tr("Sources without public covers show the logo.", "discord album cover description with covers from the server") : I18n.tr("Sends artist and album to MusicBrainz.", "discord album cover description")
             checked: root.settings.discordCover
             onToggled: value => SettingsService.setSetting("discordCover", value)
         }
@@ -321,7 +321,7 @@ Column {
                         if (self)
                             self.pending = null;
                         if (reply.error)
-                            DaemonBridge.notice(I18n.tr("Couldn't change the library", "toast when turning a library on or off fails"));
+                            DaemonBridge.notice(I18n.tr("Couldn't change the source", "toast when turning a source on or off fails"));
                     });
                 }
             }

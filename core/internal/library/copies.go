@@ -363,7 +363,7 @@ func (m *Manager) PickCopy(ctx context.Context, entry source.Track, library stri
 	}
 	i := slices.IndexFunc(all, func(c Copy) bool { return c.Library == library })
 	if i < 0 {
-		return errors.New("that library has no copy of this song that can play")
+		return errors.New("that source has no copy of this song that can play")
 	}
 	refs := make([]source.Ref, len(all))
 	for j, c := range all {

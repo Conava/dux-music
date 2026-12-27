@@ -412,7 +412,7 @@ func (s *Service) send(ctx context.Context, src source.Source, target string, li
 	case targetLibrary:
 		sc, ok := src.(source.Scrobbler)
 		if !ok {
-			return permanentError{errors.New("library doesn't scrobble")}
+			return permanentError{errors.New("source doesn't scrobble")}
 		}
 		if nowPlaying {
 			return sc.NowPlaying(ctx, li.ID)

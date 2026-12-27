@@ -168,7 +168,7 @@ func blockCmd() *cobra.Command {
 			return report("blocked.addSong", params, "Blocked %s\n", t.Title)
 		},
 	}
-	cmd.AddCommand(artistCmd("Keep an artist out of suggestions, autoplay and library shuffles", "blocked.addArtist", "Blocked %s\n"))
+	cmd.AddCommand(artistCmd("Keep an artist out of suggestions, autoplay and source shuffles", "blocked.addArtist", "Blocked %s\n"))
 	cmd.AddCommand(&cobra.Command{
 		Use:   "list",
 		Short: "List the blocked songs and artists",
@@ -201,7 +201,7 @@ func unblockCmd() *cobra.Command {
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	cmd.AddCommand(&cobra.Command{
-		Use:   "song <library> <id>",
+		Use:   "song <source> <id>",
 		Short: "Unblock a song, by the library and id that block list shows",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(_ *cobra.Command, args []string) error {

@@ -31,7 +31,7 @@ func init() {
 					}
 					ipc.ReplyOK(w, req.ID, revealFile(ctx, path))
 				},
-					ipc.MethodSpec{Name: "track.reveal", Desc: "Show a local library's track file in the file manager, selected where it can be", Params: []ipc.ParamSpec{ipc.Req("library", "a local library"), ipc.Req("id", "the track's id")}},
+					ipc.MethodSpec{Name: "track.reveal", Desc: "Show a local source's track file in the file manager, selected where it can be", Params: []ipc.ParamSpec{ipc.Req("library", "a local source"), ipc.Req("id", "the track's id")}},
 				)
 			},
 		}

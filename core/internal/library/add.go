@@ -27,7 +27,7 @@ func (m *Manager) Add(ctx context.Context, kind, name string, config map[string]
 // Connect token belongs to the device id made from it.
 func (m *Manager) AddWithID(ctx context.Context, id, kind, name string, config map[string]any, secrets map[string]string) (source.Library, error) {
 	if _, ok := m.registry[kind]; !ok {
-		return source.Library{}, fmt.Errorf("unknown library kind %q (known: %s)", kind, strings.Join(m.Kinds(), ", "))
+		return source.Library{}, fmt.Errorf("unknown source kind %q (known: %s)", kind, strings.Join(m.Kinds(), ", "))
 	}
 	if err := m.checkSingleLibrary(ctx, kind); err != nil {
 		return source.Library{}, err
@@ -49,7 +49,7 @@ func (m *Manager) AddWithID(ctx context.Context, id, kind, name string, config m
 		}
 	}
 	if name == "" {
-		return source.Library{}, errors.New("a library needs a name")
+		return source.Library{}, errors.New("a source needs a name")
 	}
 	lib := source.Library{ID: id, Kind: kind, Name: name, Enabled: true, Config: config}
 	if config["auth"] == authQuickConnect && secrets["token"] == "" {

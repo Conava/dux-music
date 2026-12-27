@@ -88,7 +88,7 @@ func Factory(store *library.Store) source.Factory {
 	var locks sync.Map
 	return func(lib source.Library, env source.Env) (source.Source, error) {
 		if len(Folders(lib)) == 0 {
-			return nil, errors.New("a local library needs at least one folder")
+			return nil, errors.New("a local source needs at least one folder")
 		}
 		deep, err := subfolders(lib)
 		if err != nil {
@@ -198,7 +198,7 @@ func (s *Source) locked(ctx context.Context, f func(context.Context)) error {
 	}
 }
 
-var errHung = errors.New("a folder of the library stopped responding")
+var errHung = errors.New("a folder of the source stopped responding")
 
 type beatsKey struct{}
 

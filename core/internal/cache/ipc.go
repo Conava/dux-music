@@ -37,7 +37,7 @@ func Register(r *ipc.Registry, c func() *Cache) {
 			if v, set := p["scope"]; set {
 				s, ok := v.(string)
 				if !ok {
-					w.RespondError(req.ID, "scope must be a library id, or empty for all servers")
+					w.RespondError(req.ID, "scope must be a source id, or empty for all servers")
 					return
 				}
 				scope = &s
@@ -121,17 +121,17 @@ func Register(r *ipc.Registry, c func() *Cache) {
 			ipc.ReplyOK(w, req.ID, c.Clear(ctx, ipc.Str(p, "library")))
 		}
 	},
-		ipc.MethodSpec{Name: "cache.status", Desc: "Size limit, usage, downloads, each server library's usage and one list of every offline rule", Read: true},
-		ipc.MethodSpec{Name: "cache.addRule", Desc: "Keep tracks on this device by a rule", Params: []ipc.ParamSpec{ipc.Opt("library", "server library; empty for all servers, or a local playlist with kind playlist"), ipc.Req("kind", strings.Join(kinds, "|")), ipc.Opt("id", "playlist, album or artist id"), ipc.Opt("limit", "played and mostPlayed: {songs:N} or {bytes:N}")}},
+		ipc.MethodSpec{Name: "cache.status", Desc: "Size limit, usage, downloads, each server source's usage and one list of every offline rule", Read: true},
+		ipc.MethodSpec{Name: "cache.addRule", Desc: "Keep tracks on this device by a rule", Params: []ipc.ParamSpec{ipc.Opt("library", "server source; empty for all servers, or a local playlist with kind playlist"), ipc.Req("kind", strings.Join(kinds, "|")), ipc.Opt("id", "playlist, album or artist id"), ipc.Opt("limit", "played and mostPlayed: {songs:N} or {bytes:N}")}},
 		ipc.MethodSpec{Name: "cache.keep", Desc: "Keep single server tracks on this device, or let them go", Params: []ipc.ParamSpec{ipc.Req("tracks", "track refs: library:id strings or {library,id} objects"), ipc.Req("keep", "true|false")}},
 		ipc.MethodSpec{Name: "cache.keepState", Desc: "How many of these tracks are kept by hand and how many a pinning rule holds", Params: []ipc.ParamSpec{ipc.Req("tracks", "track refs: library:id strings or {library,id} objects")}, Read: true},
 		ipc.MethodSpec{Name: "cache.state", Desc: "How far items are that a rule keeps, and whether tracks are kept; the cacheState topic reports changes", Params: transfer.ParamSpecs(), Read: true},
-		ipc.MethodSpec{Name: "cache.updateRule", Desc: "Change a played or mostPlayed rule's limit, or move a rule to another library or all servers", Params: []ipc.ParamSpec{ipc.Opt("library", "the rule's library; empty for all servers"), ipc.Req("kind", ""), ipc.Opt("id", ""), ipc.Opt("limit", "played and mostPlayed: {songs:N} or {bytes:N}"), ipc.Opt("scope", "everything, favorites, played and mostPlayed: new library; empty for all servers")}},
-		ipc.MethodSpec{Name: "cache.removeRule", Desc: "Remove a rule; deletes the copies no other rule holds", Params: []ipc.ParamSpec{ipc.Opt("library", "the rule's library; empty for all servers, or a local playlist with kind playlist"), ipc.Req("kind", ""), ipc.Opt("id", "")}},
+		ipc.MethodSpec{Name: "cache.updateRule", Desc: "Change a played or mostPlayed rule's limit, or move a rule to another source or all servers", Params: []ipc.ParamSpec{ipc.Opt("library", "the rule's source; empty for all servers"), ipc.Req("kind", ""), ipc.Opt("id", ""), ipc.Opt("limit", "played and mostPlayed: {songs:N} or {bytes:N}"), ipc.Opt("scope", "everything, favorites, played and mostPlayed: new source; empty for all servers")}},
+		ipc.MethodSpec{Name: "cache.removeRule", Desc: "Remove a rule; deletes the copies no other rule holds", Params: []ipc.ParamSpec{ipc.Opt("library", "the rule's source; empty for all servers, or a local playlist with kind playlist"), ipc.Req("kind", ""), ipc.Opt("id", "")}},
 		ipc.MethodSpec{Name: "cache.setLimit", Desc: "Set the size limit; evicts down to it", Params: []ipc.ParamSpec{ipc.Req("mb", "megabytes, at least 100")}},
-		ipc.MethodSpec{Name: "cache.list", Desc: "Cached tracks, most recently used first, with the rules holding each", Params: []ipc.ParamSpec{ipc.Opt("library", "only this library")}, Read: true},
-		ipc.MethodSpec{Name: "cache.clear", Desc: "Delete cached tracks; exclusions stay", Params: []ipc.ParamSpec{ipc.Opt("library", "only this library; default: all")}},
-		ipc.MethodSpec{Name: "cache.tracks", Desc: "One page of a server library's excluded tracks, then its copies most recently used first: {total, items}", Params: []ipc.ParamSpec{ipc.Req("library", "server library"), ipc.Opt("offset", "items to skip"), ipc.Opt("limit", "items per page, default 100, at most 500"), ipc.Opt("excluded", "true: only the excluded tracks")}, Read: true},
+		ipc.MethodSpec{Name: "cache.list", Desc: "Cached tracks, most recently used first, with the rules holding each", Params: []ipc.ParamSpec{ipc.Opt("library", "only this source")}, Read: true},
+		ipc.MethodSpec{Name: "cache.clear", Desc: "Delete cached tracks; exclusions stay", Params: []ipc.ParamSpec{ipc.Opt("library", "only this source; default: all")}},
+		ipc.MethodSpec{Name: "cache.tracks", Desc: "One page of a server source's excluded tracks, then its copies most recently used first: {total, items}", Params: []ipc.ParamSpec{ipc.Req("library", "server source"), ipc.Opt("offset", "items to skip"), ipc.Opt("limit", "items per page, default 100, at most 500"), ipc.Opt("excluded", "true: only the excluded tracks")}, Read: true},
 		ipc.MethodSpec{Name: "cache.delete", Desc: "Delete one track's copy; with exclude, no rule or prefetch downloads it again", Params: []ipc.ParamSpec{ipc.Req("track", "track ref: library:id string or {library,id} object"), ipc.Opt("exclude", "true|false, default false")}},
 		ipc.MethodSpec{Name: "cache.include", Desc: "Lift a track's exclusion, so its rules download it again", Params: []ipc.ParamSpec{ipc.Req("track", "track ref: library:id string or {library,id} object")}},
 	)

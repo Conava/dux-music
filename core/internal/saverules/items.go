@@ -87,7 +87,7 @@ func (r *Runner) SaveItem(ctx context.Context, ref transfer.Ref, folder string) 
 		return transfer.Item{}, err
 	}
 	if !source.CanList(src, ref.Kind) {
-		return transfer.Item{}, fmt.Errorf("the library can't list a %s", ref.Kind)
+		return transfer.Item{}, fmt.Errorf("the source can't list a %s", ref.Kind)
 	}
 	dir, mount, err := r.target(folder)
 	if err != nil {

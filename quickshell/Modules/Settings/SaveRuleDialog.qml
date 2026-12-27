@@ -85,7 +85,7 @@ WindowDialog {
         visible: root.libraries.length > 1
         width: parent.width
         dropdownWidth: SettingsMetrics.dropdownWidth
-        text: I18n.tr("Library", "download rule dialog: which library the rule covers")
+        text: I18n.tr("Source", "download rule dialog: which source the rule covers")
         options: root.libraries.map(l => l.name)
         optionValues: root.libraries.map(l => l.id)
         onValueChanged: value => {
@@ -105,7 +105,7 @@ WindowDialog {
         width: parent.width
         dropdownWidth: SettingsMetrics.dropdownWidth
         text: I18n.tr("Download", "download rule dialog: which tracks the rule writes")
-        options: [I18n.tr("Favorites", "favorite tracks: page, cache mode, library feature"), I18n.tr("Playlist", "home shelf source kind"), I18n.tr("Album", "an album: page label, list column, ReplayGain mode"), I18n.tr("Artist", "track list column"), I18n.tr("Whole library", "download rule: every track of a library")]
+        options: [I18n.tr("Favorites", "favorite tracks: page, cache mode, library feature"), I18n.tr("Playlist", "home shelf source kind"), I18n.tr("Album", "an album: page label, list column, ReplayGain mode"), I18n.tr("Artist", "track list column"), I18n.tr("Whole source", "download rule: every track of a source")]
         optionValues: ["favorites", "playlist", "album", "artist", "everything"]
         onValueChanged: value => {
             root.kind = value;

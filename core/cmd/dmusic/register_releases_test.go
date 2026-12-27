@@ -154,6 +154,8 @@ func TestNoReleaseChecksOnAMeteredConnectionOrWithTheSettingOff(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		prefs, err := settings.Open(t.TempDir())
 		require.NoError(t, err)
+		_, err = prefs.Confirm()
+		require.NoError(t, err)
 		s, err := history.Open(context.Background(), filepath.Join(dir, "history.db"))
 		require.NoError(t, err)
 		defer s.Close()
@@ -209,5 +211,40 @@ func TestStoppingWaitsForTheCheckInFlight(t *testing.T) {
 
 		stop()
 		assert.True(t, f.ended.Load(), "nothing still runs when the history closes")
+	})
+}
+
+func TestNoReleaseCheckBeforeTheServicesAreConfirmed(t *testing.T) {
+	// Within the first minute and long after it.
+	for _, after := range []time.Duration{10 * time.Second, time.Hour} {
+		t.Run(after.String(), func(t *testing.T) { confirmAfter(t, after) })
+	}
+}
+
+func confirmAfter(t *testing.T, after time.Duration) {
+	dir := t.TempDir()
+	prefsDir := t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		prefs, err := settings.Open(prefsDir)
+		require.NoError(t, err)
+		s, err := history.Open(context.Background(), filepath.Join(dir, "history.db"))
+		require.NoError(t, err)
+		defer s.Close()
+		f := &followFeed{follows: []string{"ann"}}
+		checker := newReleaseChecker(s, func(context.Context) ([]source.Source, error) { return []source.Source{f}, nil }, prefs, func() bool { return false })
+		bus := ipc.NewBus()
+		stop := runReleaseChecks(context.Background(), bus, checker, func(context.Context, func(bool)) bool { return true })
+		defer stop()
+
+		time.Sleep(after)
+		lists, _ := f.seen()
+		assert.Zero(t, lists)
+
+		_, err = prefs.Confirm()
+		require.NoError(t, err)
+		bus.Publish(ipc.TopicSettings, prefs.Get())
+		time.Sleep(10 * time.Second)
+		lists, _ = f.seen()
+		assert.Equal(t, 1, lists, "at once")
 	})
 }

@@ -46,8 +46,8 @@ func Register(r *ipc.Registry, svc func() *Service) {
 	}
 	r.Group("browse", handler,
 		ipc.MethodSpec{Name: "browse.artist", Desc: "An artist's info: image id, biography, similar artists, favorite, counts", Params: []ipc.ParamSpec{lib, id}, Read: true},
-		ipc.MethodSpec{Name: "browse.artistImage", Desc: "Local file of an artist's image: the library's, else online", Params: []ipc.ParamSpec{lib, id, ipc.Opt("name", "artist name, for online lookups"), ipc.Opt("coverId", "the artist's coverId, when it has one"), ipc.Opt("size", "pixels, if the server scales")}, Read: true},
-		ipc.MethodSpec{Name: "browse.artistPlaylists", Desc: "Local and this library's server playlists with tracks of the artist, from indexes; artistPlaylists events say when to ask again", Params: []ipc.ParamSpec{lib, id, ipc.Opt("name", "artist name: also matches tracks of other libraries in local playlists")}, Read: true},
+		ipc.MethodSpec{Name: "browse.artistImage", Desc: "Local file of an artist's image: the source's, else online", Params: []ipc.ParamSpec{lib, id, ipc.Opt("name", "artist name, for online lookups"), ipc.Opt("coverId", "the artist's coverId, when it has one"), ipc.Opt("size", "pixels, if the server scales")}, Read: true},
+		ipc.MethodSpec{Name: "browse.artistPlaylists", Desc: "Local and this source's server playlists with tracks of the artist, from indexes; artistPlaylists events say when to ask again", Params: []ipc.ParamSpec{lib, id, ipc.Opt("name", "artist name: also matches tracks of other sources in local playlists")}, Read: true},
 	)
 	r.Group("artistInfo", handler,
 		ipc.MethodSpec{Name: "artistInfo.status", Desc: "Online artist info: on or off, providers and their keys", Read: true},

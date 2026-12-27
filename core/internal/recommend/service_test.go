@@ -1274,8 +1274,10 @@ func TestABusyServiceIsAskedAgainLater(t *testing.T) {
 		failed error
 		asked  []int32 // genre questions after each pause
 	}{
-		"busy":   {fmt.Errorf("refused: %w", source.ErrBusy), []int32{1, 1, 2, 3, 4, 5, 5}},
-		"broken": {errors.New("down"), []int32{1, 1, 1, 1, 1, 1, 1}},
+		"busy": {fmt.Errorf("refused: %w", source.ErrBusy), []int32{1, 1, 2, 3, 4, 5, 5}},
+		// A dropped connection is as good as a busy service.
+		"dropped": {fmt.Errorf("reset: %w", source.ErrNoConnection), []int32{1, 1, 2, 3, 4, 5, 5}},
+		"broken":  {errors.New("down"), []int32{1, 1, 1, 1, 1, 1, 1}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var genres atomic.Int32
@@ -1322,4 +1324,93 @@ func TestTheDaemonAsksABusyServiceAgain(t *testing.T) {
 	}, testenv.Wait, time.Millisecond)
 	l.pass(askAgainAfter)
 	require.Eventually(t, func() bool { l.svc.poke(); return asked.Load() == 2 }, testenv.Wait, 10*time.Millisecond)
+}
+
+// Songs of files and servers take two requests each and a server has many
+// playlists; similar artists and new ones still get their turn, and what those
+// leave over goes to the songs.
+func TestEveryKindOfQuestionGetsItsShareOfTheDay(t *testing.T) {
+	for name, others := range map[string]bool{"all kinds": true, "songs alone": false} {
+		t.Run(name, func(t *testing.T) {
+			asked := map[string]int{}
+			count := func(kind string, n int, spend Spend) error {
+				for range n {
+					if err := spend(1); err != nil {
+						return err
+					}
+					asked[kind]++
+				}
+				return nil
+			}
+			v := &services{}
+			online := Online{Similar: func(ctx context.Context, seed source.Track, spend Spend) ([]source.Track, bool, error) {
+				if err := count("songs", 2, spend); err != nil {
+					return nil, false, err
+				}
+				ts, ok, err := v.online().Similar(ctx, seed, func(int) error { return nil })
+				return ts, ok, err
+			}}
+			if others {
+				online.Artists = func(ctx context.Context, artist, _ string, spend Spend) ([]Similar, bool, error) {
+					if err := count("artists", 2, spend); err != nil {
+						return nil, false, err
+					}
+					return v.online().Artists(ctx, artist, "", func(int) error { return nil })
+				}
+				online.Find = func(_ context.Context, _ string, spend Spend) (*Found, bool, error) {
+					return nil, true, count("found", 1, spend)
+				}
+				online.Playlists = func(_ context.Context, _ string, _ func(string) bool, spend Spend) ([]source.Playlist, bool, error) {
+					err := count("playlists", 60, spend)
+					return nil, true, err
+				}
+			}
+			l := newListener(t, 200, online)
+			l.imports(l.shop.order[:1500], 6, 3)
+			l.home()
+			l.svc.fetch(t.Context())
+			total := 0
+			for _, n := range asked {
+				total += n
+			}
+			assert.LessOrEqual(t, total, maxRequests)
+			if !others {
+				assert.Equal(t, 2*askTracks, asked["songs"])
+				return
+			}
+			assert.Equal(t, shareArtists, asked["artists"])
+			assert.Positive(t, asked["found"])
+			assert.Positive(t, asked["playlists"])
+		})
+	}
+}
+
+func TestABlockedArtistIsNotAskedAboutByName(t *testing.T) {
+	var genres []string
+	online := (&services{}).online()
+	online.Genres = func(_ context.Context, names []string, _ Spend) (map[string][]string, bool, error) {
+		genres = append(genres, names...)
+		return map[string][]string{}, true, nil
+	}
+	l := newListener(t, 30, online)
+	l.shop.also = []string{"l2"}
+	l.imports(l.shop.order[:100], 6, 3)
+	l.home()
+	require.NoError(t, l.svc.BlockArtist(t.Context(), Artist{Artist: "stranger 1"}))
+	l.svc.fetch(t.Context())
+	assert.Contains(t, genres, "stranger 2")
+	assert.NotContains(t, genres, "stranger 1")
+}
+
+// A release reported while some shelves are made again isn't forgotten.
+func TestAShelfAskedForDuringARemakeWaitsForTheNext(t *testing.T) {
+	l := newListener(t, 60, Online{})
+	l.imports(l.shop.order[:300], 6, 3)
+	l.home()
+	h, m := l.store, l.svc.model.Load()
+	l.svc.again[ShelfNewReleases] = true
+	l.svc.building.Lock()
+	defer l.svc.building.Unlock()
+	require.NoError(t, l.svc.build(t.Context(), h, m.generation, m, h.Now(), map[string]bool{ShelfBecause: true}))
+	assert.True(t, l.svc.again[ShelfNewReleases])
 }

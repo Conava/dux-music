@@ -11,7 +11,7 @@ import (
 // unblocked tells playback that an Undo may have lifted a block.
 func Register(r *ipc.Registry, svc func() *Service, finish func(context.Context, *Home), unblocked func(context.Context)) {
 	r.Topics(Topic)
-	artist := []ipc.ParamSpec{ipc.Opt("artist", "the artist's name, which holds in every library"), ipc.Opt("library", "with artistId, for an artist without a name"), ipc.Opt("artistId", "")}
+	artist := []ipc.ParamSpec{ipc.Opt("artist", "the artist's name, which holds in every source"), ipc.Opt("library", "with artistId, for an artist without a name"), ipc.Opt("artistId", "")}
 	r.Group("recs", Handler(svc, finish, unblocked),
 		ipc.MethodSpec{Name: "recs.home", Desc: "The app's own shelves for Home as they are prepared, at once: because, discover, newReleases, forgotten, keepListening, timeOfDay and weekly, without those that lack data. Each item has a reason and the policy that placed it. preparing says a fuller answer follows, which topic recs tells", Read: true},
 		ipc.MethodSpec{Name: "recs.less", Desc: "Suggest an artist less for half a year, and not at all today", Params: artist},

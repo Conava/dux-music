@@ -67,11 +67,11 @@ Dux Music is a music player for Linux in the look and feel of [Dux Shell](https:
 - **Synced lyrics.** By word or syllable, in the full view or as large karaoke text, from lyrics files, the music files themselves or several providers, with the timing matched to the audio and, if wanted, a reading in Latin letters for Korean, Chinese, Cyrillic and Greek.
 - **Sound.** Gapless playback, crossfade, loudness normalization, an equalizer with a preset per output and headphone correction, and several outputs at once. Intros and talking in music videos can be skipped, as marked by SponsorBlock.
 - **Discovery.** When the queue ends it goes on with similar tracks. Mixes, Discover, Explore, and moods and genres come from YouTube Music, whose radios play the song rather than its music video.
-- **By folder, too.** Local libraries also browse by their folders, with play and shuffle for everything below one.
+- **By folder, too.** Local sources also browse by their folders, with play and shuffle for everything below one.
 - **Block** a song or an artist and it stops coming up by itself; with Sync favorites on, a blocked song is also disliked on YouTube Music.
 - **Yours to arrange.** Home shelves, page columns, custom pages and the navigation all change to fit how you listen.
 - **Bring playlists along.** Import a Spotify account export or a CSV list, check the uncertain matches, and sort playlists into folders.
-- **Backup.** Settings, libraries, playlists, favorites and history go into one file, by hand or on a schedule, and come back whole or in parts, with undo. Logins stay out.
+- **Backup.** Settings, sources, playlists, favorites and history go into one file, by hand or on a schedule, and come back whole or in parts, with undo. Logins stay out.
 - **Connected.** Chromecast, DLNA and Sonos, ListenBrainz and Last.fm scrobbling, hearts to ListenBrainz, Discord Rich Presence, MPRIS, an HTTP or SOCKS5 proxy and a `dmusic` command for every action.
 - **English and German,** following the system language or chosen in Settings > General.
 
@@ -190,7 +190,7 @@ Dux Music talks to the servers you add and, for the features below, to a few ser
 
 | Service | When | What is sent | Why |
 |---|---|---|---|
-| Your Subsonic or Jellyfin server | While the library exists | Your login and requests; to (Open)Subsonic also the queue of that server's tracks and the position (Sync play queue, on by default) | Browse, stream, sync, scrobble and continue on another device |
+| Your Subsonic or Jellyfin server | While the source exists | Your login and requests; to (Open)Subsonic also the queue of that server's tracks and the position (Sync play queue, on by default) | Browse, stream, sync, scrobble and continue on another device |
 | YouTube Music | Once you add it | Requests, with your session when signed in | Library, Home shelves, search, suggestions while typing and streams |
 | MusicBrainz, Wikidata, Wikipedia, fanart.tv (with your own key) | Opening an artist | The artist's name | Biography and pictures |
 | ListenBrainz, MusicBrainz | Similar artists for suggestions, after the notice about online services is confirmed (on by default) | The artist's MusicBrainz id, or the name to look it up | Suggestions |

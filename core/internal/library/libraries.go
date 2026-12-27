@@ -24,7 +24,7 @@ func (s *Store) Libraries(ctx context.Context) ([]source.Library, error) {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(cfg), &lib.Config); err != nil {
-			return nil, fmt.Errorf("library %s config: %w", lib.ID, err)
+			return nil, fmt.Errorf("source %s config: %w", lib.ID, err)
 		}
 		out = append(out, lib)
 	}
@@ -38,13 +38,13 @@ func (s *Store) Library(ctx context.Context, id string) (source.Library, error) 
 	err := s.db.QueryRowContext(ctx, "SELECT kind, name, enabled, config FROM libraries WHERE id = ?", id).
 		Scan(&lib.Kind, &lib.Name, &lib.Enabled, &cfg)
 	if errors.Is(err, sql.ErrNoRows) {
-		return source.Library{}, fmt.Errorf("library %s: %w", id, source.ErrNotFound)
+		return source.Library{}, fmt.Errorf("source %s: %w", id, source.ErrNotFound)
 	}
 	if err != nil {
 		return source.Library{}, err
 	}
 	if err := json.Unmarshal([]byte(cfg), &lib.Config); err != nil {
-		return source.Library{}, fmt.Errorf("library %s config: %w", id, err)
+		return source.Library{}, fmt.Errorf("source %s config: %w", id, err)
 	}
 	return lib, nil
 }
@@ -84,7 +84,7 @@ func (s *Store) UpdateLibraryIndexed(ctx context.Context, lib source.Library) er
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("library %s: %w", lib.ID, source.ErrNotFound)
+		return fmt.Errorf("source %s: %w", lib.ID, source.ErrNotFound)
 	}
 	return nil
 }
@@ -138,7 +138,7 @@ func (s *Store) UpdateLibrary(ctx context.Context, lib source.Library) error {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("library %s: %w", lib.ID, source.ErrNotFound)
+		return fmt.Errorf("source %s: %w", lib.ID, source.ErrNotFound)
 	}
 	return nil
 }
@@ -149,7 +149,7 @@ func (s *Store) SetEnabled(ctx context.Context, id string, enabled bool) error {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("library %s: %w", id, source.ErrNotFound)
+		return fmt.Errorf("source %s: %w", id, source.ErrNotFound)
 	}
 	return nil
 }
@@ -160,7 +160,7 @@ func (s *Store) RemoveLibrary(ctx context.Context, id string) error {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("library %s: %w", id, source.ErrNotFound)
+		return fmt.Errorf("source %s: %w", id, source.ErrNotFound)
 	}
 	return nil
 }

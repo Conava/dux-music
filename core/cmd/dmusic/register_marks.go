@@ -82,9 +82,9 @@ func init() {
 func registerMarkFiles(r *ipc.Registry, w func() *tagwrite.Writer, libs func() *library.Manager) {
 	r.Topics(tagwrite.Topic)
 	r.Group("marks", markFilesHandler(w, libs),
-		ipc.MethodSpec{Name: "marks.setWriteToFiles", Desc: "Also write a local library's ratings and favorites to its files' tags; switching it on writes the existing ones in the background, progress on the markFiles topic",
+		ipc.MethodSpec{Name: "marks.setWriteToFiles", Desc: "Also write a local source's ratings and favorites to its files' tags; switching it on writes the existing ones in the background, progress on the markFiles topic",
 			Params: []ipc.ParamSpec{ipc.Req("library", ""), ipc.Req("enabled", "true|false")}},
-		ipc.MethodSpec{Name: "marks.writeFiles", Desc: "Write the existing ratings and favorites of a library to its files, in the background; progress on the markFiles topic",
+		ipc.MethodSpec{Name: "marks.writeFiles", Desc: "Write the existing ratings and favorites of a source to its files, in the background; progress on the markFiles topic",
 			Params: []ipc.ParamSpec{ipc.Req("library", "")}},
 		ipc.MethodSpec{Name: "marks.fileStatus", Desc: "Pending tag writes, the running pass and the files skipped or failed", Read: true},
 	)
@@ -127,7 +127,7 @@ func markFilesHandler(w func() *tagwrite.Writer, libs func() *library.Manager) i
 			switch {
 			case err != nil:
 			case !tagwrite.Enabled(ctx, libs, lib):
-				err = errors.New("writing marks to files is off for this library")
+				err = errors.New("writing marks to files is off for this source")
 			case !w.Begin(lib):
 				err = errors.New("marks are being written already")
 			}
@@ -151,7 +151,7 @@ func writeMarkedFiles(ctx context.Context, w *tagwrite.Writer, f tagwrite.Files,
 		}
 		if err != nil {
 			log.Warnf("write marks of %s: %v", lib, err)
-			w.Fail(lib, tagwrite.CodeListFailed, "Couldn't read the library's marked tracks")
+			w.Fail(lib, tagwrite.CodeListFailed, "Couldn't read the source's marked tracks")
 		}
 	}()
 }

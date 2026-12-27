@@ -298,7 +298,7 @@ func (m *Manager) Retry(ctx context.Context, id string) (Info, error) {
 			return info, nil
 		}
 	}
-	return Info{}, fmt.Errorf("library %s: %w", id, source.ErrNotFound)
+	return Info{}, fmt.Errorf("source %s: %w", id, source.ErrNotFound)
 }
 
 // forgetAddresses makes a server library find out again where its server is.

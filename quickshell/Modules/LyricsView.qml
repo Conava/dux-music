@@ -472,7 +472,7 @@ FocusScope {
         anchors.rightMargin: root.cornerWidth > 0 ? root.cornerWidth + Theme.spacingXS - (width - Theme.buttonHeightXS) / 2 : Theme.spacingS
         visible: root.ready && root.sourceShown
         iconName: "more_vert"
-        Accessible.name: I18n.tr("Lyrics source", "button choosing which provider's lyrics a track uses")
+        Accessible.name: I18n.tr("Lyrics provider", "button choosing which provider's lyrics a track uses")
         // opens with its list so it never grows: at once when it is fetched, else after the reply; a failed reply still opens it for the slider
         onClicked: {
             if (sourceMenu.choicesFor === sourceMenu.track) {

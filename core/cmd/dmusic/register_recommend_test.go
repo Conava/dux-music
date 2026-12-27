@@ -17,6 +17,7 @@ import (
 
 	duxipc "github.com/duxlabs-dev/dux-go/ipc"
 
+	"github.com/Conava/dux-music/core/internal/artists"
 	"github.com/Conava/dux-music/core/internal/history"
 	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/library"
@@ -404,4 +405,16 @@ func TestARemovedLibraryLeavesHomeAndAScanInProgressChangesNothing(t *testing.T)
 	h, err := rig.svc.Home(ctx)
 	require.NoError(s, err)
 	assert.Empty(s, h.Shelves)
+}
+
+// A genre question that wasn't sent after all says nothing about the artists.
+func TestAGenreQuestionThatWasntSentIsNoAnswer(t *testing.T) {
+	var asked int
+	may := asking{func() settings.Settings { return settings.Settings{ServicesSeen: true, SimilarArtistsOnline: true} },
+		// Metered once the question waits its turn.
+		func() bool { asked++; return asked > 1 }}
+	c := artists.New(artists.Config{CacheDir: t.TempDir()})
+	_, ok, err := knownGenres(may, func() *artists.Service { return c })(t.Context(), []string{"Band"}, func(int) error { return nil })
+	require.NoError(t, err)
+	assert.False(t, ok)
 }

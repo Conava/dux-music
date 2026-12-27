@@ -580,7 +580,7 @@ leg_tabs() {
     local x y page visit
     # the first visit also loads the page's code
     for visit in -first ""; do
-        for page in Appearance Libraries Downloads Pages "Now playing" Playback Lyrics Scrobbling "Playback device" Integrations About General; do
+        for page in Appearance Sources Downloads Pages "Now playing" Playback Lyrics Scrobbling "Playback device" Integrations About General; do
             # the last one is below the window's end
             [ "$page" = About ] && pointer w 5 && settle 0.5
             [ "$page" = General ] && pointer w -5 && settle 0.5

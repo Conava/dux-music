@@ -522,9 +522,9 @@ func (m *Manager) get(id string) (source.Source, error) {
 		return src, nil
 	}
 	if err := m.errs[id]; err != nil {
-		return nil, fmt.Errorf("library %s is not working: %w", id, err)
+		return nil, fmt.Errorf("source %s is not working: %w", id, err)
 	}
-	return nil, fmt.Errorf("library %s: %w", id, source.ErrNotFound)
+	return nil, fmt.Errorf("source %s: %w", id, source.ErrNotFound)
 }
 
 // Server says whether a library is a server without waiting on anything: its
@@ -597,7 +597,7 @@ func (m *Manager) Find(ctx context.Context, key string) (source.Source, error) {
 			return src, nil
 		}
 	}
-	return nil, fmt.Errorf("no working library named %q", key)
+	return nil, fmt.Errorf("no working source named %q", key)
 }
 
 // Favorites gathers favorites from every library that has them. A library

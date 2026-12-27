@@ -1,5 +1,5 @@
 # YouTube Music set up from Home against the fake server (fakeytmusic.py): the default Home shows one setup card for
-# the service shelf, its X removes it with Undo, its Log in opens Add library at Log in, a cookie on the
+# the service shelf, its X removes it with Undo, its Log in opens Add source at Log in, a cookie on the
 # clipboard signs in at once, Change and an empty clipboard open the paste step with its cookie guide collapsed,
 # expanding and collapsing on a click. Sign in to YouTube Music opens the sign-in window (fakebrowser.py): the row waits
 # and says extensions are missing there, Cancel closes the window and deletes its profile, a window closed without a
@@ -66,7 +66,7 @@ services_are() { [ "$(services)" = "$1" ]; }
 wait_until "Undo to bring the shelf back" 5 services_are 1
 fact "Undo brings one card back" "$(cards)" 1
 
-# 2. Log in opens Add library at its Log in step
+# 2. Log in opens Add source at its Log in step
 clickrect serviceSetupLogIn
 wait_until "the Log in step" 15 in_settings "Paste cookies"
 fact "Log in skips the kind cards" "$(yes_no in_settings "Music folder")" no
@@ -198,7 +198,7 @@ shot search-group
 # 8. the kind allows one library
 ui settings libraries
 settle 2
-ask press "Add library" 0 >/dev/null
+ask press "Add source" 0 >/dev/null
 wait_until "the kind cards" 10 in_settings "Music folder"
 fact "the YouTube Music card says Already added" "$(yes_no in_settings "Already added")" yes
 shot already-added

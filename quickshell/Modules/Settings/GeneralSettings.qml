@@ -295,7 +295,7 @@ SettingsPage {
         SettingsRow {
             title: I18n.tr("Backup file", "general setting: all of the app's data in one file")
             keywords: "export import restore data"
-            subtitle: I18n.tr("Settings, libraries, playlists, favorites and history. Logins aren't included.", "general setting description")
+            subtitle: I18n.tr("Settings, sources, playlists, favorites and history. Logins aren't included.", "general setting description")
 
             body: Column {
                 width: parent.width

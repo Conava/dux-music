@@ -83,7 +83,7 @@ func stream(ctx context.Context, src source.Source, id, format string) (wanted, 
 		err = source.Unreachable(err)
 		return wanted{url: u, suffix: suffix}, err
 	}
-	return wanted{}, errors.New("the library can't save files")
+	return wanted{}, errors.New("the source can't save files")
 }
 
 // writeTrack saves one track below folder. It is made ready in the app's own

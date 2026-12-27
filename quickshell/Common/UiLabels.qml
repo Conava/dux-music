@@ -39,7 +39,7 @@ Singleton {
         case "playlists":
             return I18n.tr("Playlists", "playlists: page, section, library feature");
         case "sources":
-            return I18n.tr("Sources", "Library tab and the first step of a folder path: the music sources");
+            return I18n.tr("Sources", "the music sources: page, settings tab, section, Library tab, folder path");
         case "genres":
             return I18n.tr("Genres", "navigation destination");
         }
@@ -83,9 +83,9 @@ Singleton {
         case "duration":
             return I18n.tr("Length", "track list column and sort key: how long a track is");
         case "library":
-            return I18n.tr("Library", "track list column");
+            return I18n.tr("Source", "track list column");
         case "libraries":
-            return I18n.tr("Libraries", "the music libraries: page, settings tab, section");
+            return I18n.tr("Sources", "the music sources: page, settings tab, section, Library tab, folder path");
         case "rating":
             return I18n.tr("Rating", "view info line");
         case "playCount":
@@ -256,7 +256,7 @@ Singleton {
         case "playlist":
             return I18n.tr("Playlist", "home shelf source kind");
         case "library":
-            return I18n.tr("Library", "track list column");
+            return I18n.tr("Source", "track list column");
         case "view":
             return I18n.tr("Custom page", "a custom page: page label, playback context");
         case "artist":

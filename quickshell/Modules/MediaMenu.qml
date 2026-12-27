@@ -22,7 +22,6 @@ ItemMenu {
     type: kind
     hasSubject: !!item
     followsCache: true
-    readonly property var hoverEntries: []
     readonly property bool favorite: (kind === "artist" ? CatalogService.withArtistMarks(item) : CatalogService.withAlbumMarks(item))?.favorite === true
     linkedArtists: (item?.artists ?? []).filter(a => a.id !== "")
     readonly property bool server: kind === "playlist" && item?.kind === "server"

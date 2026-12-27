@@ -157,7 +157,7 @@ func (m *Manager) shuffleSource(ctx context.Context, from, name string) (Shuffle
 			return Shuffle{}, err
 		}
 		if _, ok := m.randomOf(ctx, src); !ok {
-			return Shuffle{}, fmt.Errorf("library %s can't be shuffled as a whole", src.Library().Name)
+			return Shuffle{}, fmt.Errorf("source %s can't be shuffled as a whole", src.Library().Name)
 		}
 		lib := src.Library()
 		return Shuffle{Feed: newShuffler(m.pools(ctx, []source.Source{src})),

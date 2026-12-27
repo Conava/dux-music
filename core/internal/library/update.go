@@ -52,16 +52,16 @@ func (m *Manager) SetEnabled(ctx context.Context, id string, enabled bool) error
 func (m *Manager) Update(ctx context.Context, id, name string, config map[string]any, secrets map[string]string) (source.Library, error) {
 	// Switching it needs the clear and reset that only SetOptions does.
 	if _, ok := config[source.ConfigSyncFavorites]; ok {
-		return source.Library{}, errors.New("sync favorites is changed with the library's options")
+		return source.Library{}, errors.New("sync favorites is changed with the source's options")
 	}
 	if _, ok := config[source.ConfigSyncQueue]; ok {
-		return source.Library{}, errors.New("syncing the play queue is changed with the library's options")
+		return source.Library{}, errors.New("syncing the play queue is changed with the source's options")
 	}
 	if _, ok := config[source.ConfigHideAI]; ok {
-		return source.Library{}, errors.New("hiding AI-generated music is changed with the library's options")
+		return source.Library{}, errors.New("hiding AI-generated music is changed with the source's options")
 	}
 	if _, ok := config[source.ConfigPreferSongs]; ok {
-		return source.Library{}, errors.New("preferring songs is changed with the library's options")
+		return source.Library{}, errors.New("preferring songs is changed with the source's options")
 	}
 	m.await(ctx, id)
 	lib, err := m.library(ctx, id)

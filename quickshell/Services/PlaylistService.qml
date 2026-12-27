@@ -703,7 +703,7 @@ Singleton {
     function _importFailure(code) {
         switch (code) {
         case "needsYouTubeMusic":
-            return I18n.tr("Add a YouTube Music library first.", "why a playlist or backup with YouTube songs can't be imported");
+            return I18n.tr("Add a YouTube Music source first.", "why a playlist or backup with YouTube songs can't be imported");
         case "notABackup":
             return I18n.tr("This isn't a Metrolist backup", "toast when an imported zip file is something else");
         case "importRunning":

@@ -60,8 +60,8 @@ func (a *onlineAsk) stop() {
 func RegisterSearch(r *Registry, d *Deps, s SearchDeps) {
 	ask := &onlineAsk{}
 	r.Group("search", func(ctx context.Context, w *ConnWriter, req Request) { handleSearch(ctx, w, req, *d, s, ask) },
-		MethodSpec{Name: "search.suggest", Desc: "Names in the libraries' indexes that complete a search", Params: []ParamSpec{Req("query", "")}, Read: true},
-		MethodSpec{Name: "search.online", Desc: "What the libraries' services suggest for a search; a later call or search.cancel stops it", Params: []ParamSpec{Req("query", "")}, Read: true},
+		MethodSpec{Name: "search.suggest", Desc: "Names in the sources' indexes that complete a search", Params: []ParamSpec{Req("query", "")}, Read: true},
+		MethodSpec{Name: "search.online", Desc: "What the sources' services suggest for a search; a later call or search.cancel stops it", Params: []ParamSpec{Req("query", "")}, Read: true},
 		MethodSpec{Name: "search.cancel", Desc: "Stop the online suggestions under way"},
 		MethodSpec{Name: "search.recent", Desc: "The last searches, newest first", Read: true},
 		MethodSpec{Name: "search.remember", Desc: "Keep a search among the last ones", Params: []ParamSpec{Req("query", "")}},

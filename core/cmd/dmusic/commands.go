@@ -21,7 +21,7 @@ import (
 var rootCmd = &cobra.Command{
 	Use:           "dmusic",
 	Short:         "Dux Music",
-	Long:          "Dux Music plays local libraries and streams from (Open)Subsonic and Jellyfin servers.",
+	Long:          "Dux Music plays local sources and streams from (Open)Subsonic and Jellyfin servers.",
 	Args:          cobra.NoArgs,
 	SilenceErrors: true,
 	PersistentPreRun: func(cmd *cobra.Command, _ []string) {
@@ -82,7 +82,7 @@ var resumeCmd = &cobra.Command{
 
 var shuffleCmd = &cobra.Command{
 	Use:   "shuffle <tracks|favorites|library NAME|playlist NAME>",
-	Short: "Shuffle all tracks, the favorites, a library or a playlist",
+	Short: "Shuffle all tracks, the favorites, a source or a playlist",
 	Args:  cobra.RangeArgs(1, 2),
 	RunE: func(_ *cobra.Command, args []string) error {
 		params := map[string]any{"from": args[0]}

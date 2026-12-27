@@ -1,4 +1,4 @@
-# Add library for a server: the dialog opens at the kind cards and the Server card leads to the address, which is
+# Add source for a server: the dialog opens at the kind cards and the Server card leads to the address, which is
 # checked before the sign-in fields show. A reachable (Open)Subsonic server leads to the sign-in step with an optional name, an address
 # nothing listens on shows the error with Continue anyway and Try again, and editing the address after a passed check
 # goes back to the address step. Back returns to the cards and Escape closes the dialog. A typed name names the library.
@@ -27,7 +27,7 @@ addressclick() {
 }
 ui settings libraries
 settle 2
-fact "Add library found" "$([ "$(ask press "Add library" 0)" -ge 1 ] && echo 1)" 1
+fact "Add source found" "$([ "$(ask press "Add source" 0)" -ge 1 ] && echo 1)" 1
 settle 1
 shot addserver-kinds
 fact "the dialog opens at the kind cards" "$(ask shown "Music folder")" 1
@@ -126,7 +126,7 @@ settle 1
 fact "Escape closes the dialog" "$(ask shown "Music folder")" 0
 
 # a typed name names the new library
-ask press "Add library" 0 >/dev/null
+ask press "Add source" 0 >/dev/null
 settle 1
 ask press Server -1 >/dev/null
 settle 1
@@ -163,11 +163,11 @@ python3 -I "$here_dir/fakesubsonic.py" "$W/server/manifest.json" "$W/server/port
 SERVER_PIDS="$SERVER_PIDS $!"
 wait_for "the header server's port" 30 test -s "$W/server/port4"
 wait_for "the certificate server's port" 30 test -s "$W/server/port5"
-# openDialog ADDRESS: the Add library dialog at a Subsonic server, with the address checked
+# openDialog ADDRESS: the Add source dialog at a Subsonic server, with the address checked
 openDialog() {
     ui settings libraries
     settle 2
-    ask press "Add library" 0 >/dev/null
+    ask press "Add source" 0 >/dev/null
     settle 1
     ask press Server -1 >/dev/null
     settle 1
@@ -259,13 +259,13 @@ fact "the library moves with its header" "$(moved)" "(True, ['X-Access-Key'], Tr
 settle 1
 shot addserver-moved
 
-# Add library asked for from outside the settings: inline from closed, in the separate window last on another page,
+# Add source asked for from outside the settings: inline from closed, in the separate window last on another page,
 # and inline again with that window hidden on Libraries
 opens() { # opens WHERE
     ui addLibrary ""
     settle 2
     shot "addserver-outside-$1"
-    fact "Add library opens its dialog, $1" "$(ask shown "Music folder")" 1
+    fact "Add source opens its dialog, $1" "$(ask shown "Music folder")" 1
     wtype -k Escape
     settle 1
     ui closeSettings

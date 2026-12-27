@@ -86,4 +86,9 @@ const mergeCases = [
 for (const [query, live, expected] of mergeCases)
     assert.deepStrictEqual(S.search(S.merge(index, live), query).map(shown), expected, JSON.stringify(query));
 
+// the Sources page is still found by its old name
+const generated = fs.readFileSync(path.join(dir, "SettingsSearchIndex.js"), "utf8").replace(".pragma library", "");
+const real = new Function(generated + "; return entries;")().map(e => ({ page: e.page, pageLabel: "Sources", title: e.title[0], keywords: e.keywords ?? "" }));
+assert(S.search(real, "library").some(e => e.page === "libraries" && e.title === "Preferred source"));
+
 console.log("settings-search: ok");

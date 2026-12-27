@@ -1295,7 +1295,7 @@ type Registry map[string]Factory
 func (r Registry) Build(lib Library, env Env) (Source, error) {
 	f, ok := r[lib.Kind]
 	if !ok {
-		return nil, fmt.Errorf("unknown library kind %q", lib.Kind)
+		return nil, fmt.Errorf("unknown source kind %q", lib.Kind)
 	}
 	return f(lib, env)
 }

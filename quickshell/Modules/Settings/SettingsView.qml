@@ -131,6 +131,7 @@ FocusScope {
                 "page": t.id,
                 "title": t.label,
                 "text": Phrases.joinAll([t.title, t.hint]),
+                "keywords": t.keywords ?? "",
                 "isPage": true
             })).concat(SettingsSearchIndex.entries.map(e => ({
                 "page": e.page,

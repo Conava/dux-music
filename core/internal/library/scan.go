@@ -19,7 +19,7 @@ func (m *Manager) CanScan(id string) error {
 		return err
 	}
 	if !scannable(src) {
-		return fmt.Errorf("library %s does not support scanning", id)
+		return fmt.Errorf("source %s does not support scanning", id)
 	}
 	return nil
 }
@@ -104,12 +104,12 @@ func (m *Manager) scan(ctx context.Context, id string, mode scanMode, told Clear
 		return source.ScanStats{}, err
 	}
 	if !scannable(src) {
-		return source.ScanStats{}, fmt.Errorf("library %s can't be scanned", id)
+		return source.ScanStats{}, fmt.Errorf("source %s can't be scanned", id)
 	}
 	// Callers run scans on their own goroutines; Close still cancels and waits for them.
 	done, open := m.work.Join()
 	if !open {
-		return source.ScanStats{}, fmt.Errorf("library %s: libraries are closing", id)
+		return source.ScanStats{}, fmt.Errorf("source %s: sources are closing", id)
 	}
 	defer done()
 	caller := ctx
@@ -119,11 +119,11 @@ func (m *Manager) scan(ctx context.Context, id string, mode scanMode, told Clear
 	m.mu.Lock()
 	if m.scanning[id] {
 		m.mu.Unlock()
-		return source.ScanStats{}, fmt.Errorf("library %s: %w", id, ErrScanning)
+		return source.ScanStats{}, fmt.Errorf("source %s: %w", id, ErrScanning)
 	}
 	if _, changing := m.forgetting[id]; changing {
 		m.mu.Unlock()
-		return source.ScanStats{}, fmt.Errorf("library %s: %w", id, errAccountChanging)
+		return source.ScanStats{}, fmt.Errorf("source %s: %w", id, errAccountChanging)
 	}
 	// An update may have rebuilt the library since Get.
 	if cur, ok := m.sources[id]; ok {

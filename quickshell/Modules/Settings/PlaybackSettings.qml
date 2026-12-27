@@ -68,7 +68,7 @@ SettingsPage {
 
         SettingsToggleRow {
             visible: OnlineServices.searchable && SettingsService.has("skipNonMusic")
-            unavailableReason: I18n.tr("Add a YouTube Music library first.", "why a setting of the online service is hidden")
+            unavailableReason: I18n.tr("Add a YouTube Music source first.", "why a setting of the online service is hidden")
             enabled: !OnlineServices.off
             text: I18n.tr("Skip parts without music", "setting: jump over the parts of music videos without music")
             keywords: "sponsorblock intro outro music video"

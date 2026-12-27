@@ -29,7 +29,7 @@ type linkReply struct {
 
 var (
 	errLinkUnsupported = source.CodeError{Code: "linkUnsupported", Message: "this link can't be opened"}
-	errLinkNoLibrary   = source.CodeError{Code: "linkNoLibrary", Message: "opening this link needs a YouTube Music library"}
+	errLinkNoLibrary   = source.CodeError{Code: "linkNoLibrary", Message: "opening this link needs a YouTube Music source"}
 	errLinkNotFound    = source.CodeError{Code: "linkNotFound", Message: "this link is private or doesn't exist"}
 )
 
@@ -46,7 +46,7 @@ func RegisterLinks(r *Registry, d *Deps, pl LinkPlayer) {
 		MethodSpec{Name: "links.resolve", Desc: "What a web link to a song, album, artist or playlist names", Params: []ParamSpec{Req("link", "")}, Read: true},
 		MethodSpec{Name: "links.open", Desc: "Open a web link: a song plays, the rest shows in the window", Params: []ParamSpec{Req("link", ""), Opt("action", "open (default), play or queue")}},
 		MethodSpec{Name: "links.pending", Desc: "The link the window is asked to show, once"},
-		MethodSpec{Name: "links.share", Desc: "The web link of an item of a library that has them", Params: []ParamSpec{Req("library", ""), Req("kind", "track, album, artist or playlist"), Req("id", "")}, Read: true},
+		MethodSpec{Name: "links.share", Desc: "The web link of an item of a source that has them", Params: []ParamSpec{Req("library", ""), Req("kind", "track, album, artist or playlist"), Req("id", "")}, Read: true},
 	)
 }
 

@@ -59,7 +59,7 @@ Item {
             spacing: Theme.spacingL
 
             SettingsPageIntro {
-                text: I18n.tr("Turning a library off hides its music without removing it.", "libraries settings page intro")
+                text: I18n.tr("Turning a source off hides its music without removing it.", "libraries settings page intro")
             }
 
             SettingsGroup {
@@ -120,7 +120,7 @@ Item {
 
                 SettingsEmptyRow {
                     visible: PlayerService.libraries.length === 0
-                    title: I18n.tr("No libraries", "libraries settings empty state")
+                    title: I18n.tr("No sources", "libraries settings empty state")
                 }
             }
 
@@ -128,9 +128,9 @@ Item {
                 visible: PlayerService.libraries.length >= 2
 
                 SettingsRow {
-                    title: I18n.tr("Preferred library", "libraries setting: which library a song in several libraries plays from")
-                    subtitle: I18n.tr("For songs in several libraries.", "preferred library description")
-                    keywords: "duplicate copies quality"
+                    title: I18n.tr("Preferred source", "libraries setting: which library a song in several libraries plays from")
+                    subtitle: I18n.tr("For songs in several sources.", "preferred library description")
+                    keywords: "duplicate copies quality library libraries"
 
                     DDropdown {
                         id: preferred
@@ -171,7 +171,7 @@ Item {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: Theme.spacingL
         visible: !root.showingLibrary
-        text: I18n.tr("Add library", "libraries settings primary action")
+        text: I18n.tr("Add source", "libraries settings primary action")
         iconName: "add"
         onClicked: (dialog.get() as LibraryDialog).add("")
     }

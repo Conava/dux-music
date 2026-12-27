@@ -41,7 +41,8 @@ Neutral address, as in English: neither "du" nor "Sie". Buttons are verbs in the
 |---|---|
 | queue | Warteschlange |
 | playlist | Playlist |
-| library | Mediathek |
+| library (the page with all music) | Mediathek |
+| source (folders, a server, YouTube Music) | Quelle |
 | track, song | Titel |
 | album, artist | Album, Künstler |
 | favorite | Favorit |

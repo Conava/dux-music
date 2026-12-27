@@ -50,9 +50,9 @@ Column {
 
         ConfirmDialog {
             host: root
-            title: !root.clearAsk ? "" : root.clearAsk.empty ? I18n.tr("Library is empty on the server", "dialog title: a sync would remove every track") : root.clearAsk.shrunk ? I18n.tr("Library shrank on the server", "dialog title: a sync would remove most tracks") : I18n.tr("Favorites shrank on the server", "dialog title: a sync would take most favorites off")
+            title: !root.clearAsk ? "" : root.clearAsk.empty ? I18n.tr("No tracks left on the server", "dialog title: a sync would remove every track") : root.clearAsk.shrunk ? I18n.tr("Far fewer tracks on the server", "dialog title: a sync would remove most tracks") : I18n.tr("Favorites shrank on the server", "dialog title: a sync would take most favorites off")
             supportingText: !root.clearAsk ? "" : root.clearAsk.downloads && root.clearAsk.favorites > 0 ? I18n.tr("Removes %1 from this device. Cached tracks of those favorites are deleted too.", "dialog text: what a sync clears, %1 is a count such as 20 tracks").arg(Phrases.clearWhat(root.clearAsk)) : I18n.tr("Removes %1 from this device.", "dialog text: what a sync clears, %1 is a count such as 20 tracks").arg(Phrases.clearWhat(root.clearAsk))
-            confirmText: !root.clearAsk ? "" : root.clearAsk.empty ? I18n.tr("Clear library", "button that confirms a sync clearing the library") : root.clearAsk.shrunk ? I18n.tr("Remove tracks", "button that confirms a sync removing most tracks") : I18n.tr("Clear favorites", "button that confirms a sync clearing favorites")
+            confirmText: !root.clearAsk ? "" : root.clearAsk.empty ? I18n.tr("Remove tracks", "button that confirms a sync removing most tracks") : root.clearAsk.shrunk ? I18n.tr("Remove tracks", "button that confirms a sync removing most tracks") : I18n.tr("Clear favorites", "button that confirms a sync clearing favorites")
             onRejected: {
                 opened = false;
                 CatalogService.dropClearAsk(root.libraryId);
@@ -146,7 +146,7 @@ Column {
             if (libraryId === id)
                 pendingSync = null;
             if (reply.error)
-                DaemonBridge.notice(I18n.tr("Couldn't change the library", "toast when turning a library on or off fails"));
+                DaemonBridge.notice(I18n.tr("Couldn't change the source", "toast when turning a source on or off fails"));
         });
     }
 
@@ -161,7 +161,7 @@ Column {
             if (libraryId === id)
                 pendingQueue = null;
             if (reply.error)
-                DaemonBridge.notice(I18n.tr("Couldn't change the library", "toast when turning a library on or off fails"));
+                DaemonBridge.notice(I18n.tr("Couldn't change the source", "toast when turning a source on or off fails"));
         });
     }
 
@@ -197,7 +197,7 @@ Column {
             if (root?.libraryId === id)
                 root.pendingPreferSongs = null;
             if (reply.error)
-                DaemonBridge.notice(I18n.tr("Couldn't change the library", "toast when turning a library on or off fails"));
+                DaemonBridge.notice(I18n.tr("Couldn't change the source", "toast when turning a source on or off fails"));
         });
     }
 
@@ -226,7 +226,7 @@ Column {
             trailingBadge: root.library?.name ?? ""
             showChevron: true
             clickable: true
-            onClicked: (namePrompt.get() as TextPromptDialog).ask(I18n.tr("Rename library", "library page: the rename dialog title"), root.library?.name ?? "", I18n.tr("Save", "dialog confirm button"), name => PlayerService.updateLibrary(root.libraryId, {
+            onClicked: (namePrompt.get() as TextPromptDialog).ask(I18n.tr("Rename source", "library page: the rename dialog title"), root.library?.name ?? "", I18n.tr("Save", "dialog confirm button"), name => PlayerService.updateLibrary(root.libraryId, {
                     "name": name
                 }))
         }
@@ -523,7 +523,7 @@ Column {
         }
 
         SettingsRow {
-            title: I18n.tr("Remove library", "library page action")
+            title: I18n.tr("Remove source", "library page action")
             iconName: "delete"
             iconColor: Theme.error
 

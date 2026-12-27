@@ -66,7 +66,7 @@ function apply(s, c) {
     assert.strictEqual(quiet.settings.discoverAllSources, false, "looking music up for all sources is online too");
     for (const memory of [null, {}, { "settings": [], "providers": [], "accounts": [] }, { "settings": "all", "providers": 3 }]) {
         const on = O.changes(quiet, true, memory);
-        assert.deepStrictEqual(Object.keys(on.settings), ["artistInfoOnline", "similarArtistsOnline", "discoverAllSources", "onlineSearch", "discordPresence"], JSON.stringify(memory));
+        assert.deepStrictEqual(Object.keys(on.settings), ["artistInfoOnline", "similarArtistsOnline", "discoverAllSources", "onlineSearch"], JSON.stringify(memory));
         assert.deepStrictEqual(on.providers, { "lrclib": true, "other": true }, JSON.stringify(memory));
         assert.deepStrictEqual(on.accounts, {}, JSON.stringify(memory));
     }

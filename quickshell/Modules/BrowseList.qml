@@ -719,7 +719,7 @@ Item {
             actionText: {
                 if (root.narrowed)
                     return I18n.tr("Clear filters", "browse empty state action");
-                return root.noMusic ? I18n.tr("Add library", "libraries settings primary action") : "";
+                return root.noMusic ? I18n.tr("Add source", "libraries settings primary action") : "";
             }
             actionIcon: root.narrowed ? "filter_alt_off" : "add"
             onActionClicked: root.narrowed ? root.clearFilters() : Router.addLibrary()

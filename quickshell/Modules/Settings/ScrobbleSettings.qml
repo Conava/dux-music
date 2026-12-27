@@ -22,7 +22,7 @@ SettingsPage {
 
     SettingsPageIntro {
         textFormat: Text.StyledText
-        text: I18n.tr("A play is scrobbled after half the track or four minutes, whichever comes first. Scrobbling is toggled %1per library%2.", "scrobbling settings intro, %1 and %2 enclose a link to the libraries").arg("<a href=\"libraries\">").arg("</a>")
+        text: I18n.tr("A play is scrobbled after half the track or four minutes, whichever comes first. Scrobbling is toggled %1per source%2.", "scrobbling settings intro, %1 and %2 enclose a link to the libraries").arg("<a href=\"libraries\">").arg("</a>")
     }
 
     SettingsCard {

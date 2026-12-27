@@ -136,17 +136,17 @@ settle 1
 fact "Alt+Left from a field goes back" "$(sub)" ""
 fact "the opening row gets the focus back" "$(ask settingsFocus | tr -d '\n')" Test
 
-# the Add library dialog keeps itself open on a refusal and names what it refused
+# the Add source dialog keeps itself open on a refusal and names what it refused
 ui settings libraries
 settle 2
-fact "Add library found" "$([ "$(ask press "Add library" 0)" -ge 1 ] && echo 1)" 1
+fact "Add source found" "$([ "$(ask press "Add source" 0)" -ge 1 ] && echo 1)" 1
 settle 1
 fact "Music folder card found" "$([ "$(ask press "Music folder" -1)" -ge 1 ] && echo 1)" 1
 settle 0.5 150
 fact "the folder step has a name" "$(ask shown "Name (optional)")" 1
 fact "the folder step has Browse" "$(ask shown "Browse…")" 1
 fact "Include subfolders is on by default" "$(ask toggleOn "Include subfolders")" 1
-fact "no folder is listed before one is added" "$(ask shown "Folders in this library")" 0
+fact "no folder is listed before one is added" "$(ask shown "Folders in this source")" 0
 shot library-add-empty
 testfolder="$W/music"
 wtype "$W/nope"
@@ -165,7 +165,7 @@ settle 1
 wtype -k Return
 settle 1.5
 fact "Browse fills the field" "$(ask shown "$testfolder")" 1
-fact "Browse adds no folder" "$(ask shown "Folders in this library")" 1
+fact "Browse adds no folder" "$(ask shown "Folders in this source")" 1
 fact "the list still has one folder" "$(ask shown "$W/nope")" 1
 fact "Add this folder found" "$(ask press "Add this folder" 0)" 1
 settle 0.7 150
@@ -190,7 +190,7 @@ fact "Escape closes the dialog" "$(ask shown "Add this folder")" 0
 
 # an empty name takes the folder's name
 mkdir -p "$W/other/Fresh Folder"
-ask press "Add library" 0 >/dev/null
+ask press "Add source" 0 >/dev/null
 settle 1
 ask press "Music folder" -1 >/dev/null
 settle 0.5 150
@@ -214,7 +214,7 @@ fact "the dialog closes on success" "$(ask shown "Add this folder")" 0
 
 # a typed path counts without Enter, and Back returns to the cards
 mkdir -p "$W/other/Typed"
-ask press "Add library" 0 >/dev/null
+ask press "Add source" 0 >/dev/null
 settle 1
 ask press "Music folder" -1 >/dev/null
 settle 0.5 150
@@ -242,7 +242,7 @@ count_is() { [ "$(ask shown "$1")" = "$2" ] && echo 1; }
 open_folder_step() {
     ui settings libraries
     settle 2
-    ask press "Add library" 0 >/dev/null
+    ask press "Add source" 0 >/dev/null
     settle 1
     ask press "Music folder" -1 >/dev/null
     settle 0.7 150
@@ -257,7 +257,7 @@ musik="$W/home/Musik"
 base=$(on_page "$musik")
 open_folder_step
 fact "the field starts with the XDG music folder" "$(until_one count_is "$musik" $((base + 1)) && echo 1)" 1
-fact "nothing is listed or added by it" "$(ask shown "Folders in this library") $(rpc libraries.list '{}' | jsonq "int('Musik' in [l['name'] for l in d])")" "0 0"
+fact "nothing is listed or added by it" "$(ask shown "Folders in this source") $(rpc libraries.list '{}' | jsonq "int('Musik' in [l['name'] for l in d])")" "0 0"
 shot library-add-music
 ask press Add -1 >/dev/null
 musik_added() { [ "$(rpc libraries.list '{}' | jsonq "[l['config']['folders'] for l in d if l['name'] == 'Musik'][0] == ['$musik']")" = True ] && echo 1; }

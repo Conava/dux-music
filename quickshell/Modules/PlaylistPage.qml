@@ -329,7 +329,7 @@ Item {
                 text: {
                     const facts = Phrases.join(Phrases.tracks(root.tracks.length), Format.duration(root.tracks.reduce((sum, t) => sum + t.duration, 0)));
                     if (!root.server && root.libraryCount > 1)
-                        return Phrases.join(facts, I18n.tr("from %1 libraries", "playlist info line").arg(root.libraryCount));
+                        return Phrases.join(facts, I18n.tr("from %1 sources", "playlist info line").arg(root.libraryCount));
                     return facts;
                 }
                 horizontalAlignment: Text.AlignLeft

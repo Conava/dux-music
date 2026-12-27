@@ -309,13 +309,13 @@ type Effects interface {
 func RegisterBlocks(r *ipc.Registry, svc func() *Service, fx Effects) {
 	r.Topics(TopicBlocked)
 	song := []ipc.ParamSpec{ipc.Req("library", ""), ipc.Req("id", "track id")}
-	artist := []ipc.ParamSpec{ipc.Opt("artist", "the artist's name, which holds in every library"), ipc.Opt("library", "with artistId, for an artist without a name"), ipc.Opt("artistId", "")}
+	artist := []ipc.ParamSpec{ipc.Opt("artist", "the artist's name, which holds in every source"), ipc.Opt("library", "with artistId, for an artist without a name"), ipc.Opt("artistId", "")}
 	r.Group("blocked", BlocksHandler(svc, fx),
 		ipc.MethodSpec{Name: "blocked.list", Desc: "The blocked songs, the latest first, and artists by name", Read: true},
-		ipc.MethodSpec{Name: "blocked.addSong", Desc: "Never let a song come up by itself: queues pass over it and nothing suggests it. Takes its heart away and, in a YouTube Music library, dislikes it in the account while Sync favorites is on",
+		ipc.MethodSpec{Name: "blocked.addSong", Desc: "Never let a song come up by itself: queues pass over it and nothing suggests it. Takes its heart away and, in a YouTube Music source, dislikes it in the account while Sync favorites is on",
 			Params: append(slices.Clone(song), ipc.Opt("title", "shown in the list of blocked songs"), ipc.Opt("artist", "likewise"), ipc.Opt("favorite", "true: it has a heart"))},
 		ipc.MethodSpec{Name: "blocked.removeSong", Desc: "Unblock a song, and take back the dislike that blocking it set", Params: song},
-		ipc.MethodSpec{Name: "blocked.addArtist", Desc: "Keep an artist out of suggestions, radios, autoplay and library shuffles; albums and playlists still play in full", Params: artist},
+		ipc.MethodSpec{Name: "blocked.addArtist", Desc: "Keep an artist out of suggestions, radios, autoplay and source shuffles; albums and playlists still play in full", Params: artist},
 		ipc.MethodSpec{Name: "blocked.removeArtist", Desc: "Unblock an artist", Params: artist},
 		ipc.MethodSpec{Name: "blocked.import", Desc: "Block songs from a list kept elsewhere, leaving hearts and accounts alone", Params: []ipc.ParamSpec{ipc.Req("songs", "[{library, id, name, artist}]")}},
 	)

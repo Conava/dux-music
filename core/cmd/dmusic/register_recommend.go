@@ -416,7 +416,8 @@ func knownGenres(may asking, client func() *artists.Service) func(context.Contex
 			return nil, false, err
 		}
 		found, err := c.Genres(ctx, names, may.listenBrainz)
-		return found, err == nil, err
+		// Nothing comes back when the question wasn't sent after all.
+		return found, err == nil && found != nil, err
 	}
 }
 

@@ -14,7 +14,7 @@ import "../Services/Transfer.js" as Transfer
 Row {
     id: end
 
-    // a TrackMenu or MediaMenu: its type, hoverEntries, open() and run()
+    // a TrackMenu or MediaMenu: its type, open() and run(); a TrackMenu has hoverEntries too
     required property var actions
     property var item: null
     property bool hovering: false
@@ -58,7 +58,7 @@ Row {
     readonly property bool overlayShown: hovering || focusInside
 
     // a narrow row's hover buttons and heart are left to the menu, which has them
-    readonly property var hoverEntries: narrow ? [] : actions.hoverEntries
+    readonly property var hoverEntries: narrow ? [] : actions.hoverEntries ?? []
     readonly property bool header: timeHeader !== null
     readonly property bool pointerInside: endHover.hovered
     readonly property var slots: UiConfig.rowSlots(actions.type).filter(t => dropped.indexOf(t) < 0 && !(narrow && (infoSlots.indexOf(t) >= 0 || t === "favorite")))
@@ -242,7 +242,6 @@ Row {
                     }
                 }
             }
-
         }
     }
 

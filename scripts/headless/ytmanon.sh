@@ -68,10 +68,10 @@ hyprctl dispatch "hl.dsp.window.resize({x=1600,y=1000})" >/dev/null
 settle 2
 touch "$W/ytm/anonymous"
 
-# 1. Add library, YouTube Music, Without account
+# 1. Add source, YouTube Music, Without account
 ui settings libraries
 settle 2
-ask press "Add library" 0 >/dev/null
+ask press "Add source" 0 >/dev/null
 settle 1
 ask press "YouTube Music" -1 >/dev/null
 wait_until "the Log in step" 10 in_settings "Paste cookies"
@@ -87,8 +87,8 @@ fact "no Home shelves group, as they need an account" "$(yes_no in_settings "Hom
 fact "Search is offered" "$(yes_no in_settings "Search YouTube Music")" yes
 settle 1
 shot anon-offer
-ask press "Library page" 0 >/dev/null
-wait_until "the navigation entry switched off" 5 ask_is 0 toggleOn "Library page"
+ask press "Source page" 0 >/dev/null
+wait_until "the navigation entry switched off" 5 ask_is 0 toggleOn "Source page"
 ask press Done -1 >/dev/null
 wait_until "the dialog to close" 10 ask_is 0 shown "Navigation pages"
 fact "the library is marked as without account" "$(libfield 'l["config"].get("anonymous")')" True

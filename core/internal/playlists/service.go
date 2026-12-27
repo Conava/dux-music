@@ -214,7 +214,7 @@ func (s *Service) Duplicate(ctx context.Context, lib, id, name string) (Playlist
 		}
 		pls, ok := lsrc.(source.Playlists)
 		if !ok {
-			return Playlist{}, fmt.Errorf("library %s has no playlists", lib)
+			return Playlist{}, fmt.Errorf("source %s has no playlists", lib)
 		}
 		if src, err = pls.Playlist(ctx, id); err != nil {
 			return Playlist{}, err

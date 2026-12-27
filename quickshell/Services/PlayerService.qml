@@ -1106,7 +1106,7 @@ Singleton {
             DaemonBridge.request("lyrics.choices", {
                 "library": current.library,
                 "id": current.id
-            }, quiet ? "" : I18n.tr("Couldn't list the lyrics sources", "toast when the lyrics sources can't be read"), then, failed);
+            }, quiet ? "" : I18n.tr("Couldn't list the lyrics providers", "toast when the lyrics providers can't be read"), then, failed);
     }
 
     // an empty source goes back to automatic

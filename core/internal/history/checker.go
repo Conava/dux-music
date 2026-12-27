@@ -123,6 +123,11 @@ func (c *Checker) Follow(library, artistID string, followed bool) {
 	})
 }
 
+// Now has the next request not wait for its turn.
+func (c *Checker) Now() {
+	c.do(func() { c.next = time.Now() })
+}
+
 // AccountChanged forgets what was read of a library's account, also when the
 // account is only about to be read again.
 func (c *Checker) AccountChanged(library string) {

@@ -237,3 +237,38 @@ func TestDiscordCoverOfAnAlbum(t *testing.T) {
 		time.Sleep(2 * coverRetryMax)
 	})
 }
+
+func TestACoverLookupForASongThatNoLongerPlaysIsCancelled(t *testing.T) {
+	track := func(id string) *source.Track {
+		return &source.Track{Library: "l", ID: id, Artist: "Band", Album: "Record " + id}
+	}
+	for name, then := range map[string]player.Status{
+		"another song": {State: player.StatePlaying, Track: track("2")},
+		"paused":       {State: player.StatePaused, Track: track("1")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("XDG_RUNTIME_DIR", dir)
+			t.Setenv("TMPDIR", dir)
+			synctest.Test(t, func(t *testing.T) {
+				var first context.Context
+				p := &presence{lookup: func(ctx context.Context, tr source.Track, _ bool) (string, error) {
+					if tr.ID != "1" {
+						return "", nil
+					}
+					first = ctx
+					<-ctx.Done()
+					return "", ctx.Err()
+				}}
+				defer p.close()
+				p.apply(settings.Settings{DiscordPresence: true, DiscordCover: true, ServicesSeen: true})
+				p.status(player.Status{State: player.StatePlaying, Track: track("1")})
+				synctest.Wait()
+				require.NoError(t, first.Err())
+				p.status(then)
+				synctest.Wait()
+				assert.ErrorIs(t, first.Err(), context.Canceled)
+			})
+		})
+	}
+}

@@ -61,7 +61,7 @@ Singleton {
         case "settings":
             return I18n.tr("Settings and layout", "part of a backup");
         case "libraries":
-            return I18n.tr("Libraries", "part of a backup");
+            return I18n.tr("Sources", "part of a backup");
         case "favorites":
             return I18n.tr("Favorites and ratings", "part of a backup");
         case "playlists":

@@ -11,9 +11,10 @@ Singleton {
             "id": "libraries",
             "group": 0,
             "accent": "green",
-            "label": I18n.tr("Libraries", "the music libraries: page, settings tab, section"),
+            "label": I18n.tr("Sources", "the music sources: page, settings tab, section, Library tab, folder path"),
             "hint": I18n.tr("Folders and servers", "settings sidebar tab hint"),
-            "icon": "library_music"
+            "icon": "library_music",
+            "keywords": "library libraries"
         },
         {
             "id": "downloads",

@@ -45,39 +45,39 @@ func browser(deps Deps, lib string) (source.Browser, error) {
 func RegisterLibraries(r *Registry, d *Deps) {
 	r.Topics(library.TopicLibraries, TopicPlaylists)
 	r.Group("libraries", func(ctx context.Context, w *ConnWriter, req Request) { handleLibraries(ctx, w, req, *d) },
-		MethodSpec{Name: "libraries.list", Desc: "Configured libraries with capabilities and errors", Read: true},
-		MethodSpec{Name: "libraries.kinds", Desc: "Library kinds that can be added: local (folders), subsonic ((Open)Subsonic), jellyfin, ytmusic (YouTube Music)", Read: true},
+		MethodSpec{Name: "libraries.list", Desc: "Configured sources with capabilities and errors", Read: true},
+		MethodSpec{Name: "libraries.kinds", Desc: "Source kinds that can be added: local (folders), subsonic ((Open)Subsonic), jellyfin, ytmusic (YouTube Music)", Read: true},
 		MethodSpec{Name: "libraries.quickConnectKinds", Desc: "The kinds that sign in with Quick Connect", Read: true},
-		MethodSpec{Name: "libraries.add", Desc: "Add a library; a local one is scanned right away", Params: []ParamSpec{Req("kind", "one of libraries.kinds"), Req("name", ""), Opt("folders", "local: absolute folders"), Opt("subfolders", "local: true|false, read folders below each folder; default true"), Opt("url", "server address"), Opt("username", "server account"), Opt("password", "server password; stored in the keyring"), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey"), Opt("session", "browser sign-in: a ticket from libraries.importSession, instead of url, username and password; name defaults to the kind's"), Opt("anonymous", "true|false: a browser sign-in kind without an account (libraries.sessionKinds says which); no session is stored, hearts stay in the app; instead of session"), Opt("fingerprint", fingerprintDesc), Opt("clientCert", "full path of a PKCS #12 file (.p12, .pfx)"), Opt("clientCertPassword", "stored in the keyring"), Opt("headers", headersDesc)}},
-		MethodSpec{Name: "libraries.remove", Desc: "Remove a library and its index", Params: []ParamSpec{Req("library", "")}},
-		MethodSpec{Name: "libraries.scan", Desc: "Rescan a library or sync a server's catalog; progress on the libraries topic. A sync that would remove much of the app's copy (the server lists no tracks, under half of them, or under half of the favorites) removes nothing and sends a scanConfirm event with tracks and favorites to remove; confirm=true runs it again and lets it through", Params: []ParamSpec{Req("library", ""), Opt("confirm", "true|false: let a sync remove what scanConfirm reported; default false"), Opt("tracks", "with confirm: the tracks scanConfirm reported; a sync that would remove more asks again"), Opt("favorites", "with confirm: the favorites scanConfirm reported; a sync that would remove more asks again")}},
-		MethodSpec{Name: "libraries.ping", Desc: "Check a remote library's server", Params: []ParamSpec{Req("library", "")}, Read: true},
-		MethodSpec{Name: "libraries.update", Desc: "Rename a library or change its folders, server, password or browser session", Params: []ParamSpec{Req("library", ""), Opt("name", ""), Opt("folders", "local: absolute folders, replacing the old ones"), Opt("subfolders", "local: true|false, read folders below each folder"), Opt("url", ""), Opt("username", ""), Opt("password", "stored in the keyring"), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey"), Opt("session", "browser sign-in again: a ticket from libraries.importSession; also signs in a library added without an account"), Opt("fingerprint", fingerprintDesc), Opt("clientCert", "with another server: full path of its PKCS #12 file"), Opt("clientCertPassword", "stored in the keyring"), Opt("headers", "with another server: "+headersDesc)}},
-		MethodSpec{Name: "libraries.setEnabled", Desc: "Turn a library on or off", Params: []ParamSpec{Req("library", ""), Req("enabled", "true|false")}},
-		MethodSpec{Name: "libraries.setOptions", Desc: "Change a library's options; answers the library", Params: []ParamSpec{Req("library", ""), Opt("syncFavorites", "true|false: take the service's likes and send hearts to it; off keeps hearts in the app"), Opt("hideAI", "true|false: hide AI-generated music from what the service suggests or finds (YouTube Music); default true"), Opt("syncQueue", "true|false: keep the play queue on the server for other devices ((Open)Subsonic); default true"), Opt("preferSongs", "true|false: play the song in place of a music video in radios and autoplay (YouTube Music); default true")}},
-		MethodSpec{Name: "libraries.retry", Desc: "Check an unavailable library again now", Params: []ParamSpec{Req("library", "")}},
-		MethodSpec{Name: "libraries.quickConnect", Desc: "Request a Quick Connect code for a new library (kind, url, name) or to sign in again to one (library); the library is added or updated once the code is approved, reported by a quickConnect event", Params: []ParamSpec{Opt("library", "sign in again to this library"), Opt("kind", "a server kind from libraries.kinds"), Opt("url", ""), Opt("name", ""), Opt("fingerprint", fingerprintDesc), Opt("clientCert", "full path of a PKCS #12 file (.p12, .pfx)"), Opt("clientCertPassword", "stored in the keyring"), Opt("headers", headersDesc)}},
+		MethodSpec{Name: "libraries.add", Desc: "Add a source; a local one is scanned right away", Params: []ParamSpec{Req("kind", "one of libraries.kinds"), Req("name", ""), Opt("folders", "local: absolute folders"), Opt("subfolders", "local: true|false, read folders below each folder; default true"), Opt("url", "server address"), Opt("username", "server account"), Opt("password", "server password; stored in the keyring"), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey"), Opt("session", "browser sign-in: a ticket from libraries.importSession, instead of url, username and password; name defaults to the kind's"), Opt("anonymous", "true|false: a browser sign-in kind without an account (libraries.sessionKinds says which); no session is stored, hearts stay in the app; instead of session"), Opt("fingerprint", fingerprintDesc), Opt("clientCert", "full path of a PKCS #12 file (.p12, .pfx)"), Opt("clientCertPassword", "stored in the keyring"), Opt("headers", headersDesc)}},
+		MethodSpec{Name: "libraries.remove", Desc: "Remove a source and its index", Params: []ParamSpec{Req("library", "")}},
+		MethodSpec{Name: "libraries.scan", Desc: "Rescan a source or sync a server's catalog; progress on the libraries topic. A sync that would remove much of the app's copy (the server lists no tracks, under half of them, or under half of the favorites) removes nothing and sends a scanConfirm event with tracks and favorites to remove; confirm=true runs it again and lets it through", Params: []ParamSpec{Req("library", ""), Opt("confirm", "true|false: let a sync remove what scanConfirm reported; default false"), Opt("tracks", "with confirm: the tracks scanConfirm reported; a sync that would remove more asks again"), Opt("favorites", "with confirm: the favorites scanConfirm reported; a sync that would remove more asks again")}},
+		MethodSpec{Name: "libraries.ping", Desc: "Check a remote source's server", Params: []ParamSpec{Req("library", "")}, Read: true},
+		MethodSpec{Name: "libraries.update", Desc: "Rename a source or change its folders, server, password or browser session", Params: []ParamSpec{Req("library", ""), Opt("name", ""), Opt("folders", "local: absolute folders, replacing the old ones"), Opt("subfolders", "local: true|false, read folders below each folder"), Opt("url", ""), Opt("username", ""), Opt("password", "stored in the keyring"), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey"), Opt("session", "browser sign-in again: a ticket from libraries.importSession; also signs in a source added without an account"), Opt("fingerprint", fingerprintDesc), Opt("clientCert", "with another server: full path of its PKCS #12 file"), Opt("clientCertPassword", "stored in the keyring"), Opt("headers", "with another server: "+headersDesc)}},
+		MethodSpec{Name: "libraries.setEnabled", Desc: "Turn a source on or off", Params: []ParamSpec{Req("library", ""), Req("enabled", "true|false")}},
+		MethodSpec{Name: "libraries.setOptions", Desc: "Change a source's options; answers the source", Params: []ParamSpec{Req("library", ""), Opt("syncFavorites", "true|false: take the service's likes and send hearts to it; off keeps hearts in the app"), Opt("hideAI", "true|false: hide AI-generated music from what the service suggests or finds (YouTube Music); default true"), Opt("syncQueue", "true|false: keep the play queue on the server for other devices ((Open)Subsonic); default true"), Opt("preferSongs", "true|false: play the song in place of a music video in radios and autoplay (YouTube Music); default true")}},
+		MethodSpec{Name: "libraries.retry", Desc: "Check an unavailable source again now", Params: []ParamSpec{Req("library", "")}},
+		MethodSpec{Name: "libraries.quickConnect", Desc: "Request a Quick Connect code for a new source (kind, url, name) or to sign in again to one (library); the source is added or updated once the code is approved, reported by a quickConnect event", Params: []ParamSpec{Opt("library", "sign in again to this source"), Opt("kind", "a server kind from libraries.kinds"), Opt("url", ""), Opt("name", ""), Opt("fingerprint", fingerprintDesc), Opt("clientCert", "full path of a PKCS #12 file (.p12, .pfx)"), Opt("clientCertPassword", "stored in the keyring"), Opt("headers", headersDesc)}},
 		MethodSpec{Name: "libraries.quickConnectCancel", Desc: "Stop waiting for a Quick Connect approval", Params: []ParamSpec{Req("session", "from libraries.quickConnect")}},
 		MethodSpec{Name: "libraries.probe", Desc: "Check that a server address answers like the kind, without signing in", Params: []ParamSpec{Req("kind", "a server kind from libraries.kinds"), Req("url", ""), Opt("fingerprint", fingerprintDesc), Opt("clientCert", "full path of a PKCS #12 file (.p12, .pfx)"), Opt("clientCertPassword", "stored in the keyring"), Opt("headers", headersDesc)}, Read: true},
-		MethodSpec{Name: "libraries.test", Desc: "Ping a server without adding it", Params: []ParamSpec{Opt("library", "editing: reach the server as this library does while the host is unchanged"), Req("kind", "a server kind from libraries.kinds"), Req("url", ""), Opt("username", ""), Opt("password", ""), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey"), Opt("fingerprint", fingerprintDesc), Opt("clientCert", "full path of a PKCS #12 file (.p12, .pfx)"), Opt("clientCertPassword", "stored in the keyring"), Opt("headers", headersDesc)}, Read: true},
+		MethodSpec{Name: "libraries.test", Desc: "Ping a server without adding it", Params: []ParamSpec{Opt("library", "editing: reach the server as this source does while the host is unchanged"), Req("kind", "a server kind from libraries.kinds"), Req("url", ""), Opt("username", ""), Opt("password", ""), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey"), Opt("fingerprint", fingerprintDesc), Opt("clientCert", "full path of a PKCS #12 file (.p12, .pfx)"), Opt("clientCertPassword", "stored in the keyring"), Opt("headers", headersDesc)}, Read: true},
 		MethodSpec{Name: "libraries.setConnection", Desc: "Change how a server is reached: a second address, an accepted certificate, a client certificate, an extra request header", Params: []ParamSpec{Req("library", ""), Opt("secondAddress", "used when the first doesn't answer; empty removes it"), Opt("certificate", "host:port of an address whose certificate to accept; with an empty fingerprint it is forgotten"), Opt("fingerprint", fingerprintDesc), Opt("clientCert", "full path of a PKCS #12 file (.p12, .pfx); empty removes it"), Opt("clientCertPassword", "stored in the keyring"), Opt("header", "name of an extra request header"), Opt("value", "its value, stored in the keyring; empty removes the header"), Opt("useHere", "true: use the plain first address on the current network")}},
 	)
 	r.Group("browse", func(ctx context.Context, w *ConnWriter, req Request) { handleBrowse(ctx, w, req, *d) },
-		MethodSpec{Name: "browse.artists", Desc: "Artists of a library", Params: []ParamSpec{Req("library", "")}, Read: true},
-		MethodSpec{Name: "browse.albums", Desc: "Albums of a library or one artist", Params: []ParamSpec{Req("library", ""), Opt("artist", "artist id")}, Read: true},
+		MethodSpec{Name: "browse.artists", Desc: "Artists of a source", Params: []ParamSpec{Req("library", "")}, Read: true},
+		MethodSpec{Name: "browse.albums", Desc: "Albums of a source or one artist", Params: []ParamSpec{Req("library", ""), Opt("artist", "artist id")}, Read: true},
 		MethodSpec{Name: "browse.album", Desc: "An album with its tracks", Params: []ParamSpec{Req("library", ""), Req("id", "album id")}, Read: true},
-		MethodSpec{Name: "browse.folders", Desc: "One folder of a local library: its folders and tracks, from the index", Params: []ParamSpec{Req("library", ""), Opt("path", "root/folder/folder as an earlier answer gave it; default the list of roots"), Opt("query", "list what below the folder matches instead"), Opt("all", "true: the refs of every track below, in folder order")}, Read: true},
-		MethodSpec{Name: "browse.tracks", Desc: "One page of all tracks of a library", Params: []ParamSpec{Req("library", ""), Opt("offset", "default 0"), Opt("limit", "1-1000, default 500"), Opt("sort", "title|album|year|added; default album artist, album, track"), Opt("artist", "artist id: only this artist's tracks, album by album")}, Read: true},
-		MethodSpec{Name: "browse.items", Desc: "Tracks, albums and artists of an indexed library by id, as its lists show them; what is gone is left out. moves is browse.albumMoves", Params: []ParamSpec{Req("library", ""), Opt("tracks", "track ids"), Opt("albums", "album ids"), Opt("artists", "artist ids")}, Read: true},
-		MethodSpec{Name: "browse.search", Desc: "Search one library", Params: []ParamSpec{Req("library", ""), Req("query", ""), Opt("limit", "per kind, default 20")}, Read: true},
+		MethodSpec{Name: "browse.folders", Desc: "One folder of a local source: its folders and tracks, from the index", Params: []ParamSpec{Req("library", ""), Opt("path", "root/folder/folder as an earlier answer gave it; default the list of roots"), Opt("query", "list what below the folder matches instead"), Opt("all", "true: the refs of every track below, in folder order")}, Read: true},
+		MethodSpec{Name: "browse.tracks", Desc: "One page of all tracks of a source", Params: []ParamSpec{Req("library", ""), Opt("offset", "default 0"), Opt("limit", "1-1000, default 500"), Opt("sort", "title|album|year|added; default album artist, album, track"), Opt("artist", "artist id: only this artist's tracks, album by album")}, Read: true},
+		MethodSpec{Name: "browse.items", Desc: "Tracks, albums and artists of an indexed source by id, as its lists show them; what is gone is left out. moves is browse.albumMoves", Params: []ParamSpec{Req("library", ""), Opt("tracks", "track ids"), Opt("albums", "album ids"), Opt("artists", "artist ids")}, Read: true},
+		MethodSpec{Name: "browse.search", Desc: "Search one source", Params: []ParamSpec{Req("library", ""), Req("query", ""), Opt("limit", "per kind, default 20")}, Read: true},
 		MethodSpec{Name: "browse.details", Desc: "Everything known about a track or album: its fields plus file, format, tags, ReplayGain, cache", Params: []ParamSpec{Req("library", ""), Req("kind", "track|album"), Req("id", "track id or album id")}, Read: true},
 		MethodSpec{Name: "browse.cover", Desc: "Local file path of cover art", Params: []ParamSpec{Req("library", ""), Req("id", "coverId"), Opt("size", "pixels, if the server scales")}, Read: true},
 		MethodSpec{Name: "browse.albumMoves", Desc: "Ids of albums a scan merged, each mapped to the album it is now", Params: []ParamSpec{Req("library", "")}, Read: true},
 	)
 	r.Group("playlists", func(ctx context.Context, w *ConnWriter, req Request) { handlePlaylists(ctx, w, req, *d) },
-		MethodSpec{Name: "playlists.list", Desc: "Server playlists of a library", Params: []ParamSpec{Req("library", "")}, Read: true},
+		MethodSpec{Name: "playlists.list", Desc: "Server playlists of a source", Params: []ParamSpec{Req("library", "")}, Read: true},
 		MethodSpec{Name: "playlists.get", Desc: "A server playlist with its tracks", Params: []ParamSpec{Req("library", ""), Req("id", ""), Opt("first", firstDesc)}, Read: true},
-		MethodSpec{Name: "playlists.create", Desc: "Create a server playlist", Params: []ParamSpec{Req("library", ""), Req("name", ""), Opt("tracks", "track ids in that library"), Opt("reason", EditReasonDesc)}},
+		MethodSpec{Name: "playlists.create", Desc: "Create a server playlist", Params: []ParamSpec{Req("library", ""), Req("name", ""), Opt("tracks", "track ids in that source"), Opt("reason", EditReasonDesc)}},
 		MethodSpec{Name: "playlists.update", Desc: "Rename or edit a server playlist", Params: []ParamSpec{Req("library", ""), Req("id", ""), Opt("name", ""), Opt("add", "track ids to append"), Opt("remove", "positions to remove"), Opt("expect", expectDesc), Opt("reason", EditReasonDesc), Opt("duplicates", DuplicatesDesc)}},
 		MethodSpec{Name: "playlists.move", Desc: "Move a track within a server playlist", Params: []ParamSpec{Req("library", ""), Req("id", ""), Req("from", "position"), Req("to", "position"), Opt("expect", expectDesc)}},
 		MethodSpec{Name: "playlists.delete", Desc: "Delete a server playlist", Params: []ParamSpec{Req("library", ""), Req("id", "")}},
@@ -90,12 +90,12 @@ func RegisterLibraries(r *Registry, d *Deps) {
 
 // RegisterCopies adds the methods about a song that several libraries have.
 func RegisterCopies(r *Registry, d *Deps) {
-	song := []ParamSpec{Req("library", "the song's library"), Req("id", ""), Opt("title", "for a song that is in no index or queue"), Opt("artist", ""), Opt("artists", "names as a JSON list"), Opt("album", ""), Opt("duration", "seconds")}
+	song := []ParamSpec{Req("library", "the song's source"), Req("id", ""), Opt("title", "for a song that is in no index or queue"), Opt("artist", ""), Opt("artists", "names as a JSON list"), Opt("album", ""), Opt("duration", "seconds")}
 	r.Group("tracks", func(ctx context.Context, w *ConnWriter, req Request) {
 		Reply(w, req.ID)(handleCopies(ctx, req.Method, req.Params, *d))
 	},
-		MethodSpec{Name: "tracks.copies", Desc: "The libraries a song can play from, the one that plays marked; empty when only one has it", Params: song, Read: true},
-		MethodSpec{Name: "tracks.pickCopy", Desc: "Play a song from another library's copy from now on; a playing song goes on there", Params: append(slices.Clone(song), Req("from", "a library of tracks.copies"))},
+		MethodSpec{Name: "tracks.copies", Desc: "The sources a song can play from, the one that plays marked; empty when only one has it", Params: song, Read: true},
+		MethodSpec{Name: "tracks.pickCopy", Desc: "Play a song from another source's copy from now on; a playing song goes on there", Params: append(slices.Clone(song), Req("from", "a source of tracks.copies"))},
 	)
 }
 
@@ -420,7 +420,7 @@ func setOptions(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 			return
 		}
 	}
-	w.RespondError(req.ID, "library "+lib+" not found")
+	w.RespondError(req.ID, "source "+lib+" not found")
 }
 
 // applySession lays a sign-in ticket over the config and secrets of an add
@@ -461,7 +461,7 @@ func anonymousParam(p map[string]any, ticket string) (bool, error) {
 	case v && ticket != "":
 		return false, errors.New("give either session or anonymous")
 	case v && p["password"] != nil:
-		return false, errors.New("a library without an account has no password")
+		return false, errors.New("a source without an account has no password")
 	}
 	return v, nil
 }
@@ -563,7 +563,7 @@ func kindOnlyParams(kinds map[string][]string, p, config map[string]any, kind st
 		return nil
 	}
 	if !slices.Contains(kinds[kind], source.ConfigSubfolders) {
-		return fmt.Errorf("%s applies to local libraries only", source.ConfigSubfolders)
+		return fmt.Errorf("%s applies to local sources only", source.ConfigSubfolders)
 	}
 	config[source.ConfigSubfolders] = v
 	return nil
@@ -629,7 +629,7 @@ func scanAs(deps Deps, lib string, background bool, told *library.ClearPending) 
 		// Another scan runs; a confirmed one must not vanish without a word.
 		if told != nil {
 			deps.Bus.Publish(library.TopicLibraries, map[string]any{"type": "scanFailed", "library": lib,
-				"code": library.CodeScanFailed, "error": "Couldn't scan the library", "background": false})
+				"code": library.CodeScanFailed, "error": "Couldn't scan the source", "background": false})
 		}
 		return
 	}
@@ -642,7 +642,7 @@ func scanAs(deps Deps, lib string, background bool, told *library.ClearPending) 
 	}
 	if err != nil {
 		log.Warnf("scan %s: %s", lib, logtext.Clean(err.Error()))
-		code, message := library.CodeScanFailed, "Couldn't scan the library"
+		code, message := library.CodeScanFailed, "Couldn't scan the source"
 		var r library.Reason
 		if errors.As(err, &r) && r.Code == library.CodeServerUnreachable {
 			code, message = r.Code, r.Message
@@ -754,7 +754,7 @@ type itemsReply struct {
 func indexedItems(ctx context.Context, deps Deps, lib string, ids source.Items) (out itemsReply, err error) {
 	store := deps.Libraries.Store()
 	if store == nil {
-		return out, errors.New("this library has no index")
+		return out, errors.New("this source has no index")
 	}
 	if out.Moves, err = store.AlbumMoves(ctx, lib); err != nil {
 		return out, err
@@ -1106,7 +1106,7 @@ func trackPage(ctx context.Context, b source.Browser, p map[string]any) (source.
 	}
 	tp, ok := b.(source.TrackPager)
 	if !ok {
-		return source.TrackPage{}, errors.New("this library can't list all its tracks")
+		return source.TrackPage{}, errors.New("this source can't list all its tracks")
 	}
 	page, err := tp.TrackPage(ctx, q)
 	if page.Tracks == nil {

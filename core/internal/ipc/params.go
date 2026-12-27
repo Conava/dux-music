@@ -252,7 +252,7 @@ func Capability[T any](libs *library.Manager, lib, what string) (T, error) {
 	}
 	c, ok := src.(T)
 	if !ok {
-		return zero, errors.New("library " + lib + " does not support " + what)
+		return zero, errors.New("source " + lib + " does not support " + what)
 	}
 	return c, nil
 }

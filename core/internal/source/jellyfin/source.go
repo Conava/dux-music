@@ -85,7 +85,7 @@ func Factory(lib source.Library, env source.Env) (source.Source, error) {
 	auth, _ := lib.Config["auth"].(string)
 	quick := auth == authQuickConnect
 	if user == "" && !quick {
-		return nil, errors.New("a jellyfin library needs a username")
+		return nil, errors.New("a jellyfin source needs a username")
 	}
 	var password string
 	if !quick {

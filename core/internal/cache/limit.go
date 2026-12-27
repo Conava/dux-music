@@ -203,7 +203,7 @@ func playlistIDs(m map[string]any) []string {
 // keepLocal keeps a local playlist on this device or lets it go.
 func (c *Cache) keepLocal(ctx context.Context, r Rule, keep bool) error {
 	if r.Kind != KindPlaylist || r.ID == "" {
-		return errors.New("only playlists of this device can be kept without a library")
+		return errors.New("only playlists of this device can be kept without a source")
 	}
 	key := localPrefix + r.ID
 	var unlink func() error

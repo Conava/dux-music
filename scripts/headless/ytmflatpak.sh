@@ -34,7 +34,7 @@ hyprctl dispatch "hl.dsp.window.resize({x=1600,y=1000})" >/dev/null
 settle 2
 ui settings libraries
 settle 2
-ask press "Add library" 0 >/dev/null
+ask press "Add source" 0 >/dev/null
 settle 1
 ask press "YouTube Music" -1 >/dev/null
 wait_until "the Log in step" 10 in_settings "Sign in to YouTube Music"

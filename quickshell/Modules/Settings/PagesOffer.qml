@@ -70,7 +70,7 @@ Column {
 
         OfferRow {
             id: entryRow
-            text: I18n.tr("Library page", "add pages step: the navigation entry that opens the online library's own page")
+            text: I18n.tr("Source page", "add pages step: the navigation entry that opens the online library's own page")
             checked: root.entryOn
             onToggled: value => root.entryOn = value
         }

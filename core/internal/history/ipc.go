@@ -68,7 +68,7 @@ func Register(r *ipc.Registry, store func() *Store, publish func(topic string, d
 		w.Respond(req.ID, v)
 	},
 		ipc.MethodSpec{Name: "history.list", Desc: "Counted plays, newest first", Params: []ipc.ParamSpec{ipc.Opt("limit", "1-500, default 50"), ipc.Opt("before", "unix seconds: plays before this, for paging")}, Read: true},
-		ipc.MethodSpec{Name: "history.top", Desc: "Most played tracks, albums or artists of every library: this device's plays and the servers' counts", Params: []ipc.ParamSpec{ipc.Opt("kind", kindDesc), ipc.Opt("limit", "1-500, default 50")}, Read: true},
+		ipc.MethodSpec{Name: "history.top", Desc: "Most played tracks, albums or artists of every source: this device's plays and the servers' counts", Params: []ipc.ParamSpec{ipc.Opt("kind", kindDesc), ipc.Opt("limit", "1-500, default 50")}, Read: true},
 		ipc.MethodSpec{Name: "history.recent", Desc: "Recently played tracks, albums or artists, each once", Params: []ipc.ParamSpec{ipc.Opt("kind", kindDesc), ipc.Opt("limit", "1-500, default 50")}, Read: true},
 		ipc.MethodSpec{Name: "history.albums", Desc: "Every album played on this device once: library, id, name and artist", Read: true},
 		ipc.MethodSpec{Name: "history.stats", Desc: "Plays per day, top artists and genres of this device's plays over the last days; listened is the seconds heard (a play recorded before that was kept counts its track's length), skipped the listens left with Next or another pick before they counted", Params: []ipc.ParamSpec{ipc.Opt("days", "1-366, default 7")}, Read: true},

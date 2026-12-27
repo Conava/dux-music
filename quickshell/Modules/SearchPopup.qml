@@ -125,7 +125,7 @@ Item {
         case "loading":
             return I18n.tr("Loading…", "search popup while a pasted link is read");
         case "linkNoLibrary":
-            return I18n.tr("Add a YouTube Music library to open this link.", "search popup");
+            return I18n.tr("Add a YouTube Music source to open this link.", "search popup");
         case "linkNotFound":
             return I18n.tr("This link is private or doesn't exist.", "search popup");
         case "linkUnsupported":

@@ -111,7 +111,7 @@ Singleton {
     function finish(done) {
         DaemonBridge.request("imports.finish", {
             "job": job.job
-        }, result => result.code === "importLibraryOff" ? I18n.tr("The matched library is turned off", "toast and reason when an import can't be finished") : I18n.tr("Couldn't change the import", "toast when choosing, searching or finishing in an import fails"), result => done(result.playlists), null, 120000);
+        }, result => result.code === "importLibraryOff" ? I18n.tr("The matched source is turned off", "toast and reason when an import can't be finished") : I18n.tr("Couldn't change the import", "toast when choosing, searching or finishing in an import fails"), result => done(result.playlists), null, 120000);
     }
 
     function cancel() {

@@ -212,7 +212,7 @@ Rectangle {
                     width: parent.width
                     text: {
                         if (!root.resuming)
-                            return I18n.tr("All libraries", "library filter chip");
+                            return I18n.tr("All sources", "library filter chip");
                         const label = UiConfig.contextLabel(PlayerService.playContext);
                         if (label === "")
                             return root.title;

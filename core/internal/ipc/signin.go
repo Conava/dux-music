@@ -143,10 +143,10 @@ func (t *tickets) dropLocked(id string) {
 func RegisterSignIn(r *Registry, d *Deps, env func() browsersession.Env) {
 	registerAccounts(r, d)
 	r.Group("libraries", func(ctx context.Context, w *ConnWriter, req Request) { handleSignIn(ctx, w, req, *d, env()) },
-		MethodSpec{Name: "libraries.sessionKinds", Desc: "Library kinds that sign in with a browser session, with the address to sign in at and whether browser profiles can be read (always outside Flatpak)", Read: true},
+		MethodSpec{Name: "libraries.sessionKinds", Desc: "Source kinds that sign in with a browser session, with the address to sign in at and whether browser profiles can be read (always outside Flatpak)", Read: true},
 		MethodSpec{Name: "libraries.browserFolders", Desc: "Where each supported browser keeps its profiles, per install source (system, flathub, snap), as Flatpak --filesystem folders", Read: true},
 		MethodSpec{Name: "libraries.browserSessions", Desc: "Browser profiles found on this machine, and whether each holds a session of the kind", Params: []ParamSpec{Req("kind", "from libraries.sessionKinds")}, Read: true},
-		MethodSpec{Name: "libraries.importSession", Desc: "Read a session from a browser profile or pasted cookies and check it; answers a ticket for libraries.add or libraries.update, valid 10 minutes, once", Params: []ParamSpec{Req("kind", "from libraries.sessionKinds"), Opt("browser", "profile id from libraries.browserSessions"), Opt("cookies", "a pasted Cookie header or cookies.txt; give this or browser"), Opt("library", "the library signing in again, whose account the ticket keeps while the session holds it")}, Read: true},
+		MethodSpec{Name: "libraries.importSession", Desc: "Read a session from a browser profile or pasted cookies and check it; answers a ticket for libraries.add or libraries.update, valid 10 minutes, once", Params: []ParamSpec{Req("kind", "from libraries.sessionKinds"), Opt("browser", "profile id from libraries.browserSessions"), Opt("cookies", "a pasted Cookie header or cookies.txt; give this or browser"), Opt("library", "the source signing in again, whose account the ticket keeps while the session holds it")}, Read: true},
 	)
 }
 
@@ -157,8 +157,8 @@ const accountsTimeout = 15 * time.Second
 // session-based library acts as, for a stored library or a sign-in ticket.
 func registerAccounts(r *Registry, d *Deps) {
 	r.Group("libraries", func(ctx context.Context, w *ConnWriter, req Request) { handleAccounts(ctx, w, req, *d) },
-		MethodSpec{Name: "libraries.accounts", Desc: "Accounts a signed-in library or a sign-in ticket can act as, with the current one marked", Params: []ParamSpec{Opt("library", "a stored library; give this or session"), Opt("session", "a ticket from libraries.importSession"), Opt("kind", "of the ticket, with session")}, Read: true},
-		MethodSpec{Name: "libraries.setAccount", Desc: "Make a library, or a sign-in ticket for libraries.add and libraries.update, act as one of its accounts; a library's old account is forgotten", Params: []ParamSpec{Req("account", "an id from libraries.accounts"), Opt("library", "a stored library; give this or session"), Opt("session", "a ticket from libraries.importSession"), Opt("kind", "of the ticket, with session")}},
+		MethodSpec{Name: "libraries.accounts", Desc: "Accounts a signed-in source or a sign-in ticket can act as, with the current one marked", Params: []ParamSpec{Opt("library", "a stored source; give this or session"), Opt("session", "a ticket from libraries.importSession"), Opt("kind", "of the ticket, with session")}, Read: true},
+		MethodSpec{Name: "libraries.setAccount", Desc: "Make a source, or a sign-in ticket for libraries.add and libraries.update, act as one of its accounts; a source's old account is forgotten", Params: []ParamSpec{Req("account", "an id from libraries.accounts"), Opt("library", "a stored source; give this or session"), Opt("session", "a ticket from libraries.importSession"), Opt("kind", "of the ticket, with session")}},
 	)
 }
 

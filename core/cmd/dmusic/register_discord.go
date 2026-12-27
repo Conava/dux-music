@@ -101,6 +101,8 @@ type presence struct {
 	image    string // cover URL for imageFor
 	imageFor string // cover key the image belongs to; set once its lookup ended
 	looking  string // cover key being looked up
+	// unlook calls that lookup off.
+	unlook context.CancelFunc
 	// known are the covers found, by album key.
 	known map[string]string
 	// found tells the windows that a cover was found.
@@ -128,6 +130,7 @@ func (p *presence) apply(s settings.Settings) {
 		p.show(p.last.Position, trackLength(p.last))
 	case !on && p.client != nil:
 		old, p.client, p.start = p.client, nil, time.Time{}
+		p.dropLookup()
 	case changed && !p.start.IsZero():
 		p.send()
 	}
@@ -218,6 +221,7 @@ func (p *presence) show(position float64, length time.Duration) {
 	if !playing(p.last) {
 		p.client.Clear()
 		p.start = time.Time{}
+		p.dropLookup()
 		return
 	}
 	p.start = time.Now().Add(-time.Duration(position * float64(time.Second)))
@@ -237,6 +241,9 @@ func (p *presence) send() {
 		fields["library"] = p.library
 	}
 	key := p.coverKey()
+	if p.looking != key {
+		p.dropLookup()
+	}
 	if url := p.known[albumKey(*t, p.fromServer)]; url != "" && (p.imageFor != key || p.image == "") {
 		p.image, p.imageFor = url, key
 	}
@@ -253,11 +260,22 @@ func (p *presence) send() {
 		return
 	}
 	p.looking = key
-	go p.findCover(key, *t, p.fromServer)
+	ctx, cancel := context.WithCancel(context.Background())
+	p.unlook = cancel
+	go p.findCover(ctx, key, *t, p.fromServer)
+}
+
+// dropLookup calls off the cover lookup under way, whose song no longer plays. Callers hold mu.
+func (p *presence) dropLookup() {
+	if p.unlook != nil {
+		p.unlook()
+		p.unlook = nil
+	}
+	p.looking = ""
 }
 
 // findCover looks the cover up, again after a failure (MusicBrainz is often busy) for as long as the track plays.
-func (p *presence) findCover(key string, t source.Track, fromServer bool) {
+func (p *presence) findCover(wanted context.Context, key string, t source.Track, fromServer bool) {
 	// no Discord, nobody to show a cover to: the next card asks again
 	if p.present != nil && !p.present() {
 		p.mu.Lock()
@@ -270,9 +288,16 @@ func (p *presence) findCover(key string, t source.Track, fromServer bool) {
 	var url string
 	for pause, logged := coverRetryWait, false; ; pause = min(2*pause, coverRetryMax) {
 		var err error
-		ctx, cancel := context.WithTimeout(context.Background(), coverLookupWait)
+		ctx, cancel := context.WithTimeout(wanted, coverLookupWait)
 		url, err = p.lookup(ctx, t, fromServer)
 		cancel()
+		// Called off: looking may name a newer lookup by now.
+		if wanted.Err() != nil {
+			if err == nil {
+				p.remember(t, fromServer, url)
+			}
+			return
+		}
 		if err == nil {
 			break
 		}
@@ -280,7 +305,11 @@ func (p *presence) findCover(key string, t source.Track, fromServer bool) {
 			logged = true
 			log.Infof("discord presence: cover lookup: %v", err)
 		}
-		time.Sleep(pause)
+		select {
+		case <-wanted.Done():
+			return
+		case <-time.After(pause):
+		}
 		if !p.stillLooking(key) {
 			return
 		}
@@ -377,8 +406,8 @@ func init() {
 					w.Respond(req.ID, map[string]string{"image": url})
 				}, ipc.MethodSpec{Name: "discord.cover", Desc: "The public cover URL the Discord card would show for an album, empty for the logo",
 					Params: []ipc.ParamSpec{ipc.Opt("albumArtist", ""), ipc.Opt("artist", ""), ipc.Req("album", ""),
-						ipc.Opt("fromServer", "true|false: ask the track's library instead of MusicBrainz"),
-						ipc.Opt("library", "the track's library; YouTube Music's own covers are always used"), ipc.Opt("albumId", ""), ipc.Opt("coverId", "")}, Read: true})
+						ipc.Opt("fromServer", "true|false: ask the track's source instead of MusicBrainz"),
+						ipc.Opt("library", "the track's source; YouTube Music's own covers are always used"), ipc.Opt("albumId", ""), ipc.Opt("coverId", "")}, Read: true})
 			},
 			start: func(d *daemon) error {
 				p.lookup = func(ctx context.Context, t source.Track, fromServer bool) (string, error) {

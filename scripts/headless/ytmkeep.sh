@@ -102,7 +102,7 @@ show_window() {
 # library_page SHOT: the library's page, and whether it shows its sign-in as signed or expired
 library_page() {
     ui settings "libraries/$lib"
-    wait_until "the library's page" 30 in_settings "Remove library"
+    wait_until "the library's page" 30 in_settings "Remove source"
     if soon in_settings "Signed in as Headless, headless@example.com"; then echo signed; elif soon in_settings "Sign in again"; then echo expired; fi
     calm settings
     shot "$1"

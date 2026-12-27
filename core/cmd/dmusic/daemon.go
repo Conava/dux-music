@@ -221,7 +221,7 @@ func runDaemon() (*relaunch, error) {
 		Refeed: func(ctx context.Context, o player.Origin) (player.Feed, error) {
 			sh, err := libs.PickSource(ctx, o.Kind, o.ID, o.Albums)
 			if err == nil && sh.Feed == nil {
-				err = fmt.Errorf("%s is no longer a shuffle over whole libraries", o.Kind)
+				err = fmt.Errorf("%s is no longer a shuffle over whole sources", o.Kind)
 			}
 			return sh.Feed, err
 		},

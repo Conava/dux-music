@@ -36,7 +36,7 @@ PickerSheet {
             "items": UiConfig.effective.savedViews.map(v => root.item("view", v.id, v.name))
         },
         {
-            "title": I18n.tr("Libraries", "the music libraries: page, settings tab, section"),
+            "title": I18n.tr("Sources", "the music sources: page, settings tab, section, Library tab, folder path"),
             "items": PlayerService.libraries.filter(l => l.enabled || !root.enabledLibrariesOnly).map(l => root.item("library", l.id, l.name, l.id))
         }
     ])

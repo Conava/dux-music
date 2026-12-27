@@ -378,7 +378,7 @@
     "comment": ""
   },
   {
-    "term": "%1 skipped: their library doesn't support this",
+    "term": "%1 skipped: their source doesn't support this",
     "translation": "",
     "context": "snackbar after acting on a mixed selection, %1 is a count",
     "reference": "",
@@ -651,7 +651,7 @@
     "comment": ""
   },
   {
-    "term": "A play is scrobbled after half the track or four minutes, whichever comes first. Scrobbling is toggled %1per library%2.",
+    "term": "A play is scrobbled after half the track or four minutes, whichever comes first. Scrobbling is toggled %1per source%2.",
     "translation": "",
     "context": "scrobbling settings intro, %1 and %2 enclose a link to the libraries",
     "reference": "",
@@ -756,23 +756,16 @@
     "comment": ""
   },
   {
-    "term": "Add a YouTube Music library first.",
+    "term": "Add a YouTube Music source first.",
     "translation": "",
     "context": "why a playlist or backup with YouTube songs can't be imported | why a setting of the online service is hidden",
     "reference": "",
     "comment": ""
   },
   {
-    "term": "Add a YouTube Music library to open this link.",
+    "term": "Add a YouTube Music source to open this link.",
     "translation": "",
     "context": "search popup",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Add a library to continue.",
-    "translation": "",
-    "context": "setup footer reason while no library is added",
     "reference": "",
     "comment": ""
   },
@@ -784,16 +777,23 @@
     "comment": ""
   },
   {
-    "term": "Add a server or YouTube Music library first.",
+    "term": "Add a server or YouTube Music source first.",
     "translation": "",
     "context": "why the offline settings are hidden",
     "reference": "",
     "comment": ""
   },
   {
-    "term": "Add a server or YouTube Music library to cache or download its tracks.",
+    "term": "Add a server or YouTube Music source to cache or download its tracks.",
     "translation": "",
     "context": "downloads settings page without a server library",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Add a source to continue.",
+    "translation": "",
+    "context": "setup footer reason while no library is added",
     "reference": "",
     "comment": ""
   },
@@ -847,13 +847,6 @@
     "comment": ""
   },
   {
-    "term": "Add library",
-    "translation": "",
-    "context": "libraries settings primary action",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Add music folder",
     "translation": "",
     "context": "add library dialog title for a folder library",
@@ -892,6 +885,13 @@
     "term": "Add shelf",
     "translation": "",
     "context": "home edit action",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Add source",
+    "translation": "",
+    "context": "libraries settings primary action",
     "reference": "",
     "comment": ""
   },
@@ -1141,13 +1141,6 @@
     "comment": ""
   },
   {
-    "term": "All libraries",
-    "translation": "",
-    "context": "library filter chip",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "All of %1 is cached",
     "translation": "",
     "context": "why Add to cache is locked on, %1 is the library",
@@ -1172,6 +1165,13 @@
     "term": "All songs",
     "translation": "",
     "context": "page and section of every song of an artist",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "All sources",
+    "translation": "",
+    "context": "library filter chip",
     "reference": "",
     "comment": ""
   },
@@ -2261,13 +2261,6 @@
     "comment": ""
   },
   {
-    "term": "Clear library",
-    "translation": "",
-    "context": "button that confirms a sync clearing the library",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Clear queue",
     "translation": "",
     "context": "queue menu action that empties the queue",
@@ -2702,13 +2695,6 @@
     "comment": ""
   },
   {
-    "term": "Couldn't change the library",
-    "translation": "",
-    "context": "toast when turning a library on or off fails",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Couldn't change the lyrics",
     "translation": "",
     "context": "toast when a lyrics source can't be kept for a track",
@@ -2726,6 +2712,13 @@
     "term": "Couldn't change the playlist",
     "translation": "",
     "context": "toast when renaming, adding to, removing from or reordering a playlist fails",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't change the source",
+    "translation": "",
+    "context": "toast when turning a source on or off fails",
     "reference": "",
     "comment": ""
   },
@@ -2898,9 +2891,9 @@
     "comment": ""
   },
   {
-    "term": "Couldn't list the lyrics sources",
+    "term": "Couldn't list the lyrics providers",
     "translation": "",
-    "context": "toast when the lyrics sources can't be read",
+    "context": "toast when the lyrics providers can't be read",
     "reference": "",
     "comment": ""
   },
@@ -2961,13 +2954,6 @@
     "comment": ""
   },
   {
-    "term": "Couldn't load the library",
-    "translation": "",
-    "context": "toast when a library that no longer exists can't be loaded",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Couldn't load the most played tracks",
     "translation": "",
     "context": "toast when the most played tracks can't be loaded",
@@ -2992,6 +2978,13 @@
     "term": "Couldn't load the releases",
     "translation": "",
     "context": "an artist's albums or singles page when the list can't be loaded",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't load the source",
+    "translation": "",
+    "context": "toast when a source that no longer exists can't be loaded",
     "reference": "",
     "comment": ""
   },
@@ -3038,13 +3031,6 @@
     "comment": ""
   },
   {
-    "term": "Couldn't open the library",
-    "translation": "",
-    "context": "library error",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Couldn't open the link",
     "translation": "",
     "context": "search popup when the service doesn't answer",
@@ -3055,6 +3041,13 @@
     "term": "Couldn't open the playlists file.",
     "translation": "",
     "context": "toast when the playlists can't be opened",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't open the source",
+    "translation": "",
+    "context": "library error",
     "reference": "",
     "comment": ""
   },
@@ -3157,16 +3150,16 @@
     "comment": ""
   },
   {
-    "term": "Couldn't read the library's marked tracks",
+    "term": "Couldn't read the sharing settings",
     "translation": "",
-    "context": "why writing ratings to files couldn't start",
+    "context": "playlist sharing dialog",
     "reference": "",
     "comment": ""
   },
   {
-    "term": "Couldn't read the sharing settings",
+    "term": "Couldn't read the source's marked tracks",
     "translation": "",
-    "context": "playlist sharing dialog",
+    "context": "why writing ratings to files couldn't start",
     "reference": "",
     "comment": ""
   },
@@ -3206,16 +3199,16 @@
     "comment": ""
   },
   {
-    "term": "Couldn't remove the library",
+    "term": "Couldn't remove the rule",
     "translation": "",
-    "context": "toast when removing a library fails",
+    "context": "toast when a download rule can't be removed",
     "reference": "",
     "comment": ""
   },
   {
-    "term": "Couldn't remove the rule",
+    "term": "Couldn't remove the source",
     "translation": "",
-    "context": "toast when a download rule can't be removed",
+    "context": "toast when removing a source fails",
     "reference": "",
     "comment": ""
   },
@@ -3304,13 +3297,6 @@
     "comment": ""
   },
   {
-    "term": "Couldn't save the library",
-    "translation": "",
-    "context": "toast when editing a library's name, folders or server fails",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Couldn't save the password",
     "translation": "",
     "context": "toast when the keyring refuses the proxy password",
@@ -3332,6 +3318,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't save the source",
+    "translation": "",
+    "context": "toast when editing a source's name, folders or server fails",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't scan %1",
     "translation": "",
     "context": "toast when a library scan fails, %1 is the library",
@@ -3339,7 +3332,7 @@
     "comment": ""
   },
   {
-    "term": "Couldn't scan the library",
+    "term": "Couldn't scan the source",
     "translation": "",
     "context": "library error",
     "reference": "",
@@ -3360,9 +3353,9 @@
     "comment": ""
   },
   {
-    "term": "Couldn't search the library",
+    "term": "Couldn't search the source",
     "translation": "",
-    "context": "toast when searching a library that no longer exists fails",
+    "context": "toast when searching a source that no longer exists fails",
     "reference": "",
     "comment": ""
   },
@@ -3444,16 +3437,16 @@
     "comment": ""
   },
   {
-    "term": "Couldn't switch the library",
+    "term": "Couldn't switch the playback device",
     "translation": "",
-    "context": "toast when a song can't be played from the chosen library",
+    "context": "toast when switching the playback device fails",
     "reference": "",
     "comment": ""
   },
   {
-    "term": "Couldn't switch the playback device",
+    "term": "Couldn't switch the source",
     "translation": "",
-    "context": "toast when switching the playback device fails",
+    "context": "toast when a song can't be played from the chosen source",
     "reference": "",
     "comment": ""
   },
@@ -4361,6 +4354,13 @@
     "comment": ""
   },
   {
+    "term": "Far fewer tracks on the server",
+    "translation": "",
+    "context": "dialog title: a sync would remove most tracks",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Favorite",
     "translation": "",
     "context": "keyboard shortcut name | view info line",
@@ -4648,7 +4648,7 @@
     "comment": ""
   },
   {
-    "term": "Folders in this library",
+    "term": "Folders in this source",
     "translation": "",
     "context": "library dialog heading of the folder list, which becomes one library",
     "reference": "",
@@ -4711,7 +4711,7 @@
     "comment": ""
   },
   {
-    "term": "For songs in several libraries.",
+    "term": "For songs in several sources.",
     "translation": "",
     "context": "preferred library description",
     "reference": "",
@@ -5019,7 +5019,7 @@
     "comment": ""
   },
   {
-    "term": "Holds tracks from any library.",
+    "term": "Holds tracks from any source.",
     "translation": "",
     "context": "new playlist dialog hint for a local playlist",
     "reference": "",
@@ -5516,58 +5516,9 @@
     "comment": ""
   },
   {
-    "term": "Libraries",
-    "translation": "",
-    "context": "part of a backup | the music libraries: page, settings tab, section",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Libraries still connect to their servers.",
-    "translation": "",
-    "context": "description of the switch for all online services",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Libraries without public covers show the logo.",
-    "translation": "",
-    "context": "discord album cover description with covers from the server",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Library",
     "translation": "",
-    "context": "download rule dialog: which library the rule covers | navigation destination: tracks, albums, artists and playlists in tabs | track list column",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Library is empty on the server",
-    "translation": "",
-    "context": "dialog title: a sync would remove every track",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Library page",
-    "translation": "",
-    "context": "add pages step: the navigation entry that opens the online library's own page",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Library shrank on the server",
-    "translation": "",
-    "context": "dialog title: a sync would remove most tracks",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Library turned off or removed",
-    "translation": "",
-    "context": "why a track can't play",
+    "context": "navigation destination: tracks, albums, artists and playlists in tabs",
     "reference": "",
     "comment": ""
   },
@@ -5810,7 +5761,7 @@
     "comment": ""
   },
   {
-    "term": "Lyrics source",
+    "term": "Lyrics provider",
     "translation": "",
     "context": "button choosing which provider's lyrics a track uses",
     "reference": "",
@@ -6398,13 +6349,6 @@
     "comment": ""
   },
   {
-    "term": "No libraries",
-    "translation": "",
-    "context": "libraries settings empty state",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "No limit",
     "translation": "",
     "context": "limit choice on a custom page: keeps every item",
@@ -6503,6 +6447,13 @@
     "comment": ""
   },
   {
+    "term": "No sources",
+    "translation": "",
+    "context": "libraries settings empty state",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "No star ratings",
     "translation": "",
     "context": "library feature missing",
@@ -6541,6 +6492,13 @@
     "term": "No tracks",
     "translation": "",
     "context": "browse page empty state",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "No tracks left on the server",
+    "translation": "",
+    "context": "dialog title: a sync would remove every track",
     "reference": "",
     "comment": ""
   },
@@ -6923,7 +6881,7 @@
     "comment": ""
   },
   {
-    "term": "Online search failed. Only the libraries were searched after that.",
+    "term": "Online search failed. Only the sources were searched after that.",
     "translation": "",
     "context": "import: the online search kept failing",
     "reference": "",
@@ -7644,7 +7602,7 @@
     "comment": ""
   },
   {
-    "term": "Preferred library",
+    "term": "Preferred source",
     "translation": "",
     "context": "libraries setting: which library a song in several libraries plays from",
     "reference": "",
@@ -8092,13 +8050,6 @@
     "comment": ""
   },
   {
-    "term": "Remove library",
-    "translation": "",
-    "context": "library page action",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Remove password",
     "translation": "",
     "context": "proxy password action",
@@ -8116,6 +8067,13 @@
     "term": "Remove second address",
     "translation": "",
     "context": "connection setting action",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Remove source",
+    "translation": "",
+    "context": "library page action",
     "reference": "",
     "comment": ""
   },
@@ -8211,13 +8169,6 @@
     "comment": ""
   },
   {
-    "term": "Rename library",
-    "translation": "",
-    "context": "library page: the rename dialog title",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Rename page",
     "translation": "",
     "context": "custom page action",
@@ -8235,6 +8186,13 @@
     "term": "Rename preset",
     "translation": "",
     "context": "dialog title",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Rename source",
+    "translation": "",
+    "context": "library page: the rename dialog title",
     "reference": "",
     "comment": ""
   },
@@ -8722,7 +8680,7 @@
     "comment": ""
   },
   {
-    "term": "Search all enabled libraries.",
+    "term": "Search all enabled sources.",
     "translation": "",
     "context": "search page hint",
     "reference": "",
@@ -9016,13 +8974,6 @@
     "comment": ""
   },
   {
-    "term": "Server library",
-    "translation": "",
-    "context": "lyrics provider row for a server library's own lyrics",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Server passwords and service keys",
     "translation": "",
     "context": "about page: what the keyring is used for",
@@ -9079,7 +9030,7 @@
     "comment": ""
   },
   {
-    "term": "Settings, libraries, playlists, favorites and history. Logins aren't included.",
+    "term": "Settings, sources, playlists, favorites and history. Logins aren't included.",
     "translation": "",
     "context": "general setting description",
     "reference": "",
@@ -9604,6 +9555,13 @@
     "comment": ""
   },
   {
+    "term": "Source",
+    "translation": "",
+    "context": "download rule dialog: which source the rule covers | track list column",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Source code",
     "translation": "",
     "context": "about page link to the repository",
@@ -9611,9 +9569,37 @@
     "comment": ""
   },
   {
+    "term": "Source page",
+    "translation": "",
+    "context": "add pages step: the navigation entry that opens the online library's own page",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Source turned off or removed",
+    "translation": "",
+    "context": "why a track can't play",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Sources",
     "translation": "",
-    "context": "Library tab and the first step of a folder path: the music sources",
+    "context": "part of a backup | the music sources: page, settings tab, section, Library tab, folder path",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Sources still connect to their servers.",
+    "translation": "",
+    "context": "description of the switch for all online services",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Sources without public covers show the logo.",
+    "translation": "",
+    "context": "discord album cover description with covers from the server",
     "reference": "",
     "comment": ""
   },
@@ -10213,7 +10199,7 @@
     "comment": ""
   },
   {
-    "term": "The matched library is turned off",
+    "term": "The matched source is turned off",
     "translation": "",
     "context": "toast and reason when an import can't be finished",
     "reference": "",
@@ -10661,7 +10647,7 @@
     "comment": ""
   },
   {
-    "term": "Turning a library off hides its music without removing it.",
+    "term": "Turning a source off hides its music without removing it.",
     "translation": "",
     "context": "libraries settings page intro",
     "reference": "",
@@ -11102,9 +11088,9 @@
     "comment": ""
   },
   {
-    "term": "Whole library",
+    "term": "Whole source",
     "translation": "",
-    "context": "download rule: every track of a library",
+    "context": "download rule: every track of a source",
     "reference": "",
     "comment": ""
   },
@@ -11291,7 +11277,7 @@
     "comment": ""
   },
   {
-    "term": "from %1 libraries",
+    "term": "from %1 sources",
     "translation": "",
     "context": "playlist info line",
     "reference": "",

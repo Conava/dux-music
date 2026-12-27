@@ -126,7 +126,7 @@ UiLabels {
                 break;
             case "libraries":
                 if ((item.libraries ?? []).length > 1)
-                    parts.push(I18n.tr("from %1 libraries", "playlist info line").arg(item.libraries.length));
+                    parts.push(I18n.tr("from %1 sources", "playlist info line").arg(item.libraries.length));
                 break;
             case "rating":
                 if (item.rating > 0)
@@ -556,7 +556,7 @@ UiLabels {
         case "folder":
             return Phrases.join(I18n.tr("Folder", "playback context: a folder of a library"), context.name ?? "");
         case "library":
-            return Phrases.join(I18n.tr("Library", "track list column"), PlayerService.libraryName(id));
+            return Phrases.join(I18n.tr("Source", "track list column"), PlayerService.libraryName(id));
         case "view":
             return Phrases.join(I18n.tr("Custom page", "a custom page: page label, playback context"), savedView(id)?.name ?? "");
         case "favorites":

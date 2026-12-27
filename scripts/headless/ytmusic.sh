@@ -71,7 +71,7 @@ fact "the service saw no request" "$(ytstate 'd["calls"]')" "{}"
 # 2. sign in with pasted cookies and add the library
 ui settings libraries
 settle 2
-fact "Add library found" "$([ "$(ask press "Add library" 0)" -ge 1 ] && echo 1)" 1
+fact "Add source found" "$([ "$(ask press "Add source" 0)" -ge 1 ] && echo 1)" 1
 settle 1
 shot ytm-kinds
 fact "the kind cards offer YouTube Music" "$([ "$(ask press "YouTube Music" -1)" -ge 1 ] && echo 1)" 1
@@ -107,7 +107,7 @@ fact "artists of the library" "$(rpc browse.artists "{\"library\":\"$lib\"}" | j
 fact "playlists, the own one editable" "$(rpc playlists.list "{\"library\":\"$lib\"}" | jsonq 'sorted((p["name"], p["readOnly"]) for p in d)')" "[('Road Mix', False), ('Sunday Sessions', True)]"
 fact "the catalog-only album is not in the library" "$(has_track headless401 && echo yes || echo no)" no
 # the kind allows one library: its card is greyed out and can't be chosen
-ask press "Add library" 0 >/dev/null
+ask press "Add source" 0 >/dev/null
 settle 1
 fact "the YouTube Music card says Already added" "$(in_settings "Already added" && echo yes || echo no)" yes
 shot ytm-already-added

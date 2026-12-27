@@ -1,6 +1,6 @@
 # The connection settings of a server library (the one Connection row, a second address, refused over plain http, the
 # header dialog), playback going on at the second address when the first server dies, a server that stops sending,
-# and a server whose certificate is accepted by its fingerprint in the Add library dialog. The queue is saved on the
+# and a server whose certificate is accepted by its fingerprint in the Add source dialog. The queue is saved on the
 # server, and one another device left there is offered on the continue card and taken over by its button. On a network
 # it wasn't confirmed on, a plain first address is held back, which the second address row says, with a button that
 # uses it there. Needs SERVER=1 and openssl.
@@ -94,7 +94,7 @@ rpc libraries.retry "{\"library\":\"$lib\"}" >/dev/null
 # another server, whose certificate nobody signed
 ui settings libraries
 settle 2
-ask press "Add library" 0 >/dev/null
+ask press "Add source" 0 >/dev/null
 settle 1
 ask press Server -1 >/dev/null
 settle 1

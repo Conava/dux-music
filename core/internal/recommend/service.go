@@ -417,12 +417,17 @@ func (s *Service) remake(ctx context.Context) error {
 	now := h.Now()
 	m := s.model.Load()
 	s.mu.Lock()
-	only := maps.Clone(s.again)
-	if s.reseed {
-		only[ShelfBecause] = true
-	}
 	whole := m == nil || s.home == nil || m.generation != h.Generation() || s.homeSlot != slotName(now)
 	s.wanted = s.wanted || whole
+	// What is asked for from here on is the next turn's.
+	var only map[string]bool
+	if !whole {
+		only = maps.Clone(s.again)
+		clear(s.again)
+		if s.reseed {
+			only[ShelfBecause] = true
+		}
+	}
 	s.mu.Unlock()
 	if whole {
 		return nil
@@ -591,8 +596,12 @@ func (m *Model) standing(k kept, on int) func(shelf, artist string) bool {
 // turned down or is gone. With only, the other shelves of Home aren't touched.
 func (s *Service) build(ctx context.Context, h *history.Store, generation int, m *Model, now time.Time, only map[string]bool) (err error) {
 	s.mu.Lock()
-	again, reseed, last := maps.Clone(s.again), s.reseed, s.home
-	clear(s.again)
+	last, again := s.home, only
+	if only == nil {
+		again = maps.Clone(s.again)
+		clear(s.again)
+	}
+	reseed := s.reseed && (only == nil || only[ShelfBecause])
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()

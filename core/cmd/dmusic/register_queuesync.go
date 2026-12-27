@@ -68,8 +68,8 @@ func forgetRemoved(s *queuesync.Sync, event map[string]any) {
 func registerQueueSync(r *ipc.Registry, sync func() *queuesync.Sync) {
 	r.Group("queue", queueSyncHandler(sync),
 		ipc.MethodSpec{Name: "queue.remote", Read: true,
-			Desc: "The play queue another device left on a library's server: {offer}, null for none"},
-		ipc.MethodSpec{Name: "queue.takeRemote", Desc: "Replace the queue with the one saved on the library's server and go on where it stood",
+			Desc: "The play queue another device left on a source's server: {offer}, null for none"},
+		ipc.MethodSpec{Name: "queue.takeRemote", Desc: "Replace the queue with the one saved on the source's server and go on where it stood",
 			Params: []ipc.ParamSpec{ipc.Req("library", "")}},
 	)
 }

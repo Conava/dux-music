@@ -208,12 +208,12 @@ server=$(rpc libraries.list '{}' | jsonq '[l["id"] for l in d if l["kind"] == "s
 importfile "$W/imports/from-server.csv"
 wait_until "the check page" 90 named "Import 2 songs"
 rpc libraries.setEnabled "{\"library\":\"$server\",\"enabled\":false}" >/dev/null
-wait_until "the reason" 20 text "The matched library is turned off"
+wait_until "the reason" 20 text "The matched source is turned off"
 settle 2
 shot import-library-off
 rpc libraries.setEnabled "{\"library\":\"$server\",\"enabled\":true}" >/dev/null
 wait_until "the import to be possible again" 20 named "Import 2 songs"
-fact "the reason goes with the library back on" "$(yes text "The matched library is turned off")" no
+fact "the reason goes with the library back on" "$(yes text "The matched source is turned off")" no
 clicknamed "Cancel import"
 
 # 5. the online search fails, and is tried again

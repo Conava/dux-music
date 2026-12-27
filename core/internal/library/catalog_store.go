@@ -342,7 +342,7 @@ func (s *Store) UpdateLibraryAccount(ctx context.Context, lib source.Library, fo
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("library %s: %w", lib.ID, source.ErrNotFound)
+		return fmt.Errorf("source %s: %w", lib.ID, source.ErrNotFound)
 	}
 	return tx.Commit()
 }

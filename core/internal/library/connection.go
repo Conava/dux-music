@@ -76,7 +76,7 @@ func carriesHeaders(config map[string]any) bool {
 	})
 }
 
-var errNoServer = errors.New("only a server library has connection settings")
+var errNoServer = errors.New("only a server source has connection settings")
 
 // SetConnection applies a change and reaches the server anew. A change that
 // can't be used changes nothing.

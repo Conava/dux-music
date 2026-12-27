@@ -242,7 +242,7 @@ var (
 
 var backupCmd = &cobra.Command{
 	Use:   "backup <file>",
-	Short: "Write settings, libraries, playlists, favorites and history into one file, without logins",
+	Short: "Write settings, sources, playlists, favorites and history into one file, without logins",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(_ *cobra.Command, args []string) error {
 		path, err := filepath.Abs(args[0])
