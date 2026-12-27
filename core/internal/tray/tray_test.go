@@ -8,6 +8,9 @@ import (
 	"github.com/godbus/dbus/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Conava/dux-music/core/internal/player"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 type fakePlayer struct{ calls chan string }
@@ -72,4 +75,12 @@ func TestMenuEventDispatch(t *testing.T) {
 			t.Fatalf("item %d: nothing happened", tc.id)
 		}
 	}
+}
+
+// A desktop may render the tooltip as markup, so a tag or a server can't put
+// any in it.
+func TestTheTooltipShowsMarkupAsText(t *testing.T) {
+	got := tooltipText(player.Status{Track: &source.Track{Title: `Song <img src="http://host/x.png">`, Artist: "A & B"}})
+	assert.Equal(t, `Song &lt;img src="http://host/x.png"&gt; — A &amp; B`, got)
+	assert.Empty(t, tooltipText(player.Status{}))
 }

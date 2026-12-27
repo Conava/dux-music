@@ -71,6 +71,8 @@ func TestJourneyYouTubeMusicWithoutAnAccount(t *testing.T) {
 	startYouTube(t)
 	j := newJourney(t)
 	lib := request[libraryInfo](j, "libraries.add", params{"kind": "ytmusic", "name": "YTM", "anonymous": true}).ID
+	// Nothing is searched for before the question about online services is answered.
+	j.do("services.confirm", nil)
 	found := j.cmd("ipc", "catalog.search", "library="+lib, "query=tailwind")
 	assert.Contains(t, found, "Tailwind")
 	var results []struct{ Tracks []struct{ ID string } }

@@ -109,11 +109,14 @@ func newFilter(env source.Env, base string) *sharedFilter {
 	// hold the search, browse and Home requests, and the reverse.
 	lk := link.New()
 	lk.HoldOn429()
+	allowed := func() bool { return env.AIChecks == nil || env.AIChecks() }
+	// to the list, not being allowed is one more reason to wait
+	waits := func() bool { return !allowed() || env.Metered != nil && env.Metered() }
 	return &sharedFilter{
 		link: lk,
-		list: aifilter.NewList(aifilter.ListOptions{URL: listURL, Dir: dir, Client: &http.Client{Transport: lk, Timeout: 60 * time.Second}, Metered: env.Metered}),
+		list: aifilter.NewList(aifilter.ListOptions{URL: listURL, Dir: dir, Client: &http.Client{Transport: lk, Timeout: 60 * time.Second}, Metered: waits}),
 		checks: aifilter.NewChecker(aifilter.CheckerOptions{Client: &http.Client{Transport: lk}, Base: origin,
-			Lang: source.SystemLanguage(), Region: systemRegion(), Dir: dir, Metered: env.Metered}),
+			Lang: source.SystemLanguage(), Region: systemRegion(), Dir: dir, Metered: env.Metered, Allowed: allowed}),
 	}
 }
 

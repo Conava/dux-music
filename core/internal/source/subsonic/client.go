@@ -55,11 +55,11 @@ var ErrUnsupported = source.ErrUnsupported
 
 // APIError is an error the server reported in its response envelope.
 type APIError struct {
-	Code    int    `json:"code"`
+	Code    num    `json:"code"`
 	Message string `json:"message"`
 }
 
-func (e *APIError) Error() string { return fmt.Sprintf("server error %d: %s", e.Code, e.Message) }
+func (e *APIError) Error() string { return fmt.Sprintf("server error %d: %s", e.Code.int(), e.Message) }
 
 // AuthFailed covers wrong credentials (40), token auth not supported for
 // this user (41), auth mechanism not supported (42), conflicting mechanisms
@@ -75,7 +75,7 @@ func (e *APIError) Is(target error) bool {
 func apiCode(err error) int {
 	var e *APIError
 	if errors.As(err, &e) {
-		return e.Code
+		return e.Code.int()
 	}
 	return -1
 }
@@ -228,7 +228,11 @@ func (c *Client) markUnsupported(method string) {
 // authParams signs a request. Token mode builds a fresh salt every time.
 func (c *Client) authParams(st serverState) url.Values {
 	q := url.Values{"v": {st.Version}, "c": {clientName}, "f": {"json"}}
-	switch st.Auth {
+	auth := st.Auth
+	if c.tokenOnly() {
+		auth = AuthToken
+	}
+	switch auth {
 	case AuthAPIKey:
 		// OpenSubsonic rejects apiKey together with u.
 		q.Set("apiKey", c.secret)
@@ -416,6 +420,10 @@ func (c *Client) ensureProbed(ctx context.Context) error {
 	return err
 }
 
+// tokenOnly says "auto" may only send a token: over plain http the other two
+// modes carry what the user typed, and nothing the server answers is trusted.
+func (c *Client) tokenOnly() bool { return c.auth == AuthAuto && c.plain() }
+
 // candidates are the auth modes to try, the last one that worked first.
 func (c *Client) candidates(st serverState) []string {
 	if c.auth != AuthAuto {
@@ -431,7 +439,8 @@ func (c *Client) candidates(st serverState) []string {
 }
 
 // Probe settles the API version (the lower of ours and the server's) and, in
-// auto mode, the auth mode: token, API key if offered, then password. It reruns
+// auto mode, the auth mode: token, API key if offered, then password, over
+// plain http the token alone. It reruns
 // on the next call after any failure; calls run concurrently with it, so no
 // lock is held while it waits on the network.
 func (c *Client) Probe(ctx context.Context) (serverState, error) {
@@ -443,7 +452,7 @@ func (c *Client) Probe(ctx context.Context) (serverState, error) {
 		if mode == AuthToken && versionLess(st.Version, "1.13.0") {
 			continue
 		}
-		if mode == AuthPassword && c.plain() {
+		if mode == AuthPassword && c.plain() || mode == AuthAPIKey && c.tokenOnly() {
 			skippedPassword = true
 			continue
 		}

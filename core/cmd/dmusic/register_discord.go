@@ -41,8 +41,8 @@ func discordCover(ctx context.Context, d *daemon, t source.Track, fromServer boo
 		return url, err
 	}
 	svc := artistService.Load()
-	// MusicBrainz hears nothing before the notice is confirmed
-	if svc == nil || !d.Settings.Get().ServicesSeen {
+	// MusicBrainz hears nothing before the question is answered
+	if svc == nil || !d.Settings.Get().Allows(settings.DiscordCover) {
 		return "", nil
 	}
 	// the card or its preview waits for this one
@@ -123,7 +123,7 @@ func (p *presence) apply(s settings.Settings) {
 		Status: statusType(s.DiscordStatus)}
 	changed := text != p.text || s.DiscordCover != p.cover || s.DiscordCoverServer != p.fromServer
 	p.text, p.cover, p.fromServer = text, s.DiscordCover, s.DiscordCoverServer
-	on := s.DiscordAllowed()
+	on := s.Allows(settings.Discord)
 	switch {
 	case on && p.client == nil && !p.closed:
 		p.client = discord.New()
@@ -403,8 +403,14 @@ func init() {
 						return
 					}
 					card.remember(t, fromServer, url)
-					w.Respond(req.ID, map[string]string{"image": url})
-				}, ipc.MethodSpec{Name: "discord.cover", Desc: "The public cover URL the Discord card would show for an album, empty for the logo",
+					reply := map[string]string{"image": url, "file": ""}
+					if svc := artistService.Load(); url != "" && svc != nil {
+						if reply["file"], err = svc.Picture(ctx, url); err != nil {
+							log.Debugf("discord cover preview: %v", err)
+						}
+					}
+					w.Respond(req.ID, reply)
+				}, ipc.MethodSpec{Name: "discord.cover", Desc: "The public cover URL the Discord card would show for an album and a local copy of it, empty for the logo",
 					Params: []ipc.ParamSpec{ipc.Opt("albumArtist", ""), ipc.Opt("artist", ""), ipc.Req("album", ""),
 						ipc.Opt("fromServer", "true|false: ask the track's source instead of MusicBrainz"),
 						ipc.Opt("library", "the track's source; YouTube Music's own covers are always used"), ipc.Opt("albumId", ""), ipc.Opt("coverId", "")}, Read: true})

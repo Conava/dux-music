@@ -531,6 +531,10 @@ func TestSearchingTheCatalog(t *testing.T) {
 		require.NoError(s, err)
 		rig.deps.Settings = prefs
 		rig.a.askedN = 0
+		got := call(s, rig.r, "catalog.search", map[string]any{"query": "x"})
+		assert.Equal(s, "onlineSearchOff", got.Code, "a new installation that hasn't answered")
+		_, err = prefs.Confirm()
+		require.NoError(s, err)
 		_, err = prefs.Set(map[string]any{"onlineSearch": false})
 		require.NoError(s, err)
 

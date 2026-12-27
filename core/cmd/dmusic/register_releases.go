@@ -74,7 +74,7 @@ func newReleaseChecker(s *history.Store, sources func(context.Context) ([]source
 			unconfirmed = false
 			checker.Now()
 		}
-		return !p.CheckNewReleasesAllowed() || metered()
+		return !p.Allows(settings.ReleaseChecks) || metered()
 	})
 	return checker
 }

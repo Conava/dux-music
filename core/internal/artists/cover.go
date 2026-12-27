@@ -3,12 +3,14 @@ package artists
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/Conava/dux-music/core/internal/atomicfile"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 // maxCoverURL keeps a found URL within what Discord takes for an image.
@@ -27,6 +29,22 @@ func (s *Service) CoverURL(ctx context.Context, artist, album string) (string, e
 		return "", nil
 	}
 	return s.online.cover(ctx, artist, album)
+}
+
+// Picture is a local copy of the image at u, fetched once, so the window
+// need not ask for it itself and pass the app's proxy by.
+func (s *Service) Picture(ctx context.Context, u string) (string, error) {
+	return source.CachedCover(s.online.dir, u, 0, func() ([]byte, string, error) {
+		data, err := s.online.get(ctx, u, source.MaxCover)
+		if err != nil {
+			return nil, "", err
+		}
+		kind := http.DetectContentType(data)
+		if !strings.HasPrefix(kind, "image/") {
+			return nil, "", source.ErrNoCover
+		}
+		return data, kind, nil
+	})
 }
 
 func (o *online) cover(ctx context.Context, artist, album string) (string, error) {

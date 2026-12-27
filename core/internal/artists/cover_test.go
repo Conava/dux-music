@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"sync/atomic"
 	"testing"
 
@@ -71,4 +72,33 @@ func TestCoverURL(t *testing.T) {
 		assert.Empty(t, got)
 		assert.Greater(t, hits.Load(), before)
 	})
+}
+
+// The window shows a found cover from a local copy, which the daemon fetches
+// over the app's proxy.
+func TestPictureIsALocalCopy(t *testing.T) {
+	var hits atomic.Int32
+	const png = "\x89PNG\r\n\x1a\nrest"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		if r.URL.Path == "/page" {
+			_, _ = w.Write([]byte("<html>"))
+			return
+		}
+		_, _ = w.Write([]byte(png))
+	}))
+	t.Cleanup(srv.Close)
+	s := New(Config{Secrets: noSecrets{}, CacheDir: t.TempDir()})
+
+	for range 2 {
+		path, err := s.Picture(context.Background(), srv.URL+"/front.png")
+		require.NoError(t, err)
+		data, err := os.ReadFile(path)
+		require.NoError(t, err)
+		assert.Equal(t, png, string(data))
+	}
+	assert.EqualValues(t, 1, hits.Load(), "kept")
+
+	_, err := s.Picture(context.Background(), srv.URL+"/page")
+	assert.Error(t, err, "not a picture")
 }

@@ -224,7 +224,7 @@ func (m *Manager) walk(ctx context.Context, id string, src source.Source, cs sou
 	if offset >= m.maxCatalog {
 		return stats, fmt.Errorf("source %s: %w", id, errCatalogTooLarge)
 	}
-	if len(seen) < total || cs.CatalogBusy(ctx) || len(seen) == 0 && (mode == syncAuto || mode == syncAsked && stored == 0) {
+	if len(seen) < total || cs.CatalogBusy(ctx) || len(seen) == 0 && mode == syncAuto && stored > 0 {
 		return stats, fmt.Errorf("source %s: the walk saw %d of %d tracks or the server is scanning; nothing removed", id, len(seen), total)
 	}
 	// A server whose disk is unmounted lists little, and answers as if all

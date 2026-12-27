@@ -851,15 +851,17 @@ func (s *Source) SimilarTracks(ctx context.Context, seed source.Track, n int) ([
 	return s.tracks(r.Items), nil
 }
 
-// NowPlaying and Scrobble are Jellyfin's play reporting: a playing session
-// for the dashboard, then the item marked played, which counts the play.
+// NowPlaying and Scrobble are Jellyfin's play reporting. The server counts a
+// play at a playback start and at a stop without a position, so what plays is
+// shown with a progress report, the stop says it failed (which touches no user
+// data), and only marking the item played counts.
 func (s *Source) NowPlaying(ctx context.Context, id string) error {
-	return s.client.call(ctx, http.MethodPost, "/Sessions/Playing", nil,
+	return s.client.call(ctx, http.MethodPost, "/Sessions/Playing/Progress", nil,
 		map[string]any{"ItemId": id, "CanSeek": true, "PlayMethod": "DirectPlay"}, nil)
 }
 
 func (s *Source) Scrobble(ctx context.Context, id string, playedAt time.Time) error {
-	if err := s.client.call(ctx, http.MethodPost, "/Sessions/Playing/Stopped", nil, map[string]any{"ItemId": id}, nil); err != nil {
+	if err := s.client.call(ctx, http.MethodPost, "/Sessions/Playing/Stopped", nil, map[string]any{"ItemId": id, "Failed": true}, nil); err != nil {
 		log.Warnf("jellyfin: end play session: %v", err)
 	}
 	q := url.Values{"DatePlayed": {playedAt.UTC().Format(time.RFC3339)}}

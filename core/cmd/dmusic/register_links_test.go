@@ -19,6 +19,9 @@ func TestSearchFollowsThePrivacySwitchesAndDeleteLocalData(t *testing.T) {
 	d := &daemon{Deps: ipc.Deps{Bus: ipc.NewBus(), Settings: prefs}}
 	d.Searches = searches.Open(filepath.Join(t.TempDir(), "searches.json"))
 	s := searchDeps(d)
+	assert.False(t, s.Online(), "a new installation that hasn't answered")
+	_, err = prefs.Confirm()
+	require.NoError(t, err)
 	assert.True(t, s.Online())
 	assert.True(t, s.Record())
 

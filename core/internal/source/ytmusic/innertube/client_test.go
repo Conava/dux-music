@@ -211,6 +211,21 @@ func TestAuthRequiredSignedOut(t *testing.T) {
 	}
 }
 
+// A refused address is answered with a page, not with the API's JSON: that
+// says nothing about the session.
+func TestABlockedAddressIsNotASignOut(t *testing.T) {
+	c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=UTF-8")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte("<html><body>Sorry...</body></html>"))
+	}), Options{})
+	_, err := c.Account(context.Background())
+	assert.NotErrorIs(t, err, ErrSignedOut)
+	var status HTTPError
+	require.ErrorAs(t, err, &status)
+	assert.Equal(t, http.StatusForbidden, status.Status)
+}
+
 func TestRateLimitRetriesOnceAfterTheWaitItWasGiven(t *testing.T) {
 	for _, tc := range []struct {
 		name, retryAfter string

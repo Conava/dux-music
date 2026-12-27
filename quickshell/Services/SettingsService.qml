@@ -157,9 +157,10 @@ Singleton {
     // the card found a cover that an earlier answer may have lacked
     signal discordCoverFound
 
-    // the cover the Discord card shows for a track's album; "" for the logo, also when the lookup fails
+    // the daemon's copy of the cover the Discord card shows for a track's album; "" for the logo, also when the lookup
+    // fails
     function discordCover(track, fromServer, then) {
-        DaemonBridge.request("discord.cover", Catalog.coverParams(track, fromServer), null, r => then(r.image ?? ""), () => then(""));
+        DaemonBridge.request("discord.cover", Catalog.coverParams(track, fromServer), null, r => then(r.file ? "file://" + r.file.split("/").map(encodeURIComponent).join("/") : ""), () => then(""));
     }
 
     function setSetting(name, value) {

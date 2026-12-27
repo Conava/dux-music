@@ -186,7 +186,7 @@ Optional, picked up when installed:
 
 ## Privacy and online services
 
-Dux Music talks to the servers you add and, for the features below, to a few services. Settings > Privacy turns them off one by one or all at once, or links to the page that does. Nothing goes to the lyrics, artist, suggestion or Discord services before the setup or the notice about online services is confirmed.
+Dux Music talks to the servers you add and, for the features below, to a few services. Settings > Privacy turns them off one by one or all at once, or links to the page that does. A new installation sends nothing for them before the question in the setup or the notice about online services is answered.
 
 | Service | When | What is sent | Why |
 |---|---|---|---|

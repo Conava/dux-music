@@ -28,7 +28,7 @@ func init() {
 		}, start: func(d *daemon) error {
 			r = playreport.New(playreport.Config{
 				Dir:     d.StateDir,
-				Enabled: func() bool { return d.Settings.Get().ReportPlaysAllowed() },
+				Enabled: func() bool { return d.Settings.Get().Allows(settings.PlayReports) },
 				Reporter: func(lib string) (source.PlayReporter, bool) {
 					src, err := d.Libraries.Get(lib)
 					if err != nil || !slices.Contains(source.Capabilities(src), source.CapReportPlays) {
@@ -56,7 +56,7 @@ func init() {
 					switch {
 					case topic == ipc.TopicSettings:
 						if s, ok := v["settings"].(settings.Settings); ok {
-							r.Switch(s.ReportPlaysAllowed())
+							r.Switch(s.Allows(settings.PlayReports))
 						}
 					case v["type"] == "accountChanged":
 						r.Forget(lib)

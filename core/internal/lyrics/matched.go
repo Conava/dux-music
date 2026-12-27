@@ -29,7 +29,7 @@ func (m matched) decision(k string) decision {
 
 // matchedName holds everything a pick depends on besides the answers.
 func (s *Service) matchedName(t source.Track) string {
-	return fmt.Sprintf("v%d/matched/%q", fitVersion, []any{key(&t), t.Title, t.Artist, t.Duration, s.providers.enabled()})
+	return fmt.Sprintf("v%d/matched/%q", fitVersion, []any{key(&t), t.Title, t.Artist, t.Duration, s.order()})
 }
 
 func (s *Service) matchedFor(t source.Track) (matched, bool) {

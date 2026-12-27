@@ -135,6 +135,11 @@ func SetSettings(ctx context.Context, deps Deps, params map[string]any) (map[str
 		}
 	}
 	deps.Libraries.Meter().SetWanted(next.ReplayGainMode != "off", next.SkipSilence)
+	return applySettings(ctx, deps, next)
+}
+
+// applySettings hands next to the player and publishes the settings.
+func applySettings(ctx context.Context, deps Deps, next settings.Settings) (map[string]any, error) {
 	options := next.PlayerOptions()
 	if deps.ApplyProxy != nil {
 		options.HTTPProxy = deps.ApplyProxy(next)

@@ -12,6 +12,7 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 
 	"github.com/Conava/dux-music/core/internal/logtext"
+	"github.com/Conava/dux-music/core/internal/settings"
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
@@ -64,7 +65,7 @@ func RegisterCatalog(r *Registry, d *Deps) {
 func handleCatalog(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 	p := req.Params
 	searching := req.Method == "catalog.search" || req.Method == "catalog.searchPage"
-	if searching && deps.Settings != nil && !deps.Settings.Get().OnlineSearch {
+	if searching && deps.Settings != nil && !deps.Settings.Get().Allows(settings.Search) {
 		_ = w.WriteResponse(codedError{ID: req.ID, Error: "online search is turned off", Code: codeOnlineSearchOff})
 		return
 	}

@@ -494,7 +494,10 @@ func (c *Client) once(ctx context.Context, endpoint string, payload []byte, sign
 	case resp.StatusCode == http.StatusTooManyRequests:
 		return Node{}, askedWait(resp.Header.Get("Retry-After")), ErrRateLimited
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-		if auth == AuthRequired {
+		// The API refuses a session in JSON; a page is the address being
+		// blocked, as with some VPNs.
+		page := resp.StatusCode == http.StatusForbidden && strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html")
+		if auth == AuthRequired && !page {
 			return Node{}, 0, ErrSignedOut
 		}
 		return Node{}, askedWait(resp.Header.Get("Retry-After")), HTTPError{Status: resp.StatusCode}

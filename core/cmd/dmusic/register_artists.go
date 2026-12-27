@@ -6,6 +6,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/artists"
 	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/playlists"
+	"github.com/Conava/dux-music/core/internal/settings"
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
@@ -26,7 +27,7 @@ func init() {
 						}
 						return nil
 					},
-					Online:   func() bool { return d.Settings.Get().ArtistInfoOnline },
+					Online:   func() bool { return d.Settings.Get().Allows(settings.ArtistInfo) },
 					Secrets:  d.Secrets,
 					CacheDir: d.CacheDir,
 					Version:  d.Version,

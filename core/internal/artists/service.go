@@ -32,7 +32,7 @@ type Config struct {
 	Get func(lib string) (source.Source, error)
 	// Local are the local playlists; nil until they are open.
 	Local func() *playlists.Store
-	// Online says whether online lookups are on (the artistInfoOnline setting).
+	// Online says whether online lookups may be made.
 	Online   func() bool
 	Secrets  source.Secrets
 	CacheDir string

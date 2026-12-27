@@ -20,7 +20,7 @@ func TestServiceSwitches(t *testing.T) {
 		"discoverAllSources":   func(s Settings) bool { return s.DiscoverAllSources },
 		"reportPlays":          func(s Settings) bool { return s.ReportPlays },
 		"checkNewReleases":     func(s Settings) bool { return s.CheckNewReleases },
-		"skipNonMusic":         func(s Settings) bool { return s.PlayerOptions().SkipOfftopic },
+		"skipNonMusic":         func(s Settings) bool { return s.SkipNonMusic },
 	}
 	for key, byDefault := range map[string]bool{
 		"recordHistory": true, "recordSuggestions": true, "similarArtistsOnline": true, "onlineSearch": true, "discoverAllSources": false, "reportPlays": false,
@@ -52,11 +52,11 @@ func TestConfirmingTheServices(t *testing.T) {
 	s, err := Open(dir)
 	require.NoError(t, err)
 	assert.False(t, s.Get().ServicesSeen)
-	assert.False(t, s.Get().SimilarArtistsAllowed(), "on, but not seen yet")
-	assert.False(t, s.Get().DiscoverAllSourcesAllowed(), "on, but not seen yet")
+	assert.False(t, s.Get().Allows(SimilarArtists), "on, but not seen yet")
+	assert.False(t, s.Get().Allows(ImprovedDiscovery), "on, but not seen yet")
 	early, err := s.Set(map[string]any{"reportPlays": true})
 	require.NoError(t, err)
-	assert.False(t, early.ReportPlaysAllowed(), "no play is reported before the notice is confirmed")
+	assert.False(t, early.Allows(PlayReports), "no play is reported before the notice is confirmed")
 
 	_, err = s.Set(map[string]any{"servicesSeen": true})
 	assert.Error(t, err, "settings.set can't confirm")
@@ -64,9 +64,9 @@ func TestConfirmingTheServices(t *testing.T) {
 
 	got, err := s.Confirm()
 	require.NoError(t, err)
-	assert.True(t, got.SimilarArtistsAllowed())
-	assert.True(t, got.DiscoverAllSourcesAllowed())
-	assert.True(t, got.ReportPlaysAllowed())
+	assert.True(t, got.Allows(SimilarArtists))
+	assert.True(t, got.Allows(ImprovedDiscovery))
+	assert.True(t, got.Allows(PlayReports))
 
 	s, err = Open(dir)
 	require.NoError(t, err)
@@ -74,7 +74,7 @@ func TestConfirmingTheServices(t *testing.T) {
 	got, err = s.Set(map[string]any{"similarArtistsOnline": false})
 	require.NoError(t, err)
 	assert.True(t, got.ServicesSeen, "another change keeps it")
-	assert.False(t, got.SimilarArtistsAllowed())
+	assert.False(t, got.Allows(SimilarArtists))
 }
 
 // Suggestion counts are part of the history.
@@ -93,7 +93,7 @@ func TestRecordingNeedsTheHistory(t *testing.T) {
 func TestADamagedSwitchIsOff(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, FileName),
-		[]byte(`{"recordHistory":"nope","recordSuggestions":0,"similarArtistsOnline":null,"onlineSearch":[],"discoverAllSources":7,"reportPlays":"x","servicesSeen":"x"}`), 0o600))
+		[]byte(`{"recordHistory":"nope","recordSuggestions":0,"similarArtistsOnline":null,"onlineSearch":[],"discoverAllSources":7,"reportPlays":"x","lyrics":"x","artistInfoOnline":1,"checkNewReleases":{},"servicesSeen":"x"}`), 0o600))
 	s, err := Open(dir)
 	require.NoError(t, err)
 	got := s.Get()
@@ -103,6 +103,9 @@ func TestADamagedSwitchIsOff(t *testing.T) {
 	assert.False(t, got.OnlineSearch)
 	assert.False(t, got.DiscoverAllSources)
 	assert.False(t, got.ReportPlays)
+	assert.False(t, got.Lyrics)
+	assert.False(t, got.ArtistInfoOnline)
+	assert.False(t, got.CheckNewReleases)
 	assert.False(t, got.ServicesSeen)
 }
 
@@ -116,10 +119,10 @@ func TestSomeSwitchesAreOnOnlyForANewInstall(t *testing.T) {
 	assert.True(t, fresh.Get().DiscordPresence)
 	assert.True(t, fresh.Get().DiscordCover)
 	assert.False(t, fresh.Get().DiscordCoverServer)
-	assert.False(t, fresh.Get().DiscordAllowed(), "not confirmed yet")
+	assert.False(t, fresh.Get().Allows(Discord), "not confirmed yet")
 	seen, err := fresh.Confirm()
 	require.NoError(t, err)
-	assert.True(t, seen.DiscordAllowed())
+	assert.True(t, seen.Allows(Discord))
 
 	for _, tc := range []struct {
 		name, file      string

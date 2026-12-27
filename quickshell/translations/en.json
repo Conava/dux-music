@@ -2210,7 +2210,7 @@
   {
     "term": "Correction imported",
     "context": "Correction imported",
-    "reference": "Services/SettingsService.qml:292",
+    "reference": "Services/SettingsService.qml:293",
     "comment": "toast after importing a headphone correction file"
   },
   {
@@ -2480,7 +2480,7 @@
   {
     "term": "Couldn't finish the sign-in",
     "context": "Couldn't finish the sign-in",
-    "reference": "Services/SettingsService.qml:349",
+    "reference": "Services/SettingsService.qml:350",
     "comment": "snackbar when finishing the Last.fm sign-in fails"
   },
   {
@@ -2672,7 +2672,7 @@
   {
     "term": "Couldn't reach the account",
     "context": "Couldn't reach the account",
-    "reference": "Services/SettingsService.qml:365",
+    "reference": "Services/SettingsService.qml:366",
     "comment": "snackbar after a failed scrobbling account test"
   },
   {
@@ -2714,7 +2714,7 @@
   {
     "term": "Couldn't read the correction file",
     "context": "Couldn't read the correction file",
-    "reference": "Services/SettingsService.qml:288",
+    "reference": "Services/SettingsService.qml:289",
     "comment": "toast when an equalizer correction file is refused"
   },
   {
@@ -2858,7 +2858,7 @@
   {
     "term": "Couldn't save the password",
     "context": "Couldn't save the password",
-    "reference": "Services/SettingsService.qml:240",
+    "reference": "Services/SettingsService.qml:241",
     "comment": "toast when the keyring refuses the proxy password"
   },
   {
@@ -2870,7 +2870,7 @@
   {
     "term": "Couldn't save the setting",
     "context": "Couldn't save the setting",
-    "reference": "Services/OutputService.qml:84, Services/OutputService.qml:95, Services/SettingsService.qml:226, Services/SettingsService.qml:413, Services/SettingsService.qml:431, Services/SettingsService.qml:488, Services/SettingsService.qml:512",
+    "reference": "Services/OutputService.qml:84, Services/OutputService.qml:95, Services/SettingsService.qml:227, Services/SettingsService.qml:414, Services/SettingsService.qml:432, Services/SettingsService.qml:489, Services/SettingsService.qml:513",
     "comment": "toast when the daemon refuses a settings change"
   },
   {
@@ -2930,7 +2930,7 @@
   {
     "term": "Couldn't sign in",
     "context": "Couldn't sign in",
-    "reference": "Services/SettingsService.qml:335",
+    "reference": "Services/SettingsService.qml:336",
     "comment": "toast when connecting a scrobbling account fails"
   },
   {
@@ -2942,7 +2942,7 @@
   {
     "term": "Couldn't sign out",
     "context": "Couldn't sign out",
-    "reference": "Services/SettingsService.qml:359",
+    "reference": "Services/SettingsService.qml:360",
     "comment": "toast when disconnecting a scrobbling account fails"
   },
   {
@@ -4226,7 +4226,7 @@
   {
     "term": "GraphicEQ files aren't supported",
     "context": "GraphicEQ files aren't supported",
-    "reference": "Services/SettingsService.qml:285",
+    "reference": "Services/SettingsService.qml:286",
     "comment": "toast when an equalizer correction file is refused"
   },
   {
@@ -5654,7 +5654,7 @@
   {
     "term": "Not approved on Last.fm yet",
     "context": "Not approved on Last.fm yet",
-    "reference": "Services/SettingsService.qml:349",
+    "reference": "Services/SettingsService.qml:350",
     "comment": "snackbar when the Last.fm sign-in isn't approved"
   },
   {
@@ -8024,7 +8024,7 @@
   {
     "term": "Signed in as %1",
     "context": "Signed in as %1",
-    "reference": "Common/Phrases.qml:285, Modules/Settings/LibraryPage.qml:237, Modules/Settings/LibraryPage.qml:237, Modules/Settings/LibraryPage.qml:280, Modules/Settings/ScrobbleSettings.qml:20, Modules/Settings/SessionSignIn.qml:767, Services/SettingsService.qml:365",
+    "reference": "Common/Phrases.qml:285, Modules/Settings/LibraryPage.qml:237, Modules/Settings/LibraryPage.qml:237, Modules/Settings/LibraryPage.qml:280, Modules/Settings/ScrobbleSettings.qml:20, Modules/Settings/SessionSignIn.qml:767, Services/SettingsService.qml:366",
     "comment": "scrobbling account state, %1 is the user name"
   },
   {
@@ -8726,7 +8726,7 @@
   {
     "term": "The file has no filters",
     "context": "The file has no filters",
-    "reference": "Services/SettingsService.qml:287",
+    "reference": "Services/SettingsService.qml:288",
     "comment": "toast when an equalizer correction file is refused"
   },
   {
@@ -9680,7 +9680,7 @@
   {
     "term": "YouTube Music history turned off",
     "context": "YouTube Music history turned off",
-    "reference": "Services/SettingsService.qml:641",
+    "reference": "Services/SettingsService.qml:642",
     "comment": "toast when the app stops reporting plays by itself"
   },
   {

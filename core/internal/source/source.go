@@ -1315,6 +1315,9 @@ type Env struct {
 	// Saved says whether a track is in favorites or a playlist of the app,
 	// which no filter may hide. Nil knows none.
 	Saved func(library, trackID string) bool
+	// AIChecks says whether the list of AI artists and the labels of tracks
+	// may be asked for. Nil means yes.
+	AIChecks func() bool
 }
 
 type Factory func(lib Library, env Env) (Source, error)

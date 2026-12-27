@@ -123,15 +123,14 @@ type asking struct {
 
 func (a asking) ownServer() bool { return !a.metered() }
 func (a asking) listenBrainz() bool {
-	return !a.metered() && a.prefs().SimilarArtistsAllowed()
+	return !a.metered() && a.prefs().Allows(settings.SimilarArtists)
 }
 func (a asking) catalogs() bool {
-	p := a.prefs()
-	return !a.metered() && p.ServicesSeen && p.OnlineSearch
+	return !a.metered() && a.prefs().Allows(settings.CatalogLookups)
 }
 
 // allSources says whether the music of files and servers may be searched for in online catalogs.
-func (a asking) allSources() bool { return a.prefs().DiscoverAllSourcesAllowed() }
+func (a asking) allSources() bool { return a.prefs().Allows(settings.ImprovedDiscovery) }
 
 // maySearch is for an online catalog's own artists, and with Improved discovery
 // for those of files and servers too.

@@ -187,7 +187,8 @@ func runDaemon() (*relaunch, error) {
 	if !meter.Available() {
 		log.Infof("ffmpeg not found; tracks without ReplayGain tags won't be measured")
 	}
-	env := source.Env{Secrets: secrets, CacheDir: cacheDir, StateDir: stateDir, Meter: meter, Version: Version, Releases: releaseStore{prefs}, Saved: savedTrack(store)}
+	env := source.Env{Secrets: secrets, CacheDir: cacheDir, StateDir: stateDir, Meter: meter, Version: Version, Releases: releaseStore{prefs}, Saved: savedTrack(store),
+		AIChecks: func() bool { return prefs.Get().Allows(settings.AIList) }}
 	libs := library.NewManager(store, registry, env, local.Files{})
 	defer libs.Close()
 	libs.SetSessionReader(ipc.ReadSession(func() browsersession.Env { return browsersession.SystemEnv(secrets) }))
@@ -272,7 +273,7 @@ func runDaemon() (*relaunch, error) {
 			Marks: pendingmarks.Open(filepath.Join(stateDir, pendingmarks.FileName))},
 		ConfigDir: configDir, DataDir: dataDir, StateDir: stateDir, Secrets: secrets, Mixer: mixer, Meter: meter,
 		PipeWire: devices.PipeWireAvailable(),
-		Intro:    introEnd(func() bool { return prefs.Get().SkipNonMusic }, libs.MusicVideo, segments),
+		Intro:    introEnd(func() bool { return prefs.Get().Allows(settings.SkipNonMusic) }, libs.MusicVideo, segments),
 		Metered:  library.NewMeteredWatch(ctx, library.WatchMetered),
 		proxies:  proxies,
 		ready:    ready,

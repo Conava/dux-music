@@ -152,9 +152,17 @@ func TestTokenAuth(t *testing.T) {
 	assert.True(t, apiErr.AuthFailed())
 
 	for code, refused := range map[int]bool{40: true, 41: false, 42: false, 44: true, 70: false} {
-		err := fmt.Errorf("ping: %w", &APIError{Code: code})
+		err := fmt.Errorf("ping: %w", &APIError{Code: num(code)})
 		assert.Equal(t, refused, errors.Is(err, source.ErrSignInRefused), code)
 	}
+}
+
+// Servers that convert from XML send the error code as a string.
+func TestAWrongPasswordWithACodeSentAsAStringIsRefused(t *testing.T) {
+	_, err := decode("ping", []byte(`{"subsonic-response":{"status":"failed","error":{"code":"40","message":"Wrong username or password"}}}`), nil)
+	assert.ErrorIs(t, err, source.ErrSignInRefused)
+	assert.True(t, authRejected(err))
+	assert.ErrorContains(t, err, "server error 40: Wrong username or password")
 }
 
 func TestDecodeEnvelope(t *testing.T) {

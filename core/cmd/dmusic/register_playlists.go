@@ -18,6 +18,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/metrolist"
 	"github.com/Conava/dux-music/core/internal/playlists"
+	"github.com/Conava/dux-music/core/internal/settings"
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/source/ytmusic"
 )
@@ -84,7 +85,7 @@ func init() {
 			d.Libraries.SetOwnPlaylists(ownPlaylists{store})
 			svc := &playlists.Service{Store: store, Libraries: d.Libraries, Player: d.Player, Publish: d.Bus.Publish,
 				Unclaimed: unclaimedLink, Ctx: d.Ctx, Pause: importPause, Retry: importRetry,
-				Online: func() bool { return d.Settings.Get().OnlineSearch }}
+				Online: func() bool { return d.Settings.Get().Allows(settings.Search) }}
 			svc.Backup = backupImport(d, svc)
 			localPlaylists.Store(svc)
 			d.PlaylistsListed = svc.Listed

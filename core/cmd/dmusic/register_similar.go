@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	"github.com/Conava/dux-music/core/internal/ipc"
+	"github.com/Conava/dux-music/core/internal/settings"
 	"github.com/Conava/dux-music/core/internal/similarartists"
 )
 
@@ -15,7 +16,7 @@ var similarArtists atomic.Pointer[similarartists.Client]
 
 func init() {
 	addFeature(feature{register: func(*ipc.Registry, *daemon) {}, start: func(d *daemon) error {
-		allowed := func() bool { return d.Settings.Get().SimilarArtistsAllowed() }
+		allowed := func() bool { return d.Settings.Get().Allows(settings.SimilarArtists) }
 		similarArtists.Store(similarartists.New(similarartists.Config{
 			Dir:     filepath.Join(d.CacheDir, "similar-artists"),
 			Version: d.Version,

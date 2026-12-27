@@ -179,6 +179,8 @@ type CheckerOptions struct {
 	Workers int
 	// Metered says whether the connection is metered; Open asks nothing then.
 	Metered func() bool
+	// Allowed says whether anything may be asked at all; nil means yes.
+	Allowed func() bool
 }
 
 type flight struct {
@@ -312,6 +314,8 @@ func (c *Checker) addLabelledLocked(id string) bool {
 	}
 	return true
 }
+
+func (c *Checker) allowed() bool { return c.opt.Allowed == nil || c.opt.Allowed() }
 
 // Metered says whether the connection is metered.
 func (c *Checker) Metered() bool { return c.opt.Metered != nil && c.opt.Metered() }
@@ -459,7 +463,7 @@ func flightsOf(m map[string]*flight) []*flight {
 func (c *Checker) Open() {
 	c.mu.Lock()
 	now := c.opt.Now()
-	if c.opening || c.closedLocked() || now.Before(c.pausedTo) || now.Sub(c.usedAt) < idleKeep {
+	if !c.allowed() || c.opening || c.closedLocked() || now.Before(c.pausedTo) || now.Sub(c.usedAt) < idleKeep {
 		c.mu.Unlock()
 		return
 	}
@@ -557,7 +561,7 @@ func (c *Checker) join(id string, prio Priority, budget time.Duration) (f *fligh
 		}
 		return f, c.hopelessLocked(f, budget)
 	}
-	if c.closedLocked() || now.Before(c.pausedTo) || now.Before(c.failed[id]) {
+	if c.closedLocked() || now.Before(c.pausedTo) || now.Before(c.failed[id]) || !c.allowed() {
 		return nil, false
 	}
 	ctx, cancel := context.WithTimeout(c.work.Context(), flightTimeout)

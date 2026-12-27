@@ -232,16 +232,24 @@ func (t *Tray) register() {
 	}
 }
 
+// markup escapes what the tooltip's text may hold as markup.
+var markup = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
+
+func tooltipText(st player.Status) string {
+	if st.Track == nil {
+		return ""
+	}
+	tip := st.Track.Title
+	if st.Track.Artist != "" {
+		tip += " — " + st.Track.Artist
+	}
+	return markup.Replace(tip)
+}
+
 // Update follows a player status: the tooltip shows the track, the menu's
 // Play/Pause entry the state. Signals go out only on a change.
 func (t *Tray) Update(st player.Status) {
-	tip := ""
-	if st.Track != nil {
-		tip = st.Track.Title
-		if st.Track.Artist != "" {
-			tip += " — " + st.Track.Artist
-		}
-	}
+	tip := tooltipText(st)
 	playing := st.State == player.StatePlaying
 	t.mu.Lock()
 	tipChanged, playChanged := tip != t.tip, playing != t.playing

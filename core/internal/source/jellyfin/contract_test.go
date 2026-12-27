@@ -93,7 +93,7 @@ func TestServerLibraryContract(t *testing.T) {
 	s := newSource(t, f, memSecrets{"jf/password": "sesame"})
 	asked := func(change, id string) bool {
 		want := map[string]string{
-			"playing":    "POST /Sessions/Playing ",
+			"playing":    "POST /Sessions/Playing/Progress ",
 			"played":     "POST /Users/" + userID + "/PlayedItems/" + id + " ",
 			"favorite":   "POST /Users/" + userID + "/FavoriteItems/" + id + " ",
 			"unfavorite": "DELETE /Users/" + userID + "/FavoriteItems/" + id + " ",

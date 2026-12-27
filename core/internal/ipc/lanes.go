@@ -114,7 +114,8 @@ var lanes = map[string]access{
 	"settings.get":      reads(laneSettings),
 	"settings.set":      {writes: []string{laneSettings, lanePlay}},
 	"playreport.status": reads(laneSettings),
-	"services.seen":     reads(laneSettings), "services.confirm": writes(laneSettings),
+	"services.seen":     reads(laneSettings),
+	"services.confirm":  {writes: []string{laneSettings, lanePlay}},
 	"proxy.setPassword": {writes: []string{laneSettings, lanePlay}},
 	"equalizer.import":  {writes: []string{laneSettings, lanePlay}},
 

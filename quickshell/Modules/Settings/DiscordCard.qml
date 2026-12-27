@@ -15,7 +15,7 @@ Rectangle {
     property string detailsText: ""
     property string stateText: ""
     property string largeText: ""
-    // https cover the daemon sends, "" for the logo
+    // the daemon's copy of the cover, "" for the logo
     property string image: ""
 
     // Discord's own palette and sizes: the card mirrors Discord, not the theme

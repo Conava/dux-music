@@ -113,27 +113,16 @@ type Settings struct {
 	// weekly) says how often.
 	BackupFolder   string `json:"backupFolder"`
 	BackupInterval string `json:"backupInterval"`
+
+	// beforeNotice says the settings file is older than the question about
+	// online services: only such a file doesn't name seenKey.
+	beforeNotice bool
 }
 
 // Recording says whether listening and what became of suggestions are stored.
 func (s Settings) Recording() (listening, suggestions bool) {
 	return s.RecordHistory, s.RecordHistory && s.RecordSuggestions
 }
-
-// SimilarArtistsAllowed says whether similar artists may be asked for online.
-func (s Settings) SimilarArtistsAllowed() bool { return s.SimilarArtistsOnline && s.ServicesSeen }
-
-// DiscoverAllSourcesAllowed says whether suggestions may search online catalogs for every library's music.
-func (s Settings) DiscoverAllSourcesAllowed() bool { return s.DiscoverAllSources && s.ServicesSeen }
-
-// CheckNewReleasesAllowed says whether followed artists may be checked for new releases.
-func (s Settings) CheckNewReleasesAllowed() bool { return s.CheckNewReleases && s.ServicesSeen }
-
-// ReportPlaysAllowed says whether plays may be reported to the service.
-func (s Settings) ReportPlaysAllowed() bool { return s.ReportPlays && s.ServicesSeen }
-
-// DiscordAllowed says whether the playing track may be shown in Discord.
-func (s Settings) DiscordAllowed() bool { return s.DiscordPresence && s.ServicesSeen }
 
 const seenKey = "servicesSeen"
 
@@ -165,6 +154,7 @@ type Crossfade struct {
 const minCrossfade, maxCrossfade = 1, 12
 
 var offWhenDamaged = []string{"recordHistory", "recordSuggestions", "similarArtistsOnline", "onlineSearch", "discoverAllSources", "reportPlays",
+	"lyrics", "artistInfoOnline", "checkNewReleases",
 	"discordPresence", "discordCover"}
 
 // newInstallOnly are on by default, but a file that doesn't name them keeps them off.
@@ -220,7 +210,7 @@ func (s Settings) PlayerOptions() player.Options {
 	o.IdleExit = time.Duration(s.MpvIdleExit) * time.Minute
 	o.VolumeTarget = s.VolumeTarget
 	o.SkipSilence = s.SkipSilence
-	o.SkipOfftopic = s.SkipNonMusic
+	o.SkipOfftopic = s.Allows(SkipNonMusic)
 	o.FadePause = s.FadeOnPause
 	return o
 }
@@ -250,6 +240,8 @@ func Open(configDir string) (*Store, error) {
 	if err := json.Unmarshal(data, &s.raw); err != nil {
 		return nil, fmt.Errorf("%s: %w", s.path, err)
 	}
+	_, asked := s.raw[seenKey]
+	s.cur.beforeNotice = !asked
 	for _, k := range newInstallOnly {
 		if _, ok := s.raw[k]; !ok {
 			s.cur, _ = apply(s.cur, k, false)
@@ -384,6 +376,11 @@ func (s *Store) write(next Settings) (Settings, error) {
 			continue
 		}
 		raw[k] = mergeObject(raw[k], v)
+	}
+	// Left out until it is answered, or the next start would take this for a
+	// new installation.
+	if next.beforeNotice && !next.ServicesSeen {
+		delete(raw, seenKey)
 	}
 	data, err := json.MarshalIndent(raw, "", "  ")
 	if err != nil {

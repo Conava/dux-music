@@ -73,6 +73,9 @@ type Config struct {
 	HasSubscriber                         func(topic string) bool
 	// Enabled is the lyrics setting; nil is on.
 	Enabled func() bool
+	// Online says whether the providers may be asked, besides the lyrics file
+	// and the track's own server; nil is yes.
+	Online func() bool
 	// AudioTiming says whether word timing is fitted to the audio; nil is off.
 	AudioTiming func() bool
 	// Intro is where a part without music at the start of the track ends, in
@@ -101,6 +104,7 @@ type Service struct {
 
 	wasOn      bool
 	wasFitting bool
+	wasOnline  bool
 	next       *source.Track
 	warm       []warmed // newest last
 	warming    string   // key of the track being prefetched
@@ -164,7 +168,7 @@ func New(ctx context.Context, cfg Config) *Service {
 	work := lifecycle.Under(ctx)
 	s := &Service{cfg: cfg, baseCtx: work.Context(), work: work, providers: openProviders(filepath.Join(cfg.ConfigDir, providersFile))}
 	s.client = s.newClient(s.cacheDir())
-	s.wasOn, s.wasFitting = s.enabled(), s.fitting()
+	s.wasOn, s.wasFitting, s.wasOnline = s.enabled(), s.fitting(), s.mayAsk()
 	s.work.Go(func() { s.refreshKept(); s.client.Prune() })
 	s.work.Go(func() { pruneFits(filepath.Join(cfg.CacheDir, "lyrics-fit")) })
 	if err := os.RemoveAll(s.aheadDir()); err != nil {
@@ -220,6 +224,17 @@ func (s *Service) cacheDir() string { return filepath.Join(s.cfg.CacheDir, "lyri
 func (s *Service) aheadDir() string { return filepath.Join(s.cfg.CacheDir, "lyrics-next") }
 
 func (s *Service) enabled() bool { return s.cfg.Enabled == nil || s.cfg.Enabled() }
+
+func (s *Service) mayAsk() bool { return s.cfg.Online == nil || s.cfg.Online() }
+
+// order is the enabled sources by priority, the only way to the providers.
+func (s *Service) order() []duxlyrics.Provider {
+	order := s.providers.enabled()
+	if s.mayAsk() {
+		return order
+	}
+	return slices.DeleteFunc(order, func(p duxlyrics.Provider) bool { return p != ServerSource })
+}
 
 func (s *Service) fitting() bool { return s.cfg.AudioTiming != nil && s.cfg.AudioTiming() }
 
@@ -697,11 +712,11 @@ func (s *Service) forget() {
 
 // SettingsChanged follows the lyrics setting.
 func (s *Service) SettingsChanged() {
-	on, fitting := s.enabled(), s.fitting()
+	on, fitting, online := s.enabled(), s.fitting(), s.mayAsk()
 	s.mu.Lock()
 	switched := s.wasOn != on
-	changed := switched || s.wasFitting != fitting
-	s.wasOn, s.wasFitting = on, fitting
+	changed := switched || s.wasFitting != fitting || s.wasOnline != online
+	s.wasOn, s.wasFitting, s.wasOnline = on, fitting, online
 	s.mu.Unlock()
 	if switched {
 		s.refreshKept()
@@ -887,7 +902,7 @@ const syncGrace = 2 * time.Second
 // its plain text won once the others took longer than dux-go's sync grace,
 // so slower synced lyrics never showed.
 func (s *Service) Lookup(ctx context.Context, t source.Track) (*duxlyrics.Result, error) {
-	order := s.providers.enabled()
+	order := s.order()
 	req, serverID := s.request(ctx, t, order)
 	if res := s.fileLyrics(ctx, t, req.FileURL); res != nil {
 		return res, nil
@@ -999,7 +1014,7 @@ func (s *Service) weigh(ctx context.Context, client *duxlyrics.Client, t source.
 	if len(results)+len(loose) == 0 {
 		return nil, d
 	}
-	o := decide(s.providers.enabled(), results, loose, time.Duration(t.Duration*float64(time.Second)), rec)
+	o := decide(s.order(), results, loose, time.Duration(t.Duration*float64(time.Second)), rec)
 	res := o.res
 	d.choices, d.auto = choicesOf(results, loose), autoOf(o)
 	if ctx.Err() == nil {
@@ -1149,7 +1164,7 @@ func (s *Service) keep(ctx context.Context, t source.Track) {
 	}
 	ref := t.Ref()
 	dir := filepath.Join(s.keptDir(), hashed(ref.Library+":"+ref.ID))
-	req, serverID := s.request(ctx, t, s.providers.enabled())
+	req, serverID := s.request(ctx, t, s.order())
 	ids := slices.Clone(req.Providers)
 	if serverID != "" {
 		ids = append(ids, serverID)
@@ -1241,7 +1256,7 @@ func (s *Service) Stored(ctx context.Context, t source.Track) {
 // gather asks every source on its own. Loose answers, found only without the
 // track's length, come apart from the others.
 func (s *Service) gather(ctx context.Context, client *duxlyrics.Client, t source.Track) (results, loose []*duxlyrics.Result) {
-	order := s.providers.enabled()
+	order := s.order()
 	req, serverID := s.request(ctx, t, order)
 	ids := slices.Clone(req.Providers)
 	if serverID != "" {

@@ -10,6 +10,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/history"
 	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/searches"
+	"github.com/Conava/dux-music/core/internal/settings"
 )
 
 // Web links of a library's items, and the search field's suggestions and recent searches.
@@ -31,7 +32,7 @@ func init() {
 func searchDeps(d *daemon) ipc.SearchDeps {
 	return ipc.SearchDeps{
 		Recent: func() *searches.Recent { return d.Searches },
-		Online: func() bool { return d.Settings.Get().OnlineSearch },
+		Online: func() bool { return d.Settings.Get().Allows(settings.Search) },
 		Record: func() bool {
 			listening, _ := d.Settings.Get().Recording()
 			return listening

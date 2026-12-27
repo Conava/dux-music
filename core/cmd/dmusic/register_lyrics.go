@@ -15,6 +15,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/lyrics"
 	"github.com/Conava/dux-music/core/internal/player"
+	"github.com/Conava/dux-music/core/internal/settings"
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
@@ -76,6 +77,7 @@ func init() {
 				svc := lyrics.New(d.Ctx, lyrics.Config{CacheDir: d.CacheDir, ConfigDir: d.ConfigDir, DataDir: d.DataDir, Version: d.Version,
 					Libraries: d.Libraries, Publish: d.Bus.Publish, HasSubscriber: d.Bus.HasSubscriber,
 					Enabled:     func() bool { return d.Settings.Get().Lyrics },
+					Online:      func() bool { return d.Settings.Get().Allows(settings.Lyrics) },
 					AudioTiming: func() bool { return d.Settings.Get().LyricsAudioTiming },
 					HasCopy:     d.Libraries.HasCopy,
 					Intro:       d.Intro,

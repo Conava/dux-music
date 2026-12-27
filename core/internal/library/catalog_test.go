@@ -590,31 +590,49 @@ func ids(albums []source.Album) []string {
 func TestASyncNobodyConfirmedRemovesNothing(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
-		first   bool // the library was never read, and Sync now is used
 		breakIt func(s *catalogServer)
 	}{
-		{"a first sync of an empty server refuses", true, func(s *catalogServer) { s.tracks = nil }},
-		{"an empty list in the background", false, func(s *catalogServer) { s.tracks = nil }},
-		{"under half in the background", false, func(s *catalogServer) { s.tracks = s.tracks[:2] }},
+		{"an empty list in the background", func(s *catalogServer) { s.tracks = nil }},
+		{"under half in the background", func(s *catalogServer) { s.tracks = s.tracks[:2] }},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
 			server := newCatalogServer(6)
 			m, store := catalogManager(t, server)
-			if tt.first {
-				server.set(func() { tt.breakIt(server) })
-				_, err := m.Scan(ctx, "srv", nil)
-				require.Error(t, err)
-				assert.NotErrorAs(t, err, new(*ClearPending))
-				assert.False(t, store.Synced(ctx, "srv"))
-				return
-			}
 			_, err := m.Scan(ctx, "srv", nil)
 			require.NoError(t, err)
 			server.set(func() { server.stamp = "s2"; tt.breakIt(server) })
 			_, err = m.Sync(ctx, "srv", nil)
 			assert.NotErrorAs(t, err, new(*ClearPending))
 			assert.Equal(t, 6, stored(t, store))
+		})
+	}
+}
+
+// A new server or an account without music has nothing to lose: its empty
+// answer is a complete sync, whoever asked for it.
+func TestAnEmptyServerSyncs(t *testing.T) {
+	for name, sync := range map[string]func(*Manager, context.Context) error{
+		"by itself": func(m *Manager, ctx context.Context) error {
+			_, err := m.Sync(ctx, "srv", nil)
+			return err
+		},
+		"with Sync now": func(m *Manager, ctx context.Context) error {
+			_, err := m.Scan(ctx, "srv", nil)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			server := newCatalogServer(0)
+			m, store := catalogManager(t, server)
+			require.NoError(t, sync(m, ctx))
+			assert.True(t, store.Synced(ctx, "srv"))
+			require.NoError(t, sync(m, ctx), "and again")
+
+			server.set(func() { server.stamp, server.tracks = "s2", newCatalogServer(3).tracks })
+			require.NoError(t, sync(m, ctx))
+			assert.Equal(t, 3, stored(t, store), "the first music shows up")
 		})
 	}
 }
