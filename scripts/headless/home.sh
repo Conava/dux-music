@@ -267,7 +267,13 @@ shot default-shelves-narrow
 resize 1600 1000
 
 # a reload that keeps the album count (one removed, one added) still shows the new album
-gone=$(ask albumId "Album 01" | tr -d '\n')
+# songid TITLE_START: the id of the first library's track of that title, as the shelves list it
+songid() {
+    rpc browse.tracks "{\"library\":\"$library\",\"limit\":1000}" | python3 -I -c 'import json, sys
+d = json.load(sys.stdin)
+print(next(t["id"] for t in d.get("result", d)["tracks"] if t["title"].startswith(sys.argv[1])))' "$1"
+}
+gone=$(songid "Song 01 ")
 rm -rf "$W/music/Artist 01"
 mkdir -p "$W/music/Artist 99/Album 99"
 silence "Song 99" "Artist 99" "Album 99" "$W/music/Artist 99/Album 99/1.flac"
@@ -277,10 +283,10 @@ for _ in $(seq 1 60); do
     sleep 0.2
 done
 sleep 3
-new=$(ask albumId "Album 99" | tr -d '\n')
+new=$(songid "Song 99")
 expect "recently added count after swapping an album" "$(shelf recentlyAdded | cut -d' ' -f3)" 41
-case "$(shelf recentlyAdded)" in *"$new"*) fact "ok   recently added has the new album" ;; *) fail "recently added lacks the new album" ;; esac
-case "$(shelf recentlyAdded)" in *"$gone"*) fail "recently added still has the removed album" ;; *) fact "ok   recently added dropped the removed album" ;; esac
+case "$(shelf recentlyAdded)" in *"$new"*) fact "ok   recently added has the new song" ;; *) fail "recently added lacks the new song" ;; esac
+case "$(shelf recentlyAdded)" in *"$gone"*) fail "recently added still has the removed song" ;; *) fact "ok   recently added dropped the removed song" ;; esac
 
 # a user signed in to YouTube Music never sees the setup card, not even before the daemon's library list arrives
 if [ -n "${YTM:-}" ]; then
@@ -613,5 +619,81 @@ want_libs=1
 expect "continue: Shuffle queued tracks of $want_libs librar$([ "$want_libs" = 1 ] && echo y || echo ies)" "$(libs_in_queue | cut -d" " -f1)" "$want_libs"
 settle 1.5
 check "continue: the card resumes after Shuffle" test -z "$(ask rect continueShuffle)"
+
+# Recently added holds what came in together: an album as the album, a song that came alone as the song, also one
+# new in an older album, which keeps its own place. The page its title opens lists the same.
+resize 1600 1000
+for l in $(rpc libraries.list '{}' | python3 -I -c 'import json, sys; d = json.load(sys.stdin); d = d.get("result", d); print(" ".join(l["id"] for l in d))'); do
+    rpc libraries.setEnabled "{\"library\":\"$l\",\"enabled\":false}" >/dev/null
+done
+# aged AGE ARTIST ALBUM TITLE
+aged() {
+    mkdir -p "$W/fresh/$2/$3"
+    silence "$4" "$2" "$3" "$W/fresh/$2/$3/$4.flac"
+    touch -d "$1 ago" "$W/fresh/$2/$3/$4.flac"
+}
+aged "30 days" "Old Band" "Old Album" "Old One"
+aged "30 days" "Old Band" "Old Album" "Old Two"
+aged "3 days" "Whole Band" "Whole Album" "Part One"
+aged "3 days" "Whole Band" "Whole Album" "Part Two"
+aged "2 days" "Lone Band" "Lone Single" "Lone Song"
+aged "1 day" "Old Band" "Old Album" "New Song"
+fresh=$(rpc libraries.add "{\"kind\":\"local\",\"name\":\"Fresh\",\"folders\":[\"$W/fresh\"]}" | python3 -I -c 'import json, sys; d = json.load(sys.stdin); print(d.get("result", d)["id"])')
+rpc libraries.scan "{\"library\":\"$fresh\"}" >/dev/null
+# what the daemon answers, "type:name" in its order
+recent() {
+    rpc browse.recent '{}' | python3 -I -c 'import json, sys
+d = json.load(sys.stdin)
+print(",".join(e["type"] + ":" + (e["track"]["title"] if e["type"] == "track" else e["album"]["name"]) for e in d.get("result", d)["items"]))'
+}
+want="track:New Song,track:Lone Song,album:Whole Album,album:Old Album"
+listed() { [ "$(recent)" = "$want" ]; }
+wait_until "the four entries" 30 listed
+expect "recently added: songs, albums and their order" "$(recent)" "$want"
+ui surface home '{"zones":{"shelves":[{"id":"added","type":"recentlyAdded","hidden":false,"placement":"auto","options":{"layout":"carousel","size":"m"}}]}}'
+go home
+four() { [ "$(shelf recentlyAdded | cut -d' ' -f3)" = 4 ]; }
+wait_until "the shelf's four entries" 15 four
+settle 1.5
+for name in "New Song" "Lone Song" "Whole Album" "Old Album"; do
+    expect "shelf: $name shows once" "$(ask mainShown "$name")" 1
+done
+expect "shelf: the single's album is not a tile" "$(ask mainShown "Lone Single")" 0
+shot recent-shelf
+# the page before anything of the list plays, or the player shows that name too
+clicknamed "Recently added, see all"
+settle 2
+expect "the title opens the page" "$(ask route)" "albums/recent"
+for name in "New Song" "Lone Song" "Whole Album" "Old Album"; do
+    expect "page: $name shows once" "$(ask mainShown "$name")" 1
+done
+shot recent-page
+go home
+settle 1.5
+rpc queue.clear '{}' >/dev/null
+clicknamed Shuffle
+wait_until "the shelf's shuffle" 15 is_playing
+expect "shelf: Shuffle queues the songs and the albums' tracks" "$(libs_in_queue | cut -d" " -f2)" 6
+dp pause >/dev/null
+clicknamed "Recently added, see all"
+settle 2
+# clicktile KIND TITLE: a click on the middle of that tile's art
+clicktile() {
+    local x y _
+    read -r x y _ < <(ask tilePoint "$1" "$2")
+    [ -n "$x" ] && wclick "$x" "$y"
+}
+rpc queue.clear '{}' >/dev/null
+dp pause >/dev/null
+clicktile track "Lone Song"
+wait_until "the clicked song to play" 15 is_playing
+# the queue's songs the click asked for, without what autoplay appends
+picked() { rpc queue.list '{}' | python3 -I -c 'import json, sys; print(",".join((i.get("track") or i)["title"] for i in json.load(sys.stdin)["result"]["items"] if not i.get("auto")))'; }
+expect "page: a click plays the listed songs from that one" "$(picked)" "New Song,Lone Song"
+dp pause >/dev/null
+clicktile album "Whole Album"
+settle 2
+expect "page: a click on an album opens it" "$(ask route | cut -d/ -f1)" album
+shot recent-album
 
 [ "$failed" = 0 ]

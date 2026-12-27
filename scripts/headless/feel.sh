@@ -458,9 +458,9 @@ P
     settle 0.5 150
 }
 
-# Home with Recently added as a carousel of small tiles: the default Home lists it as rows
+# Home with the library's albums as a carousel of small tiles; Recently added would list these one-song albums as songs
 tiles_home() {
-    ui surface home '{"zones":{"shelves":[{"id":"added","type":"recentlyAdded","hidden":false,"placement":"auto","options":{"layout":"carousel","size":"s"}}]}}'
+    ui surface home "{\"zones\":{\"shelves\":[{\"id\":\"albums\",\"type\":\"library\",\"hidden\":false,\"placement\":\"auto\",\"options\":{\"source\":\"$library\",\"layout\":\"carousel\",\"size\":\"s\"}}]}}"
     settle 1.5
     go home
 }

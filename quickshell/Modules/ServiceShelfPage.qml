@@ -7,14 +7,16 @@ import qs.DCommon.Widgets
 
 // Everything an online library offers for one of Home's service shelves, as tiles. The route's id is
 // "<library>/<shelf>"; a shelf that has more than its first page loads the rest as the view nears its end.
+// Recently added, of no library, has the id "recent".
 Item {
     id: root
 
     // the window sets it at creation
     property string itemId
+    readonly property bool recent: itemId === "recent"
     readonly property int idCut: itemId.lastIndexOf("/")
     readonly property string libraryId: idCut > 0 ? itemId.slice(0, idCut) : ""
-    readonly property string shelfId: itemId.slice(idCut + 1)
+    readonly property string shelfId: recent ? "recentlyAdded" : itemId.slice(idCut + 1)
     readonly property string title: UiConfig.shelfSourceLabel(shelfId)
     // [{type, item}] of the shelf's feed, mixed kinds
     property var entries: []
@@ -26,7 +28,7 @@ Item {
     property int generation: 0
     readonly property real tileWidth: PlayerMetrics.gridCellWidth
     // the pages only exist while the library can answer for its shelves
-    readonly property bool gone: CatalogService.librariesLoaded && OnlineCatalogService.homeShelfLibrary(libraryId) !== libraryId
+    readonly property bool gone: !recent && CatalogService.librariesLoaded && OnlineCatalogService.homeShelfLibrary(libraryId) !== libraryId
     onGoneChanged: {
         if (!gone)
             return;
@@ -49,7 +51,19 @@ Item {
             restart();
     }
 
+    Binding {
+        target: root
+        property: "entries"
+        when: root.recent
+        value: CatalogService.recentEntries()
+        restoreMode: Binding.RestoreNone
+    }
+
     function restart() {
+        if (recent) {
+            CatalogService.wantRecent();
+            return;
+        }
         askedAccount = account;
         askedLibrary = libraryId;
         generation++;
@@ -155,7 +169,8 @@ Item {
         }
         readonly property SeenArea _seen: SeenArea {
             area: grid
-            shelfId: root.shelfId
+            // only suggestions count what was seen
+            shelfId: root.recent ? "" : root.shelfId
             entries: root.entries
             single: true
             view: grid
@@ -175,7 +190,7 @@ Item {
             width: grid.width
 
             Row {
-                visible: root.loading && root.entries.length === 0
+                visible: (root.loading || root.recent && !CatalogService.recentLoaded) && root.entries.length === 0
                 spacing: Theme.spacingM
                 topPadding: Theme.spacingL
 
@@ -190,6 +205,13 @@ Item {
                     font.pixelSize: Theme.fontSizeMedium
                     color: Theme.surfaceVariantText
                 }
+            }
+
+            EmptyState {
+                width: parent.width
+                visible: root.recent && CatalogService.recentLoaded && root.entries.length === 0
+                iconName: "library_music"
+                title: I18n.tr("No music", "home empty state title when no library is set up")
             }
 
             EmptyState {

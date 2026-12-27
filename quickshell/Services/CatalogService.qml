@@ -40,7 +40,10 @@ Singleton {
     property var albumLibraries: ({})
     // counts every replacement of `albums`, so a reload that keeps the length is still noticed
     property int albumsRevision: 0
-    onAlbumsChanged: albumsRevision++
+    onAlbumsChanged: {
+        albumsRevision++;
+        Qt.callLater(root._fetchRecent);
+    }
     property var artists: []
     // tracks seen so far: album pages, playlists, and every page once a full track list is shown
     property var tracks: []
@@ -52,7 +55,11 @@ Singleton {
     // moves when tracks or favorites/ratings change; track() and withMarks() depend on it
     property int revision: 0
     property var favoriteTrackList: []
-    property var addedTrackList: []
+    // Recently added as the daemon orders it, [{type, item}]; asked for once something shows it
+    property var recentList: []
+    property bool recentLoaded: false
+    property bool _recentWanted: false
+    property int _recentSeq: 0
     // "library:id" of cached tracks, for libraries that are unavailable right now
     property var cachedKeys: ({})
 
@@ -414,10 +421,24 @@ Singleton {
     // the newest hearts first, every source taking its turn where one gives no date
     readonly property var datedFavorites: Catalog.mixDated(favoriteTrackList, t => t.library, t => t.favoritedAt, t => t.favoritePosition)
 
-    // songs new in a playlist of a source that dates nothing
-    function visibleAddedTracks() {
+    function wantRecent() {
+        if (_recentWanted)
+            return;
+        _recentWanted = true;
+        Qt.callLater(root._fetchRecent);
+    }
+
+    // Recently added of the enabled libraries, with the items as they are now
+    function recentEntries() {
         const on = _enabledSet();
-        return addedTrackList.map(t => track(t) ?? t).filter(t => on[t.library]);
+        // album() searches the list, too slow for hundreds of entries in a large library
+        const held = {};
+        for (const a of albums)
+            held[a.id] = a;
+        return recentList.filter(e => on[e.item.library]).map(e => ({
+                    "type": e.type,
+                    "item": (e.type === "track" ? track(e.item) : held[albumMoves[e.item.id] ?? e.item.id]) ?? e.item
+                }));
     }
 
     // Browse query over the loaded catalog (albums, artists, tracks, genres): filters {library, genre,
@@ -1468,7 +1489,7 @@ Singleton {
                 return;
             }
         case "scanDone":
-            Qt.callLater(root._fetchAdded);
+            Qt.callLater(root._fetchRecent);
             _setScanning(e.library, false, {
                 "lastScan": Date.now() / 1000,
                 "error": "",
@@ -1515,11 +1536,31 @@ Singleton {
         // after a drop, events may have been missed: reload what is there
         refreshLibraries(true);
         _fetchFavorites();
-        _fetchAdded();
+        _fetchRecent();
     }
 
-    function _fetchAdded() {
-        DaemonBridge.request("marks.added", null, null, r => root.addedTrackList = r.map(t => Catalog.track(t)));
+    // the daemon answers at most this many; the shelf and the page share them
+    readonly property int recentMax: 500
+
+    function _fetchRecent() {
+        if (!_recentWanted)
+            return;
+        const seq = ++_recentSeq;
+        DaemonBridge.request("browse.recent", {
+            "limit": recentMax
+        }, null, r => {
+            if (seq !== root._recentSeq)
+                return;
+            root.recentList = (r.items ?? []).map(e => e.type === "track" ? {
+                    "type": "track",
+                    "item": Catalog.track(e.track)
+                } : {
+                    "type": "album",
+                    // one the catalog doesn't hold, known from a playlist, opens as the service has it
+                    "item": root.hasCapability(e.album.library, "onlineCatalog") ? Catalog.liveAlbum(e.album, e.album.library) : Catalog.album(e.album)
+                });
+            root.recentLoaded = true;
+        });
     }
 
     function _fetchFavorites() {

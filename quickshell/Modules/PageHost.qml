@@ -53,7 +53,10 @@ Rectangle {
     }
     Component.onCompleted: follow()
 
-    function sourceOf(page: string): string {
+    function sourceOf(page: string, itemId: string): string {
+        // Recently added mixes albums and songs, as a service's shelf page does
+        if (page === "albums" && itemId === "recent")
+            return "ServiceShelfPage.qml";
         switch (page) {
         case "home":
             return "HomePage.qml";
@@ -94,7 +97,7 @@ Rectangle {
         if (!contentPane.appBuilt)
             return;
         const page = Router.page;
-        const source = sourceOf(page);
+        const source = sourceOf(page, Router.itemId);
         if (keeps(source)) {
             const route = Router.route;
             // a page still building ahead is replaced by one built whole in this frame, so the click
@@ -158,7 +161,7 @@ Rectangle {
         for (const entry of navEntries) {
             const to = UiConfig.entryRoute(entry);
             const route = to.page + "/" + to.itemId;
-            const source = sourceOf(to.page);
+            const source = sourceOf(to.page, to.itemId);
             if (!keeps(source) || kept[route])
                 continue;
             if (keptOrder.length >= keptMax)

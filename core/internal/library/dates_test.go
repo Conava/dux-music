@@ -1,6 +1,7 @@
 package library
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"testing"
@@ -32,14 +33,21 @@ func (s datelessServer) Playlist(_ context.Context, id string) (source.Playlist,
 	return source.Playlist{ID: id, Tracks: slices.Clone(*s.playlist)}, nil
 }
 
+// noted are the songs dated as they came into playlists, newest first.
+func noted(t *testing.T, s *Store) []addition {
+	t.Helper()
+	adds, err := s.additions(context.Background())
+	require.NoError(t, err)
+	adds = slices.DeleteFunc(adds, func(a addition) bool { return a.noted == nil })
+	slices.SortFunc(adds, func(a, b addition) int { return cmp.Or(cmp.Compare(b.at, a.at), cmp.Compare(a.track, b.track)) })
+	return adds
+}
+
 func addedIDs(t *testing.T, s *Store) []string {
 	t.Helper()
-	tracks, err := s.AddedTracks(context.Background(), 10)
-	require.NoError(t, err)
 	ids := []string{}
-	for _, x := range tracks {
-		assert.Positive(t, x.Added)
-		ids = append(ids, x.Library+"/"+x.ID)
+	for _, a := range noted(t, s) {
+		ids = append(ids, a.lib+"/"+a.track)
 	}
 	return ids
 }
@@ -103,10 +111,9 @@ func TestASourceWithoutDates(t *testing.T) {
 	assert.Equal(t, map[string][2]int64{"al": {0, 1}, "new": {1, 2}}, albums())
 	assert.Equal(t, map[string][2]int64{"t1": {1, 1}, "t0": {0, 2}}, hearts())
 	assert.Equal(t, []string{"srv/added"}, addedIDs(t, store))
-	got, err := store.AddedTracks(ctx, 10)
-	require.NoError(t, err)
-	assert.GreaterOrEqual(t, got[0].Added, before)
-	assert.Equal(t, "Added", got[0].Title)
+	got := noted(t, store)
+	assert.GreaterOrEqual(t, got[0].at, before)
+	assert.Equal(t, "Added", got[0].noted.Title)
 
 	// gone from the playlist, gone from the list
 	server.set(func() { server.stamp, playlist = "s3", playlist[:1] })

@@ -30,7 +30,7 @@ func artistRefs(data []byte, name, id string) []source.ArtistRef {
 
 var trackCols = `t.library_id, t.id, t.path, t.title, t.artist, t.artist_id, t.album, t.album_id, t.album_artist,
 	t.track_no, t.disc_no, t.year, t.genre, t.duration, a.cover, t.missing, ` + markCols(source.ItemTrack, "t") + `, ` +
-	artistsCol(source.ItemTrack, "t") + `, t.composer, t.format, t.bitrate, t.mtime / 1000000000, t.cover_id,
+	artistsCol(source.ItemTrack, "t") + `, t.composer, t.format, t.bitrate, t.added, t.cover_id,
 	t.play_count, t.last_played, t.rg_track_gain, t.rg_album_gain, t.video, t.disc_title,
 	coalesce(nullif(a.original_year, 0), t.original_year)`
 

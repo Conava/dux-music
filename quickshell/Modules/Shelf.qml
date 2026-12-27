@@ -35,15 +35,13 @@ Column {
     readonly property bool service: source.type === "serviceShelf"
     // the app's own suggestions
     readonly property bool suggested: source.type === "suggested"
-    // Recently added: albums, and the songs that went into a playlist of a service that dates nothing
+    // Recently added: albums, and the songs that came alone
     readonly property bool dated: source.type === "recentlyAdded"
-    readonly property var datedEntries: !dated ? [] : Catalog.mixDated(PlayerService.visibleAlbums().map(a => ({
-                "type": "album",
-                "item": a
-            })).concat(CatalogService.visibleAddedTracks().map(t => ({
-                "type": "track",
-                "item": t
-            }))), e => e.item.library, e => e.item.added, e => e.item.addedPosition)
+    onDatedChanged: {
+        if (dated)
+            CatalogService.wantRecent();
+    }
+    readonly property var datedEntries: dated ? CatalogService.recentEntries() : []
     readonly property var entries: dated ? datedEntries : feedItems
     readonly property bool mixed: recommended || service || suggested || dated && datedEntries.some(e => e.type === "track")
     readonly property string serviceLibrary: service ? OnlineCatalogService.homeShelfLibrary(source.id) : ""
@@ -553,7 +551,7 @@ Column {
             "type": "tracks"
         };
     }
-    readonly property bool shuffleable: mixed ? kind === "track" : source.type !== "continue" && (kind === "track" || kind === "album")
+    readonly property bool shuffleable: dated || (mixed ? kind === "track" : source.type !== "continue" && (kind === "track" || kind === "album"))
 
     function play(index) {
         SuggestionService.act("played", shelfId, kindAt(index), items[index]);
@@ -590,15 +588,26 @@ Column {
             PlayerService.shuffleTracks([], context, false);
             return;
         }
-        const albums = items.slice(0, shownLimit);
-        let left = albums.length;
+        const shown = items.slice(0, shownLimit);
+        let left = shown.length;
         let all = [];
-        for (const a of albums)
-            CatalogService.withAlbumTracks(a.id, list => {
-                all = all.concat(list);
-                if (--left === 0)
-                    PlayerService.shuffleTracks(all, context, true);
-            });
+        const add = list => {
+            all = all.concat(list);
+            if (--left > 0)
+                return;
+            // a new song of an older album is listed by itself and in the album
+            const seen = {};
+            PlayerService.shuffleTracks(all.filter(t => !seen[CatalogService.key(t)] && (seen[CatalogService.key(t)] = true)), context, true);
+        };
+        // Recently added has songs between its albums, and albums known only from a playlist
+        shown.forEach((item, i) => {
+            if (kindAt(i) === "track")
+                add([item]);
+            else if (CatalogService.album(item.id))
+                CatalogService.withAlbumTracks(item.id, add);
+            else
+                OnlineCatalogService.itemTracks("album", item, add, () => add([]));
+        });
     }
 
     width: parent?.width ?? 0

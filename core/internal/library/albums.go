@@ -180,7 +180,7 @@ func (b *Batch) putGroupAlbum(ctx context.Context, g AlbumGroup, from, fresh []s
 		SELECT ?1, ?2, ?3, ?4, ?5, coalesce(max(year), 0),
 			coalesce((SELECT cover FROM albums WHERE library_id = ?1 AND id IN (?2`+marks(len(from))+`) AND cover <> ''
 				ORDER BY id IN (''`+marks(len(fresh))+`) DESC, id = ?2 DESC LIMIT 1), ''),
-			coalesce(min(CASE WHEN mtime > 0 THEN mtime END) / 1000000000, 0)
+			coalesce(min(nullif(added, 0)), 0)
 		FROM tracks WHERE library_id = ?1 AND album_id = ?2
 		ON CONFLICT (library_id, id) DO UPDATE SET name = excluded.name, artist = excluded.artist,
 			artist_id = excluded.artist_id, year = excluded.year,

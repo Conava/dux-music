@@ -72,6 +72,7 @@ func RegisterLibraries(r *Registry, d *Deps) {
 		MethodSpec{Name: "browse.search", Desc: "Search one source", Params: []ParamSpec{Req("library", ""), Req("query", ""), Opt("limit", "per kind, default 20")}, Read: true},
 		MethodSpec{Name: "browse.details", Desc: "Everything known about a track or album: its fields plus file, format, tags, ReplayGain, cache", Params: []ParamSpec{Req("library", ""), Req("kind", "track|album"), Req("id", "track id or album id")}, Read: true},
 		MethodSpec{Name: "browse.cover", Desc: "Local file path of cover art", Params: []ParamSpec{Req("library", ""), Req("id", "coverId"), Opt("size", "pixels, if the server scales")}, Read: true},
+		MethodSpec{Name: "browse.recent", Desc: "Recently added across all enabled sources, newest first: albums, and songs that came alone", Params: []ParamSpec{Opt("limit", "1-500, default 100")}, Read: true},
 		MethodSpec{Name: "browse.albumMoves", Desc: "Ids of albums a scan merged, each mapped to the album it is now", Params: []ParamSpec{Req("library", "")}, Read: true},
 	)
 	r.Group("playlists", func(ctx context.Context, w *ConnWriter, req Request) { handlePlaylists(ctx, w, req, *d) },
@@ -666,6 +667,10 @@ func scanDone(lib string, stats source.ScanStats) map[string]any {
 
 func handleBrowse(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 	p := req.Params
+	if req.Method == "browse.recent" {
+		Reply(w, req.ID)(recentlyAdded(ctx, deps, p))
+		return
+	}
 	lib := Str(p, "library")
 	answer := Reply
 	if remote(deps, lib) {
@@ -1082,6 +1087,48 @@ func annotateStats(deps Deps, v any) {
 	if deps.Stats != nil {
 		deps.Stats.Annotate(v)
 	}
+}
+
+// recentItem is one entry of browse.recent, with its type's field set.
+type recentItem struct {
+	Type  string        `json:"type"`
+	Album *source.Album `json:"album,omitempty"`
+	Track *source.Track `json:"track,omitempty"`
+}
+
+const defaultRecent = 100
+
+func recentlyAdded(ctx context.Context, deps Deps, p map[string]any) (map[string]any, error) {
+	limit, err := Int(p, "limit", defaultRecent)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := deps.Libraries.Recent(ctx, max(limit, 1))
+	if err != nil {
+		return nil, err
+	}
+	// marks and play counts go on in one go, not an entry at a time
+	var found source.SearchResult
+	for _, e := range entries {
+		if e.Album != nil {
+			found.Albums = append(found.Albums, *e.Album)
+		} else {
+			found.Tracks = append(found.Tracks, *e.Track)
+		}
+	}
+	annotate(deps, &found)
+	items := make([]recentItem, 0, len(entries))
+	albums, tracks := found.Albums, found.Tracks
+	for _, e := range entries {
+		if e.Album != nil {
+			items = append(items, recentItem{Type: source.ItemAlbum, Album: &albums[0]})
+			albums = albums[1:]
+		} else {
+			items = append(items, recentItem{Type: source.ItemTrack, Track: &tracks[0]})
+			tracks = tracks[1:]
+		}
+	}
+	return map[string]any{"items": items}, nil
 }
 
 // A page of the whole list is defaultTrackPage rows unless asked for up to maxTrackPage.

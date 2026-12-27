@@ -249,14 +249,6 @@ func (s *Store) KeepNotedPlaylists(ctx context.Context, libID string, ids []stri
 	return err
 }
 
-// maxAddedTracks bounds what AddedTracks answers.
-const maxAddedTracks = 100
-
-// AddedTracks are the songs that came into playlists, newest first.
-func (m *Manager) AddedTracks(ctx context.Context) ([]source.Track, error) {
-	return m.store.AddedTracks(ctx, maxAddedTracks)
-}
-
 // NotePlaylistRead takes a playlist a client just read, so songs added since
 // the last sync are dated now.
 func (m *Manager) NotePlaylistRead(ctx context.Context, lib string, p source.Playlist) {
@@ -267,29 +259,4 @@ func (m *Manager) NotePlaylistRead(ctx context.Context, lib string, p source.Pla
 	if err := m.store.NotePlaylist(ctx, lib, p.ID, p.Tracks, time.Now().Unix()); err != nil {
 		log.Warnf("library %s: note playlist: %v", lib, err)
 	}
-}
-
-// AddedTracks are the songs that came into playlists, newest first, each once.
-func (s *Store) AddedTracks(ctx context.Context, limit int) ([]source.Track, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT track, max(added) AS at FROM playlist_added WHERE added > 0
-		GROUP BY library_id, track_id ORDER BY at DESC, library_id, track_id LIMIT ?`, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []source.Track{}
-	for rows.Next() {
-		var data string
-		var t source.Track
-		var at int64
-		if err := rows.Scan(&data, &at); err != nil {
-			return nil, err
-		}
-		if json.Unmarshal([]byte(data), &t) != nil {
-			continue
-		}
-		t.Added = at
-		out = append(out, t)
-	}
-	return out, rows.Err()
 }

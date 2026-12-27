@@ -8,7 +8,7 @@ import qs.Widgets
 import qs.Modules.Settings
 
 // Every browse view: Library and Favorites with their tabs, albums, artists, tracks, playlists, genres, most played, a
-// genre, a library's lists, recently added albums and saved views. The page top stays above the list; a tab's list
+// genre, a library's lists and saved views. The page top stays above the list; a tab's list
 // is built on its first visit and kept, so going back to it only shows it.
 Item {
     id: root

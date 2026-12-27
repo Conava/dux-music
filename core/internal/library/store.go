@@ -228,6 +228,11 @@ var migrations = []string{
 		track       TEXT NOT NULL DEFAULT '',
 		PRIMARY KEY (library_id, playlist_id, track_id)
 	);`,
+
+	// When a song was added, in unix seconds (0: its source gives no date): a
+	// file rewritten later keeps it, mtime moves.
+	`ALTER TABLE tracks ADD COLUMN added INTEGER NOT NULL DEFAULT 0;
+	UPDATE tracks SET added = mtime / 1000000000 WHERE mtime > 0;`,
 }
 
 // natural_order is a collation for file names: digit runs compare as numbers, so

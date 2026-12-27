@@ -197,8 +197,8 @@ func (b *Batch) PutServerTrack(ctx context.Context, t source.Track, keepMark boo
 	keepTitle := !known && t.DiscTitle == ""
 	if _, err := b.exec(ctx, `INSERT INTO tracks (library_id, id, path, title, artist, artist_id, album, album_id, album_artist,
 			track_no, disc_no, year, genre, duration, size, mtime, scan_gen, rg_track_gain, rg_album_gain,
-			composer, format, bitrate, cover_id, play_count, last_played, video, disc_title, match_key)
-		VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			composer, format, bitrate, cover_id, play_count, last_played, video, disc_title, match_key, added)
+		VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (library_id, id) DO UPDATE SET title = excluded.title, artist = excluded.artist, artist_id = excluded.artist_id,
 			album = excluded.album, album_id = excluded.album_id, album_artist = excluded.album_artist,
 			track_no = excluded.track_no, disc_no = excluded.disc_no, year = excluded.year, genre = excluded.genre,
@@ -206,10 +206,11 @@ func (b *Batch) PutServerTrack(ctx context.Context, t source.Track, keepMark boo
 			rg_track_gain = excluded.rg_track_gain, rg_album_gain = excluded.rg_album_gain, composer = excluded.composer,
 			format = excluded.format, bitrate = excluded.bitrate, cover_id = excluded.cover_id,
 			play_count = excluded.play_count, last_played = excluded.last_played, video = excluded.video, match_key = excluded.match_key,
+			added = coalesce(nullif(excluded.added, 0), tracks.added),
 			disc_title = CASE WHEN ? THEN tracks.disc_title ELSE excluded.disc_title END`,
 		b.libID, t.ID, t.Title, t.Artist, t.ArtistID, t.Album, t.AlbumID, t.AlbumArtist, t.TrackNo, t.DiscNo, t.Year, t.Genre,
 		t.Duration, t.Added*1e9, b.gen, rgTrack, rgAlbum, t.Composer, t.Format, t.Bitrate, t.CoverID, t.PlayCount, t.LastPlayed, t.Video,
-		t.DiscTitle, matchKey(t), keepTitle); err != nil {
+		t.DiscTitle, matchKey(t), t.Added, keepTitle); err != nil {
 		return fmt.Errorf("index track %s: %w", t.ID, err)
 	}
 	if err := b.putServerArtists(ctx, source.ItemTrack, t.ID, t.Artists); err != nil {

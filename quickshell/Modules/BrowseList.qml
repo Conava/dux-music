@@ -111,17 +111,6 @@ Item {
                     "subscribed": true
                 }
             };
-        // Home's Recently added opens the albums newest first
-        if (page === "albums" && id === "recent")
-            return {
-                "type": "albums",
-                "kind": "albums",
-                "title": UiConfig.shelfSourceLabel("recentlyAdded"),
-                "sort": {
-                    "sort": "added",
-                    "descending": true
-                }
-            };
         return {
             "type": page,
             "kind": page,
@@ -184,17 +173,16 @@ Item {
     readonly property string type: context.type
     readonly property string pageItem: context.itemId ?? ""
     // the pages that a Home shelf's title opens and whose context alone wouldn't say which list it is
-    readonly property string shelfId: mostPlayed ? "mostPlayed" : page === "albums" && itemId === "recent" ? "recentlyAdded" : page === "artists" && itemId === "subscribed" ? "subscriptions" : ""
+    readonly property string shelfId: mostPlayed ? "mostPlayed" : page === "artists" && itemId === "subscribed" ? "subscriptions" : ""
     readonly property var playContext: context.play ?? ({
             "type": root.page === "mostPlayed" || root.page === "tracks" ? "tracks" : root.page === "collection" ? type : root.page,
             "id": root.itemId,
             "shelf": root.shelfId
         })
     readonly property string kind: UiConfig.kindOf(type)
-    // Most played and the fixed-order pages start at their own sort each time: a click on a header lasts until the page goes
+    // Most played starts at its own sort each time: a click on a header lasts until the page goes
     property var rankSort: null
     readonly property bool mostPlayed: context.kind === "mostPlayed"
-    readonly property bool sessionSorted: mostPlayed || context.sort !== undefined
     readonly property var options: {
         if (savedView)
             return UiConfig.savedViewOptions(savedView);
@@ -204,7 +192,7 @@ Item {
             "descending": true,
             "lines": (stored.lines ?? []).indexOf("playCount") >= 0 ? stored.lines : (stored.lines ?? []).concat(["playCount"])
         } : {};
-        return Object.assign({}, stored, context.sort ?? {}, ranked, rankSort ?? {});
+        return Object.assign({}, stored, ranked, rankSort ?? {});
     }
     // a library list of followed artists can show all of the library's artists instead
     readonly property bool scopeChoice: page === "libraryList" && type === "artists" && Catalog.followingLibraries(CatalogService.libraries).indexOf(libraryShown) >= 0
@@ -228,7 +216,7 @@ Item {
         }
         if (context.kind === "favorites-tracks")
             return I18n.tr("Search favorite tracks", "Favorites page search field, Tracks tab");
-        if (root.page === type || root.page === "collection" || context.sort || context.library)
+        if (root.page === type || root.page === "collection" || context.library)
             switch (type) {
             case "albums":
                 return I18n.tr("Search albums", "Albums page search field");
@@ -413,7 +401,7 @@ Item {
             "sort": key,
             "descending": false
         };
-        if (sessionSorted) {
+        if (mostPlayed) {
             rankSort = next;
             return;
         }
