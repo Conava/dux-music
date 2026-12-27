@@ -39,7 +39,7 @@ func init() {
 					History: historyStore.Load,
 					Catalog: suggestible{catalog{d.Libraries}},
 					Online: recommend.Online{
-						May:       func(lib string) bool { return onlineCatalog(d.Libraries, lib) != nil || may.allSources() },
+						MaySearch: maySearch(d.Libraries, may),
 						Similar:   likeOnline(d.Libraries, may, servedSimilar(d.Libraries, may)),
 						Artists:   listenedWith(may, similarArtists.Load),
 						Find:      findOnline(d.Libraries, may),
@@ -125,8 +125,14 @@ func (a asking) catalogs() bool {
 	return !a.metered() && p.ServicesSeen && p.OnlineSearch
 }
 
-// allSources says whether the music of files and servers may be looked up online.
+// allSources says whether the music of files and servers may be searched for in online catalogs.
 func (a asking) allSources() bool { return a.prefs().DiscoverAllSourcesAllowed() }
+
+// maySearch is for an online catalog's own artists, and with Improved discovery
+// for those of files and servers too.
+func maySearch(libs *library.Manager, may asking) func(string) bool {
+	return func(lib string) bool { return onlineCatalog(libs, lib) != nil || may.allSources() }
+}
 
 // finishHome gives the items the favorites, play counts and availability of now.
 func finishHome(d ipc.Deps, h *recommend.Home) {

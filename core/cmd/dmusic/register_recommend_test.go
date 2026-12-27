@@ -232,12 +232,18 @@ func TestServicesAreAskedOnlyWhenAllowedAndCounted(t *testing.T) {
 		metered bool
 		// requests to the user's own server, to online catalogs and to ListenBrainz
 		own, catalogs, listens int
+		// whether MusicBrainz is asked for the genres of artists, and whether what
+		// only the own server holds may be searched in online catalogs
+		genres, search bool
 	}{
-		"everything on":          {all, false, 1, 2, 1},
-		"metered":                {all, true, 0, 0, 0},
-		"the notice wasn't seen": {but(func(s *settings.Settings) { s.ServicesSeen = false }), false, 1, 0, 0},
-		"online search off":      {but(func(s *settings.Settings) { s.OnlineSearch = false }), false, 1, 0, 1},
-		"similar artists off":    {but(func(s *settings.Settings) { s.SimilarArtistsOnline = false }), false, 1, 2, 0},
+		"everything on":          {all, false, 1, 2, 1, true, false},
+		"improved discovery on":  {but(func(s *settings.Settings) { s.DiscoverAllSources = true }), false, 1, 2, 1, true, true},
+		"metered":                {all, true, 0, 0, 0, false, false},
+		"the notice wasn't seen": {but(func(s *settings.Settings) { s.ServicesSeen = false }), false, 1, 0, 0, false, false},
+		"online search off":      {but(func(s *settings.Settings) { s.OnlineSearch = false }), false, 1, 0, 1, true, false},
+		"similar artists off":    {but(func(s *settings.Settings) { s.SimilarArtistsOnline = false }), false, 1, 2, 0, false, false},
+		"similar artists off, improved discovery on": {but(func(s *settings.Settings) { s.SimilarArtistsOnline, s.DiscoverAllSources = false, true }),
+			false, 1, 2, 0, false, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := t.Context()
@@ -277,6 +283,15 @@ func TestServicesAreAskedOnlyWhenAllowedAndCounted(t *testing.T) {
 			assert.Equal(t, c.catalogs, online.asked)
 			assert.Equal(t, c.listens, wire.requests)
 			assert.Equal(t, c.own+c.catalogs+c.listens, counted)
+
+			// A spend that refuses shows a question was about to go, without sending it.
+			genres := artists.New(artists.Config{CacheDir: t.TempDir()})
+			_, _, err = knownGenres(may, func() *artists.Service { return genres })(ctx, []string{"Band"}, func(int) error { return recommend.ErrSpent })
+			assert.Equal(t, c.genres, errors.Is(err, recommend.ErrSpent))
+
+			search := maySearch(libs, may)
+			assert.Equal(t, c.search, search(ownLib.ID))
+			assert.True(t, search(onlineLib.ID))
 		})
 	}
 }

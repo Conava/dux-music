@@ -667,13 +667,19 @@ func TestANewAccountIsStartedFromItsLikesAndFollows(t *testing.T) {
 	assert.Contains(s, reasons, "track A liked song")
 }
 
-// Songs of files and servers are looked up elsewhere only when that is allowed.
+// Improved discovery, which MaySearch stands for, only decides about searching an
+// online catalog. Whether artists are asked about is each service's own switch.
 func TestOnlyWhatMayBeLookedUpIs(t *testing.T) {
 	for _, allowed := range []bool{true, false} {
 		v := &services{}
 		online := v.online()
-		online.May = func(library string) bool { return allowed || library != "l" }
-		var artists, genres []string
+		online.MaySearch = func(library string) bool { return allowed || library != "l" }
+		var artists, genres, searched []string
+		find := online.Find
+		online.Find = func(ctx context.Context, name string, spend Spend) (*Found, bool, error) {
+			searched = append(searched, name)
+			return find(ctx, name, spend)
+		}
 		online.Artists = func(_ context.Context, name, _ string, _ Spend) ([]Similar, bool, error) {
 			artists = append(artists, name)
 			return nil, true, nil
@@ -691,12 +697,15 @@ func TestOnlyWhatMayBeLookedUpIs(t *testing.T) {
 			l.shop.albums[i].Genre = ""
 		}
 		l.shop.also = []string{"l2"}
-		l.imports(l.shop.order[:100], 6, 3)
+		l.shop.favorites.Artists = []source.Artist{{Library: "l", ID: "fa", Name: "followed artist"}}
+		l.imports(l.shop.order[:20], 6, 3)
 		l.home()
 		l.svc.fetch(t.Context())
 		own := func(name string) bool { return strings.HasPrefix(name, "artist ") }
-		assert.Equal(t, allowed, slices.ContainsFunc(artists, own))
-		assert.Equal(t, allowed, slices.ContainsFunc(genres, own))
+		assert.True(t, slices.ContainsFunc(artists, own))
+		assert.True(t, slices.ContainsFunc(genres, own))
+		assert.Contains(t, artists, "followed artist")
+		assert.Equal(t, allowed, slices.Contains(searched, "followed artist"))
 		assert.Contains(t, genres, "stranger 1", "what came from a service isn't the listener's")
 		asked := len(genres)
 		l.pass(day)

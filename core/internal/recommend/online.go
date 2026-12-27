@@ -26,9 +26,9 @@ var ErrSpent = errors.New("no more requests today")
 // and what they answer is kept for listsKept. A question that may not be asked
 // now has no answer: ok is false.
 type Online struct {
-	// May says whether the music of a library may be looked up elsewhere; nil
-	// is always.
-	May func(library string) bool
+	// MaySearch says whether the artists of a library may be searched for in an
+	// online catalog; nil is always.
+	MaySearch func(library string) bool
 	// Similar are the tracks a library's service or an online catalog finds
 	// like one; ok is also false when none could answer.
 	Similar func(ctx context.Context, seed source.Track, spend Spend) (tracks []source.Track, ok bool, err error)
@@ -252,13 +252,6 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time, only
 		return 0, sent, nil, err
 	}
 	seeds = slices.DeleteFunc(seeds, func(t source.Track) bool { return slices.ContainsFunc(m.trackKeys(t), barred) })
-	may := s.cfg.Online.May
-	if may == nil {
-		may = func(string) bool { return true }
-	}
-	mayArtist := func(key string) bool {
-		return slices.ContainsFunc(k.scene(ctx).ids[key], func(r source.Ref) bool { return may(r.Library) })
-	}
 	// The artists to start from: of what was liked, and followed ones while
 	// little was heard.
 	var artists []string
@@ -280,7 +273,7 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time, only
 		artists = alternate(artists, followed)
 	}
 	artists = slices.DeleteFunc(uniqueBy(artists, itself), func(key string) bool {
-		return m.artists[key] == nil || m.artists[key].name == "" || !mayArtist(key)
+		return m.artists[key] == nil || m.artists[key].name == ""
 	})
 	var lost error
 	keep := func(list, library, seed string, v any) {
@@ -375,7 +368,13 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time, only
 		}
 		return ""
 	}
-	find(shareStarters, askStarters, slices.DeleteFunc(slices.Clone(followed), func(key string) bool { return !mayArtist(key) }), nameOf)
+	searchable := slices.Clone(followed)
+	if may := s.cfg.Online.MaySearch; may != nil {
+		searchable = slices.DeleteFunc(searchable, func(key string) bool {
+			return !slices.ContainsFunc(k.scene(ctx).ids[key], func(r source.Ref) bool { return may(r.Library) })
+		})
+	}
+	find(shareStarters, askStarters, searchable, nameOf)
 	var starters []source.Track
 	for _, key := range followed {
 		if f := l.found[key]; f != nil && len(f.Songs) > 0 {
@@ -408,7 +407,7 @@ func (s *Service) ask(ctx context.Context, h *history.Store, now time.Time, only
 		})
 	}
 	if ask := s.cfg.Online.Genres; ask != nil {
-		wanted := k.withoutGenre(ctx, seeds, mayArtist)
+		wanted := k.withoutGenre(ctx, seeds)
 		each(listGenres, shareGenres, askGenres, func(ctx context.Context) (bool, error) {
 			if len(wanted) == 0 {
 				return false, nil
@@ -535,17 +534,17 @@ type namedArtist struct{ key, name string }
 // withoutGenre are the artists whose genre would tell most: those of the
 // songs asked about first, then listed ones the listener knows, which services
 // name for being liked rather than for being alike, then the others.
-func (k *maker) withoutGenre(ctx context.Context, seeds []source.Track, may func(key string) bool) []namedArtist {
+func (k *maker) withoutGenre(ctx context.Context, seeds []source.Track) []namedArtist {
 	s := k.scene(ctx)
 	var own, known, others []namedArtist
-	ask := func(to *[]namedArtist, t source.Track, mine bool) {
+	ask := func(to *[]namedArtist, t source.Track) {
 		by := t.Artists
 		if len(by) == 0 {
 			by = source.SingleArtist(t.Artist, t.ArtistID)
 		}
 		for _, a := range by {
 			key := k.m.key(t.Library, a.ID, a.Name)
-			if _, asked := k.lists.genres[key]; asked || a.Name == "" || k.barred(key) || s.ofArtist(key).exact() || mine && !may(key) {
+			if _, asked := k.lists.genres[key]; asked || a.Name == "" || k.barred(key) || s.ofArtist(key).exact() {
 				continue
 			}
 			*to = append(*to, namedArtist{key, a.Name})
@@ -556,13 +555,13 @@ func (k *maker) withoutGenre(ctx context.Context, seeds []source.Track, may func
 		if len(list) == 0 {
 			continue
 		}
-		ask(&own, seed, true)
+		ask(&own, seed)
 		for _, t := range list {
 			to := &others
 			if slices.ContainsFunc(k.m.trackKeys(t), func(a string) bool { return k.m.artists[a] != nil && k.m.artists[a].listens > 0 }) {
 				to = &known
 			}
-			ask(to, t, false)
+			ask(to, t)
 		}
 	}
 	return uniqueBy(slices.Concat(own, known, others), func(a namedArtist) string { return a.key })

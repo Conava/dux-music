@@ -90,8 +90,8 @@ type Settings struct {
 	SimilarArtistsOnline bool `json:"similarArtistsOnline"`
 	// OnlineSearch off, search asks only the own libraries.
 	OnlineSearch bool `json:"onlineSearch"`
-	// DiscoverAllSources lets suggestions look up the tracks and artists of
-	// every library online, also those of local files and servers.
+	// DiscoverAllSources lets suggestions search online catalogs for the
+	// music of local files and servers too.
 	DiscoverAllSources bool `json:"discoverAllSources"`
 	// ReportPlays reports what was heard to YouTube.
 	ReportPlays bool `json:"reportPlays"`
@@ -123,7 +123,7 @@ func (s Settings) Recording() (listening, suggestions bool) {
 // SimilarArtistsAllowed says whether similar artists may be asked for online.
 func (s Settings) SimilarArtistsAllowed() bool { return s.SimilarArtistsOnline && s.ServicesSeen }
 
-// DiscoverAllSourcesAllowed says whether suggestions may look every library's music up online.
+// DiscoverAllSourcesAllowed says whether suggestions may search online catalogs for every library's music.
 func (s Settings) DiscoverAllSourcesAllowed() bool { return s.DiscoverAllSources && s.ServicesSeen }
 
 // CheckNewReleasesAllowed says whether followed artists may be checked for new releases.
