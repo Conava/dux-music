@@ -159,23 +159,25 @@ func (p *Player) optionProps() []prop {
 	if !p.builtin() && p.opts.HTTPProxy != "" {
 		props = append(props, prop{"http-proxy", p.opts.HTTPProxy})
 	}
-	switch {
-	case p.system():
-		props = append(props, prop{"volume", 100})
-	case p.volume >= 0:
-		props = append(props, prop{"volume", p.volume})
+	volume := p.volume
+	if p.systemTarget() {
+		volume = 100
 	}
-	return props
+	return append(props, prop{"volume", volume})
 }
 
 // system says volume and mute act on the system output. A remote has its
 // own volume.
-func (p *Player) system() bool {
-	return p.opts.VolumeTarget == VolumeSystem && p.cfg.System != nil && p.remote == nil
+func (p *Player) system() bool { return p.systemTarget() && p.remote == nil }
+
+// systemTarget says the same of playback on this computer, also while a remote
+// plays: mpv then stays at 100, unmuted.
+func (p *Player) systemTarget() bool {
+	return p.opts.VolumeTarget == VolumeSystem && p.cfg.System != nil
 }
 
 // mpvMuted is the mute mpv gets: with the system target the output mutes.
-func (p *Player) mpvMuted() bool { return p.muted && !p.system() }
+func (p *Player) mpvMuted() bool { return p.muted && !p.systemTarget() }
 
 func (p *Player) applyOptions(ctx context.Context) {
 	for _, pr := range p.optionProps() {

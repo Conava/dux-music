@@ -91,6 +91,8 @@ type Queue struct {
 	held func(Item) bool
 	// blocked, when set, says which items never come up by themselves.
 	blocked func(Item) bool
+	// failed are the items that couldn't be played since something was heard.
+	failed map[uint64]bool
 	// ahead, when set, hears which tracks a search is about to ask about.
 	ahead func([]source.Track)
 	// version changes with the queue, stamp with what skip and held answer.
@@ -181,6 +183,9 @@ func (q *Queue) Add(tracks []source.Track, next bool) {
 
 func (q *Queue) add(tracks []source.Track, next, byHand bool) {
 	next = next && q.cur >= 0
+	if next {
+		q.putNext(q.takeNext())
+	}
 	at, oat := len(q.items), len(q.orig)
 	if next {
 		at = q.cur + 1
@@ -273,6 +278,24 @@ func (q *Queue) insert(tracks []source.Track, at, oat int, next, byHand bool) {
 	}
 	q.origin.Modified = q.origin.Modified || len(q.items) > len(items)
 }
+
+// takeNext takes out the Play next items that are still to come, in order, and
+// putNext puts them right after the current item.
+func (q *Queue) takeNext() []Item {
+	var run []Item
+	kept := make([]Item, 0, len(q.items))
+	for i, it := range q.items {
+		if i > q.cur && it.Next {
+			run = append(run, it)
+		} else {
+			kept = append(kept, it)
+		}
+	}
+	q.items = kept
+	return run
+}
+
+func (q *Queue) putNext(run []Item) { q.items = insertAt(q.items, q.cur+1, run...) }
 
 func (q *Queue) isNext(uid uint64) bool {
 	return slices.ContainsFunc(q.items, func(it Item) bool { return it.UID == uid && it.Next })
@@ -463,8 +486,21 @@ func (q *Queue) Move(from, to int) error {
 	it.behind = to > 0 && q.items[to-1].behind || to < len(q.items) && q.items[to].behind
 	q.items = insertAt(q.items, to, it)
 	q.selectUID(curUID)
+	if it.Next && !q.inNextRun(it.UID) {
+		q.mark(it.UID, func(it *Item) { it.Next = false })
+	}
 	q.origin.Modified = true
 	return nil
+}
+
+// inNextRun says that only Play next items lie between it and the current one.
+func (q *Queue) inNextRun(uid uint64) bool {
+	for i := q.cur + 1; i < len(q.items) && q.items[i].Next; i++ {
+		if q.items[i].UID == uid {
+			return true
+		}
+	}
+	return false
 }
 
 func (q *Queue) currentUID() uint64 {
@@ -581,6 +617,14 @@ func (q *Queue) upcoming() int {
 	return q.after()
 }
 
+// stamped is the stamp now, 0 without one.
+func (q *Queue) stamped() uint64 {
+	if q.stamp == nil {
+		return 0
+	}
+	return q.stamp()
+}
+
 func (q *Queue) after() int {
 	if q.stamp != nil {
 		// Read first: a change during the scan makes it count as outdated.
@@ -609,11 +653,25 @@ func (q *Queue) find(reachable bool) int {
 			j %= len(q.items)
 		}
 		q.tellAhead(i, j, 1)
-		if !q.passed(j, reachable) {
+		if !q.failed[q.items[j].UID] && !q.passed(j, reachable) {
 			return j
 		}
 	}
 	return -1
+}
+
+// fail has the queue pass over uid until forgetFailed.
+func (q *Queue) fail(uid uint64) {
+	q.version++
+	if q.failed == nil {
+		q.failed = map[uint64]bool{}
+	}
+	q.failed[uid] = true
+}
+
+func (q *Queue) forgetFailed() {
+	q.version++
+	q.failed = nil
 }
 
 // aheadBatch is how many tracks a search names at once.
@@ -653,7 +711,7 @@ func (q *Queue) cantPlay(it Item) bool {
 // PassesOver says whether Peek skips the item with uid on its way from the
 // current one.
 func (q *Queue) PassesOver(uid uint64) bool {
-	if q.cur < 0 || q.skip == nil && q.blocked == nil {
+	if q.cur < 0 || q.skip == nil && q.blocked == nil && len(q.failed) == 0 {
 		return false
 	}
 	to := q.upcoming()
@@ -772,6 +830,7 @@ func (q *Queue) SetShuffle(on bool) {
 }
 
 func (q *Queue) unshuffle() {
+	run := q.takeNext()
 	byUID := make(map[uint64]Item, len(q.items))
 	for _, it := range q.items {
 		byUID[it.UID] = it
@@ -786,15 +845,19 @@ func (q *Queue) unshuffle() {
 	q.items = items
 	q.orig = nil
 	q.selectUID(curUID)
+	q.putNext(run)
 }
 
-// reshuffle shuffles everything but keeps the current item first.
+// reshuffle shuffles everything but keeps the current item first, or its album
+// with byAlbum, and the Play next items right after it.
 func (q *Queue) reshuffle(byAlbum bool) {
 	q.orig = make([]uint64, len(q.items))
 	for i, it := range q.items {
 		q.orig[i] = it.UID
 	}
 	curUID := q.currentUID()
+	run := q.takeNext()
+	defer func() { q.putNext(run) }()
 	if byAlbum {
 		q.shuffleAlbums(curUID)
 		return
@@ -838,14 +901,20 @@ func (q *Queue) growAlbums(fresh []Item, first, end int) {
 		}
 		groups[k] = append(groups[k], it)
 	}
-	insertRun := func(at int, run []Item) {
+	// insertRun says where it put the run: never into the Play next items.
+	insertRun := func(at int, run []Item) int {
+		if at > q.cur {
+			at = max(at, first)
+		}
 		q.items = insertAt(q.items, at, run...)
 		if at <= q.cur {
 			q.cur += len(run)
+			first += len(run)
 		}
 		if at <= end {
 			end += len(run)
 		}
+		return at
 	}
 	for _, k := range order {
 		run := groups[k]
@@ -878,7 +947,7 @@ func (q *Queue) growAlbums(fresh []Item, first, end int) {
 					break
 				}
 			}
-			insertRun(at, []Item{it})
+			at = insertRun(at, []Item{it})
 			for j := range members {
 				if members[j] >= at {
 					members[j]++

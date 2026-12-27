@@ -132,7 +132,6 @@ func (p *Player) SetRemote(ctx context.Context, r Remote, resume bool) error {
 			}
 			p.remote = nil
 			p.active = false
-			p.volume = p.localVolume
 			if !resume {
 				p.haltListen(EndStopped)
 				p.tellDue()
@@ -143,10 +142,11 @@ func (p *Player) SetRemote(ctx context.Context, r Remote, resume bool) error {
 		}
 		pos := p.pos
 		if p.remote == nil {
-			p.localVolume = p.volume
+			p.castVolume = -1
 			p.stop(ctx)
 		}
 		p.remote = r
+		p.goOn = false
 		if _, ok := p.queue.Current(); !ok {
 			p.publishStatus()
 			return nil
@@ -188,6 +188,7 @@ func (p *Player) RemoteUpdate(ctx context.Context, uid uint64, pos float64, paus
 		if uid != p.queue.currentUID() && p.queue.Has(uid) {
 			at := p.queue.Index()
 			p.queue.selectUID(uid)
+			p.goOn = false
 			// Near the end the receiver moved on by itself, else someone at it did.
 			switch {
 			case p.listen.Duration > 0 && p.listen.To >= p.listen.Duration-castEndSlack:
@@ -206,8 +207,9 @@ func (p *Player) RemoteUpdate(ctx context.Context, uid uint64, pos float64, paus
 			p.publishQueue()
 		}
 		p.paused = paused
-		if volume >= 0 {
-			p.volume = volume
+		// Muting is a volume of 0 to a receiver.
+		if volume > 0 || volume == 0 && !p.muted {
+			p.castVolume = volume
 		}
 		p.pos = max(pos, 0)
 		p.countPlay(p.pos)
@@ -471,6 +473,7 @@ func (p *Player) startFade() {
 	xf := p.xf
 	xf.out, p.proc, xf.in = p.proc, xf.in, nil
 	p.queue.selectUID(xf.uid)
+	p.goOn = false
 	p.curEntry = xf.entry
 	p.nextEntry, p.nextUID = 0, 0
 	p.dropGlide()

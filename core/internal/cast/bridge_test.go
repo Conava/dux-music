@@ -40,6 +40,12 @@ func fakeHelper(logPath string) {
 	out := json.NewEncoder(os.Stdout)
 	devices := []map[string]any{{"id": "tv1", "name": "Living room"}}
 	state := func(sess any) { _ = out.Encode(map[string]any{"event": "state", "devices": devices, "session": sess}) }
+	// DMUSIC_FAKE_CAST_OWNER is who started the cast that runs already.
+	if id := os.Getenv("DMUSIC_FAKE_CAST_OWNER"); id != "" {
+		state(map[string]any{"kind": "media", "device": "tv1", "phase": "casting", "playerState": "PLAYING", "owner": map[string]any{"id": id}})
+	} else {
+		state(nil)
+	}
 	sc := bufio.NewScanner(os.Stdin)
 	sc.Buffer(nil, 1<<20)
 	for sc.Scan() {
@@ -172,7 +178,8 @@ func newBridge(t testing.TB, protocol string) (*Bridge, *fakePlayer, func() []ma
 	exe, err := os.Executable()
 	require.NoError(t, err)
 	b := New(Config{Ctx: ctx, Player: pl, Libraries: fakeLibs{}, Publish: func(string, any) {},
-		HasSubscriber: func(string) bool { return false }, Find: func() string { return exe }})
+		HasSubscriber: func(string) bool { return false }, Find: func() string { return exe }, MarkPath: t.TempDir() + "/casting"})
+	t.Cleanup(b.Close)
 	commands := func() []map[string]any {
 		data, _ := os.ReadFile(logPath)
 		var out []map[string]any
@@ -185,6 +192,14 @@ func newBridge(t testing.TB, protocol string) (*Bridge, *fakePlayer, func() []ma
 		return out
 	}
 	return b, pl, commands
+}
+
+// unattended is a helper that has ended, for a test that reads the commands and
+// makes the events itself.
+func unattended() *proc {
+	p := &proc{out: make(chan []byte, 64), done: make(chan struct{}), kill: func() {}}
+	close(p.done)
+	return p
 }
 
 func TestCastNeedsProtocol3(t *testing.T) {
@@ -219,7 +234,7 @@ func TestHomeNetwork(t *testing.T) {
 // daemon down.
 func TestASecondCheckEventIsTaken(t *testing.T) {
 	b := New(Config{Publish: func(string, any) {}, Find: func() string { return "" }})
-	p := &proc{out: make(chan []byte, 8), done: make(chan struct{})}
+	p := unattended()
 	b.proc, b.ready = p, make(chan struct{})
 	b.onEvent(p, event{Event: "check", Protocol: 3})
 	b.onEvent(p, event{Event: "check", Protocol: 4})

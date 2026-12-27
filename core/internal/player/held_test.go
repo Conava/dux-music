@@ -221,10 +221,10 @@ type counting struct {
 	stamp       *uint64
 }
 
-func (c counting) Held(ref source.Ref) bool  { *c.held++; return ref.Library == "yt" }
-func (c counting) Skip(source.Ref) bool      { *c.skips++; return false }
-func (c counting) Failed(source.Ref, func()) {}
-func (c counting) Stamp() uint64             { return *c.stamp }
+func (c counting) Held(ref source.Ref) bool       { *c.held++; return ref.Library == "yt" }
+func (c counting) Skip(source.Ref) bool           { *c.skips++; return false }
+func (c counting) Failed(source.Ref, func()) bool { return false }
+func (c counting) Stamp() uint64                  { return *c.stamp }
 
 func TestPositionReportsDontGoThroughTheQueue(t *testing.T) {
 	const n = 5000

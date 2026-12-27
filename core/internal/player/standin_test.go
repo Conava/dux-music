@@ -54,8 +54,8 @@ func (r offlineService) Stream(ctx context.Context, ref source.Ref) (Stream, err
 	return Stream{}, errors.New("no connection")
 }
 
-func (offlineService) Skip(ref source.Ref) bool  { return ref.Library == "yt" }
-func (offlineService) Failed(source.Ref, func()) {}
+func (offlineService) Skip(ref source.Ref) bool       { return ref.Library == "yt" }
+func (offlineService) Failed(source.Ref, func()) bool { return false }
 func (r offlineService) StandsIn(t source.Track) bool {
 	return strings.HasPrefix(t.ID, "has") && !r.failed.Load()
 }
@@ -173,8 +173,8 @@ func (f batchFinder) StandInsAhead(tracks []source.Track) {
 		f.named[t.ID] = true
 	}
 }
-func (batchFinder) Skip(ref source.Ref) bool  { return ref.ID != "a" }
-func (batchFinder) Failed(source.Ref, func()) {}
+func (batchFinder) Skip(ref source.Ref) bool       { return ref.ID != "a" }
+func (batchFinder) Failed(source.Ref, func()) bool { return false }
 
 func TestAQueueSearchNamesTheComingSongsAtOnce(t *testing.T) {
 	for name, tt := range map[string]struct {

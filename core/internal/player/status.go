@@ -39,7 +39,7 @@ func (p *Player) Queue(ctx context.Context) (QueueSnapshot, error) {
 func (p *Player) status() Status {
 	st := Status{
 		State:  StateStopped,
-		Volume: max(p.volume, 0),
+		Volume: p.shownVolume(),
 		Muted:  p.muted,
 
 		VolumeTarget: VolumeApp,
@@ -51,7 +51,7 @@ func (p *Player) status() Status {
 		Repeat:       p.queue.Repeat(),
 
 		Continuing: p.cfg.Continue != nil && p.continueMode() != "",
-		Ended:      p.ended,
+		Ended:      p.ended && !p.waiting(),
 		Fresh:      !p.everQueued(),
 		Casting:    p.remote != nil,
 
@@ -75,7 +75,7 @@ func (p *Player) status() Status {
 		st.Track = &t
 		st.Duration = t.Duration
 	}
-	if !p.active && p.loading == nil {
+	if !p.active && p.loading == nil && !p.waiting() {
 		st.Position = p.pos
 		return st
 	}
@@ -85,7 +85,7 @@ func (p *Player) status() Status {
 		}
 	}
 	st.State = StatePlaying
-	st.Loading = p.loading != nil
+	st.Loading = p.loading != nil || p.waiting()
 	if p.halted() {
 		st.State = StatePaused
 	}

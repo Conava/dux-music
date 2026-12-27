@@ -44,7 +44,7 @@ func (l *listenResolver) Skip(ref source.Ref) bool {
 	return l.gone[ref.ID]
 }
 
-func (*listenResolver) Failed(source.Ref, func()) {}
+func (*listenResolver) Failed(source.Ref, func()) bool { return false }
 
 func (l *listenResolver) set(broken, gone string) {
 	l.mu.Lock()
@@ -325,6 +325,7 @@ func TestEveryListenBeginsAndEnds(t *testing.T) {
 			r.seek(59)
 			r.seek(0)
 			r.listen(5)
+			time.Sleep(200 * time.Millisecond) // away from half a second
 			r.seek(59)
 			r.seek(0)
 			r.listen(3)
@@ -544,6 +545,7 @@ func TestEveryListenBeginsAndEnds(t *testing.T) {
 				p.restarts = slices.Repeat([]time.Time{time.Now()}, maxRestarts)
 				require.NoError(r.t, p.proc.signal(os.Kill))
 			})
+			r.listen(0) // the exit is noticed after what the backend still sends
 		}, want: []string{"a picked>failed 5s"}},
 		{name: "a stop rule ending the cast", do: func(r *listenRig) {
 			r.ok(r.p.SetRemote(r.ctx, &fakeRemote{}, false))

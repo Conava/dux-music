@@ -10,8 +10,12 @@ import (
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
-// syncNext makes mpv's playlist [current, next] for the queue as it is now.
+// syncNext makes mpv's playlist [current, next] for the queue as it is now, or
+// plays its next track if playback waits for one.
 func (p *Player) syncNext(ctx context.Context) {
+	if p.takeUp(ctx) {
+		return
+	}
 	next, _ := p.queue.Peek()
 	if p.ahead.uid != next.UID && p.ahead.uid != p.queue.currentUID() {
 		p.dropAhead()
@@ -30,7 +34,7 @@ func (p *Player) syncNext(ctx context.Context) {
 	defer p.applyEnd(ctx)
 	want, ok := p.queue.Peek()
 	// The sleep timer's end of track stops mpv there instead of moving on.
-	ok = ok && !p.stopsAtEnd()
+	ok = ok && !p.stopsAtEnd() && !p.failing()
 	if p.sleep.Mode == SleepAfterEntry && p.proc != nil {
 		p.applyRepeat(ctx)
 	}

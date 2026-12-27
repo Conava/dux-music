@@ -2,9 +2,13 @@ package player
 
 import (
 	"context"
+	"encoding/json"
+	"math"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
+	"testing/synctest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -94,4 +98,47 @@ func TestVolumeTarget(t *testing.T) {
 		p.applyOptions(context.Background())
 		assert.Equal(t, 100.0, p.status().Volume)
 	})
+}
+
+// A new install shows the volume its first song plays at, and a file from a
+// version that saved none counts as one.
+func TestANewInstallShowsTheVolumeItPlaysAt(t *testing.T) {
+	for name, state := range map[string]string{"new": "", "nothing played yet": `{"version":2,"queue":{},"volume":-1}`} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				dir := t.TempDir()
+				log := filepath.Join(dir, "commands")
+				path := filepath.Join(dir, "state.json")
+				if state != "" {
+					require.NoError(t, os.WriteFile(path, []byte(state), 0o600))
+				}
+				p := New(Config{Socket: filepath.Join(dir, "mpv.sock"), Resolver: wavs(t, 60, "a"), StatePath: path})
+				useFake(p, playingMPV(log))
+				ctx := run(t, t.Context(), p)
+				st, err := p.Status(ctx)
+				require.NoError(t, err)
+				assert.Equal(t, 100.0, st.Volume)
+				require.NoError(t, p.SetVolume(ctx, -5, true))
+				require.NoError(t, p.Play(ctx, tracks("a"), 0, Origin{}))
+				assert.Equal(t, 95.0, sentTo(t, log, "volume"))
+			})
+		})
+	}
+}
+
+// The status couldn't be sent or saved with one of these in it.
+func TestValuesThatAreNoNumbersAreRefused(t *testing.T) {
+	p, ctx := castPlayer(t, Config{})
+	require.NoError(t, p.Play(ctx, tracks("a"), 0, Origin{}))
+	require.NoError(t, p.Stop(ctx))
+	for _, v := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+		for _, relative := range []bool{true, false} {
+			assert.Error(t, p.SetVolume(ctx, v, relative))
+			assert.Error(t, p.Seek(ctx, v, relative))
+		}
+	}
+	st, err := p.Status(ctx)
+	require.NoError(t, err)
+	_, err = json.Marshal(st)
+	assert.NoError(t, err)
 }

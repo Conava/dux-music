@@ -150,8 +150,9 @@ type Prober interface {
 type Availability interface {
 	Skip(ref source.Ref) bool
 	// Failed is told that mpv couldn't open ref. It checks the track's
-	// library and calls recheck once the answer is in.
-	Failed(ref source.Ref, recheck func())
+	// library and calls recheck once the answer is in; false when there is
+	// nothing to check.
+	Failed(ref source.Ref, recheck func()) bool
 }
 
 // StreamHolder is optional on a Resolver: it knows the libraries whose service
@@ -421,9 +422,11 @@ type Player struct {
 	// sentSeek is the one seek sent and waiting for its seek event (-1:
 	// none). Both backends merge seeks queued before one runs into a single
 	// event, so a second seek waits in pendingSeek until the first lands.
-	sentSeek  float64
-	sentAt    time.Time
-	paused    bool
+	sentSeek float64
+	sentAt   time.Time
+	paused   bool
+	// hushes counts the wishes to be quiet (hush).
+	hushes    atomic.Uint64
 	pos       float64
 	timePos   posStamp // the last time-pos and when it arrived, for Status.At
 	dur       float64
@@ -452,9 +455,20 @@ type Player struct {
 	started bool
 	// contMode is how this queue continues, overriding autoContinue;
 	// ContinueOff stops it. contTried is the last item a continue already
-	// found nothing after.
+	// found nothing after, while the libraries were as in contStamp.
 	contMode  string
 	contTried uint64
+	contStamp uint64
+	// goOn says that the next track to arrive is to play: Next was asked for at
+	// the end of the queue, or playback ran out while more may come. A wish to
+	// be quiet, a pick and playback going on by itself take it back.
+	goOn bool
+	more moreTimer
+	// continues is how many continues are being fetched: a Next starts another.
+	continues int
+	// checking are the libraries being checked after a failure. Their tracks
+	// are passed over until then.
+	checking map[string]bool
 	// cleared is set while Clear keeps continuing off for this queue.
 	cleared *cleared
 	// session is every track that has been in the queue since the last new
@@ -464,10 +478,10 @@ type Player struct {
 	// ended is set when the queue played out to its end.
 	ended  bool
 	runCtx context.Context
-	// remote, when set, plays instead of mpv; localVolume is mpv's volume
-	// to return to.
-	remote      Remote
-	localVolume float64
+	// remote, when set, plays instead of mpv. castVolume is its volume, -1
+	// until it is known; volume stays the app's own, which mpv plays at.
+	remote     Remote
+	castVolume float64
 	// audioDevice is mpv's audio-device; audioEnv is extra environment for
 	// mpv (PIPEWIRE_PROPS), which only a restart applies.
 	audioDevice string
@@ -521,11 +535,13 @@ type Player struct {
 	// are the libraries whose hold was reported.
 	picked   uint64
 	toldHeld map[string]bool
-	// passed are the unplayable tracks passed over since something played,
-	// and toldPassed says that one of them gave the reason; toldAge is the same
-	// for the whole queue. passPause is kept between two such lookups, and
-	// passWait is what the next load waits.
-	passed              map[uint64]bool
+	// fails is the run of tracks that failed (failed.go); openedAt is when the
+	// current file was opened.
+	fails    failRun
+	openedAt time.Time
+	// toldPassed says that a track passed over since something played gave the
+	// reason; toldAge is the same for the whole queue. passPause is kept between
+	// two such lookups, and passWait is what the next load waits.
 	toldPassed, toldAge bool
 	passPause, passWait time.Duration
 	resolving           map[uint64]bool
@@ -551,6 +567,7 @@ type Player struct {
 	// holds says whether a process has a connection from a gone address.
 	holds func(pid int, gone func(netip.Addr) bool) bool
 	stall stallWatch
+	cut   cutOff
 	// start starts an mpv process (startProcess).
 	start func(ctx context.Context, binary, socket string, extra, env []string) (*process, error)
 	// retiring are backends that are still ending (retire).
@@ -594,7 +611,7 @@ func New(cfg Config) *Player {
 		ops:         make(chan func()),
 		done:        make(chan struct{}),
 		queue:       queue,
-		volume:      -1,
+		volume:      defaultVolume,
 		pendingSeek: -1,
 		sentSeek:    -1,
 		opts:        cfg.Options,
@@ -604,7 +621,7 @@ func New(cfg Config) *Player {
 		resolving:   map[uint64]bool{},
 		outdated:    map[uint64]bool{},
 		toldHeld:    map[string]bool{},
-		passed:      map[uint64]bool{},
+		checking:    map[string]bool{},
 		passPause:   holdoff.Pause,
 		replyAfter:  playReplyAfter,
 		start:       startProcess,
@@ -633,6 +650,7 @@ func (p *Player) Run(ctx context.Context) {
 			exited = p.proc.exited
 		}
 		p.armStall()
+		p.armMore()
 		fadeNotify, fadeExited := p.fadeChans()
 		select {
 		case <-ctx.Done():
@@ -658,6 +676,8 @@ func (p *Player) Run(ctx context.Context) {
 			p.stall.tick = nil
 			p.drainEvents()
 			p.checkStall(ctx)
+		case <-p.more.tick:
+			p.askAgain()
 		case <-p.glideTick:
 			p.glideTick = nil
 			p.drainEvents()
@@ -678,9 +698,8 @@ func (p *Player) Run(ctx context.Context) {
 		case <-p.sleepTimer:
 			p.sleepTimer = nil
 			p.sleep = Sleep{Mode: SleepOff}
-			if p.active {
-				p.settle(ctx)
-				p.setProp(ctx, "pause", true)
+			if err := p.silence(ctx, false); err != nil {
+				log.Warnf("sleep timer: %v", err)
 			}
 			p.endSleepFade(ctx)
 			p.publishStatus()
@@ -697,7 +716,7 @@ func (p *Player) Run(ctx context.Context) {
 
 // idle is mpv with nothing to do: stopped, finished or with no queue.
 func (p *Player) idle() bool {
-	return p.proc != nil && !p.active && p.loading == nil && p.xf == nil && p.remote == nil
+	return p.proc != nil && !p.active && p.loading == nil && !p.waiting() && p.xf == nil && p.remote == nil
 }
 
 func (p *Player) armIdle() {

@@ -244,7 +244,7 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn) {
 				}
 			}
 			// A play that waits for its stream has already taken effect.
-			s.dispatch(player.WithApplied(ctx, release), q, w, req, sub)
+			s.dispatch(player.WithApplied(s.reg.begin(ctx), release), q, w, req, sub)
 		}()
 	}
 	if err := sc.Err(); err != nil && ctx.Err() == nil {

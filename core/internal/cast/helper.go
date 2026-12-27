@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
 
@@ -98,11 +99,23 @@ type proc struct {
 	done   chan struct{}
 	mu     sync.Mutex
 	closed bool
+	kill   context.CancelFunc
 }
 
 const maxLine = 4 << 20
 
+// startHelper runs the helper until close or kill: ctx ending doesn't stop it,
+// so that a cast can still be ended as the daemon stops.
 func startHelper(ctx context.Context, bin string, onEvent func(*proc, event)) (*proc, error) {
+	ctx, kill := context.WithCancel(context.WithoutCancel(ctx))
+	p, err := attach(ctx, kill, bin, onEvent)
+	if err != nil {
+		kill()
+	}
+	return p, err
+}
+
+func attach(ctx context.Context, kill context.CancelFunc, bin string, onEvent func(*proc, event)) (*proc, error) {
 	cmd := exec.CommandContext(ctx, bin, "attach")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM}
 	stdin, err := cmd.StdinPipe()
@@ -125,7 +138,7 @@ func startHelper(ctx context.Context, bin string, onEvent func(*proc, event)) (*
 		defer close(errDone)
 		logStderr(stderr)
 	}()
-	p := &proc{out: make(chan []byte, 64), done: make(chan struct{})}
+	p := &proc{out: make(chan []byte, 64), done: make(chan struct{}), kill: kill}
 	go func() {
 		defer stdin.Close()
 		for {
@@ -156,6 +169,7 @@ func startHelper(ctx context.Context, bin string, onEvent func(*proc, event)) (*
 		err := cmd.Wait()
 		close(p.done)
 		p.close()
+		p.kill()
 		if err != nil && ctx.Err() == nil {
 			log.Infof("cast-helper attach ended: %v", err)
 		}
@@ -204,6 +218,16 @@ func (p *proc) send(cmd map[string]any) error {
 		return nil
 	default:
 		return errHelperBusy
+	}
+}
+
+// ended waits up to d for the helper to be gone.
+func (p *proc) ended(d time.Duration) bool {
+	select {
+	case <-p.done:
+		return true
+	case <-time.After(d):
+		return false
 	}
 }
 

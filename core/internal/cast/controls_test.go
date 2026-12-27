@@ -151,7 +151,7 @@ func TestWhatARunningCastIsTold(t *testing.T) {
 // What is asked while the cast changes devices reaches the new one.
 func TestASkipAndSeekWhileTheCastChangesDevices(t *testing.T) {
 	b, pl, _ := newBridge(t, "9")
-	p := &proc{out: make(chan []byte, 64), done: make(chan struct{})}
+	p := unattended()
 	b.mu.Lock()
 	b.proc, b.ready, b.protocol = p, make(chan struct{}), 9
 	close(b.ready)

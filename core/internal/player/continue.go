@@ -35,40 +35,43 @@ const continueTimeout = 30 * time.Second
 // maybeContinue extends a queue that is about to run out with what
 // continuing picks, off the loop like a feed refill.
 func (p *Player) maybeContinue() {
-	if p.cfg.Continue == nil || p.continueMode() == "" || p.feeding || !p.active {
+	if p.cfg.Continue == nil || p.continueMode() == "" || p.feeding || !p.active && !p.waiting() {
 		return
 	}
 	// Nothing added would be reached with repeat on.
 	if _, more := p.queue.Peek(); more || p.queue.Repeat() != RepeatOff {
 		return
 	}
-	if items := p.queue.Items(); len(items) == 0 || items[len(items)-1].UID == p.contTried {
+	items := p.queue.items
+	if len(items) == 0 || items[len(items)-1].UID == p.contTried && (!p.waiting() || p.contStamp == p.queue.stamped()) {
 		return
 	}
-	p.startContinue(false, nil)
+	p.startContinue(nil)
 }
 
 // startContinue fetches tracks to follow the queue's last item, off the
-// loop, and appends those not queued yet. With play, the track after the
-// current one then starts. done, when set, gets the result.
-func (p *Player) startContinue(play bool, done chan<- error) { p.tryContinue(play, done, 1) }
+// loop, and appends those not queued yet. If goOn is still set then, the track
+// after the current one starts. done, when set, gets the result.
+func (p *Player) startContinue(done chan<- error) { p.tryContinue(done, 1) }
 
 // continueTries is how often a Next asks again when the queue moved on while
 // tracks were fetched for its old end.
 const continueTries = 3
 
-func (p *Player) tryContinue(play bool, done chan<- error, try int) {
+func (p *Player) tryContinue(done chan<- error, try int) {
+	wanted := p.goOn
 	finish := func(err error) {
 		switch {
 		case done != nil:
 			done <- err
-		case play && err != nil && !errors.Is(err, errLoading):
+		case wanted && err != nil && !errors.Is(err, errLoading):
 			p.publishFailure(err)
 		}
 	}
 	items := p.queue.Items()
 	mode := p.continueMode()
 	if len(items) == 0 || mode == "" {
+		p.goOn = false
 		finish(errors.New("end of queue"))
 		return
 	}
@@ -76,7 +79,9 @@ func (p *Player) tryContinue(play bool, done chan<- error, try int) {
 	gen := p.queueGen
 	p.noteSession()
 	seeds := slices.Clone(p.session)
-	p.feeding = true
+	stamp := p.queue.stamped()
+	p.feeding, p.more.at = true, time.Time{}
+	p.continues++
 	go func() {
 		cctx, cancel := context.WithTimeout(p.runCtx, continueTimeout)
 		avoid := queuedRefs
@@ -90,14 +95,16 @@ func (p *Player) tryContinue(play bool, done chan<- error, try int) {
 		cancel()
 		var again atomic.Bool
 		got := p.doPlay(p.runCtx, func(ctx context.Context) error {
+			p.continues--
 			p.feeding = false
 			if p.queueGen != gen {
 				// the new queue's own refill was skipped while this one ran
 				p.maybeFeed()
 				return nil
 			}
-			if !play && p.continueMode() == "" {
+			if p.continueMode() == "" && (!p.goOn || done == nil) {
 				// continuing was turned off while this batch was fetched
+				p.goOn = p.goOn && !p.waiting()
 				p.publishStatus()
 				return nil
 			}
@@ -116,21 +123,34 @@ func (p *Player) tryContinue(play bool, done chan<- error, try int) {
 					grew = true
 				case err == nil:
 					// Asking again after the same track would find the same.
-					p.contTried = last.UID
+					p.contTried, p.contStamp = last.UID, stamp
 				}
 			}
-			if play {
+			if p.goOn {
 				// only now is the track before it left for good
 				left, skipped := p.leftAtOnce()
 				if !p.queue.Advance() {
 					if err == nil && stale && try < continueTries {
 						again.Store(true)
-						p.tryContinue(true, done, try+1)
+						p.tryContinue(done, try+1)
 						return nil
+					}
+					switch {
+					case p.continues > 0:
+						// The other fetch decides.
+					case err != nil && p.waiting():
+						// The caller of a Next is told, but the wait goes on.
+						p.broughtNothing(err)
+						if done == nil {
+							return nil
+						}
+					case len(p.checking) == 0:
+						p.goOn = false
 					}
 					p.publishStatus()
 					return cmp.Or(err, errors.New("found nothing to continue the queue with"))
 				}
+				p.goOn = false
 				if done != nil && skipped {
 					p.turnDown(left)
 				}
@@ -141,14 +161,14 @@ func (p *Player) tryContinue(play bool, done chan<- error, try int) {
 				return p.loadCurrent(ctx, 0, true)
 			}
 			if err != nil && !grew {
-				// Nothing changed; publishing would ask again at once. The
-				// next queue change tries again.
-				return err
+				// Nothing changed; publishing would ask again at once.
+				p.askAgainLater()
+				return nil
 			}
 			p.syncNext(ctx)
 			p.publishQueue()
 			p.publishStatus()
-			return err
+			return nil
 		})
 		if !again.Load() {
 			finish(got)

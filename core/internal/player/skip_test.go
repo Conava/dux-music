@@ -22,7 +22,7 @@ type skipper map[string]bool
 
 func (s skipper) Stream(_ context.Context, _ source.Ref) (Stream, error) { return Stream{}, nil }
 func (s skipper) Skip(ref source.Ref) bool                               { return s[ref.ID] }
-func (s skipper) Failed(source.Ref, func())                              {}
+func (s skipper) Failed(source.Ref, func()) bool                         { return false }
 
 func TestQueueSkipsUnavailable(t *testing.T) {
 	tests := []struct {
@@ -152,13 +152,14 @@ func (o *outage) Skip(ref source.Ref) bool {
 	return o.down[ref.ID]
 }
 
-func (o *outage) Failed(_ source.Ref, recheck func()) {
+func (o *outage) Failed(_ source.Ref, recheck func()) bool {
 	go func() {
 		o.mu.Lock()
 		o.down = o.lost
 		o.mu.Unlock()
 		recheck()
 	}()
+	return true
 }
 
 // outagePlayer casts to a fake remote from a library behind an outage.

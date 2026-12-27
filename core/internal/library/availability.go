@@ -188,10 +188,10 @@ func (m *Manager) hasCopy(ref source.Ref) bool {
 // Failed implements player.Availability. A server whose track didn't load
 // is pinged at once instead of at the next network change, so a server that
 // went down has its tracks skipped instead of failing one by one.
-func (m *Manager) Failed(ref source.Ref, recheck func()) {
+func (m *Manager) Failed(ref source.Ref, recheck func()) bool {
 	src, err := m.get(ref.Library)
 	if _, server := src.(source.Pinger); err != nil || !server {
-		return
+		return false
 	}
 	m.mu.Lock()
 	pending := m.suspect[ref.Library]
@@ -199,7 +199,7 @@ func (m *Manager) Failed(ref source.Ref, recheck func()) {
 	m.mu.Unlock()
 	m.changes.Add(1)
 	if pending {
-		return
+		return true
 	}
 	m.work.Go(func() {
 		m.retry(m.ctx, ref.Library)
@@ -209,6 +209,7 @@ func (m *Manager) Failed(ref source.Ref, recheck func()) {
 		m.changes.Add(1)
 		recheck()
 	})
+	return true
 }
 
 // SetOffline makes cached copies of remote tracks playable.

@@ -2,6 +2,7 @@ package player
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/duxlabs-dev/dux-go/log"
@@ -36,6 +37,9 @@ func (p *Player) dropFromFeed() {
 // Nothing is asked for while a fetch runs, so each one that ends without
 // adding tracks has to call this again.
 func (p *Player) maybeFeed() {
+	if p.failing() && !p.waiting() {
+		return // what comes may fail as well: ranOut asks, a few times only
+	}
 	if p.feed == nil && p.refeed && p.cfg.Refeed != nil && !p.feeding {
 		p.refill()
 		return
@@ -53,21 +57,23 @@ func (p *Player) maybeFeed() {
 		_ = p.do(p.runCtx, func(ctx context.Context) error {
 			p.feeding = false
 			if p.feed != feed {
-				p.maybeFeed()
+				p.askAgain()
 				return nil
 			}
 			if err != nil {
-				// A library didn't answer; the next track change tries again.
+				// A library didn't answer.
 				log.Warnf("shuffle refill: %v", err)
+				p.broughtNothing(err)
 				return nil
 			}
 			if len(tracks) == 0 {
 				p.feed = nil
-				p.maybeFeed()
+				p.askAgain()
 				return nil
 			}
 			tracks = slices.DeleteFunc(tracks, func(t source.Track) bool { return p.feedDropped[t.Library] })
 			if len(tracks) == 0 {
+				p.broughtNothing(errors.New("the shuffle has nothing left to play"))
 				return nil
 			}
 			p.queue.Extend(tracks)
@@ -87,19 +93,16 @@ func (p *Player) refill() {
 		feed, err := p.cfg.Refeed(p.runCtx, origin)
 		_ = p.do(p.runCtx, func(context.Context) error {
 			p.feeding = false
-			if !p.refeed {
-				p.maybeFeed()
-				return nil
+			if p.refeed {
+				p.refeed = false
+				if err != nil {
+					log.Warnf("continue the shuffle: %v", err)
+				} else {
+					p.feed = feed
+					p.dropFromFeed()
+				}
 			}
-			p.refeed = false
-			if err != nil {
-				log.Warnf("continue the shuffle: %v", err)
-				p.maybeFeed()
-				return nil
-			}
-			p.feed = feed
-			p.dropFromFeed()
-			p.maybeFeed()
+			p.askAgain()
 			return nil
 		})
 	}()

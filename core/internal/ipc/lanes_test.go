@@ -334,6 +334,26 @@ func TestLaneOrder(t *testing.T) {
 	}
 }
 
+// Volume and mute act on what is heard, whatever plays: only daemon.quit and
+// daemon.restart, which have no row, hold them up.
+func TestVolumeWaitsForNothingButItself(t *testing.T) {
+	for _, first := range RowNames() {
+		for _, then := range []string{"player.volume", "player.mute"} {
+			var o order
+			o.enter(first, nil, false)
+			wait, _ := o.enter(then, nil, false)
+			own := first == "player.volume" || first == "player.mute"
+			assert.Equal(t, own, len(wait) > 0, "%s then %s", first, then)
+		}
+	}
+	for _, reader := range []string{"player.status", "subscribe"} {
+		var o order
+		o.enter("player.volume", nil, false)
+		wait, _ := o.enter(reader, nil, reader == "player.status")
+		assert.NotEmpty(t, wait, reader)
+	}
+}
+
 func TestAFinishedWriteHoldsNothingUp(t *testing.T) {
 	var o order
 	_, release := o.enter("player.pause", nil, false)

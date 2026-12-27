@@ -7,8 +7,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/netip"
 	"net/url"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -46,12 +48,17 @@ const (
 	readyTimeout = 5 * time.Second
 	// A helper that exits while the device list shows is restarted after this.
 	watchEvery = 3 * time.Second
+	// closeWait bounds how long the helper may take to pass on the last
+	// commands before it is killed.
+	closeWait = 2 * time.Second
 )
 
 var (
 	ErrNotInstalled = errors.New("cast-helper is not installed")
 	ErrUpdate       = errors.New("cast-helper is too old for Dux Music; update cast-helper")
 )
+
+var errClosed = errors.New("casting has ended")
 
 // errInsecure is ErrorInfo code insecureServer: a server track's stream URL
 // carries the library's credentials and the receiver fetches it itself, so
@@ -85,6 +92,9 @@ type Config struct {
 	HasSubscriber func(topic string) bool
 	// Find locates cast-helper; FindHelper when nil.
 	Find func() string
+	// MarkPath is a file that is there from the first cast until Close, for
+	// EndLeftover. Empty keeps none.
+	MarkPath string
 }
 
 // Status is what the UI shows: whether casting is possible, and the cast
@@ -124,8 +134,12 @@ type Bridge struct {
 	cfg        Config
 	watchEvery time.Duration
 
+	// leftover is held while an earlier run's cast is ended, which Close waits for.
+	leftover sync.Mutex
+
 	mu       sync.Mutex
 	proc     *proc
+	closed   bool
 	ready    chan struct{}
 	protocol int
 	// final: the queue handed to Load ends at a stop rule. sentLoop is the
@@ -199,6 +213,9 @@ func (b *Bridge) replacedLocked(uid uint64) bool { return b.lookup != nil && b.w
 func (b *Bridge) ensure() error {
 	if b.proc != nil {
 		return nil
+	}
+	if b.closed {
+		return errClosed
 	}
 	bin := b.cfg.Find()
 	if bin == "" {
@@ -562,19 +579,8 @@ func (b *Bridge) Play(ctx context.Context, deviceID string) error {
 	if deviceID == "" {
 		return errors.New("device is required")
 	}
-	b.mu.Lock()
-	if err := b.ensure(); err != nil {
-		b.mu.Unlock()
+	if err := b.answering(ctx); err != nil {
 		return err
-	}
-	ready := b.ready
-	b.mu.Unlock()
-	select {
-	case <-ready:
-	case <-time.After(readyTimeout):
-		return errors.New("cast-helper didn't answer")
-	case <-ctx.Done():
-		return ctx.Err()
 	}
 	b.mu.Lock()
 	if b.proc == nil {
@@ -594,6 +600,7 @@ func (b *Bridge) Play(ctx context.Context, deviceID string) error {
 		return nil
 	}
 	b.casting, b.started, b.device, b.sent, b.lastErr, b.at = true, false, deviceID, nil, nil, -1
+	b.mark()
 	b.mu.Unlock()
 	if err := b.cfg.Player.SetRemote(ctx, b, false); err != nil {
 		b.mu.Lock()
@@ -604,6 +611,111 @@ func (b *Bridge) Play(ctx context.Context, deviceID string) error {
 	}
 	b.cfg.Publish(Topic, b.Status())
 	return nil
+}
+
+// answering starts the helper if none runs and waits for its first check, which
+// follows the state it sends at the start.
+func (b *Bridge) answering(ctx context.Context) error {
+	b.mu.Lock()
+	if err := b.ensure(); err != nil {
+		b.mu.Unlock()
+		return err
+	}
+	ready := b.ready
+	b.mu.Unlock()
+	select {
+	case <-ready:
+		return nil
+	case <-time.After(readyTimeout):
+		return errors.New("cast-helper didn't answer")
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (b *Bridge) mark() {
+	if b.cfg.MarkPath == "" {
+		return
+	}
+	if err := os.WriteFile(b.cfg.MarkPath, nil, 0o600); err != nil {
+		log.Warnf("cast: %v", err)
+	}
+}
+
+func (b *Bridge) unmark() {
+	if b.cfg.MarkPath == "" {
+		return
+	}
+	if err := os.Remove(b.cfg.MarkPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		log.Warnf("cast: %v", err)
+	}
+}
+
+// EndLeftover stops the cast of a daemon that ended without Close, as after a
+// crash. The device would play on beside this computer, and nothing here could
+// stop it. The helper isn't started unless there was a cast.
+func (b *Bridge) EndLeftover(ctx context.Context) error {
+	if b.cfg.MarkPath == "" {
+		return nil
+	}
+	if _, err := os.Stat(b.cfg.MarkPath); err != nil {
+		return nil //nolint:nilerr // no cast ran
+	}
+	b.leftover.Lock()
+	defer b.leftover.Unlock()
+	if err := b.answering(ctx); err != nil {
+		return err
+	}
+	b.mu.Lock()
+	if b.casting {
+		b.mu.Unlock()
+		return nil // it replaces the old one
+	}
+	p := b.proc
+	if b.sess != nil && b.sess.mine() {
+		log.Infof("cast: stopping the one an earlier run left on %s", b.sess.Name)
+		b.send(map[string]any{"cmd": "stop"})
+	}
+	b.releaseIfIdle()
+	released := p != nil && b.proc == nil
+	b.mu.Unlock()
+	// The mark goes once the stop is passed on: a daemon that ends before that
+	// leaves it to the next one.
+	if released && !p.ended(closeWait) {
+		p.kill()
+		return errors.New("cast-helper didn't end by itself")
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if !b.casting {
+		b.unmark()
+	}
+	return nil
+}
+
+// Close ends our cast and the helper for good. It returns once the helper has
+// passed the stop on.
+func (b *Bridge) Close() {
+	b.leftover.Lock()
+	defer b.leftover.Unlock()
+	b.mu.Lock()
+	p := b.proc
+	if b.casting {
+		b.endLocked()
+		b.send(map[string]any{"cmd": "stop"})
+	}
+	b.closed, b.discovering, b.proc = true, false, nil
+	b.retick()
+	b.mu.Unlock()
+	if p != nil {
+		p.close()
+		if !p.ended(closeWait) {
+			log.Warnf("cast-helper didn't end by itself")
+			p.kill()
+			p.ended(closeWait / 4)
+		}
+	}
+	b.unmark()
 }
 
 // repickLocked takes our cast to another device, whatever state it is in. The

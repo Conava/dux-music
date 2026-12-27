@@ -83,7 +83,11 @@ func (p *Player) countPlay(pos float64) {
 			p.startedAt = time.Now()
 			p.listen.Start = p.startedAt.Unix()
 		}
+		silent := p.heard < 1
 		p.heard += step
+		if silent && p.heard >= 1 {
+			p.sounded()
+		}
 		if p.heard >= 1 {
 			if it, ok := p.queue.Current(); ok && it.Auto && !it.Heard && it.UID == p.playUID {
 				p.queue.mark(it.UID, func(q *Item) { q.Heard = true })

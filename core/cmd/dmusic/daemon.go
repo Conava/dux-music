@@ -411,7 +411,17 @@ func continueQueue(libs *library.Manager) func(context.Context, string, []source
 	return func(ctx context.Context, mode string, seeds []source.Track, queued map[source.Ref]bool) ([]source.Track, map[source.Ref]player.Why, error) {
 		taste := autoplayTaste(ctx)
 		// Nothing of a source that is away is picked, or a track that is gone.
-		skip := func(t source.Track) bool { return taste.Hidden(t) || libs.Unavailable(ctx, t.Ref()).Code != "" }
+		var away atomic.Pointer[library.Reason]
+		skip := func(t source.Track) bool {
+			if taste.Hidden(t) {
+				return true
+			}
+			r := libs.Unavailable(ctx, t.Ref())
+			if r.Code != "" {
+				away.Store(&r)
+			}
+			return r.Code != ""
+		}
 		if mode == player.ContinueSimilar {
 			found := map[source.Ref]similar.Why{}
 			if ts := pickSimilar(ctx, libs, lists, seeds, queued, found, taste, skip); len(ts) > 0 {
@@ -434,6 +444,10 @@ func continueQueue(libs *library.Manager) func(context.Context, string, []source
 		why := make(map[source.Ref]player.Why, len(ts))
 		for _, t := range ts {
 			why[t.Ref()] = player.Why{Mode: player.ContinueRandom}
+		}
+		// An error has the player ask again: the source may come back.
+		if r := away.Load(); err == nil && len(ts) == 0 && r != nil {
+			err = *r
 		}
 		return ts, why, err
 	}

@@ -45,6 +45,7 @@ func RegisterPlayer(r *Registry, d *Deps) {
 			log.Warnf("player: can't greet a new subscriber: %v", err)
 		}
 	})
+	r.OnRequest(func(ctx context.Context) context.Context { return d.Player.Given(ctx) })
 	r.Group("player", func(ctx context.Context, w *ConnWriter, req Request) { handlePlayer(ctx, w, req, *d) },
 		MethodSpec{Name: "player.status", Desc: "Playback state, position, volume, modes and current track", Read: true},
 		MethodSpec{Name: "player.play", Desc: "Replace the queue and play; with nothing given, resume. Files in paths whose tags can't be read are left out; the reply's skipped counts them", Params: []ParamSpec{Opt("tracks", tracksDesc), Opt("paths", pathsDesc), Opt("album", albumDesc), Opt("playlist", "library:playlistId, a server playlist"), Opt("library", listDesc), Opt("sort", "with source"), Opt("artist", "with source"), Opt("favorites", "true: every favorite track"), Opt("index", "queue index (with source or favorites: list row) to start at; that track plays also while blocked, without it the list starts at its first unblocked one"), Opt("shuffle", "true: shuffle these tracks; otherwise they play in order with shuffle off"), Opt("origin", "{kind,library,id,name,albums,shelf}: what the UI is playing (playlist, favorites, …); albums true when it is a list of albums, which shuffle orders by album; shelf the id of the shelf or page it was started from")}},

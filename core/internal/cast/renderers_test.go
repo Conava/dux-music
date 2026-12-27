@@ -154,7 +154,7 @@ func TestTheLastDevicePickedGetsTheCast(t *testing.T) {
 		b, pl, commands := newBridge(t, "9")
 		b.mu.Lock()
 		b.cfg.Find = func() string { return "" }
-		p := &proc{out: make(chan []byte, 64), done: make(chan struct{})}
+		p := unattended()
 		b.proc, b.ready, b.protocol = p, make(chan struct{}), 9
 		close(b.ready)
 		b.mu.Unlock()
@@ -213,7 +213,7 @@ func TestAPauseWhileTheCastChangesDevices(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			b, pl, _ := newBridge(t, "9")
-			p := &proc{out: make(chan []byte, 64), done: make(chan struct{})}
+			p := unattended()
 			b.mu.Lock()
 			b.proc, b.ready, b.protocol = p, make(chan struct{}), 9
 			close(b.ready)

@@ -25,8 +25,8 @@ type cueResolver struct {
 	err  error
 }
 
-func (r cueResolver) Skip(ref source.Ref) bool  { return r.down && ref.ID == "b" }
-func (r cueResolver) Failed(source.Ref, func()) {}
+func (r cueResolver) Skip(ref source.Ref) bool       { return r.down && ref.ID == "b" }
+func (r cueResolver) Failed(source.Ref, func()) bool { return false }
 func (r cueResolver) Stream(ctx context.Context, ref source.Ref) (Stream, error) {
 	if r.err != nil && ref.ID == "b" {
 		return Stream{}, r.err

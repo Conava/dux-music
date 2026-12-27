@@ -42,6 +42,7 @@ type Registry struct {
 	topics      []string
 	onSubscribe []func()
 	greet       []func(send func(topic string, data any))
+	onRequest   []func(context.Context) context.Context
 }
 
 func NewRegistry() *Registry {
@@ -77,6 +78,19 @@ func (r *Registry) OnSubscribe(f func()) { r.onSubscribe = append(r.onSubscribe,
 // Greet runs f after every subscribe with a send that reaches only the new
 // subscriber (and only its topics), for state other clients already have.
 func (r *Registry) Greet(f func(send func(topic string, data any))) { r.greet = append(r.greet, f) }
+
+// OnRequest runs f as a request begins, after what it had to wait for; the
+// handler gets the context f returns.
+func (r *Registry) OnRequest(f func(context.Context) context.Context) {
+	r.onRequest = append(r.onRequest, f)
+}
+
+func (r *Registry) begin(ctx context.Context) context.Context {
+	for _, f := range r.onRequest {
+		ctx = f(ctx)
+	}
+	return ctx
+}
 
 func (r *Registry) Specs() []MethodSpec { return r.specs }
 

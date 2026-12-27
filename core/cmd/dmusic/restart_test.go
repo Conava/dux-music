@@ -47,15 +47,28 @@ func TestRestartKeepsThePlaybackState(t *testing.T) {
 		name  string
 		leave func(context.Context, *player.Player) error
 		want  player.State
+		// sleep is the mode of the sleep timer after the restart.
+		sleep string
+		// late has the timer run out during the restart.
+		late bool
 	}{
-		{"playing", func(context.Context, *player.Player) error { return nil }, player.StatePlaying},
-		{"paused", func(ctx context.Context, p *player.Player) error { return p.Pause(ctx) }, player.StatePaused},
-		{"stopped", func(ctx context.Context, p *player.Player) error { return p.Stop(ctx) }, player.StateStopped},
+		{"playing", func(context.Context, *player.Player) error { return nil }, player.StatePlaying, player.SleepOff, false},
+		{"paused", func(ctx context.Context, p *player.Player) error { return p.Pause(ctx) }, player.StatePaused, player.SleepOff, false},
+		{"stopped", func(ctx context.Context, p *player.Player) error { return p.Stop(ctx) }, player.StateStopped, player.SleepOff, false},
+		{"with a sleep timer", func(ctx context.Context, p *player.Player) error {
+			return p.SetSleep(ctx, player.SleepTimer, time.Hour)
+		},
+			player.StatePlaying, player.SleepTimer, false},
+		{"with a sleep timer that runs out", func(ctx context.Context, p *player.Player) error {
+			return p.SetSleep(ctx, player.SleepTimer, time.Hour)
+		},
+			player.StatePaused, player.SleepOff, true},
+		{"to stop after a song", func(ctx context.Context, p *player.Player) error { return p.SetSleepAfter(ctx, 0) }, player.StatePlaying, player.SleepAfterEntry, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
-			cfg := player.Config{Binary: mpv, ExtraArgs: []string{"--ao=null"}, Socket: filepath.Join(dir, "mpv.sock"),
+			cfg := player.Config{Binary: mpv, ExtraArgs: []string{"--ao=null"}, Socket: filepath.Join(testenv.SocketDir(t), "mpv.sock"),
 				StatePath: filepath.Join(dir, "state.json"), Resolver: fileResolver(silentWAV(t))}
 			ui := window.New(window.Config{})
 			start := func() (context.Context, *player.Player, func()) {
@@ -77,7 +90,11 @@ func TestRestartKeepsThePlaybackState(t *testing.T) {
 			require.NoError(t, tt.leave(ctx, old))
 			var next atomic.Pointer[relaunch]
 			restartRequest(ctx, old, ui, &next, stop)()
-			t.Setenv(restoreEnv, next.Load().restore())
+			left := next.Load()
+			if tt.late {
+				left.sleep.At = time.Now().Unix() - 1
+			}
+			t.Setenv(restoreEnv, left.restore())
 
 			ctx, p, _ := start()
 			takeRestore().apply(ctx, p, ui)
@@ -85,6 +102,10 @@ func TestRestartKeepsThePlaybackState(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, st.State)
 			assert.GreaterOrEqual(t, st.Position, 12.0)
+			assert.Equal(t, tt.sleep, st.Sleep.Mode)
+			if tt.sleep != player.SleepOff {
+				assert.Equal(t, left.sleep, st.Sleep, "the same moment or entry")
+			}
 			if tt.want == player.StatePaused {
 				require.NoError(t, p.Resume(ctx))
 				st, err = p.Status(ctx)

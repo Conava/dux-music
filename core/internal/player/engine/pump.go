@@ -326,7 +326,8 @@ func (p *pump) finish(wctx context.Context) {
 	}
 	e.mu.Unlock()
 
-	if loop {
+	// A file without a single frame would go round without ever pausing.
+	if loop && p.frame > 0 {
 		if err := safely(func() error { return cur.dec.seek(0) }); err == nil {
 			p.frame, p.eof = 0, false
 			if p.st != nil {

@@ -93,6 +93,9 @@ func (p *Player) onProperty(name string, data json.RawMessage) {
 			p.dropSeek()
 		}
 		p.pos = pos
+		if pos > p.cut.at+1 {
+			p.cut = cutOff{}
+		}
 		p.timePos = posStamp{pos: pos, at: time.Now()}
 		p.countPlay(pos)
 		p.skipOfftopic(context.Background())
@@ -114,7 +117,7 @@ func (p *Player) onProperty(name string, data json.RawMessage) {
 			p.publishStatus()
 		}
 	case "volume":
-		if p.system() {
+		if p.systemTarget() {
 			return
 		}
 		_ = json.Unmarshal(data, &p.volume)
@@ -159,6 +162,7 @@ func (p *Player) onStartFile(entry int64) {
 		return
 	}
 	p.stopFade()
+	p.goOn = false
 	p.queue.selectUID(p.nextUID)
 	p.curEntry = entry
 	p.dropGlide()
@@ -166,6 +170,7 @@ func (p *Player) onStartFile(entry int64) {
 	// the old one may have landed on it.
 	rewrite := p.gainWritten
 	p.gain, p.gainWritten = p.nextGain, false
+	p.openedAt = time.Now()
 	if rewrite {
 		p.writeGain(context.Background(), p.gain)
 	}
@@ -207,8 +212,11 @@ func (p *Player) enterDropped(ctx context.Context) {
 	p.stop(ctx)
 	p.pos = 0
 	p.ended = !more
-	if p.stopsAtEnd() {
+	switch {
+	case p.stopsAtEnd():
 		p.finishAtStop()
+	case !more:
+		p.ranOut()
 	}
 	p.publishStatus()
 }
@@ -240,46 +248,32 @@ func (p *Player) onEndFile(m message) {
 		return
 	}
 	it, cur := p.queue.Current()
-	if st := p.streams[it.UID]; cur && st.Copy != nil && (m.Reason == "error" || m.Reason == "eof" && p.cutShort(st)) {
+	if st := p.streams[it.UID]; cur && st.Copy != nil && (m.Reason == "error" || m.Reason == "eof" && p.cutShort(it, st)) {
 		undecodable := m.FileError == "unrecognized file format" || m.FileError == engine.NeedsMPV
 		p.leaveCopy(context.Background(), it, st, undecodable)
 		return
 	}
-	switch m.Reason {
+	if cur && p.askForRest(it, m.Reason) {
+		return
+	}
+	reason := m.Reason
+	if reason == "eof" && p.endedAtOnce() {
+		reason, m.FileError = "error", "there is no sound in it"
+	}
+	var why, code string
+	switch reason {
 	case "error":
 		p.turn = turnFailed
 		p.endListen(EndFailed)
-		if m.FileError == engine.NeedsMPV {
-			msg := fmt.Sprintf("couldn't play %q: its format requires mpv", p.currentTitle())
-			log.Warnf("playback: %s", msg)
-			p.cfg.Publish(TopicError, map[string]string{"message": msg, "code": CodeNeedsMPV})
-			// The queue passes over it even when the next track isn't lined up yet.
-			if !p.stopsAtEnd() && p.nextEntry == 0 && p.queue.Advance() {
-				if err := p.loadCurrent(context.Background(), 0, false); err != nil && !errors.Is(err, errLoading) {
-					p.publishFailure(err)
-				}
-				return
-			}
-			break
+		p.fail()
+		why, code = p.whyFailed(it, m.FileError)
+		if cur && code != CodeNeedsMPV {
+			p.check(it.Track.Ref())
 		}
-		why, code := m.FileError, CodeTrackFailed
-		if t, ok := p.cfg.Resolver.(FailureTeller); ok && cur {
-			if err := t.StreamFailure(it.Track.Ref()); err != nil {
-				why = err.Error()
-				// The UI words these two itself; others keep the generic skip.
-				switch {
-				case errors.Is(err, source.ErrNoConnection):
-					code = source.ErrNoConnection.Code
-				case errors.Is(err, source.ErrTimedOut):
-					code = source.ErrTimedOut.Code
-				}
-			}
-		}
-		msg := fmt.Sprintf("couldn't play %q: %s", p.currentTitle(), why)
-		log.Warnf("playback: %s", msg)
-		p.cfg.Publish(TopicError, map[string]string{"message": msg, "code": code})
-		if a, ok := p.cfg.Resolver.(Availability); ok && cur {
-			a.Failed(it.Track.Ref(), func() { _ = p.do(p.runCtx, p.recheck) })
+		// The backend goes on by itself with what is lined up, which may be this
+		// entry again.
+		if p.nextEntry != 0 && (p.failing() || p.queue.failed[p.nextUID]) {
+			p.dropNext(context.Background())
 		}
 	case "eof":
 		if p.xf != nil && p.xf.in != nil {
@@ -292,18 +286,36 @@ func (p *Player) onEndFile(m message) {
 	default:
 		return
 	}
+	tell := func() {
+		if why == "" {
+			return
+		}
+		if p.ended && !p.goOn && code == CodeTrackFailed {
+			code = "" // nothing is skipped, playback stops
+		}
+		p.tellFailure(fmt.Sprintf("couldn't play %q: %s", it.Track.Title, why), code)
+	}
 	if p.nextEntry != 0 {
 		p.endedInto = p.nextEntry
+		tell()
 		return
 	}
 	p.active = false
 	p.placeAt(0, 0)
 	_, more := p.queue.Peek()
 	p.ended = !more
+	if !more && !p.stopsAtEnd() {
+		p.ranOut()
+	}
+	tell()
 	if p.stopsAtEnd() {
 		p.finishAtStop()
 	} else if more && p.queue.Advance() {
+		p.goOn = false
 		// The next track never lined up: it was still resolving, or failed.
+		if p.failing() {
+			p.passWait = failPause
+		}
 		if err := p.loadCurrent(context.Background(), 0, !p.halted()); err != nil && !errors.Is(err, errLoading) {
 			p.publishFailure(err)
 		}
@@ -312,9 +324,53 @@ func (p *Player) onEndFile(m message) {
 	p.publishStatus()
 }
 
+// whyFailed words the backend's error for the entry and gives the code the UI
+// tells it by.
+func (p *Player) whyFailed(it Item, fileError string) (why, code string) {
+	if fileError == engine.NeedsMPV {
+		return "its format requires mpv", CodeNeedsMPV
+	}
+	why, code = fileError, CodeTrackFailed
+	t, ok := p.cfg.Resolver.(FailureTeller)
+	if !ok {
+		return why, code
+	}
+	err := t.StreamFailure(it.Track.Ref())
+	switch {
+	case err == nil:
+		return why, code
+	// The UI words these two itself; others keep the generic skip.
+	case errors.Is(err, source.ErrNoConnection):
+		code = source.ErrNoConnection.Code
+	case errors.Is(err, source.ErrTimedOut):
+		code = source.ErrTimedOut.Code
+	}
+	return err.Error(), code
+}
+
+// sounded is the first second heard of a track.
+func (p *Player) sounded() {
+	p.fails.quick, p.more.fails = 0, 0
+	if p.fails.n == 0 && len(p.queue.failed) == 0 {
+		return
+	}
+	p.forgetFailures()
+	p.syncNext(context.Background())
+	p.maybeFeed()
+}
+
 // recheck follows a change in what can play: a current track that can't
 // any more is passed over, and the prefetched one is lined up again.
 func (p *Player) recheck(ctx context.Context) error {
+	if p.waiting() {
+		p.syncNext(ctx)
+		if p.waiting() && !p.feeding && p.more.at.IsZero() {
+			p.ranOut()
+		}
+		p.publishQueue()
+		p.publishStatus()
+		return nil
+	}
 	if !p.active {
 		return nil
 	}

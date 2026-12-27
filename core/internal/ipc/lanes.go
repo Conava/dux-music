@@ -18,6 +18,7 @@ import (
 // behind them, except what loads tracks: pause and skip act on what plays now.
 const (
 	lanePlay      = "play"      // the player and its queue
+	laneVolume    = "volume"    // apart from what plays, which may still be fetched
 	laneMarks     = "marks"     // favorites and ratings, per library
 	laneLibs      = "libraries" // library configuration and state, per library
 	lanePlaylists = "playlists" // server playlists, per library
@@ -68,8 +69,8 @@ func reads(lanes ...string) access { return access{reads: lanes} }
 
 var transport = map[string]bool{
 	"player.pause": true, "player.resume": true, "player.toggle": true, "player.stop": true,
-	"player.next": true, "player.previous": true, "player.seek": true, "player.mute": true,
-	"player.volume": true, "player.repeat": true, "player.sleep": true,
+	"player.next": true, "player.previous": true, "player.seek": true,
+	"player.repeat": true, "player.sleep": true,
 }
 
 // loads are the methods that replace what plays. A transport command sent
@@ -95,17 +96,17 @@ var lanes = map[string]access{
 	"search.forget": writes(laneSearches), "search.clear": writes(laneSearches),
 	"links.resolve": reads(laneLibs), "links.share": reads(laneLibs), "links.pending": writes(laneUI),
 	"links.open":  writes(lanePlay, laneLibs),
-	"subscribe":   writes(laneSubscribe, lanePlay, laneSettings),
+	"subscribe":   writes(laneSubscribe, lanePlay, laneVolume, laneSettings),
 	"unsubscribe": writes(laneSubscribe),
 
 	// Playback and the queue keep one order among themselves and wait for
 	// nothing else that could hang. Settings change how the player behaves.
-	"player.status": reads(lanePlay), "queue.list": reads(lanePlay),
+	"player.status": reads(lanePlay, laneVolume), "queue.list": reads(lanePlay),
 	"player.play": writes(lanePlay), "player.resume": writes(lanePlay), "player.shuffleFrom": writes(lanePlay),
 	"player.shuffle": writes(lanePlay), "player.repeat": writes(lanePlay), "player.pause": writes(lanePlay),
 	"player.toggle": writes(lanePlay), "player.stop": writes(lanePlay), "player.next": writes(lanePlay),
-	"player.previous": writes(lanePlay), "player.seek": writes(lanePlay), "player.mute": writes(lanePlay),
-	"player.sleep": writes(lanePlay), "player.volume": writes(lanePlay),
+	"player.previous": writes(lanePlay), "player.seek": writes(lanePlay), "player.mute": writes(laneVolume),
+	"player.sleep": writes(lanePlay), "player.volume": writes(laneVolume),
 	"queue.add": writes(lanePlay), "queue.remove": writes(lanePlay), "queue.move": writes(lanePlay),
 	"queue.jump": writes(lanePlay), "queue.clear": writes(lanePlay), "queue.continue": writes(lanePlay),
 	"queue.keepPlaying": {writes: []string{laneSettings, lanePlay}},

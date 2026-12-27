@@ -138,9 +138,7 @@ func (p *Player) giveUpOn(ctx context.Context, it Item) {
 	if h, ok := p.cfg.Resolver.(StreamHolder); ok {
 		h.StreamFailed(ref, err)
 	}
-	if a, ok := p.cfg.Resolver.(Availability); ok {
-		a.Failed(ref, func() { _ = p.do(p.runCtx, p.recheck) })
-	}
+	p.check(ref)
 	p.turn = turnFailed
 	p.endListen(EndFailed)
 	at := p.pos

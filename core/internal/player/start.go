@@ -14,9 +14,10 @@ func (p *Player) newQueue() {
 	p.feed, p.refeed = nil, false
 	p.feedDropped = nil
 	p.contMode, p.cleared = "", nil
+	p.goOn, p.more = false, moreTimer{}
 	p.session, p.sessionUID = nil, 0
-	clear(p.passed)
-	p.toldPassed, p.toldAge = false, false
+	p.forgetFailures()
+	p.toldAge = false
 	p.turn = turnPick
 	p.clearEnded()
 }
@@ -83,7 +84,7 @@ func (p *Player) PlayFrom(ctx context.Context, tracks []source.Track, start int,
 		} else {
 			p.pick()
 		}
-		return p.loadCurrent(ctx, max(position, 0), true)
+		return p.startQueue(ctx, max(position, 0), StartPlaying)
 	})
 }
 
@@ -110,7 +111,7 @@ func (p *Player) PlayShuffled(ctx context.Context, tracks []source.Track, origin
 		p.queue.SetShuffle(true)
 		p.newQueue()
 		p.queue.Replace(tracks, -1, origin)
-		return p.startQueue(ctx, mode)
+		return p.startQueue(ctx, 0, mode)
 	})
 }
 
@@ -132,15 +133,18 @@ func (p *Player) PlayFeed(ctx context.Context, feed Feed, origin Origin, mode St
 		p.queue.Replace(first, -1, origin)
 		p.queue.SetShuffle(true)
 		p.feed = feed
-		return p.startQueue(ctx, mode)
+		return p.startQueue(ctx, 0, mode)
 	})
 }
 
-// startQueue starts the queue's current item. A staged one is left selected and
+// startQueue starts the queue's current item from position. A staged one is left selected and
 // stopped, as a restored queue is: Play loads it. open() only unpauses, never
 // pauses, so a paused start pauses first, before a cached stream can start;
 // Pause does the same while loading.
-func (p *Player) startQueue(ctx context.Context, mode StartMode) error {
+func (p *Player) startQueue(ctx context.Context, position float64, mode StartMode) error {
+	if mode == StartPlaying && p.hushedSince(ctx) {
+		mode = StartPaused
+	}
 	switch mode {
 	case StartStaged:
 		p.endListen(EndPick)
@@ -153,7 +157,7 @@ func (p *Player) startQueue(ctx context.Context, mode StartMode) error {
 	case StartPaused:
 		p.setProp(ctx, "pause", true)
 	}
-	return p.loadCurrent(ctx, 0, mode == StartPlaying)
+	return p.loadCurrent(ctx, position, mode == StartPlaying)
 }
 
 // everQueued says a queue was loaded at some point, now or earlier.

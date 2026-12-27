@@ -55,6 +55,20 @@ func (p *Player) SetSleepAfter(ctx context.Context, index int) error {
 	})
 }
 
+// RestoreSleep sets the timer or rule an earlier run had: a timer to the same
+// moment, a rule only while its entry is in the queue.
+func (p *Player) RestoreSleep(ctx context.Context, sl Sleep) error {
+	return p.do(ctx, func(ctx context.Context) error {
+		if sl.Mode == SleepAfterEntry && p.ruleGone(sl.Entry) {
+			return nil
+		}
+		p.setSleep(sl)
+		p.syncNext(ctx)
+		p.publishStatus()
+		return nil
+	})
+}
+
 // stopsAtEnd says whether playback stops when the current track ends: for
 // the rule's entry, or when the queue would pass that entry over.
 func (p *Player) stopsAtEnd() bool {

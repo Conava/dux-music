@@ -2,7 +2,12 @@ package player
 
 import (
 	"context"
+	"errors"
+	"math"
 )
+
+// defaultVolume is a new install's, which is also what mpv starts with.
+const defaultVolume = 100.0
 
 // SystemVolume is the default audio output's volume in percent and its
 // mute. Each call runs a command, so the player never calls it on its loop.
@@ -12,7 +17,13 @@ type SystemVolume interface {
 	SetMute(ctx context.Context, muted bool) error
 }
 
+// finite says v is a number that can be shown, sent and saved as JSON.
+func finite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
+
 func (p *Player) SetVolume(ctx context.Context, v float64, relative bool) error {
+	if !finite(v) {
+		return errors.New("the volume isn't a number")
+	}
 	var sys bool
 	var cur, top float64
 	if err := p.do(ctx, func(context.Context) error {
@@ -39,14 +50,15 @@ func (p *Player) SetVolume(ctx context.Context, v float64, relative bool) error 
 		})
 	}
 	return p.do(ctx, func(ctx context.Context) error {
-		cur := max(p.volume, 0)
+		cur := p.shownVolume()
 		if relative {
 			v += cur
 		}
 		v = min(max(v, 0), p.opts.VolumeMax)
 		if p.remote != nil {
 			p.remote.SetVolume(v)
-			p.volume = v
+			p.castVolume = v
+			p.publishStatus()
 			return nil
 		}
 		if p.proc == nil {
@@ -62,6 +74,14 @@ func (p *Player) SetVolume(ctx context.Context, v float64, relative bool) error 
 		p.volume = v
 		return nil
 	})
+}
+
+// shownVolume is the receiver's volume while casting, else the app's own.
+func (p *Player) shownVolume() float64 {
+	if p.remote != nil && p.castVolume >= 0 {
+		return p.castVolume
+	}
+	return p.volume
 }
 
 // SetMute mutes mpv (or a remote, through its volume; it is saved) or,
@@ -80,12 +100,12 @@ func (p *Player) SetMute(ctx context.Context, muted bool) error {
 	return p.do(ctx, func(ctx context.Context) error {
 		p.muted = muted
 		if p.remote != nil {
-			p.remote.SetVolume(map[bool]float64{true: 0, false: p.volume}[muted])
+			p.remote.SetVolume(map[bool]float64{true: 0, false: p.shownVolume()}[muted])
 		}
 		// mpv keeps it too, so taking playback back from a remote is muted
 		// the same; a new mpv gets it from ensureProc.
 		if p.proc != nil {
-			if _, err := p.proc.conn.command(ctx, "set_property", "mute", muted); err != nil && p.remote == nil {
+			if _, err := p.proc.conn.command(ctx, "set_property", "mute", p.mpvMuted()); err != nil && p.remote == nil {
 				return err
 			}
 		}

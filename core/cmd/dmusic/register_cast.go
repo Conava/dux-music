@@ -2,8 +2,11 @@ package main
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
+
+	"github.com/duxlabs-dev/dux-go/log"
 
 	"github.com/Conava/dux-music/core/internal/cast"
 	"github.com/Conava/dux-music/core/internal/devices"
@@ -19,9 +22,22 @@ func init() {
 	addFeature(feature{
 		register: func(r *ipc.Registry, d *daemon) { cast.Register(r, castBridge.Load) },
 		start: func(d *daemon) error {
-			castBridge.Store(cast.New(cast.Config{Ctx: d.Ctx, Player: d.Player, Libraries: d.Libraries,
-				Publish: d.Bus.Publish, HasSubscriber: d.Bus.HasSubscriber}))
+			b := cast.New(cast.Config{Ctx: d.Ctx, Player: d.Player, Libraries: d.Libraries,
+				Publish: d.Bus.Publish, HasSubscriber: d.Bus.HasSubscriber, MarkPath: filepath.Join(d.StateDir, "casting")})
+			castBridge.Store(b)
+			go func() {
+				if err := b.EndLeftover(d.Ctx); err != nil && d.Ctx.Err() == nil {
+					log.Warnf("cast: can't stop the one an earlier run left: %v", err)
+				}
+			}()
 			return nil
+		},
+		// A cast ends with the daemon, for a quit and a restart alike: the device
+		// would play on with nothing here to stop it.
+		stop: func() {
+			if b := castBridge.Load(); b != nil {
+				b.Close()
+			}
 		},
 	})
 }

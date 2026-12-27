@@ -9,11 +9,15 @@ import (
 )
 
 func (p *Player) Seek(ctx context.Context, pos float64, relative bool) error {
+	if !finite(pos) {
+		return errors.New("the position isn't a number")
+	}
 	return p.do(ctx, func(ctx context.Context) error {
 		to := pos
 		if relative {
 			to += p.pos
 		}
+		p.cut.at = max(to, 0)
 		if p.active && p.loaded {
 			// Before the seek: an end set at an outro would act on it.
 			p.keepSought(ctx, max(to, 0))

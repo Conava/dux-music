@@ -226,12 +226,13 @@ func (p *Player) leaveCopy(ctx context.Context, it Item, st Stream, undecodable 
 // count as broken off: the length a server names is not exact.
 const cutSlack = 10.0
 
-// cutShort says a copy ended well before its end: a server's answer broke off,
+// cutShort says a song ended well before its end: a server's answer broke off,
 // or the file is gone, as when its drive was pulled.
-func (p *Player) cutShort(st Stream) bool {
+func (p *Player) cutShort(it Item, st Stream) bool {
 	if !filepath.IsAbs(st.URL) {
-		// The backend's own length may shrink with what it got.
-		end := st.Copy.Duration
+		// The library may not know the length, and the backend's own may shrink
+		// with what it got.
+		end := max(st.track(it.Track).Duration, p.dur)
 		if p.endAt > 0 && p.endAt < end {
 			end = p.endAt
 		}
@@ -242,6 +243,50 @@ func (p *Player) cutShort(st Stream) bool {
 	}
 	_, err := os.Stat(st.URL)
 	return err != nil
+}
+
+// cutWaits is how long to wait before each try for the rest of a song.
+var cutWaits = []time.Duration{0, time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second}
+
+// cutOff is the song a server broke off, where that was and how often the rest
+// was asked for, until it plays on.
+type cutOff struct {
+	uid   uint64
+	at    float64
+	tries int
+}
+
+// askForRest goes on with a song its server broke off, which backends report as
+// the song's end, for as long as cutWaits lasts. reason is how the entry ended,
+// or its lookup.
+func (p *Player) askForRest(it Item, reason string) bool {
+	st, known := p.streams[it.UID]
+	again := p.cut.uid == it.UID
+	switch {
+	case known && !remoteStream(st.URL):
+		return false
+	case reason == "eof" && again:
+		// It ends here after all, only the library says it is longer.
+		p.cut = cutOff{}
+		return false
+	case !again:
+		broke := reason == "eof" || reason == "error" && p.loaded
+		if !broke || !p.cutShort(it, st) {
+			return false
+		}
+		p.cut = cutOff{uid: it.UID, at: p.pos}
+	case p.cut.tries == len(cutWaits):
+		p.cut = cutOff{}
+		return false
+	}
+	log.Warnf("playback: %q broke off at %.0f s, asking for the rest", it.Track.Title, p.pos)
+	p.passWait = cutWaits[p.cut.tries]
+	p.cut.tries++
+	delete(p.streams, it.UID)
+	if err := p.reloadCurrent(context.Background(), p.pos, !p.halted()); err != nil && !errors.Is(err, errLoading) {
+		p.publishFailure(err)
+	}
+	return true
 }
 
 func fileGone(path string) bool {
@@ -314,6 +359,9 @@ func (p *Player) load(ctx context.Context, start float64, play, reload bool) err
 		return errors.New("queue is empty")
 	}
 	picked := it.UID == p.picked || start > 0
+	if !reload {
+		p.cut = cutOff{}
+	}
 	wait := p.passWait
 	p.picked, p.passWait = 0, 0
 	blocked := p.queue.blocked != nil && p.queue.blocked(it) && it.UID != p.chosen && start == 0
@@ -365,7 +413,7 @@ func (p *Player) load(ctx context.Context, start float64, play, reload bool) err
 	}
 	p.tellDue(it)
 	lctx, cancel := context.WithCancel(source.WithUrgency(p.runCtx, source.Due))
-	l := &load{uid: it.UID, start: start, play: play, goesOn: !picked, done: make(chan error, 1), cancel: cancel}
+	l := &load{uid: it.UID, start: start, play: play, goesOn: !picked || p.cut.uid == it.UID, done: make(chan error, 1), cancel: cancel}
 	p.loading = l
 	p.pos, p.dur = start, it.Track.Duration
 	// Clients show the new queue and its origin now, not once the stream is in.
@@ -440,6 +488,9 @@ func (p *Player) finishLoad(ctx context.Context, l *load, it Item, st Stream, er
 		err = p.open(ctx, it, st, l.start, l.play)
 	} else if cueing {
 		p.cueing = false
+	} else if p.cut.uid == it.UID && p.askForRest(it, "error") {
+		l.finish(nil)
+		return
 	} else if (errors.Is(err, ErrNoCopy) || p.queue.skip != nil && p.queue.skip(it)) && p.goPast(it) {
 		// Its copy failed too, or it went away while it was looked up.
 		p.loadInstead(ctx, l)
@@ -458,7 +509,7 @@ func (p *Player) finishLoad(ctx context.Context, l *load, it Item, st Stream, er
 			return
 		}
 		p.toldHeld[it.Track.Library] = true
-	} else if l.goesOn && p.passRestricted(ctx, it, err, l.play) {
+	} else if l.goesOn && p.passOver(ctx, it, err, l.play) {
 		l.finish(nil)
 		return
 	}
@@ -472,6 +523,10 @@ func (p *Player) finishLoad(ctx context.Context, l *load, it Item, st Stream, er
 		} else {
 			log.Warnf("playback: %v", err)
 		}
+		if _, more := p.queue.Peek(); !more && l.goesOn && !cueing && !p.stopsAtEnd() {
+			p.ranOut()
+			p.publishStatus()
+		}
 	}
 	l.finish(err)
 }
@@ -482,9 +537,8 @@ func (p *Player) goPast(it Item) bool {
 	if p.stopsAtEnd() {
 		return false
 	}
-	p.passed[it.UID] = true
-	next := p.queue.find(true)
-	return next >= 0 && !p.passed[p.queue.items[next].UID] && p.queue.Advance()
+	p.queue.fail(it.UID)
+	return p.queue.find(true) >= 0 && p.queue.Advance()
 }
 
 func (p *Player) standsIn(it Item) bool {
@@ -502,21 +556,27 @@ func (p *Player) loadInstead(ctx context.Context, l *load) {
 	l.finish(nil)
 }
 
-// passRestricted goes on with the next track when it is age-restricted and
-// can't play; the others of its library can. Every track gets one try until
-// something plays, so a queue of such tracks ends, also when it repeats.
-func (p *Player) passRestricted(ctx context.Context, it Item, err error, play bool) bool {
-	if !errors.Is(err, source.ErrAgeRestricted) || p.stopsAtEnd() {
+// passOver goes on with the next track when one couldn't be looked up; the
+// others of its library may. Every track gets one try until something is heard,
+// so a queue of such tracks ends, also when it repeats.
+func (p *Player) passOver(ctx context.Context, it Item, err error, play bool) bool {
+	if p.stopsAtEnd() {
 		return false
 	}
-	p.passed[it.UID] = true
-	next := p.queue.find(true)
-	if next < 0 || p.passed[p.queue.items[next].UID] || !p.queue.PassHeld() {
+	p.fail()
+	if !p.queue.PassHeld() {
 		return false
 	}
-	if !p.toldAge {
-		p.toldAge, p.toldPassed = true, true
-		p.publishFailure(err)
+	switch coded := errorCoder(nil); {
+	case errors.Is(err, source.ErrAgeRestricted):
+		if !p.toldAge {
+			p.toldAge, p.toldPassed = true, true
+			p.publishFailure(err)
+		}
+	case errors.As(err, &coded):
+		p.tellFailure(err.Error(), coded.ErrorCode())
+	default:
+		p.tellFailure(err.Error(), CodeTrackFailed)
 	}
 	if cur, _ := p.queue.Current(); cur.Track.Library == it.Track.Library {
 		p.passWait = p.passPause
@@ -577,8 +637,7 @@ func (p *Player) open(ctx context.Context, it Item, st Stream, start float64, pl
 	p.nextEntry, p.nextUID = 0, 0
 	p.dropGlide()
 	p.gain, p.gainWritten = p.appliedGain(it.Track, st), false
-	clear(p.passed)
-	p.toldPassed = false
+	p.openedAt = time.Now()
 	p.active = true
 	p.loaded, p.noSeek = false, false
 	p.dropSeek()

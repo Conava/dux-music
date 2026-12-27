@@ -48,7 +48,8 @@ func (p *Player) Configure(ctx context.Context, o Options) error {
 		p.syncNext(ctx)
 		switch {
 		case wasOff && p.continueMode() != "" && p.ended:
-			p.startContinue(true, nil)
+			p.goOn = true
+			p.startContinue(nil)
 		case wasOff:
 			p.maybeFeed()
 		}

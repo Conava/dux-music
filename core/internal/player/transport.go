@@ -26,7 +26,6 @@ func (p *Player) stop(ctx context.Context) {
 	if p.remote != nil {
 		p.remote.Stop()
 		p.remote = nil
-		p.volume = p.localVolume
 	}
 	if p.proc != nil {
 		if _, err := p.cmd(ctx, "stop"); err != nil {
@@ -48,6 +47,9 @@ func (p *Player) Resume(ctx context.Context) error {
 
 func (p *Player) resume(ctx context.Context) error {
 	p.cueing = false
+	if p.waiting() {
+		return nil
+	}
 	if l := p.loading; l != nil {
 		l.play = true
 		p.publishStatus()
@@ -55,6 +57,8 @@ func (p *Player) resume(ctx context.Context) error {
 	}
 	if !p.active {
 		p.pick()
+		p.forgetFailures()
+		p.goOn = false
 		p.turn = turnPick
 		return p.reloadCurrent(ctx, p.pos, true)
 	}
@@ -89,14 +93,7 @@ func (p *Player) Cue(ctx context.Context) error {
 
 func (p *Player) Pause(ctx context.Context) error {
 	return p.do(ctx, func(ctx context.Context) error {
-		if l := p.loading; l != nil {
-			l.play = false
-			defer p.publishStatus()
-		}
-		if p.active || p.loading != nil {
-			return p.softPause(ctx)
-		}
-		return nil
+		return p.silence(ctx, true)
 	})
 }
 
@@ -104,36 +101,33 @@ func (p *Player) Pause(ctx context.Context) error {
 // stopped anything.
 func (p *Player) PauseDisconnected(ctx context.Context) error {
 	return p.do(ctx, func(ctx context.Context) error {
-		if !p.active || p.paused {
+		if !p.hush() {
+			p.settle(ctx) // ends a pause that is still fading out
 			return nil
 		}
-		p.settle(ctx)
 		log.Infof("paused: the output disconnected")
 		p.cfg.Publish(TopicError, map[string]string{"message": "paused: the output disconnected", "code": CodeOutputGone})
-		return p.trySetProp(ctx, "pause", true)
+		return p.silence(ctx, false)
 	})
 }
 
 // halted says playback is paused, and stays so once a loading track is in.
 func (p *Player) halted() bool {
-	return p.rampDir < 0 || p.paused && (p.loading == nil || !p.loading.play)
+	return p.rampDir < 0 || p.paused && !p.waiting() && (p.loading == nil || !p.loading.play)
 }
 
 func (p *Player) Toggle(ctx context.Context) error {
 	return p.doPlay(ctx, func(ctx context.Context) error {
-		if !p.active && p.loading == nil || p.halted() {
+		if !p.active && p.loading == nil && !p.waiting() || p.halted() {
 			return p.resume(ctx)
 		}
-		if l := p.loading; l != nil {
-			l.play = false
-			defer p.publishStatus()
-		}
-		return p.softPause(ctx)
+		return p.silence(ctx, true)
 	})
 }
 
 func (p *Player) Stop(ctx context.Context) error {
 	return p.do(ctx, func(ctx context.Context) error {
+		p.hush()
 		p.stop(ctx)
 		p.haltListen(EndStopped)
 		p.publishStatus()
@@ -155,6 +149,9 @@ func (p *Player) Next(ctx context.Context) error {
 			p.turn = turnNext
 			return p.loadCurrentOrStop(ctx, p.startPending())
 		}
+		if p.waiting() && len(p.checking) > 0 {
+			return nil // more may follow once that is over
+		}
 		if p.cfg.Continue == nil || p.queue.Len() == 0 {
 			return errors.New("end of queue")
 		}
@@ -162,7 +159,8 @@ func (p *Player) Next(ctx context.Context) error {
 			p.contMode, p.cleared = ContinueSimilar, nil
 		}
 		done = make(chan error, 1)
-		p.startContinue(true, done)
+		p.goOn = true
+		p.startContinue(done)
 		return nil
 	})
 	if err != nil || done == nil {
@@ -188,6 +186,9 @@ func (p *Player) Continue(ctx context.Context, mode string) error {
 	return p.do(ctx, func(context.Context) error {
 		if mode == ContinueOff {
 			p.contMode, p.cleared = mode, nil
+			if p.waiting() && p.feed == nil && len(p.checking) == 0 {
+				p.goOn = false
+			}
 			p.markDirty()
 			p.publishStatus()
 			return nil
@@ -200,7 +201,8 @@ func (p *Player) Continue(ctx context.Context, mode string) error {
 		}
 		p.contMode, p.cleared = mode, nil
 		p.markDirty()
-		p.startContinue(p.ended, nil)
+		p.goOn = p.goOn || p.ended
+		p.startContinue(nil)
 		p.publishStatus()
 		return nil
 	})
@@ -213,7 +215,8 @@ func (p *Player) FollowSetting(ctx context.Context) error {
 		wasOff := p.continueMode() == ""
 		p.followSetting()
 		if wasOff && p.continueMode() != "" && p.ended {
-			p.startContinue(true, nil)
+			p.goOn = true
+			p.startContinue(nil)
 		}
 		p.publishStatus()
 		return nil
@@ -227,6 +230,7 @@ func (p *Player) followSetting() {
 
 func (p *Player) Previous(ctx context.Context) error {
 	return p.doPlay(ctx, func(ctx context.Context) error {
+		p.goOn = false
 		left, skipped := p.leftAtOnce()
 		if p.active && p.pos-p.musicStart() > previousThreshold || !p.queue.Back() {
 			// A restart skips an intro again, also one that was sought into.

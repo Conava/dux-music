@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -44,7 +45,7 @@ func Num(p map[string]any, key string) (n float64, ok bool, err error) {
 		return v, true, nil
 	case string:
 		f, err := strconv.ParseFloat(v, 64)
-		if err != nil {
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
 			return 0, false, fmt.Errorf("%s: %q is not a number", key, v)
 		}
 		return f, true, nil
