@@ -51,9 +51,9 @@ function stylePatch(detected, style, mode, colorScheme, transparency) {
     return patch;
 }
 
-// The navigation the setup starts with: Home, Library, Favorites, then the library entries, all shown. The other
+// The navigation the setup starts with: Home, Library, Favorites, Playlists, then the library entries, all shown. The other
 // pages stay in the list, off, and the rest keeps its order and state.
-const startPages = ["home", "collection", "favorites"];
+const startPages = ["home", "collection", "favorites", "playlists"];
 
 function startNavigation(list) {
     const isPage = (e, target) => e.kind === "page" && e.target === target;

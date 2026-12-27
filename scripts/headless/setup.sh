@@ -5,7 +5,7 @@
 # YouTube Music: with a Dux Shell detected, Style and Title bars on Appearance; no app, Next disabled and keys that do
 # nothing; a music folder; YouTube Music signed in with the clipboard, removed and added again; the step titles; the
 # Privacy step's choices, confirmed at the daemon by going on; the
-# Interface step's defaults (navigation Home, Library, Favorites, the service's library, the rest off; Home's shelves
+# Interface step's defaults (navigation Home, Library, Favorites, Playlists, the service's library, the rest off; Home's shelves
 # in the setup's order, the app's own suggestions among them), the miniature left of the lists (stacked above them on a narrow window), the player look
 # and the miniature's bar, every page on at once, the Pages list's switches, remove buttons and the Add entry sheet,
 # the shelf list's remove buttons and the Add shelf sheet, reordering by Ctrl+Down and by dragging a handle, the
@@ -418,17 +418,17 @@ read -r px py pw _ _ < <(ask rect interfacePreview)
 read -r lx ly _ _ _ < <(ask rect interfaceLists)
 fact "the miniature is left of the lists" "$([ $((px + pw)) -le "$lx" ] && echo yes || echo "no $px $pw $lx")" yes
 fact "and starts one margin lower than the lists' top" "$((py - ly))" 24
-# the setup writes the defaults once: Home, Library, Favorites, the libraries, the rest off; Home's shelves in the setup's order
-nav_order() { ask navEntries | cut -d' ' -f1-4; }
-fact "the rail starts with Home, Library, Favorites and the service's library" "$(nav_order)" "page:home page:collection page:favorites library:$ytm_id"
-fact "the other pages are off" "$(ask shownEntries | tr ' ' '\n' | grep -c '^page:')" 3
+# the setup writes the defaults once: Home, Library, Favorites, Playlists, the libraries, the rest off; Home's shelves in the setup's order
+nav_order() { ask navEntries | cut -d' ' -f1-5; }
+fact "the rail starts with Home, Library, Favorites, Playlists and the service's library" "$(nav_order)" "page:home page:collection page:favorites page:playlists library:$ytm_id"
+fact "the other pages are off" "$(ask shownEntries | tr ' ' '\n' | grep -c '^page:')" 4
 fact "Home's shelves start in the setup's order" "$(ask homeShelves)" "search continue suggested:keepListening playlists suggested:because suggested:newReleases favoriteTracks recentlyAdded serviceShelf:mixes mostPlayed suggested:discover statistics"
 fact "the Pages list shows the service's library" "$(yes_no shown "entry-library-$ytm_id")" yes
 fact "Search has no row" "$(ask rect page-search)" ""
-fact "pages that are off aren't listed" "$(ask rect page-playlists)$(ask rect page-explore)$(ask rect page-tracks)$(ask rect page-mostPlayed)" ""
+fact "pages that are off aren't listed" "$(ask rect page-explore)$(ask rect page-tracks)$(ask rect page-mostPlayed)" ""
 wait_until "the first page row to hold the focus" 10 is true ask_focus page-home
 wtype -M ctrl -k Down -m ctrl
-wait_until "Home to move below Library" 10 is "page:collection page:home page:favorites library:$ytm_id" nav_order
+wait_until "Home to move below Library" 10 is "page:collection page:home page:favorites page:playlists library:$ytm_id" nav_order
 # every shown entry but Home can be removed; removing a page turns it off and keeps its row
 rm_x() { ask namedUnder "$1" "Remove $(prop "$1" title | tr -d '"\n')" | tr -d '\n'; }
 fact "Library, Favorites and the service's library have a remove x, Home has none" "$([ -n "$(rm_x page-collection)" ] && echo x || echo -) $([ -n "$(rm_x page-favorites)" ] && echo x || echo -) $([ -n "$(rm_x "entry-library-$ytm_id")" ] && echo x || echo -) $([ -n "$(rm_x page-home)" ] && echo x || echo -)" "x x x -"
@@ -496,21 +496,21 @@ pointer m 5 5
 fact "the miniature has Settings at the rail's bottom" "$(yes_no shown previewSettings)" yes
 fact "the miniature is no focus stop" "$(prop interfacePreview enabled)" false
 on_pages() { ask shownEntries | tr ' ' '\n' | grep '^page:' | grep -v search | xargs; }
-fact "the default pages are on, Home where the keys put it" "$(on_pages)" "page:collection page:home page:favorites"
+fact "the default pages are on, Home where the keys put it" "$(on_pages)" "page:collection page:home page:favorites page:playlists"
 fact "History and Genres aren't pages" "$(ask rect page-history)$(ask rect page-genres)" ""
-# the player look: Connected writes the look and the miniature's bar follows
+# the player look: Card writes the look and the miniature's bar follows
 fact "the player starts floating" "$(prop playerLookRow currentIndex) $(prop interfacePreview floatingBar)" "0 true"
 ask reveal playerLookRow >/dev/null
 settle 0.5 150
-clicknamed Connected
+clicknamed Card
 wait_until "the miniature's bar to join the window" 5 is false prop interfacePreview floatingBar
-fact "Connected writes the look" "$(prop playerLookRow currentIndex) $(prop interfacePreview floatingBar)" "1 false"
-shot pages-connected
+fact "Card writes the look" "$(prop playerLookRow currentIndex) $(prop interfacePreview floatingBar)" "1 false"
+shot pages-card
 clicknamed Floating
 wait_until "the miniature's bar to float again" 5 is true prop interfacePreview floatingBar
 fact "Floating writes it back" "$(prop playerLookRow currentIndex)" 0
 # no limit: every page can be on at once
-for p in Explore Tracks Albums Artists "Most played" Playlists; do add_entry "$p"; done
+for p in Explore Tracks Albums Artists "Most played"; do add_entry "$p"; done
 fact "all nine pages are on" "$(on_pages | wc -w)" 9
 shot pages-all
 fact "Explore, Mixes for you and New from followed artists carry the service's badge" "$(ask countObjects serviceBadge | tr -d '\n')" 3
@@ -582,9 +582,10 @@ shot pages-one-left
 # back to a normal navigation
 add_entry Library
 add_entry Favorites
+add_entry Playlists
 add_entry "YouTube Music"
 wait_until "the library entry" 10 has_nav "library:$ytm_id"
-fact "Home, Library, Favorites and the service's library are back" "$(ask shownEntries | tr ' ' '\n' | grep -v '^page:search$' | xargs)" "page:collection page:home page:favorites library:$ytm_id"
+fact "Home, Library, Favorites, Playlists and the service's library are back" "$(ask shownEntries | tr ' ' '\n' | grep -v '^page:search$' | xargs)" "page:collection page:home page:favorites page:playlists library:$ytm_id"
 
 # a real drag of a page handle and of a shelf handle, one row below the next
 shot pages-before-drag
@@ -860,6 +861,11 @@ fact "Start playing fills the queue and stays paused" "$(status 'd["state"]') $(
 sleep 2
 fact "nothing plays by itself" "$(status 'd["state"]') $(status 'd["position"] == 0 or d["position"] < 0.5')" "paused True"
 shot app
+# Playlists has its own entry, so Library has no tab for it
+go collection
+settle 2
+fact "Library has no Playlists tab" "$(ask props PageHeader tabs | python3 -I -c 'import json, sys; print(" ".join(t["value"] for t in json.load(sys.stdin)[0]))')" "tracks albums artists sources"
+shot library
 
 # 12. a restart shows no setup
 restart_window

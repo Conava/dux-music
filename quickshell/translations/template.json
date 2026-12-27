@@ -2452,7 +2452,7 @@
   {
     "term": "Connected",
     "translation": "",
-    "context": "add server dialog, connection test passed | setup: player look attached to the window",
+    "context": "add server dialog, connection test passed",
     "reference": "",
     "comment": ""
   },

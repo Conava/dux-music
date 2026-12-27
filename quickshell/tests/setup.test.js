@@ -61,15 +61,15 @@ for (const detected of [true, false])
             assert.deepStrictEqual(back, { style, mode }, JSON.stringify([detected, style, mode]));
         }
 
-// startNavigation: Home, Library, Favorites and the shown library entries first, other pages off, the rest as it was
+// startNavigation: Home, Library, Favorites, Playlists and the shown library entries first, other pages off, the rest as it was
 {
     const entry = (kind, target, hidden) => ({ key: kind + ":" + target, kind, target, label: "", hidden: !!hidden });
     const list = [entry("page", "home"), entry("page", "favorites"), entry("page", "playlists"), entry("page", "collection", true), entry("page", "search"), entry("library", "ytm"), entry("page", "explore", true), entry("playlist", "p1"), entry("library", "off", true)];
     const got = S.startNavigation(list);
-    assert.deepStrictEqual(got.map(e => e.key), ["page:home", "page:collection", "page:favorites", "library:ytm", "page:playlists", "page:search", "page:explore", "playlist:p1", "library:off"]);
-    assert.deepStrictEqual(got.map(e => !!e.hidden), [false, false, false, false, true, false, true, false, true]);
+    assert.deepStrictEqual(got.map(e => e.key), ["page:home", "page:collection", "page:favorites", "page:playlists", "library:ytm", "page:search", "page:explore", "playlist:p1", "library:off"]);
+    assert.deepStrictEqual(got.map(e => !!e.hidden), [false, false, false, false, false, false, true, false, true]);
     assert.strictEqual(got.length, list.length);
-    assert.deepStrictEqual(S.startNavigation([]).map(e => e.key), ["page:home", "page:collection", "page:favorites"], "missing pages are made");
+    assert.deepStrictEqual(S.startNavigation([]).map(e => e.key), ["page:home", "page:collection", "page:favorites", "page:playlists"], "missing pages are made");
 }
 
 // how a shelf draws in the miniature: from its layout and columns, the type only for the special shelves

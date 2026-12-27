@@ -1298,7 +1298,7 @@
   {
     "term": "Back",
     "context": "Back",
-    "reference": "Common/Shortcuts.qml:38, Modules/ExplorePage.qml:152, Modules/NowPlayingView.qml:214, Modules/PageHeader.qml:99, Modules/Settings/LibraryDialog.qml:565, Modules/Settings/LibraryServerDialog.qml:105, Modules/Settings/SettingsView.qml:922, Modules/Setup/SetupView.qml:257",
+    "reference": "Common/Shortcuts.qml:38, Modules/ExplorePage.qml:152, Modules/NowPlayingView.qml:214, Modules/PageHeader.qml:97, Modules/Settings/LibraryDialog.qml:565, Modules/Settings/LibraryServerDialog.qml:105, Modules/Settings/SettingsView.qml:922, Modules/Setup/SetupView.qml:257",
     "comment": "dialog button that returns to the previous step | keyboard shortcut name | menu entry that returns to the previous menu | page header back button"
   },
   {
@@ -1694,7 +1694,7 @@
   {
     "term": "Cancel",
     "context": "Cancel",
-    "reference": "Modules/ConfirmDialog.qml:25, Modules/FolderDialog.qml:102, Modules/ImportListsDialog.qml:112, Modules/ImportPage.qml:184, Modules/NewPageDialog.qml:64, Modules/NewPlaylistDialog.qml:92, Modules/PageHeader.qml:226, Modules/Settings/ConnectionDialog.qml:122, Modules/Settings/LibraryDialog.qml:580, Modules/Settings/LibraryServerDialog.qml:113, Modules/Settings/OfflineItemPicker.qml:118, Modules/Settings/OfflineRuleDialog.qml:162, Modules/Settings/RestoreDialog.qml:45, Modules/Settings/SaveRuleDialog.qml:263, Modules/Settings/SessionSignIn.qml:475, Modules/TextPromptDialog.qml:47",
+    "reference": "Modules/ConfirmDialog.qml:25, Modules/FolderDialog.qml:102, Modules/ImportListsDialog.qml:112, Modules/ImportPage.qml:184, Modules/NewPageDialog.qml:64, Modules/NewPlaylistDialog.qml:92, Modules/PageHeader.qml:224, Modules/Settings/ConnectionDialog.qml:122, Modules/Settings/LibraryDialog.qml:580, Modules/Settings/LibraryServerDialog.qml:113, Modules/Settings/OfflineItemPicker.qml:118, Modules/Settings/OfflineRuleDialog.qml:162, Modules/Settings/RestoreDialog.qml:45, Modules/Settings/SaveRuleDialog.qml:263, Modules/Settings/SessionSignIn.qml:475, Modules/TextPromptDialog.qml:47",
     "comment": "dialog dismiss button"
   },
   {
@@ -1706,7 +1706,7 @@
   {
     "term": "Card",
     "context": "Card",
-    "reference": "Modules/Settings/FullViewCards.qml:23, Modules/Settings/NowPlayingSettings.qml:77, Modules/Settings/NowPlayingSettings.qml:172",
+    "reference": "Modules/Settings/FullViewCards.qml:23, Modules/Settings/NowPlayingSettings.qml:77, Modules/Settings/NowPlayingSettings.qml:172, Modules/Setup/PagesStep.qml:211",
     "comment": "full view controls option: a raised card | player look option"
   },
   {
@@ -2102,8 +2102,8 @@
   {
     "term": "Connected",
     "context": "Connected",
-    "reference": "Modules/Settings/ServerSignIn.qml:641, Modules/Setup/PagesStep.qml:211",
-    "comment": "add server dialog, connection test passed | setup: player look attached to the window"
+    "reference": "Modules/Settings/ServerSignIn.qml:641",
+    "comment": "add server dialog, connection test passed"
   },
   {
     "term": "Connecting…",
@@ -3350,7 +3350,7 @@
   {
     "term": "Done",
     "context": "Done",
-    "reference": "Modules/AddToPlaylistDialog.qml:46, Modules/OnlineNotice.qml:28, Modules/PageHeader.qml:244, Modules/PlaylistSharingDialog.qml:98, Modules/Settings/LibraryDialog.qml:605",
+    "reference": "Modules/AddToPlaylistDialog.qml:46, Modules/OnlineNotice.qml:28, Modules/PageHeader.qml:242, Modules/PlaylistSharingDialog.qml:98, Modules/Settings/LibraryDialog.qml:605",
     "comment": "add pages step, adds the pages switched on | edit mode finish button"
   },
   {
@@ -6104,7 +6104,7 @@
   {
     "term": "Page options",
     "context": "Page options",
-    "reference": "Modules/PageEditor.qml:133, Modules/PageHeader.qml:218, Modules/PageHeader.qml:219",
+    "reference": "Modules/PageEditor.qml:133, Modules/PageHeader.qml:216, Modules/PageHeader.qml:217",
     "comment": "title of the sheet the pen button opens | tooltip of the pen button in a page header"
   },
   {
@@ -7196,7 +7196,7 @@
   {
     "term": "Reset",
     "context": "Reset",
-    "reference": "Modules/HomePage.qml:495, Modules/PageEditor.qml:116, Modules/PageEditor.qml:305, Modules/PageHeader.qml:235, Modules/Settings/GeneralSettings.qml:284, Modules/Settings/GeneralSettings.qml:542, Modules/Settings/NowPlayingSettings.qml:154, Modules/Settings/PagesSettings.qml:243, Modules/Settings/ShortcutsPage.qml:69, Widgets/DMenu.qml:494",
+    "reference": "Modules/HomePage.qml:495, Modules/PageEditor.qml:116, Modules/PageEditor.qml:305, Modules/PageHeader.qml:233, Modules/Settings/GeneralSettings.qml:284, Modules/Settings/GeneralSettings.qml:542, Modules/Settings/NowPlayingSettings.qml:154, Modules/Settings/PagesSettings.qml:243, Modules/Settings/ShortcutsPage.qml:69, Widgets/DMenu.qml:494",
     "comment": "Reset | button that restores the defaults"
   },
   {

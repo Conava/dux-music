@@ -208,7 +208,7 @@ SetupStep {
                         SettingsButtonGroupRow {
                             objectName: "playerLookRow"
                             text: I18n.tr("Player look", "now playing setting")
-                            model: [I18n.tr("Floating", "player look option"), I18n.tr("Connected", "setup: player look attached to the window")]
+                            model: [I18n.tr("Floating", "player look option"), I18n.tr("Card", "player look option")]
                             currentIndex: root.playerLooks.indexOf(root.playerLook)
                             onSelectionChanged: (index, selected) => {
                                 if (selected)
