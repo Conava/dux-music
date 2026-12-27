@@ -315,7 +315,6 @@ FocusScope {
             sourceSize.height: cover.decodeSize
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
-            mipmap: true
         }
 
         Shape {

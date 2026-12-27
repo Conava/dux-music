@@ -56,7 +56,6 @@ Item {
             sourceSize.width: root.decodeSize
             sourceSize.height: root.decodeSize
             asynchronous: true
-            mipmap: true
         }
     }
 }
