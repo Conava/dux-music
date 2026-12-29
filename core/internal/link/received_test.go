@@ -1,6 +1,7 @@
 package link
 
 import (
+	"errors"
 	"io"
 	"net"
 	"os"
@@ -8,9 +9,21 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sys/unix"
 )
 
 func TestReceivedCountsWhatTheConnectionsTookIn(t *testing.T) {
+	proc, err := unix.PidfdOpen(os.Getpid(), 0)
+	require.NoError(t, err)
+	defer func() { _ = unix.Close(proc) }()
+	// Docker's default seccomp profile forbids it.
+	fd, err := unix.PidfdGetfd(proc, proc, 0)
+	if errors.Is(err, unix.EPERM) {
+		t.Skip("the kernel doesn't hand out a process's sockets here")
+	}
+	require.NoError(t, err)
+	require.NoError(t, unix.Close(fd))
+
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	defer func() { _ = l.Close() }()
