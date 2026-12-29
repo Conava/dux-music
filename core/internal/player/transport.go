@@ -78,18 +78,26 @@ func (p *Player) Cue(ctx context.Context) error {
 		if p.queue.skip != nil && p.queue.skip(it) {
 			return fmt.Errorf("%q can't play right now", it.Track.Title)
 		}
-		if err := p.trySetProp(ctx, "pause", true); err != nil {
+		if err := p.cuePaused(ctx); !errors.Is(err, errLoading) {
 			return err
 		}
-		p.pick()
-		p.turn = turnPick
-		err := p.reloadCurrent(ctx, p.pos, false)
-		if err != nil && !errors.Is(err, errLoading) {
-			return err
-		}
-		p.cueing = true
 		return nil
 	})
+}
+
+// cuePaused loads the current item paused at the position. Like reloadCurrent
+// it returns errLoading while the stream is looked up.
+func (p *Player) cuePaused(ctx context.Context) error {
+	if err := p.trySetProp(ctx, "pause", true); err != nil {
+		return err
+	}
+	p.pick()
+	p.turn = turnPick
+	err := p.reloadCurrent(ctx, p.pos, false)
+	if err == nil || errors.Is(err, errLoading) {
+		p.cueing = true
+	}
+	return err
 }
 
 func (p *Player) Pause(ctx context.Context) error {

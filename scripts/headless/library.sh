@@ -144,7 +144,7 @@ settle 1
 fact "Music folder card found" "$([ "$(ask press "Music folder" -1)" -ge 1 ] && echo 1)" 1
 settle 0.5 150
 fact "the folder step has a name" "$(ask shown "Name (optional)")" 1
-fact "the folder step has Browse" "$(ask shown "Browse…")" 1
+fact "the folder step has Browse" "$(ask shown "Browse")" 1
 fact "Include subfolders is on by default" "$(ask toggleOn "Include subfolders")" 1
 fact "no folder is listed before one is added" "$(ask shown "Folders in this source")" 0
 shot library-add-empty
@@ -155,7 +155,7 @@ settle 0.7 150
 fact "Enter in the path field keeps the dialog open" "$(ask shown "Add this folder")" 1
 fact "the typed folder is listed" "$(ask shown "$W/nope")" 1
 # the picker fills the field and adds nothing
-ask press "Browse…" 0 >/dev/null
+ask press "Browse" 0 >/dev/null
 settle 1.5
 shot library-add-picker
 wtype -M ctrl -k l -m ctrl

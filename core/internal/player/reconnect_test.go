@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -38,6 +39,7 @@ func (r *serverResolver) StreamFailed(ref source.Ref, _ error) bool {
 }
 
 func (r *serverResolver) StreamWorked(source.Ref) bool { return false }
+func (r *serverResolver) CanAsk(source.Ref) bool       { return false }
 func (r *serverResolver) Stamp() uint64                { return 0 }
 func (r *serverResolver) Held(ref source.Ref) bool {
 	r.mu.Lock()
@@ -133,6 +135,43 @@ func TestAServerThatStopsSending(t *testing.T) {
 					assert.Equal(t, CodeNotResponding, seen.got[0]["code"])
 					assert.Equal(t, "x", seen.got[0]["library"])
 				}
+			})
+		})
+	}
+}
+
+// mpv tells nothing about a file it is still opening, so what comes in over its
+// connections decides.
+func TestAFileThatTakesLongToOpenIsLeftAlone(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		// url "opening" has mpv tell nothing; "silent" holds its first bytes.
+		url string
+		// forced is a rest of a stream mpv reads from 0 up to where it broke off.
+		forced, comes bool
+		loads         int
+	}{
+		{"data keeps coming", "http://a.invalid/opening", false, true, 1},
+		{"nothing comes", "http://a.invalid/opening", false, false, 2},
+		{"mpv reads up to the rest", "http://a.invalid/silent", true, true, 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				p, _, log, ctx := streamingPlayer(t, map[string]string{"a": tt.url})
+				var n atomic.Uint64
+				p.arrived = func(int) uint64 {
+					if tt.comes {
+						return n.Add(1000)
+					}
+					return 1000
+				}
+				require.NoError(t, p.Play(ctx, libraryTracks("x", "a"), 0, Origin{Kind: "tracks"}))
+				if tt.forced {
+					require.NoError(t, p.do(ctx, func(context.Context) error { p.forcedEntry = p.curEntry; return nil }))
+				}
+				time.Sleep(stallAfter + 4*stallEvery)
+				synctest.Wait()
+				assert.Len(t, loads(t, log), tt.loads)
 			})
 		})
 	}

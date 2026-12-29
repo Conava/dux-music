@@ -278,7 +278,8 @@ Item {
                 "sort": options.sort,
                 "descending": options.descending,
                 "lines": options.lines,
-                "lineOptions": options.lineOptions
+                "lineOptions": options.lineOptions,
+                "listId": "numbered:" + page + "/" + itemId
             });
         return options.descending ? inOrder.slice().reverse() : inOrder;
     }

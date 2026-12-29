@@ -254,6 +254,9 @@ type cutOff struct {
 	uid   uint64
 	at    float64
 	tries int
+	// unseekable says mpv can't seek in the stream, which it then has to be
+	// made to for the rest.
+	unseekable bool
 }
 
 // askForRest goes on with a song its server broke off, which backends report as
@@ -271,11 +274,10 @@ func (p *Player) askForRest(it Item, reason string) bool {
 		return false
 	case !again:
 		broke := reason == "eof" || reason == "error" && p.loaded
-		// mpv would start a stream it can't seek in from 0 again.
-		if !broke || p.noSeek && !p.builtin() || !p.cutShort(it, st) {
+		if !broke || !p.cutShort(it, st) {
 			return false
 		}
-		p.cut = cutOff{uid: it.UID, at: p.pos}
+		p.cut = cutOff{uid: it.UID, at: p.pos, unseekable: p.noSeek && !p.builtin()}
 	case p.cut.tries == len(cutWaits):
 		p.cut = cutOff{}
 		return false
@@ -373,7 +375,7 @@ func (p *Player) load(ctx context.Context, start float64, play, reload bool) err
 		it, _ = p.queue.Current()
 		start, picked = 0, false
 	}
-	if !picked && p.remote == nil && !p.stopsAtEnd() && p.isHeld(it) && p.queue.PassHeld() {
+	if !picked && p.remote == nil && !p.stopsAtEnd() && p.isHeld(it) && p.passRefused(p.cut.uid == it.UID) {
 		it, _ = p.queue.Current()
 	}
 	// The old track is over now, also while the new one still resolves.
@@ -504,17 +506,24 @@ func (p *Player) finishLoad(ctx context.Context, l *load, it Item, st Stream, er
 	} else if h, ok := p.cfg.Resolver.(StreamHolder); ok && h.StreamFailed(it.Track.Ref(), err) {
 		// Its own service is held from now on. Without a copy to open, goPast has
 		// tried what is left, and loading again would only repeat that.
+		p.refusals[it.Track.Library] = err
 		noCopy := errors.Is(err, ErrNoCopy)
 		if !noCopy && p.standsIn(it) {
 			p.loadInstead(ctx, l)
 			return
 		}
-		if !noCopy && l.goesOn && !p.stopsAtEnd() && p.queue.PassHeld() {
-			p.tellHeld(it, err)
+		heard := p.cut.uid == it.UID || l.start > 0
+		if !noCopy && l.goesOn && !p.stopsAtEnd() && p.passRefused(heard) {
+			// A song that broke off is what changes here; others are told of as
+			// the one standing in starts.
+			if heard {
+				p.tellPassed(it.Track.Library)
+			}
 			p.loadInstead(ctx, l)
 			return
 		}
 		p.toldHeld[it.Track.Library] = true
+		p.refused, p.refusedHeard = it.UID, heard
 	} else if l.goesOn && p.passOver(ctx, it, err, l.play) {
 		l.finish(nil)
 		return
@@ -529,7 +538,7 @@ func (p *Player) finishLoad(ctx context.Context, l *load, it Item, st Stream, er
 		} else {
 			log.Warnf("playback: %v", err)
 		}
-		if _, more := p.queue.Peek(); !more && l.goesOn && !cueing && !p.stopsAtEnd() {
+		if _, more := p.queue.Peek(); (!more || p.onlyHeld()) && l.goesOn && !cueing && !p.stopsAtEnd() {
 			p.ranOut()
 			p.publishStatus()
 		}
@@ -586,6 +595,9 @@ func (p *Player) passOver(ctx context.Context, it Item, err error, play bool) bo
 	}
 	if cur, _ := p.queue.Current(); cur.Track.Library == it.Track.Library {
 		p.passWait = p.passPause
+		if songsOwn(err) && p.songAlone(it.Track.Library) {
+			p.passWait = failPause
+		}
 	}
 	if err := p.loadCurrent(ctx, 0, play); err != nil && !errors.Is(err, errLoading) {
 		p.publishFailure(err)
@@ -595,19 +607,37 @@ func (p *Player) passOver(ctx context.Context, it Item, err error, play bool) bo
 	return true
 }
 
-// tellHeld says once why a library's tracks are passed over, until one of them
-// plays again.
-func (p *Player) tellHeld(it Item, err error) {
-	if p.toldHeld[it.Track.Library] {
+// passRefused goes on from a refused current track to one that can play. One
+// that was heard in part is done with; another stays to come.
+func (p *Player) passRefused(heard bool) bool {
+	if !heard {
+		return p.queue.PassHeld()
+	}
+	next, ok := p.queue.Peek()
+	return ok && !p.isHeld(next) && p.queue.Advance()
+}
+
+// tellPassed says why a library's tracks are passed over, once until one of
+// them plays again.
+func (p *Player) tellPassed(library string) {
+	err := p.refusals[library]
+	if err == nil || p.toldHeld[library] {
 		return
 	}
-	p.toldHeld[it.Track.Library] = true
-	p.publishFailure(err)
+	p.toldHeld[library] = true
+	e := map[string]any{"message": err.Error(), "goesOn": true}
+	var coded errorCoder
+	if errors.As(err, &coded) {
+		e["code"] = coded.ErrorCode()
+	}
+	log.Warnf("playback: %v", err)
+	p.cfg.Publish(TopicError, e)
 }
 
 func (p *Player) streamWorked(it Item) {
 	if h, ok := p.cfg.Resolver.(StreamHolder); ok && h.StreamWorked(it.Track.Ref()) {
 		delete(p.toldHeld, it.Track.Library)
+		delete(p.refusals, it.Track.Library)
 	}
 }
 
@@ -633,19 +663,30 @@ func (p *Player) open(ctx context.Context, it Item, st Stream, start float64, pl
 	if from == 0 {
 		from = p.pastIntro(it, head)
 	}
-	id, err := p.loadfile(ctx, nil, it, st, "replace", from)
+	// mpv starts a stream it can't seek in from 0 unless told to take it as one
+	// it can, when it reads up to the start.
+	var opts []string
+	forced := p.cut.uid == it.UID && p.cut.unseekable
+	if forced {
+		opts = append(opts, "force-seekable=yes")
+	}
+	id, err := p.loadfile(ctx, nil, it, st, "replace", from, opts...)
 	if err != nil {
 		p.stop(ctx)
 		p.haltListen(EndFailed)
 		return err
 	}
 	p.curEntry, p.endedInto = id, 0
+	p.forcedEntry = 0
+	if forced {
+		p.forcedEntry = id
+	}
 	p.nextEntry, p.nextUID = 0, 0
 	p.dropGlide()
 	p.gain, p.gainWritten = p.appliedGain(it.Track, st), false
 	p.openedAt = time.Now()
 	p.active = true
-	p.loaded, p.noSeek = false, false
+	p.loaded, p.noSeek = false, forced
 	p.dropSeek()
 	p.placeAt(from, -1)
 	p.startAt, p.endAt = head, 0

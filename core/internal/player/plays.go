@@ -10,6 +10,13 @@ import (
 )
 
 func (p *Player) resetPlay(pos float64) {
+	p.askedDuring = 0
+	// A track that stands in says so as it starts.
+	if p.playUID == p.queue.stoodIn {
+		if passed, ok := p.queue.heldBack(); ok {
+			p.tellPassed(passed.Track.Library)
+		}
+	}
 	p.heard, p.heardPos, p.counted, p.startedAt = 0, pos, false, time.Now()
 	p.castSeeking = false
 }
@@ -22,6 +29,9 @@ func (p *Player) beginPlay(uid uint64, start, at float64) {
 	p.notePlayed(uid)
 	p.askOfftopic(uid)
 	reload := p.reloading == uid
+	if uid == p.refused {
+		p.refused = 0
+	}
 	p.reloading = 0
 	if uid == p.playUID && (start > 0 || reload) {
 		// A counted track taken back to its start while nothing played.
@@ -62,7 +72,8 @@ func (p *Player) countPlay(pos float64) {
 	if p.remote != nil {
 		sought := p.castSeeking && math.Abs(pos-p.castSeek) <= castEndSlack
 		p.castSeeking = p.castSeeking && !sought
-		loops, slack = p.queue.Repeat() == RepeatAll && p.queue.Len() == 1, castEndSlack
+		loops = loops || p.queue.Repeat() == RepeatAll && p.queue.Len() == 1
+		slack = castEndSlack
 		jumped = !sought && -step >= end/2
 	}
 	from := p.musicStart()

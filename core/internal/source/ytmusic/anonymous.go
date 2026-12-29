@@ -19,6 +19,7 @@ type accountFree interface {
 	source.Source
 	source.PlayableStream
 	source.CoverArt
+	source.ArtistImager
 	source.PublicCover
 	source.Detailer
 	source.ServerLyrics

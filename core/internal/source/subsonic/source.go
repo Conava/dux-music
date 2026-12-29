@@ -14,6 +14,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/duxlabs-dev/dux-go/log"
+
 	"github.com/Conava/dux-music/core/internal/reach"
 	"github.com/Conava/dux-music/core/internal/source"
 )
@@ -569,7 +571,11 @@ func (s *Source) albumSongs(ctx context.Context) int {
 }
 
 func (s *Source) eachAlbum(ctx context.Context, f func(AlbumEntry) bool) error {
-	for offset := 0; offset < maxAlbums; offset += 500 {
+	for offset := 0; ; offset += 500 {
+		if offset >= maxAlbums {
+			log.Warnf("subsonic: more than %d albums, read up to there", maxAlbums)
+			return nil
+		}
 		page, err := s.client.AlbumList(ctx, 500, offset)
 		if err != nil {
 			return err
@@ -583,7 +589,6 @@ func (s *Source) eachAlbum(ctx context.Context, f func(AlbumEntry) bool) error {
 			return nil
 		}
 	}
-	return nil
 }
 
 func (s *Source) albumList(ctx context.Context, anew bool) ([]albumSize, error) {

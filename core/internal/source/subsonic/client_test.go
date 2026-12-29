@@ -309,6 +309,16 @@ func TestCoverIsCachedAsLocalFile(t *testing.T) {
 
 	_, err = s.Cover(context.Background(), "al-2", 300)
 	assert.ErrorContains(t, err, "gone")
+	assert.ErrorIs(t, err, source.ErrNotFound, "no picture, so another may be looked for")
+
+	// gonic up to 0.20.0 answers a missing picture with the missing-parameter code
+	f.bodies["getCoverArt"] = `{"subsonic-response":{"status":"failed","error":{"code":10,"message":"couldn't find cover"}}}`
+	_, err = s.Cover(context.Background(), "al-4", 300)
+	assert.ErrorIs(t, err, source.ErrNotFound)
+
+	f.bodies["getCoverArt"] = `{"subsonic-response":{"status":"failed","error":{"code":0,"message":"busy"}}}`
+	_, err = s.Cover(context.Background(), "al-3", 300)
+	assert.NotErrorIs(t, err, source.ErrNotFound)
 }
 
 // Favorites and ratings go to the server, and a play of a track it has deleted

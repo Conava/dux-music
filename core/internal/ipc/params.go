@@ -217,6 +217,9 @@ func respondErr(w *ConnWriter, id int, err error) { writeError(w, id, err, serve
 // respondLocal answers the error of what stays on this machine, a timeout too.
 func respondLocal(w *ConnWriter, id int, err error) { writeError(w, id, err, errorReply(err)) }
 
+// RespondCoded is respondLocal for the features outside this package.
+func RespondCoded(w *ConnWriter, id int, err error) { respondLocal(w, id, err) }
+
 // writeError sends reply, or for an error without a code its own text.
 func writeError(w *ConnWriter, id int, err error, reply codedError) {
 	if reply.Code == "" {

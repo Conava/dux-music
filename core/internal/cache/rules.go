@@ -306,6 +306,7 @@ func (c *Cache) scope(ctx context.Context, src source.Source, favs source.Favori
 	b, isBrowser := src.(source.Browser)
 	var tracks []source.Track
 	var albums []source.Album
+	cut := false
 	if r.Kind == KindEverything {
 		if !isBrowser {
 			return source.Listing{}, errNoBrowse
@@ -313,6 +314,9 @@ func (c *Cache) scope(ctx context.Context, src source.Source, favs source.Favori
 		err := turn(ctx, func() (err error) { albums, err = b.Albums(ctx, ""); return err })
 		if err != nil {
 			return source.Listing{}, err
+		}
+		if l, ok := src.(source.CutLists); ok {
+			cut = l.ListsCut()
 		}
 	} else {
 		if favs == nil {
@@ -326,12 +330,13 @@ func (c *Cache) scope(ctx context.Context, src source.Source, favs source.Favori
 		if err != nil {
 			return source.Listing{}, err
 		}
+		cut = res.Cut
 		if tracks = res.Tracks; isBrowser {
 			albums = res.Albums
 		}
 	}
 	more, err := c.albumTracks(ctx, b, listKey{lib, r.key()}, albums)
-	return source.Listing{Tracks: append(tracks, more...)}, err
+	return source.Listing{Tracks: append(tracks, more...), Limited: cut}, err
 }
 
 var errNoBrowse = errors.New("the server can't be browsed")

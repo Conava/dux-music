@@ -31,6 +31,7 @@ type offlineService struct {
 // A failed lookup holds the service.
 func (offlineService) StreamFailed(source.Ref, error) bool { return true }
 func (offlineService) StreamWorked(source.Ref) bool        { return false }
+func (offlineService) CanAsk(source.Ref) bool              { return false }
 func (offlineService) Held(ref source.Ref) bool            { return ref.Library == "yt" }
 func (offlineService) Stamp() uint64                       { return 0 }
 

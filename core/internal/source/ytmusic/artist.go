@@ -89,12 +89,18 @@ func (d *discovery) readArtistPage(ctx context.Context, id string, keep bool) (s
 	return d.parseArtist(id, n, keep)
 }
 
+// parseArtist is artistPage for a page that was asked for; its banner is noted.
 func (d *discovery) parseArtist(id string, n innertube.Node, keep bool) (source.ArtistPage, error) {
-	h := n.Get("header").First("musicImmersiveHeaderRenderer")
-	if !h.Has() {
-		h = n.Get("header").First("musicVisualHeaderRenderer")
+	page, err := d.artistPage(id, n, keep)
+	if err == nil {
+		d.noteArtist(id, page.Artist.CoverID, bannerPicture)
 	}
-	name := source.Clean(h.Get("title").Runs())
+	return page, err
+}
+
+// artistPage reads an artist page; the related artists' pictures are noted.
+func (d *discovery) artistPage(id string, n innertube.Node, keep bool) (source.ArtistPage, error) {
+	h, name := artistHeader(n)
 	if name == "" {
 		return source.ArtistPage{}, fmt.Errorf("artist %s: %w", id, source.ErrNotFound)
 	}
@@ -185,6 +191,16 @@ func (d *discovery) parseArtist(id string, n innertube.Node, keep bool) (source.
 	}
 	d.keep(tracks)
 	return page, nil
+}
+
+// artistHeader is an artist page's header and the name in it, "" when the page
+// has none.
+func artistHeader(n innertube.Node) (innertube.Node, string) {
+	h := n.Get("header").First("musicImmersiveHeaderRenderer")
+	if !h.Has() {
+		h = n.Get("header").First("musicVisualHeaderRenderer")
+	}
+	return h, source.Clean(h.Get("title").Runs())
 }
 
 // CatalogArtistAlbums returns a whole section of an artist's discography;

@@ -39,7 +39,8 @@ func (p *Player) maybeContinue() {
 		return
 	}
 	// Nothing added would be reached with repeat on.
-	if _, more := p.queue.Peek(); more || p.queue.Repeat() != RepeatOff {
+	// Held tracks alone don't count: the queue has run out of what plays.
+	if next, more := p.queue.Peek(); more && !p.isHeld(next) || p.queue.Repeat() != RepeatOff {
 		return
 	}
 	items := p.queue.items
@@ -122,15 +123,24 @@ func (p *Player) tryContinue(done chan<- error, try int) {
 				case len(fresh) > 0:
 					p.queue.ExtendAuto(fresh, why)
 					grew = true
+					// More held ones would be asked for without end.
+					if p.onlyHeld() {
+						p.contTried, p.contStamp = p.queue.items[p.queue.Len()-1].UID, stamp
+					}
 				case err == nil:
 					// Asking again after the same track would find the same.
 					p.contTried, p.contStamp = last.UID, stamp
 				}
 			}
 			if p.goOn {
+				// Next skips also a refused track.
+				forward := p.goForward
+				if done != nil {
+					forward = p.queue.Advance
+				}
 				// only now is the track before it left for good
 				left, skipped := p.leftAtOnce()
-				if !p.queue.Advance() {
+				if !forward() {
 					if err == nil && stale && try < continueTries {
 						again.Store(true)
 						p.tryContinue(done, try+1)
@@ -159,7 +169,7 @@ func (p *Player) tryContinue(done chan<- error, try int) {
 				if done != nil {
 					p.turn = turnNext
 				}
-				return p.loadCurrent(ctx, 0, true)
+				return p.loadNext(ctx)
 			}
 			if err != nil && !grew {
 				// Nothing changed; publishing would ask again at once.

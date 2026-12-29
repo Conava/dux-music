@@ -161,6 +161,7 @@ func (p *Player) lastCall() {
 	if end <= 0 || end-p.pos > dueAhead || p.stopsAtEnd() {
 		return
 	}
+	p.askHeld()
 	cur, _ := p.queue.Current()
 	next, ok := p.queue.Upcoming()
 	if !ok {
@@ -182,6 +183,45 @@ func (p *Player) lastCall() {
 	}
 	p.calledFor = cur.UID
 	p.lookup(next, source.Due)
+}
+
+// askHeld asks once, late in a track, for the held one that would follow it. An
+// answer ends the hold and that one plays next; a refusal is not told again. It
+// leaves the lookup of the next track alone.
+func (p *Player) askHeld() {
+	cur, _ := p.queue.Current()
+	if p.remote != nil || cur.UID == p.askedDuring {
+		return
+	}
+	p.askedDuring = cur.UID
+	if it, ok := p.queue.heldBack(); ok {
+		p.askFor(it)
+	}
+}
+
+// askFor looks a held track up to learn whether its service answers again.
+func (p *Player) askFor(it Item) {
+	h, can := p.cfg.Resolver.(StreamHolder)
+	if !can || !h.CanAsk(it.Track.Ref()) {
+		return
+	}
+	go func() {
+		st, err := p.resolve(source.WithUrgency(p.runCtx, source.Due), it)
+		_ = p.do(p.runCtx, func(ctx context.Context) error {
+			if err != nil {
+				log.Debugf("ask again: %v", err)
+				return nil
+			}
+			if st.Copy == nil {
+				p.streamWorked(it)
+			}
+			if next, more := p.queue.Peek(); more && next.UID == it.UID && p.active {
+				p.keepStream(it, st)
+			}
+			p.syncNext(ctx)
+			return nil
+		})
+	}()
 }
 
 // dueLookup is the lookup lastCall started for the next track.
@@ -256,13 +296,15 @@ func (p *Player) lookup(it Item, urgency source.Urgency) {
 			}
 			if err != nil {
 				log.Warnf("prefetch next: %v", err)
-				if h, ok := p.cfg.Resolver.(StreamHolder); ok && urgency == source.Due && h.StreamFailed(it.Track.Ref(), err) && p.queue.find(true) >= 0 {
-					p.tellHeld(it, err)
+				if h, ok := p.cfg.Resolver.(StreamHolder); ok && urgency == source.Due && h.StreamFailed(it.Track.Ref(), err) {
+					p.refusals[it.Track.Library] = err
 					p.syncNext(ctx)
+					p.maybeFeed()
 				}
 				return nil
 			}
-			if urgency == source.Due && st.Copy == nil {
+			// Also ahead of time: a stream of a track that isn't held shows the service works.
+			if st.Copy == nil && (urgency == source.Due || !p.isHeld(it)) {
 				p.streamWorked(it)
 			}
 			p.keepStream(it, st)

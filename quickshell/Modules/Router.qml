@@ -186,6 +186,11 @@ Singleton {
     property var sheets: []
     // the pages' primary buttons that show, which a toast stands above
     property var fabs: []
+    // a button is held in the main window, or an item's menu is open: shelves keep their order meanwhile, so the
+    // click or menu entry acts on the item it was aimed at
+    property bool pointerDown: false
+    property var menus: []
+    readonly property bool holdsShelves: pointerDown || menus.length > 0
     property var _pendingCommit: null
     // {kind: "track"|"album", item} for the details dialog, null when closed
     property var details: null
@@ -711,6 +716,9 @@ Singleton {
     }
 
     function showDetails(kind, item) {
+        // the track of an open menu can have left the library
+        if (!item)
+            return;
         details = {
             "kind": kind,
             "item": item
@@ -850,6 +858,18 @@ Singleton {
     function showFab(fab, shown) {
         const rest = fabs.filter(f => f !== fab);
         fabs = shown ? rest.concat([fab]) : rest;
+    }
+
+    function showMenu(menu, shown) {
+        if (shown)
+            menus = menus.filter(m => m !== menu).concat([menu]);
+        else
+            // later: a picked entry closes the menu before it runs
+            Qt.callLater(_dropMenus);
+    }
+
+    function _dropMenus() {
+        menus = menus.filter(m => m?.opened === true);
     }
 
     function undo() {

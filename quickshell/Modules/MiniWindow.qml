@@ -503,6 +503,8 @@ DFloatingWindow {
 
         Snackbar {
             z: Theme.zToast
+            // above the titles and buttons; the add to playlist popup stands there itself, so then at the window's edge
+            bottomInset: DaemonBridge.connected && !picker.opened ? below.height + Theme.spacingS : 0
         }
     }
 

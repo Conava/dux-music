@@ -4,9 +4,13 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"io/fs"
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
+
+	"github.com/Conava/dux-music/core/internal/player/engine"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 const (
@@ -20,6 +24,10 @@ const (
 	// giveUpAfter is how long nothing may be heard while tracks fail or are
 	// waited for, so that music doesn't start again long after it stopped.
 	giveUpAfter = 90 * time.Second
+	// ownMost is how many songs of one library may fail for themselves before
+	// that counts against its server too: a server that answers every request
+	// with an error page looks like a run of damaged files.
+	ownMost = 30
 )
 
 var errGaveUp = errors.New("nothing that plays came in time")
@@ -32,11 +40,39 @@ type failRun struct {
 	told map[string]bool
 	// quick is how many tracks in a row ended as soon as they began.
 	quick int
-	// servers counts the streams that failed by library.
-	servers map[string]int
+	// servers counts by library the failures that may be the server's, own
+	// those of a song alone.
+	servers, own map[string]int
 	// since is when the silence began: with the first failure or the wait.
 	since time.Time
 	tick  <-chan time.Time
+}
+
+// songsOwn says that err is about the song: it is gone or refused for itself.
+func songsOwn(err error) bool {
+	return errors.Is(err, source.ErrNotFound) || errors.Is(err, fs.ErrNotExist) ||
+		errors.Is(err, source.ErrAgeRestricted) || errors.Is(err, source.ErrTrackUnavailable)
+}
+
+// streamOwn is songsOwn for a stream that broke with the backend's fileError.
+func (p *Player) streamOwn(it Item, fileError string) bool {
+	// The first and last are mpv's words.
+	if fileError == "unrecognized file format" || engine.Damaged(fileError) || fileError == noSound ||
+		fileError == "no audio or video data played" {
+		return true
+	}
+	t, ok := p.cfg.Resolver.(FailureTeller)
+	return ok && songsOwn(t.StreamFailure(it.Track.Ref()))
+}
+
+// songAlone counts a failure that is the song's own and says whether it still
+// says nothing about its server.
+func (p *Player) songAlone(library string) bool {
+	if p.fails.own == nil {
+		p.fails.own = map[string]int{}
+	}
+	p.fails.own[library]++
+	return p.fails.own[library] <= ownMost
 }
 
 // fail notes that the queue's current entry can't be played; server is the

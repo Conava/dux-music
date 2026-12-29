@@ -133,7 +133,7 @@ func (p *Player) onProperty(name string, data json.RawMessage) {
 	case "seekable":
 		var v bool
 		if json.Unmarshal(data, &v) == nil && p.loaded {
-			p.noSeek = !v
+			p.noSeek = !v || p.curEntry == p.forcedEntry
 			// mpv drops a seek in a stream it can't seek, with no seek event.
 			if p.noSeek {
 				p.dropSeek()
@@ -163,8 +163,9 @@ func (p *Player) onStartFile(entry int64) {
 	}
 	p.stopFade()
 	p.goOn = false
-	p.queue.selectUID(p.nextUID)
+	p.queue.advanceTo(p.nextUID)
 	p.curEntry = entry
+	p.forcedEntry = 0
 	p.dropGlide()
 	// mpv is on the new file before this event is read, so a change made for
 	// the old one may have landed on it.
@@ -236,6 +237,9 @@ func (p *Player) finishAtStop() {
 	p.publishQueue()
 }
 
+// noSound is why a track that ends as it begins failed.
+const noSound = "there is no sound in it"
+
 func (p *Player) onEndFile(m message) {
 	if m.EntryID != p.curEntry {
 		return
@@ -253,12 +257,16 @@ func (p *Player) onEndFile(m message) {
 		p.leaveCopy(context.Background(), it, st, undecodable)
 		return
 	}
+	// A forced start that found nothing left to play is the song's end.
+	if m.Reason == "error" && m.FileError == "no audio or video data played" && m.EntryID == p.forcedEntry {
+		m.Reason = "eof"
+	}
 	if cur && p.askForRest(it, m.Reason) {
 		return
 	}
 	reason := m.Reason
 	if reason == "eof" && p.endedAtOnce() {
-		reason, m.FileError = "error", "there is no sound in it"
+		reason, m.FileError = "error", noSound
 	}
 	var why, code string
 	switch reason {
@@ -266,7 +274,7 @@ func (p *Player) onEndFile(m message) {
 		p.turn = turnFailed
 		p.endListen(EndFailed)
 		server := ""
-		if remoteStream(p.streams[it.UID].URL) {
+		if remoteStream(p.streams[it.UID].URL) && (!p.streamOwn(it, m.FileError) || !p.songAlone(it.Track.Library)) {
 			server = it.Track.Library
 		}
 		p.fail(server)

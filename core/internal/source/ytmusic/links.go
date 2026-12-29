@@ -71,10 +71,31 @@ func (s *Source) TracksByID(ctx context.Context, ids []string) ([]source.Track, 
 
 // SetDislike is the writer's, with a dead session told apart.
 func (s *Source) SetDislike(ctx context.Context, id string, disliked bool) error {
-	return s.fail(s.writer.SetDislike(ctx, id, disliked))
+	if err := s.writer.SetDislike(ctx, id, disliked); err != nil {
+		return s.fail(err)
+	}
+	if t, ok := s.tracks.get(id); ok {
+		t.Disliked = disliked
+		s.tracks.put([]source.Track{t})
+	}
+	return nil
+}
+
+// KnownDisliked implements source.KnownDislikes from the rows read lately.
+func (s *Source) KnownDisliked(id string) bool {
+	t, ok := s.tracks.get(id)
+	return ok && t.Disliked
 }
 
 // SetFavorite is the writer's, with a dead session told apart.
 func (s *Source) SetFavorite(ctx context.Context, kind, id string, favorite bool) error {
-	return s.fail(s.writer.SetFavorite(ctx, kind, id, favorite))
+	if err := s.writer.SetFavorite(ctx, kind, id, favorite); err != nil {
+		return s.fail(err)
+	}
+	// A like replaces a dislike.
+	if t, ok := s.tracks.get(id); ok && favorite && kind == source.ItemTrack {
+		t.Disliked = false
+		s.tracks.put([]source.Track{t})
+	}
+	return nil
 }

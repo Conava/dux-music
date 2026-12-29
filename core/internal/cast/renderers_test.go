@@ -23,6 +23,7 @@ const speakersLine = `{"event":"state","noCast":null,"session":null,"devices":[
 {"id":"chromecast:1","name":"Living room TV","model":"Chromecast","protocol":"chromecast","protocols":["chromecast"]},
 {"id":"sonos:RINCON_1","name":"Living room + Hallway","model":"Sonos One","protocol":"sonos","protocols":["sonos"],"speakers":2},
 {"id":"dlna:2","name":"Study receiver","model":"AVR","protocol":"dlna","protocols":["dlna"]},
+{"id":"airplay:4","name":"Bedroom TV","model":"TV","protocol":"dlna","protocols":["airplay","dlna"]},
 {"id":"airplay:3","name":"Office speaker","model":"HomePod","protocol":"airplay","protocols":["airplay"]}]}`
 
 func TestCastToEachKindOfDevice(t *testing.T) {
@@ -32,7 +33,7 @@ func TestCastToEachKindOfDevice(t *testing.T) {
 		device string
 		// fed: the helper on this computer passes a server's stream on.
 		fed bool
-	}{{"chromecast:1", false}, {"sonos:RINCON_1", true}, {"dlna:2", true}} {
+	}{{"chromecast:1", false}, {"sonos:RINCON_1", true}, {"dlna:2", true}, {"airplay:4", true}} {
 		t.Run(tc.device, func(t *testing.T) {
 			b, pl, commands := newBridge(t, "9")
 			var mu sync.Mutex
@@ -62,7 +63,13 @@ func TestCastToEachKindOfDevice(t *testing.T) {
 				{ID: "chromecast:1", Name: "Living room TV", Model: "Chromecast", Protocol: "chromecast"},
 				{ID: "sonos:RINCON_1", Name: "Living room + Hallway", Model: "Sonos One", Protocol: "sonos", Speakers: 2},
 				{ID: "dlna:2", Name: "Study receiver", Model: "AVR", Protocol: "dlna"},
+				{ID: "airplay:4", Name: "Bedroom TV", Model: "TV", Protocol: "dlna"},
 			}, b.Devices())
+
+			state.Devices = nil
+			b.onEvent(p, state)
+			assert.Equal(t, tc.fed, b.FedFromHere(), "also once it has left the list")
+			require.NoError(t, json.Unmarshal([]byte(speakersLine), &state))
 			mu.Lock()
 			defer mu.Unlock()
 			require.NotEmpty(t, published)

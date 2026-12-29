@@ -199,11 +199,12 @@ settle 3
 expect "the page lists the whole selection in order" "$(listed)" "$(whole)"
 shot discover-page
 first=$(listed)
-read -r px py _ < <(ask tilePoint track "")
-wclick "$((wx + px))" "$((wy + py))"
+read -r px py clicked _ < <(ask tilePoint track "")
+wclick "$px" "$py"
 queued() { rpc queue.list '{}' | jsonq 'len(d["items"])'; }
 whole_queued() { [ "$(queued)" -ge "$(wc -w <<<"$first")" ]; }
 wait_until "a tile to play through the list" 15 whole_queued
+expect "from the tile clicked" "$(rpc player.status '{}' | jsonq 'd["track"]["id"]')" "$clicked"
 dp pause >/dev/null
 clickrect refreshButton
 wait_until "the answers" 60 idle

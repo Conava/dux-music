@@ -142,6 +142,8 @@ func (p *Player) SetRemote(ctx context.Context, r Remote, resume bool) error {
 		}
 		pos := p.pos
 		if p.remote == nil {
+			p.before.held = p.active || p.loading != nil
+			p.before.paused = p.before.held && p.halted()
 			p.castVolume = -1
 			p.stop(ctx)
 		}
@@ -154,6 +156,40 @@ func (p *Player) SetRemote(ctx context.Context, r Remote, resume bool) error {
 		// The remote starts playing on load.
 		p.paused = false
 		return p.reloadCurrent(ctx, pos, false)
+	})
+}
+
+// RemoteFailed takes playback back from a remote that never played: the song
+// and position stay, playing or paused as before it was picked. When the cast
+// had played on another device until then (played), paused decides instead. It
+// doesn't wait for a stream being looked up.
+func (p *Player) RemoteFailed(ctx context.Context, played, paused bool) error {
+	return p.do(ctx, func(ctx context.Context) error {
+		if p.remote == nil {
+			return nil
+		}
+		held := p.before.held || played
+		if !played {
+			paused = p.before.paused
+		}
+		paused = paused || p.paused
+		p.remote = nil
+		p.active = false
+		switch {
+		case !held:
+			p.haltListen(EndStopped)
+			p.tellDue()
+			p.publishStatus()
+			return nil
+		}
+		start := p.resume
+		if paused {
+			start = p.cuePaused
+		}
+		if err := start(ctx); !errors.Is(err, errLoading) {
+			return err
+		}
+		return nil
 	})
 }
 
@@ -181,19 +217,25 @@ func (p *Player) RemoteRanOut(ctx context.Context, uid uint64) error {
 // unknown), its position, whether it is paused and its volume (negative
 // when unknown).
 func (p *Player) RemoteUpdate(ctx context.Context, uid uint64, pos float64, paused bool, volume float64) error {
-	return p.do(ctx, func(context.Context) error {
+	return p.do(ctx, func(ctx context.Context) error {
 		if p.remote == nil {
 			return nil
 		}
 		if uid != p.queue.currentUID() && p.queue.Has(uid) {
-			at := p.queue.Index()
-			p.queue.selectUID(uid)
+			at, moved := p.queue.Index(), false
+			// The receiver went on to what is next, past held tracks it lacks.
+			next, _ := p.queue.Peek()
+			if next.UID == uid {
+				moved = p.queue.advanceTo(uid)
+			} else {
+				p.queue.selectUID(uid)
+			}
 			p.goOn = false
 			// Near the end the receiver moved on by itself, else someone at it did.
 			switch {
 			case p.listen.Duration > 0 && p.listen.To >= p.listen.Duration-castEndSlack:
 				p.turn = turnPlayed
-			case p.queue.Index() < at:
+			case next.UID != uid && p.queue.Index() < at:
 				p.turn = turnPrevious
 			default:
 				p.turn = turnNext
@@ -204,6 +246,9 @@ func (p *Player) RemoteUpdate(ctx context.Context, uid uint64, pos float64, paus
 			}
 			p.lastPos = -1
 			p.beginPlay(uid, 0, 0)
+			if moved {
+				p.syncNext(ctx)
+			}
 			p.publishQueue()
 		}
 		p.paused = paused
@@ -287,11 +332,20 @@ func (p *Player) loadRemote(start float64) {
 	if it, ok := p.queue.Current(); ok {
 		p.dur = it.Track.Duration
 	}
-	p.remote.SetLoop(p.queue.Repeat() == RepeatAll)
+	p.tellRepeat()
 	items, index, final := p.remoteQueue()
 	p.remote.Load(items, index, start, final)
 	p.publishQueue()
 	p.publishStatus()
+}
+
+// tellRepeat mirrors repeat to the remote.
+func (p *Player) tellRepeat() {
+	mode := p.queue.Repeat()
+	p.remote.SetLoop(mode == RepeatAll)
+	if r, ok := p.remote.(interface{ SetRepeatOne(on bool) }); ok {
+		r.SetRepeatOne(mode == RepeatOne)
+	}
 }
 
 // castEndSlack is how close to the end a receiver's last report counts as
@@ -472,9 +526,10 @@ func (p *Player) lineUp(ctx context.Context, xf *fade, proc *process, next Item)
 func (p *Player) startFade() {
 	xf := p.xf
 	xf.out, p.proc, xf.in = p.proc, xf.in, nil
-	p.queue.selectUID(xf.uid)
+	p.queue.advanceTo(xf.uid)
 	p.goOn = false
 	p.curEntry = xf.entry
+	p.forcedEntry = 0
 	p.nextEntry, p.nextUID = 0, 0
 	p.dropGlide()
 	p.gain, p.gainWritten = xf.gain, false

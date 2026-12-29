@@ -328,3 +328,10 @@ func TestParsePlayerReadsLooseFields(t *testing.T) {
 		assert.InDelta(t, want, *f.loudness, 0.001, audio)
 	}
 }
+
+// A limited account is told so, though the line starts like a removed video's.
+func TestARateLimitIsNotAnUnavailableVideo(t *testing.T) {
+	err := ytdlpFailure("ERROR: [youtube] x: Video unavailable. This content isn't available, try again later. Your account has been rate-limited by YouTube for up to an hour.\n")
+	assert.ErrorIs(t, err, source.ErrTooManyRequests)
+	assert.NotErrorIs(t, err, ErrUnavailable)
+}

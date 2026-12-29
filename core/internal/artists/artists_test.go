@@ -29,6 +29,8 @@ type fakeWeb struct {
 	mu   sync.Mutex
 	hits map[string]int
 	down bool
+	// hang, when set, holds every request until it closes.
+	hang chan struct{}
 }
 
 func (f *fakeWeb) setDown(down bool) {
@@ -40,8 +42,11 @@ func (f *fakeWeb) setDown(down bool) {
 func (f *fakeWeb) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	f.hits[r.URL.Path]++
-	down := f.down
+	down, hang := f.down, f.hang
 	f.mu.Unlock()
+	if hang != nil {
+		<-hang
+	}
 	if down {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
@@ -122,6 +127,34 @@ func (f *fakeLib) Playlist(_ context.Context, id string) (source.Playlist, error
 	return source.Playlist{}, source.ErrNotFound
 }
 
+// pictureLib also has covers, by id, and pictures of artists it finds itself.
+type pictureLib struct {
+	fakeLib
+	covers, found map[string]string
+	// failing makes loading pictures fail for a passing reason.
+	failing bool
+}
+
+func (f *pictureLib) Cover(_ context.Context, id string, _ int) (string, error) {
+	if f.failing {
+		return "", errors.New("server down")
+	}
+	if p := f.covers[id]; p != "" {
+		return p, nil
+	}
+	return "", source.ErrNoCover
+}
+
+func (f *pictureLib) ArtistImage(_ context.Context, id string) (string, error) {
+	if f.failing {
+		return "", source.ErrRateLimited
+	}
+	if p := f.found[id]; p != "" {
+		return p, nil
+	}
+	return "", source.ErrNoCover
+}
+
 type noSecrets struct{}
 
 func (noSecrets) Get(string, string) (string, error) { return "", source.ErrNoSecret }
@@ -138,6 +171,7 @@ func newService(t *testing.T, lib *fakeLib, online bool) (*Service, *fakeWeb) {
 		Secrets:  noSecrets{},
 		CacheDir: t.TempDir(),
 	})
+	t.Cleanup(s.Close)
 	s.online.mbGap, s.online.mbBackoff = 0, 0
 	s.online.ep = Endpoints{MusicBrainz: srv.URL, Wikidata: srv.URL, Wikipedia: func(string) string { return srv.URL },
 		Commons: srv.URL}
@@ -160,11 +194,14 @@ func TestOnlineArtistInfo(t *testing.T) {
 	assert.Equal(t, "Wikimedia Commons", from)
 	assert.Equal(t, filepath.Join(s.online.dir, cacheKey("Known")+".png"), path)
 
-	_, _, err = s.Image(ctx, "srv", "c", "Nobody", "", 0)
-	require.EqualError(t, err, "no image")
+	noImage := func(path, _ string, err error) {
+		t.Helper()
+		require.NoError(t, err)
+		require.Empty(t, path)
+	}
+	noImage(s.Image(ctx, "srv", "c", "Nobody", "", 0))
 	before := web.hits["/ws/2/artist/"]
-	_, _, err = s.Image(ctx, "srv", "c", "Nobody", "", 0)
-	require.EqualError(t, err, "no image")
+	noImage(s.Image(ctx, "srv", "c", "Nobody", "", 0))
 	_, _, err = s.Image(ctx, "srv", "a", "Known", "", 0)
 	require.NoError(t, err)
 	assert.Equal(t, before, web.hits["/ws/2/artist/"], "found and not found are both cached")
@@ -173,9 +210,140 @@ func TestOnlineArtistInfo(t *testing.T) {
 	_, _, err = s.Image(ctx, "srv", "d", "Later", "", 0)
 	require.Error(t, err)
 	web.setDown(false)
-	_, _, err = s.Image(ctx, "srv", "d", "Later", "", 0)
-	require.EqualError(t, err, "no image", "a failed request is not cached as not found")
+	noImage(s.Image(ctx, "srv", "d", "Later", "", 0))
 	assert.Equal(t, before+2, web.hits["/ws/2/artist/"])
+}
+
+func TestTheLibrarysPictureGoesBeforeTheOnlineNameSearch(t *testing.T) {
+	lib := &pictureLib{
+		covers: map[string]string{"asked": "/asked.png", "stored": "/stored.png"},
+		found:  map[string]string{"own": "/own.png"},
+	}
+	s, web := newService(t, &lib.fakeLib, true)
+	s.cfg.Get = func(string) (source.Source, error) { return lib, nil }
+	s.cfg.Stored = func(_ context.Context, _, id string) string {
+		return map[string]string{"a": "stored", "own": "gone"}[id]
+	}
+	for _, c := range []struct{ name, id, coverID, want string }{
+		{"the request's cover", "a", "asked", "/asked.png"},
+		{"the stored one when the request has none", "a", "", "/stored.png"},
+		{"the stored one when the request's can't be loaded", "a", "gone", "/stored.png"},
+		{"the source's own way when the stored one can't be loaded", "own", "", "/own.png"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			path, from, err := s.Image(context.Background(), "srv", c.id, "Known", c.coverID, 0)
+			require.NoError(t, err)
+			assert.Equal(t, c.want, path)
+			assert.Equal(t, "library", from)
+		})
+	}
+	assert.Empty(t, web.hits, "nothing goes online")
+
+	_, from, err := s.Image(context.Background(), "srv", "none", "Known", "", 0)
+	require.NoError(t, err)
+	assert.Equal(t, "Wikimedia Commons", from, "online by name when the library has nothing")
+}
+
+// Another artist of the same name would stay for the session, so a library that
+// couldn't answer isn't replaced by the search by name.
+func TestOnlyALibraryWithoutAPictureGoesOnlineByName(t *testing.T) {
+	lib := &pictureLib{covers: map[string]string{}, found: map[string]string{}, failing: true}
+	s, web := newService(t, &lib.fakeLib, true)
+	s.cfg.Get = func(string) (source.Source, error) { return lib, nil }
+	for name, coverID := range map[string]string{"a cover that fails": "cover", "the source's own way failing": ""} {
+		path, _, err := s.Image(context.Background(), "srv", "a", "Known", coverID, 0)
+		require.Error(t, err, name)
+		assert.Empty(t, path, name)
+	}
+	assert.Empty(t, web.hits)
+
+	lib.failing = false
+	_, from, err := s.Image(context.Background(), "srv", "a", "Known", "gone", 0)
+	require.NoError(t, err)
+	assert.Equal(t, "Wikimedia Commons", from, "it has none")
+}
+
+// An old answer is shown at once and asked again behind it.
+func TestAnOldPictureDoesNotWaitForTheServices(t *testing.T) {
+	ctx := context.Background()
+	s, web := newService(t, &fakeLib{}, true)
+	path, _, err := s.Image(ctx, "srv", "a", "Known", "", 0)
+	require.NoError(t, err)
+	hang := make(chan struct{})
+	release := sync.OnceFunc(func() { close(hang) })
+	t.Cleanup(release)
+	web.mu.Lock()
+	web.hang, web.hits = hang, map[string]int{}
+	web.mu.Unlock()
+	later := time.Now().Add(2 * foundTTL)
+	s.online.now = func() time.Time { return later }
+
+	done := make(chan string)
+	go func() {
+		for range 2 {
+			again, _, _ := s.Image(ctx, "srv", "a", "Known", "", 0)
+			done <- again
+		}
+	}()
+	for range 2 {
+		select {
+		case again := <-done:
+			assert.Equal(t, path, again)
+		case <-time.After(2 * time.Second):
+			t.Fatal("waited for the services")
+		}
+	}
+	asked := func() int {
+		web.mu.Lock()
+		defer web.mu.Unlock()
+		n := 0
+		for _, hits := range web.hits {
+			n += hits
+		}
+		return n
+	}
+	require.Eventually(t, func() bool { return asked() == 1 }, testenv.Wait, time.Millisecond)
+	assert.Never(t, func() bool { return asked() > 1 }, 100*time.Millisecond, time.Millisecond, "one refresh at a time")
+	release()
+	require.Eventually(t, func() bool { return fresh(s.online.load(cacheKey("Known")).ImageAt, true, later) },
+		testenv.Wait, time.Millisecond, "the answer is renewed")
+}
+
+// "Not found" without a fanart.tv key is asked again once there is one, and
+// the answer with the key is kept.
+func TestAFanartKeyAsksAgainForAPictureNotFound(t *testing.T) {
+	ctx := context.Background()
+	s, web := newService(t, &fakeLib{}, true)
+	asked := func() int {
+		path, _, err := s.Image(ctx, "srv", "a", "Nobody", "", 0)
+		require.NoError(t, err)
+		require.Empty(t, path)
+		web.mu.Lock()
+		defer web.mu.Unlock()
+		return web.hits["/ws/2/artist/"]
+	}
+	assert.Equal(t, 1, asked())
+	assert.Equal(t, 1, asked(), "not found is kept")
+	s.online.keys = func(string) string { return "secretkey" }
+	assert.Equal(t, 2, asked(), "the key may find it")
+	assert.Equal(t, 2, asked(), "kept again")
+}
+
+// A found picture is on disk, so it shows however old the answer is and
+// whether the services answer.
+func TestAFoundPictureIsServedFromDisk(t *testing.T) {
+	ctx := context.Background()
+	s, web := newService(t, &fakeLib{}, true)
+	path, _, err := s.Image(ctx, "srv", "a", "Known", "", 0)
+	require.NoError(t, err)
+	web.setDown(true)
+	for _, age := range []time.Duration{0, 2 * foundTTL} {
+		s.online.now = func() time.Time { return time.Now().Add(age) }
+		again, from, err := s.Image(ctx, "srv", "a", "Known", "", 0)
+		require.NoError(t, err, "%v later", age)
+		assert.Equal(t, path, again)
+		assert.Equal(t, "Wikimedia Commons", from)
+	}
 }
 
 func TestOnlineOff(t *testing.T) {
@@ -185,8 +353,9 @@ func TestOnlineOff(t *testing.T) {
 	info, err := s.Info(ctx, "srv", "a")
 	require.NoError(t, err)
 	assert.Empty(t, info.Biography)
-	_, _, err = s.Image(ctx, "srv", "a", "Known", "", 0)
-	assert.EqualError(t, err, "no image")
+	path, _, err := s.Image(ctx, "srv", "a", "Known", "", 0)
+	assert.NoError(t, err)
+	assert.Empty(t, path, "no picture")
 	assert.Empty(t, web.hits, "nothing goes online")
 }
 

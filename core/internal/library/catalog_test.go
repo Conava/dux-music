@@ -60,6 +60,8 @@ type catalogServer struct {
 	// list says it holds.
 	estimated   bool
 	albumTracks int
+	// cut marks the lists as longer than the app reads.
+	cut bool
 	// reported is a refusal the source ran into by itself.
 	reported atomic.Bool
 	// albumByID answers Album for ids other than "al"; albumMissing refuses them.
@@ -187,7 +189,12 @@ func (s *catalogServer) TrackPage(ctx context.Context, q source.TrackQuery) (sou
 		total = len(s.tracks)
 	}
 	limit := min(q.Limit, 2)
-	return source.TrackPage{Total: total, Tracks: source.Window(s.tracks, q.Offset, limit), Estimated: s.estimated}, nil
+	return source.TrackPage{Total: total, Tracks: source.Window(s.tracks, q.Offset, limit), Estimated: s.estimated, Cut: s.cut}, nil
+}
+func (s *catalogServer) ListsCut() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cut
 }
 func (s *catalogServer) CatalogChanged(_ context.Context, stamp string) (bool, string, error) {
 	s.mu.Lock()
@@ -482,12 +489,14 @@ func TestShortFavoritesListChangesNothing(t *testing.T) {
 	for _, tt := range []struct {
 		name     string
 		listed   []source.Track
+		cut      bool
 		hearts   int
 		unmarked int
 	}{
-		{"empty", nil, 4, 0},
-		{"under half", []source.Track{{ID: "t0"}}, 4, 0},
-		{"half", []source.Track{{ID: "t0"}, {ID: "t1"}}, 2, 2},
+		{"empty", nil, false, 4, 0},
+		{"under half", []source.Track{{ID: "t0"}}, false, 4, 0},
+		{"half", []source.Track{{ID: "t0"}, {ID: "t1"}}, false, 2, 2},
+		{"cut off by the app", []source.Track{{ID: "t0"}, {ID: "t1"}, {ID: "t2"}}, true, 4, 0},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
@@ -499,7 +508,7 @@ func TestShortFavoritesListChangesNothing(t *testing.T) {
 			_, err := m.Scan(ctx, "srv", nil)
 			require.NoError(t, err)
 			w := watchChecks(t, m, server, CatalogHooks{})
-			server.set(func() { server.favorite = source.SearchResult{Tracks: tt.listed} })
+			server.set(func() { server.favorite = source.SearchResult{Tracks: tt.listed, Cut: tt.cut} })
 			w.check()
 
 			hearts := 0
@@ -614,6 +623,7 @@ func TestASyncNobodyConfirmedRemovesNothing(t *testing.T) {
 	}{
 		{"an empty list in the background", func(s *catalogServer) { s.tracks = nil }},
 		{"under half in the background", func(s *catalogServer) { s.tracks = s.tracks[:2] }},
+		{"a list cut off by the app", func(s *catalogServer) { s.tracks, s.cut = s.tracks[:5], true }},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
@@ -1989,5 +1999,83 @@ func TestAnAddedLibrarySyncsThroughARecheck(t *testing.T) {
 	case <-synced:
 	case <-time.After(testenv.Wait):
 		t.Fatal("the first sync was never started")
+	}
+}
+
+// What lies beyond a cut list stays: albums on the album list, and follows.
+func TestACutListKeepsAlbumsAndFollows(t *testing.T) {
+	ctx := t.Context()
+	follows := []string{"ar", "bo", "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9"}
+	server := &followServer{catalogServer: newCatalogServer(3), followed: follows}
+	server.tracks[2].AlbumID, server.tracks[2].Album = "old", "Old"
+	server.moreAlbums = []source.Album{{ID: "old", Name: "Old"}}
+	m, store := catalogManagerOf(t, server.catalogServer, server)
+	_, err := m.Scan(ctx, "srv", nil)
+	require.NoError(t, err)
+	syncOff(t, m, "srv")
+
+	server.set(func() {
+		server.stamp, server.cut = "s2", true
+		server.tracks, server.moreAlbums, server.followed = server.tracks[:2], nil, []string{"ar"}
+	})
+	_, err = m.Sync(ctx, "srv", nil)
+	require.NoError(t, err)
+
+	albums, err := store.Albums(ctx, "srv", "")
+	require.NoError(t, err)
+	var ids []string
+	for _, a := range albums {
+		ids = append(ids, a.ID)
+	}
+	assert.ElementsMatch(t, []string{"al", "old"}, ids)
+	assert.Equal(t, follows, followedIDs(t, m))
+
+	_, err = m.Scan(ctx, "srv", nil)
+	assert.NoError(t, err, "nothing is taken off, so there is nothing to confirm")
+	assert.Equal(t, follows, followedIDs(t, m))
+}
+
+// A cut sync that doesn't get to its end leaves the albums beyond the cap
+// listed.
+func TestACutSyncEndingEarlyKeepsTheAlbums(t *testing.T) {
+	for name, asks := range map[string]bool{"cancelled during the pages": false, "a question about favorites": true} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			server := newCatalogServer(4)
+			for i := range server.tracks {
+				server.tracks[i].Favorite = true
+			}
+			server.tracks[3].AlbumID, server.tracks[3].Album = "old", "Old"
+			server.moreAlbums = []source.Album{{ID: "old", Name: "Old"}}
+			m, store := catalogManager(t, server)
+			_, err := m.Scan(ctx, "srv", nil)
+			require.NoError(t, err)
+
+			server.set(func() {
+				server.stamp, server.cut = "s2", true
+				server.tracks, server.moreAlbums = server.tracks[:3], nil
+				if !asks {
+					server.onPage = cancel
+				}
+			})
+			_, err = m.Scan(ctx, "srv", nil)
+			if asks {
+				var pending *ClearPending
+				require.ErrorAs(t, err, &pending)
+				assert.Zero(t, pending.Tracks, "a cut sync removes no tracks")
+				assert.Equal(t, 4, pending.Favorites)
+			} else {
+				require.ErrorIs(t, err, context.Canceled)
+			}
+
+			albums, err := store.Albums(t.Context(), "srv", "")
+			require.NoError(t, err)
+			var ids []string
+			for _, a := range albums {
+				ids = append(ids, a.ID)
+			}
+			assert.ElementsMatch(t, []string{"al", "old"}, ids)
+		})
 	}
 }

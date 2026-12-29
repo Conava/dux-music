@@ -6,6 +6,7 @@ import qs.DCommon.Widgets
 // removal with its Undo button, or news with a button of its own.
 Rectangle {
     id: root
+    objectName: "snackbar"
 
     // room for what sits at the window's bottom edge
     property real bottomInset: 0

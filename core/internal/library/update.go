@@ -242,8 +242,13 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 		// Before the build, so nothing queued for the old account goes out
 		// through the new one's source, and no walk starts until the clear.
 		m.beginForget(id, keepHearts)
-		if run := m.catalog.Load(); otherAccount && run != nil && run.hooks.DropPending != nil {
-			run.hooks.DropPending(id)
+		if run := m.catalog.Load(); otherAccount && run != nil {
+			if run.hooks.DropPending != nil {
+				run.hooks.DropPending(id)
+			}
+			if run.hooks.DropPlays != nil {
+				run.hooks.DropPlays(id)
+			}
 		}
 	}
 	m.noteOptions(lib)

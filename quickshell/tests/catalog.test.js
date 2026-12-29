@@ -210,6 +210,15 @@ console.log("catalog.test.js: ok");
     assert.strictEqual(C.sortSignature("tracks", opts, "name", a), C.sortSignature("tracks", opts, "name", b));
 }
 
+// two lists under one sort keep their own orders: one kept order would show one list's rows as the other's while it sorts
+{
+    const opts = (more) => Object.assign({ sort: "title", descending: false }, more);
+    const signature = o => C.sortSignature("tracks", o, "title", []);
+    const lists = [opts({}), opts({ listId: "playlist:a" }), opts({ listId: "playlist:b" }), opts({ base: "mostPlayed" })];
+    assert.strictEqual(new Set(lists.map(signature)).size, lists.length);
+    assert.strictEqual(signature(opts({ listId: "playlist:a" })), signature(opts({ listId: "playlist:a" })));
+}
+
 // shape: random order holds for a seed, the limit cuts after the order, groups run A to Z and the unnamed last
 {
     const tracks = [["Bee", 2001], ["Ant", 1999], ["Cat", 0], ["Ape", 1999], ["dog", 2001]].map(([artist, year], i) => ({ "library": "l", "id": String(i), "title": "t" + i, "artist": artist, "year": year }));

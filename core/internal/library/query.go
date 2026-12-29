@@ -285,6 +285,13 @@ func (s *Store) ItemName(ctx context.Context, libID, kind, id string) string {
 	return name
 }
 
+// ArtistCover is the cover id stored for an artist, "" when there is none.
+func (s *Store) ArtistCover(ctx context.Context, libID, id string) string {
+	var cover string
+	_ = s.db.QueryRowContext(ctx, "SELECT cover_id FROM artists WHERE library_id = ? AND id = ?", libID, id).Scan(&cover)
+	return cover
+}
+
 // Cover returns the stored cover file of an album or of a track's picture, if any.
 func (s *Store) Cover(ctx context.Context, libID, id string) (string, error) {
 	var cover string

@@ -148,7 +148,7 @@ add_folder() {
     local count
     count=$(library_count)
     clickrect kindCard-local
-    wait_until "the folder step" 10 main_has "Browse…"
+    wait_until "the folder step" 10 main_has "Browse"
     wait_until "the music folder in the path field" 10 main_has "$W/music"
     settle 0.5
     fact "Browse is centered on the field's outline" "$(browse_offset)" yes

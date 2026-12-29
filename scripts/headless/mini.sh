@@ -187,6 +187,16 @@ sleep 0.5
 fact "shuffle on" "$(status 'd["shuffle"]')" True
 tap miniShuffle
 
+# a message stands above the controls, so no button is under it
+ui toast "Couldn't connect to server"
+wait_until "the message in the mini player" 5 has snackbar
+sleep 1
+read -r _ toast_y _ toast_h < <(rect snackbar)
+read -r _ names_y _ < <(rect miniTitle)
+fact "the message is clear of the titles and buttons" "$([ "$((toast_y + toast_h))" -le "$names_y" ] && echo yes)" yes
+shot toast
+wait_until "the message to go" 10 eval '! has snackbar'
+
 # ---- add to playlist
 tap miniAdd
 wait_until "the picker" 5 mini_is picker True

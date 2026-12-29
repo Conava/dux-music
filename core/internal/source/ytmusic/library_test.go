@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/source/ytmusic/innertube"
 	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
@@ -63,6 +64,55 @@ func coreLibraryServer(t *testing.T) *coreServer {
 	srv.browse[browseSubscriptions] = coreFixture(t, "library-subscriptions.json")
 	srv.browse[coreSavedAlbumID] = coreFixture(t, "album.json")
 	return srv
+}
+
+func TestADislikeSeenInAListIsKnown(t *testing.T) {
+	srv := coreLibraryServer(t)
+	disliked := bytes.Replace(coreFixture(t, "library-songs.json"), []byte(`"likeStatus":"LIKE"`), []byte(`"likeStatus":"DISLIKE"`), 1)
+	srv.browse[browseSongs] = disliked
+	src := coreSource(t, srv)
+	_, _, err := src.readTracks(coreCtx(t), browseSongs, innertube.AuthRequired)
+	require.NoError(t, err)
+
+	var known []string
+	tracks, _, err := src.readTracks(coreCtx(t), browseSongs, innertube.AuthRequired)
+	require.NoError(t, err)
+	src.remember(tracks)
+	for _, tr := range tracks {
+		if src.KnownDisliked(tr.ID) {
+			known = append(known, tr.ID)
+		}
+	}
+	assert.Len(t, known, 1)
+}
+
+func TestAHeartEndsAKnownDislike(t *testing.T) {
+	src := coreSource(t, coreLibraryServer(t))
+	src.remember([]source.Track{{ID: "abcdefghijk", Disliked: true}})
+	require.NoError(t, src.SetFavorite(coreCtx(t), "track", "abcdefghijk", true))
+	assert.False(t, src.KnownDisliked("abcdefghijk"))
+}
+
+// A list longer than the app reads says so, so that nothing beyond it is
+// taken for gone.
+func TestAListReadOnlyInPartSaysSo(t *testing.T) {
+	src := coreSource(t, coreLibraryServer(t))
+	ctx := coreCtx(t)
+	whole, err := src.Favorites(ctx)
+	require.NoError(t, err)
+	assert.False(t, whole.Cut)
+
+	old := maxListItems
+	maxListItems = 2
+	defer func() { maxListItems = old }()
+	part, err := src.Favorites(ctx)
+	require.NoError(t, err)
+	assert.True(t, part.Cut)
+	page, err := src.TrackPage(ctx, source.TrackQuery{Limit: 4})
+	require.NoError(t, err)
+	assert.True(t, page.Cut)
+	_, err = src.FollowedArtists(ctx)
+	assert.Error(t, err, "a follow missing from a part would read as taken back")
 }
 
 func TestAfterTheFirstSyncLikedSongsSavedAlbumsArtistsAndPlaylistsShow(t *testing.T) {

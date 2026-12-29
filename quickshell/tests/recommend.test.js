@@ -50,15 +50,15 @@ const known = { "track": () => null, "album": id => id === "local:al1" ? { "libr
     assert.strictEqual("reason" in S.itemEntry("discover", "album", { "library": "yt", "id": "yt:q", "rawId": "q" }), false);
 }
 
-// a reason that only repeats its shelf's title isn't shown, though it is still counted
+// a reason that only repeats its shelf's title isn't shown, and Discover shows none, though they are still counted
 {
     const item = code => ({ "kind": "album", "library": "yt", "id": code, "reason": { "code": code, "seedName": code === "similar" ? "Seed" : "" } });
     const repeats = { "because": "because", "keepListening": "continue", "discover": "fresh", "forgotten": "forgotten", "newReleases": "new", "timeOfDay": "time" };
     const codes = ["similar", "because", "new", "forgotten", "continue", "time", "fresh"];
     const shelves = R.shelves({ "shelves": Object.keys(repeats).concat("weekly").map(id => ({ "id": id, "items": codes.map(item) })) }, known, () => true);
     for (const shelf of shelves)
-        assert.deepStrictEqual(shelf.items.filter(e => e.item.suggestion.quiet).map(e => e.item.suggestion.reason), repeats[shelf.id] ? [repeats[shelf.id]] : [], shelf.id);
-    assert.strictEqual(S.itemEntry("discover", "album", shelves.find(s => s.id === "discover").items.find(e => e.item.suggestion.quiet).item).reason, "fresh");
+        assert.deepStrictEqual(shelf.items.filter(e => e.item.suggestion.quiet).map(e => e.item.suggestion.reason), shelf.id === "discover" ? codes : repeats[shelf.id] ? [repeats[shelf.id]] : [], shelf.id);
+    assert.strictEqual(S.itemEntry("discover", "album", shelves.find(s => s.id === "discover").items.find(e => e.item.suggestion.reason === "fresh").item).reason, "fresh");
 }
 
 // a playlist of this device belongs to no library: it shows while it exists, and isn't an online one

@@ -171,7 +171,7 @@ type Batch struct {
 	// since guards marks during a sync; see BeginCatalog.
 	since int64
 	// hold keeps the open transaction from committing in the middle of
-	// writes that belong together; listing does the same from UnlistAlbums
+	// writes that belong together; listing does the same from the album list
 	// to the next Commit.
 	hold    bool
 	listing bool

@@ -205,3 +205,69 @@ func TestAServerThatListsFarLessKeepsTheCopiesForADay(t *testing.T) {
 		})
 	}
 }
+
+// A service that reads its lists only in part says nothing about the rest.
+func TestACutListKeepsWhatARuleHolds(t *testing.T) {
+	for name, rule := range map[string]Rule{"everything": {Kind: KindEverything}, "favorites": {Kind: KindFavorites}} {
+		t.Run(name, func(t *testing.T) {
+			e := setup(t, "", nil, nil)
+			e.cat.set(func(c *catalog) { c.favs = []string{"e", "f", "g"} })
+			e.c.limit = 1 << 20
+			e.setRules(t, rule)
+			e.sync(t)
+			held := cached(t, e.c)
+			require.NotEmpty(t, held)
+
+			e.cat.set(func(c *catalog) {
+				c.cut, c.albums, c.favs = true, map[string][]string{"A9": {"z"}}, []string{"g"}
+				if rule.Kind == KindFavorites {
+					c.albums = nil
+				}
+			})
+			e.sync(t)
+			assert.Subset(t, cached(t, e.c), held)
+		})
+	}
+}
+
+// A held song beyond a cut list and not yet downloaded stays covered and is left
+// alone: all that is known of it here is its id.
+func TestAHeldSongBeyondACutListIsNotFetchedBare(t *testing.T) {
+	for name, rule := range map[string]Rule{"everything": {Kind: KindEverything}, "favorites": {Kind: KindFavorites}} {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			e := setup(t, "", nil, nil)
+			e.cat.set(func(c *catalog) { c.favs = []string{"e", "f", "g"} })
+			e.c.limit = 1 << 20
+			rule.Library = e.lib
+			e.setRules(t, rule)
+			queued := func() (ids []string) {
+				e.c.mu.Lock()
+				defer e.c.mu.Unlock()
+				for _, j := range e.c.queue {
+					ids = append(ids, j.track.ID)
+					delete(e.c.queued, j.track.Ref())
+				}
+				e.c.queue = nil
+				return ids
+			}
+			e.c.Sync(ctx, e.lib, all)
+			held := queued()
+			require.NotEmpty(t, held)
+
+			e.cat.set(func(c *catalog) {
+				c.cut, c.albums, c.favs = true, map[string][]string{"A9": {"z"}}, []string{"z"}
+				if rule.Kind == KindFavorites {
+					c.albums = nil
+				}
+			})
+			e.c.Sync(ctx, e.lib, all)
+			assert.Equal(t, []string{"z"}, queued())
+			covers, err := covered(ctx, e.c.db, e.lib, rule.key())
+			require.NoError(t, err)
+			for _, id := range held {
+				assert.Contains(t, covers, id)
+			}
+		})
+	}
+}

@@ -604,8 +604,12 @@ Singleton {
         if (id.indexOf(":") < 0)
             return "";
         const url = artistImages[id];
-        if (url === undefined && Replies.ask(_artistImageLookups, id)) {
-            _artistImageQueue.push(artist);
+        if (url === undefined && Replies.ask(_artistImageLookups, id, Date.now())) {
+            // a pinned artist that isn't loaded yet is only an id and a name
+            _artistImageQueue.push(artist.library ? artist : Object.assign({
+                "library": _splitId(id).library,
+                "rawId": _splitId(id).id
+            }, artist));
             // asked from bindings: the request goes out later, so the binding doesn't depend on the bridge
             Qt.callLater(root._requestArtistImages);
         }
@@ -1270,12 +1274,16 @@ Singleton {
     property var _artistImageQueue: []
     property var _artistImageInbox: ({})
 
+    // what decides whether pictures are looked for online: an artist who had none may have one after a change
+    readonly property string _artistImageLookupSettings: [SettingsService.settings.artistInfoOnline, SettingsService.settings.servicesSeen, (SettingsService.artistInfo.providers ?? []).map(p => p.hasKey)].join()
+    on_ArtistImageLookupSettingsChanged: artistImages = Replies.forgetEmpty(_artistImageLookups, artistImages)
+
     function _requestArtistImages() {
         const queue = _artistImageQueue;
         _artistImageQueue = [];
         for (const a of queue.filter(a => !root._removedLibraries[a.library]))
             artistImage(a, (url, failed) => {
-                if (!Replies.keep(root._artistImageLookups, a, failed))
+                if (!Replies.keep(root._artistImageLookups, a, failed, Date.now()))
                     return;
                 root._artistImageInbox[a.id] = url;
                 Qt.callLater(root._publishArtistImages);

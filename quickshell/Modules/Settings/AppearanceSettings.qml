@@ -128,7 +128,7 @@ SettingsPage {
                         spacing: Theme.spacingS
 
                         DButton {
-                            text: I18n.tr("Import…", "button that opens a file to import")
+                            text: I18n.tr("Import", "button that opens a file to import")
                             iconName: "file_open"
                             backgroundColor: Theme.secondaryContainer
                             textColor: Theme.onSecondaryContainer
@@ -136,7 +136,7 @@ SettingsPage {
                         }
 
                         DButton {
-                            text: I18n.tr("Export…", "button that saves a file to export")
+                            text: I18n.tr("Export", "button that saves a file to export")
                             iconName: "save"
                             backgroundColor: "transparent"
                             textColor: Theme.primary

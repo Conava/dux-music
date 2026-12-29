@@ -114,6 +114,10 @@ type Source struct {
 	restSlots     chan struct{}
 
 	closing sync.Once
+	picMu   sync.Mutex
+	// picReads are the artist pictures being looked for, by artist id.
+	picReads map[string]*pictureRead
+
 	// inOwnPlaylist are the tracks of the account's playlists read since start.
 	inOwnPlaylist sync.Map
 }
@@ -126,6 +130,8 @@ var (
 	_ source.Browser        = (*Source)(nil)
 	_ source.TrackPager     = (*Source)(nil)
 	_ source.CatalogSync    = (*Source)(nil)
+	_ source.KnownDislikes  = (*Source)(nil)
+	_ source.CutLists       = (*Source)(nil)
 	_ source.Playlists      = (*Source)(nil)
 	_ source.CoverArt       = (*Source)(nil)
 	_ source.PublicCover    = (*Source)(nil)
@@ -241,6 +247,11 @@ func build(lib source.Library, env source.Env, base string) (*Source, error) {
 	s.writer.library = lib.ID
 	s.discovery = newDiscovery(client, s.remember)
 	s.discovery.library = lib.ID
+	s.pictures = env.Pictures
+	s.picturable = func(u string) bool {
+		_, err := s.coverURL(u, 0)
+		return err == nil
+	}
 	s.onLike = func() {
 		s.dropSnapshot()
 		s.dropPages()

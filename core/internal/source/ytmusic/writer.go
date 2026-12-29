@@ -198,7 +198,7 @@ func (w *writer) readRows(ctx context.Context, id string, n int, expect source.P
 	// Pages the edit doesn't need would only give the playlist time to change.
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
-	_, err := walkPages(ctx, w.c, "VL"+id, innertube.AuthRequired, maxListItems, func(row innertube.Node) {
+	_, _, err := walkPages(ctx, w.c, "VL"+id, innertube.AuthRequired, maxListItems, func(row innertube.Node) {
 		if lt, ok := innertube.TrackFromListItem(row.Get("musicResponsiveListItemRenderer")); ok {
 			out = append(out, listEntry{lt.Track.ID, lt.SetVideoID})
 			ids = append(ids, lt.Track.ID)

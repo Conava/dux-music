@@ -192,6 +192,8 @@ func TestServerRows(t *testing.T) {
 			require.NoError(s, err)
 			require.Len(s, artists, 1)
 			assert.Equal(s, "ar-cover", artists[0].CoverID)
+			assert.Equal(s, "ar-cover", store.ArtistCover(ctx, "srv", "ar"))
+			assert.Empty(s, store.ArtistCover(ctx, "other", "ar"), "of this library only")
 			assert.True(s, artists[0].Favorite)
 			assert.Equal(s, 1, artists[0].AlbumCount)
 

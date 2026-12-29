@@ -650,3 +650,16 @@ func TestPublicCoverURLHasNoToken(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, got, "Discord can't reach a server on the local network")
 }
+
+// Only a picture the server doesn't have lets another be looked for.
+func TestAPictureThatIsNotThereIsToldApart(t *testing.T) {
+	for status, gone := range map[int]bool{http.StatusNotFound: true, http.StatusBadGateway: false} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))
+		t.Cleanup(srv.Close)
+		c, err := NewClient(srv.URL, "demo", "pw", "dev", "1", nil)
+		require.NoError(t, err)
+		_, _, err = c.Image(t.Context(), "nothing", 0)
+		require.Error(t, err)
+		assert.Equal(t, gone, errors.Is(err, source.ErrNotFound), status)
+	}
+}

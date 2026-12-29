@@ -28,9 +28,10 @@ const (
 	browsePlaylists     = "FEmusic_liked_playlists"
 )
 
+// maxListItems caps how much of one list a read takes.
+var maxListItems = 10_000
+
 const (
-	// maxListItems caps how much of one list a read takes.
-	maxListItems = 10_000
 	// maxListPages stops a list whose continuations never end.
 	maxListPages = 400
 
@@ -115,20 +116,26 @@ func (s *Source) walkRows(ctx context.Context, browseID string, auth innertube.A
 // are visited, with that page and whether another page follows. onFirst
 // returns the context for the pages after it, or nil to end the walk there.
 func (s *Source) walkPages(ctx context.Context, browseID string, auth innertube.Auth, limit int, visit func(row innertube.Node), onFirst func(first innertube.Node, more bool) context.Context) (innertube.Node, error) {
-	first, err := walkPages(ctx, s.client, browseID, auth, limit, visit, onFirst)
+	first, _, err := walkPages(ctx, s.client, browseID, auth, limit, visit, onFirst)
 	return first, s.fail(err)
 }
 
 // walkPages is Source.walkPages on a client, its errors as the client has them.
-func walkPages(ctx context.Context, c *innertube.Client, browseID string, auth innertube.Auth, limit int, visit func(row innertube.Node), onFirst func(first innertube.Node, more bool) context.Context) (innertube.Node, error) {
-	var first innertube.Node
+// cut says the list goes on past maxListItems; a shorter limit is the
+// caller's own choice and doesn't count.
+func walkPages(ctx context.Context, c *innertube.Client, browseID string, auth innertube.Auth, limit int, visit func(row innertube.Node), onFirst func(first innertube.Node, more bool) context.Context) (first innertube.Node, cut bool, err error) {
+	defer func() {
+		if cut {
+			log.Warnf("ytmusic: a list has more than %d entries and is read up to there", limit)
+		}
+	}()
 	body := innertube.BrowseBody(browseID, "")
 	seen := map[string]bool{}
 	count := 0
 	for page := 0; page < maxListPages; page++ {
 		n, err := c.Post(ctx, "browse", body, auth)
 		if err != nil {
-			return first, err
+			return first, false, err
 		}
 		if page == 0 {
 			first = n
@@ -136,26 +143,28 @@ func walkPages(ctx context.Context, c *innertube.Client, browseID string, auth i
 		rows, next := shelfRows(n)
 		for _, r := range rows {
 			if count >= limit {
+				cut = limit == maxListItems
 				break
 			}
 			count++
 			visit(r)
 		}
+		cut = cut || limit == maxListItems && count >= limit && next != ""
 		more := next != "" && !seen[next] && count < limit && page+1 < maxListPages
 		if page == 0 && onFirst != nil {
 			next := onFirst(first, more)
 			if next == nil {
-				return first, nil
+				return first, cut, nil
 			}
 			ctx = next
 		}
 		if !more {
-			return first, nil
+			return first, cut, nil
 		}
 		seen[next] = true
 		body = map[string]any{"continuation": next}
 	}
-	return first, nil
+	return first, cut, nil
 }
 
 // fillTrack adds what only this library knows to a parsed track.
@@ -163,24 +172,32 @@ func (s *Source) fillTrack(lt innertube.ListTrack) source.Track {
 	t := lt.Track
 	t.Library = s.lib.ID
 	t.Favorite = lt.LikeStatus == "LIKE"
+	t.Disliked = lt.LikeStatus == "DISLIKE"
 	return t
 }
 
+// readList reads one of the account's lists; cut says it goes on past what is
+// read.
+func (s *Source) readList(ctx context.Context, browseID string, auth innertube.Auth, visit func(row innertube.Node)) (cut bool, err error) {
+	_, cut, err = walkPages(ctx, s.client, browseID, auth, maxListItems, visit, nil)
+	return cut, s.fail(err)
+}
+
 // readTracks reads a list of songs.
-func (s *Source) readTracks(ctx context.Context, browseID string, auth innertube.Auth) ([]source.Track, error) {
+func (s *Source) readTracks(ctx context.Context, browseID string, auth innertube.Auth) ([]source.Track, bool, error) {
 	var tracks []source.Track
-	_, err := s.walkRows(ctx, browseID, auth, maxListItems, func(row innertube.Node) {
+	cut, err := s.readList(ctx, browseID, auth, func(row innertube.Node) {
 		if lt, ok := innertube.TrackFromListItem(row.Get("musicResponsiveListItemRenderer")); ok {
 			tracks = append(tracks, s.fillTrack(lt))
 		}
 	})
-	return tracks, err
+	return tracks, cut, err
 }
 
 // readAlbums reads the saved albums grid.
-func (s *Source) readAlbums(ctx context.Context) ([]source.Album, error) {
+func (s *Source) readAlbums(ctx context.Context) ([]source.Album, bool, error) {
 	var albums []source.Album
-	_, err := s.walkRows(ctx, browseSavedAlbums, innertube.AuthRequired, maxListItems, func(row innertube.Node) {
+	cut, err := s.readList(ctx, browseSavedAlbums, innertube.AuthRequired, func(row innertube.Node) {
 		it, ok := innertube.ItemFromTwoRow(row.Get("musicTwoRowItemRenderer"))
 		if !ok || (it.Kind != innertube.ItemAlbum && it.Kind != innertube.ItemSingle) || !checkBrowseID(it.Album.ID) {
 			return
@@ -189,13 +206,13 @@ func (s *Source) readAlbums(ctx context.Context) ([]source.Album, error) {
 		a.Library, a.Favorite = s.lib.ID, true
 		albums = append(albums, a)
 	})
-	return albums, err
+	return albums, cut, err
 }
 
 // readArtists reads a list of artists; subscribed ones are favorites.
-func (s *Source) readArtists(ctx context.Context, browseID string, subscribed bool) ([]source.Artist, error) {
+func (s *Source) readArtists(ctx context.Context, browseID string, subscribed bool) ([]source.Artist, bool, error) {
 	var artists []source.Artist
-	_, err := s.walkRows(ctx, browseID, innertube.AuthRequired, maxListItems, func(row innertube.Node) {
+	cut, err := s.readList(ctx, browseID, innertube.AuthRequired, func(row innertube.Node) {
 		it, ok := innertube.ItemFromListRow(row.Get("musicResponsiveListItemRenderer"))
 		if !ok || it.Kind != innertube.ItemArtist || !checkBrowseID(it.Artist.ID) {
 			return
@@ -204,22 +221,22 @@ func (s *Source) readArtists(ctx context.Context, browseID string, subscribed bo
 		a.Library, a.Favorite = s.lib.ID, subscribed
 		artists = append(artists, a)
 	})
-	return artists, err
+	return artists, cut, err
 }
 
 // Favorites lists liked tracks, saved albums and subscribed artists, read as
 // the sync reads them and never from a copy: the manager applies the answer,
 // and an older list would take back a heart a sync has just brought in.
 func (s *Source) Favorites(ctx context.Context) (source.SearchResult, error) {
-	liked, err := s.readTracks(ctx, browseLiked, innertube.AuthRequired)
+	liked, cutLiked, err := s.readTracks(ctx, browseLiked, innertube.AuthRequired)
 	if err != nil {
 		return source.SearchResult{}, err
 	}
-	albums, err := s.readAlbums(ctx)
+	albums, cutAlbums, err := s.readAlbums(ctx)
 	if err != nil {
 		return source.SearchResult{}, err
 	}
-	artists, err := s.readArtists(ctx, browseSubscriptions, true)
+	artists, cutArtists, err := s.readArtists(ctx, browseSubscriptions, true)
 	if err != nil {
 		return source.SearchResult{}, err
 	}
@@ -231,6 +248,7 @@ func (s *Source) Favorites(ctx context.Context) (source.SearchResult, error) {
 		Artists: append([]source.Artist{}, artists...),
 		Albums:  append([]source.Album{}, albums...),
 		Tracks:  append([]source.Track{}, liked...),
+		Cut:     cutLiked || cutAlbums || cutArtists,
 	}, nil
 }
 
@@ -238,6 +256,8 @@ func (s *Source) Favorites(ctx context.Context) (source.SearchResult, error) {
 // pages, and browsing before the first sync reads it whole.
 type snapshot struct {
 	built time.Time
+	// cut says one of its lists went on past what is read.
+	cut bool
 	// gen is the Source's snapGen when the build started.
 	gen     int
 	artists []source.Artist
@@ -328,23 +348,23 @@ func (s *Source) dropSnapshot() {
 // that fails fails the whole read: a partial library would make the sync
 // remove what it didn't see.
 func (s *Source) buildSnapshot(ctx context.Context) (*snapshot, error) {
-	songs, err := s.readTracks(ctx, browseSongs, innertube.AuthRequired)
+	songs, cutSongs, err := s.readTracks(ctx, browseSongs, innertube.AuthRequired)
 	if err != nil {
 		return nil, err
 	}
-	liked, err := s.readTracks(ctx, browseLiked, innertube.AuthRequired)
+	liked, cutLiked, err := s.readTracks(ctx, browseLiked, innertube.AuthRequired)
 	if err != nil {
 		return nil, err
 	}
-	saved, err := s.readAlbums(ctx)
+	saved, cutSaved, err := s.readAlbums(ctx)
 	if err != nil {
 		return nil, err
 	}
-	libArtists, err := s.readArtists(ctx, browseLibraryArtist, false)
+	libArtists, cutLibArtists, err := s.readArtists(ctx, browseLibraryArtist, false)
 	if err != nil {
 		return nil, err
 	}
-	subscribed, err := s.readArtists(ctx, browseSubscriptions, true)
+	subscribed, cutSubscribed, err := s.readArtists(ctx, browseSubscriptions, true)
 	if err != nil {
 		return nil, err
 	}
@@ -376,7 +396,8 @@ func (s *Source) buildSnapshot(ctx context.Context) (*snapshot, error) {
 	albums := collectAlbums(kept, tracks)
 	artists := collectArtists(s.lib.ID, libArtists, subscribed, tracks, albums)
 	s.remember(tracks)
-	return &snapshot{built: time.Now(), artists: artists, albums: albums, tracks: tracks, sorted: map[string][]source.Track{}}, nil
+	return &snapshot{built: time.Now(), artists: artists, albums: albums, tracks: tracks, sorted: map[string][]source.Track{},
+		cut: cutSongs || cutLiked || cutSaved || cutLibArtists || cutSubscribed}, nil
 }
 
 // savedAlbum is an album page, read again only when the copy is old.
@@ -583,6 +604,13 @@ func (s *Source) Albums(ctx context.Context, artistID string) ([]source.Album, e
 	return out, nil
 }
 
+// ListsCut implements source.CutLists.
+func (s *Source) ListsCut() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.snap != nil && s.snap.cut
+}
+
 // Search looks in the saved library only.
 func (s *Source) Search(ctx context.Context, query string, limit int) (source.SearchResult, error) {
 	var res source.SearchResult
@@ -632,7 +660,7 @@ func (s *Source) TrackPage(ctx context.Context, q source.TrackQuery) (source.Tra
 	case source.SortTitle, source.SortAlbum, source.SortYear:
 		list, order = sn.sortedBy(q.Sort), q.Sort
 	}
-	return source.TrackPage{Total: len(list), Tracks: slices.Clone(source.Window(list, q.Offset, q.Limit)), Sort: order}, nil
+	return source.TrackPage{Total: len(list), Tracks: slices.Clone(source.Window(list, q.Offset, q.Limit)), Sort: order, Cut: sn.cut}, nil
 }
 
 func (sn *snapshot) sortedBy(key string) []source.Track {

@@ -19,7 +19,9 @@ import (
 	"time"
 
 	"github.com/Conava/dux-music/core/internal/atomicfile"
+	"github.com/Conava/dux-music/core/internal/lifecycle"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-go/log"
 )
 
 // How long an online answer is kept: found, and not found.
@@ -72,6 +74,7 @@ type entry struct {
 	Image       string       `json:"image,omitempty"` // file name in the cache dir
 	ImageSource string       `json:"imageSource,omitempty"`
 	ImageAt     int64        `json:"imageAt,omitempty"`
+	Keyed       bool         `json:"keyed,omitempty"` // a fanart.tv key was set
 	Bio         string       `json:"bio,omitempty"`
 	BioSource   *source.Link `json:"bioSource,omitempty"`
 	BioAt       int64        `json:"bioAt,omitempty"`
@@ -111,7 +114,13 @@ type online struct {
 	mbBusy int
 	// mbWaiting counts the requests somebody waits for; others give way.
 	mbWaiting int
+	// work runs what asks again behind an answer; refreshing counts it.
+	work       *lifecycle.Group
+	refreshing int
 }
+
+// maxRefreshes bounds the old pictures asked for again at once.
+const maxRefreshes = 16
 
 func newOnline(dir, version, lang string, keys func(string) string) *online {
 	if version == "" {
@@ -120,7 +129,7 @@ func newOnline(dir, version, lang string, keys func(string) string) *online {
 	return &online{dir: dir, ep: DefaultEndpoints, http: &http.Client{Timeout: callTimeout},
 		agent: "dmusic/" + version + " (+https://github.com/Conava/dux-music)", lang: lang, keys: keys,
 		now: time.Now, sem: make(chan struct{}, lookups), inflight: map[string]chan struct{}{},
-		mbGap: musicBrainzGap, mbBackoff: mbBackoff}
+		mbGap: musicBrainzGap, mbBackoff: mbBackoff, work: lifecycle.New()}
 }
 
 func cacheKey(name string) string {
@@ -150,7 +159,14 @@ func (o *online) lookup(ctx context.Context, name, mbid string, image bool) (ent
 	key := cacheKey(name)
 	for {
 		e := o.load(key)
-		if image && fresh(e.ImageAt, e.Image != "", o.now()) || !image && fresh(e.BioAt, e.Bio != "", o.now()) {
+		// a picture not found without a fanart.tv key is asked again once there is one
+		if image && fresh(e.ImageAt, e.Image != "", o.now()) && (e.Image != "" || e.Keyed || o.keys(ProviderFanartTV) == "") ||
+			!image && fresh(e.BioAt, e.Bio != "", o.now()) {
+			return e, nil
+		}
+		// An old picture shows at once and is asked for again behind it.
+		if image && o.has(e.Image) {
+			o.refresh(key, name, mbid, e)
 			return e, nil
 		}
 		o.mu.Lock()
@@ -174,6 +190,41 @@ func (o *online) lookup(ctx context.Context, name, mbid string, image bool) (ent
 		close(wait)
 		o.mu.Unlock()
 		return e, err
+	}
+}
+
+// has says whether a found picture is on disk.
+func (o *online) has(image string) bool {
+	if image == "" {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(o.dir, image))
+	return err == nil
+}
+
+// refresh asks for an old picture again, unless that is running already.
+func (o *online) refresh(key, name, mbid string, old entry) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if _, busy := o.inflight[key]; busy || o.refreshing >= maxRefreshes {
+		return
+	}
+	done := make(chan struct{})
+	ran := o.work.Go(func() {
+		ctx, cancel := context.WithTimeout(o.work.Context(), onlineWait)
+		defer cancel()
+		if _, err := o.fetch(ctx, key, name, mbid, old, true); err != nil {
+			log.Debugf("artist picture of %s: %v", name, err)
+		}
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		delete(o.inflight, key)
+		o.refreshing--
+		close(done)
+	})
+	if ran {
+		o.inflight[key] = done
+		o.refreshing++
 	}
 }
 
@@ -252,7 +303,7 @@ func (o *online) findImage(ctx context.Context, key, name string, e *entry) erro
 		e.Image, e.ImageSource = file, p.name
 		break
 	}
-	e.ImageAt = o.now().Unix()
+	e.ImageAt, e.Keyed = o.now().Unix(), o.keys(ProviderFanartTV) != ""
 	return nil
 }
 

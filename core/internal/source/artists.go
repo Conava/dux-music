@@ -63,7 +63,8 @@ type ArtistDetailer interface {
 	ArtistInfo(ctx context.Context, id string) (ArtistInfo, error)
 }
 
-// ArtistImager finds an artist's image among the library's own files.
+// ArtistImager finds an artist's image the source's own way: files next to the
+// music, or the artist's page.
 type ArtistImager interface {
 	ArtistImage(ctx context.Context, id string) (string, error)
 }

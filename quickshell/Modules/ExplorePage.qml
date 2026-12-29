@@ -56,7 +56,7 @@ Item {
             return;
         const asked = libraryId;
         OnlineCatalogService.explore(asked, reply => {
-            if (asked !== root.libraryId)
+            if (asked !== root?.libraryId)
                 return;
             root.loading = false;
             root.failed = reply.error !== undefined;
@@ -82,7 +82,7 @@ Item {
         flick.contentY = flick.originY;
         const asked = libraryId;
         OnlineCatalogService.category(asked, tag.id, reply => {
-            if (asked !== root.libraryId || root.category?.id !== tag.id)
+            if (asked !== root?.libraryId || root.category?.id !== tag.id)
                 return;
             root.categoryLoading = false;
             root.categoryFailed = reply.error !== undefined;

@@ -595,3 +595,19 @@ func tuneOf(gain float64) tuning {
 }
 
 var tune6 = tuneOf(6)
+
+// mpv takes any name, so a cast id that isn't listed would play nowhere.
+func TestACastDeviceThatIsntListedIsRefused(t *testing.T) {
+	s, p := run(t, t.TempDir())
+	require.NoError(t, s.Select(context.Background(), []string{"speaker"}))
+	was := p.last()
+
+	for _, sel := range [][]string{{"cast:left"}, {"speaker", "cast:left"}, {"speaker", "cast:tv"}} {
+		assert.Error(t, s.Select(context.Background(), sel), sel)
+		assert.Equal(t, was, p.last(), sel)
+		assert.Equal(t, []string{"speaker"}, s.State().Selected, sel)
+	}
+	var coded interface{ ErrorCode() string }
+	require.ErrorAs(t, s.Select(context.Background(), []string{"cast:left"}), &coded)
+	assert.Equal(t, "deviceNotFound", coded.ErrorCode())
+}

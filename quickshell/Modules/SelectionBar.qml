@@ -128,7 +128,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             iconName: "playlist_add"
             iconColor: Theme.onSecondaryContainer
-            tooltipText: I18n.tr("Add to playlist…", "track menu action")
+            tooltipText: I18n.tr("Add to playlist", "track row action")
             Accessible.name: tooltipText
             onClicked: Router.pickPlaylist(root.tracks)
         }

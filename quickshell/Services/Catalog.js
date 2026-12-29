@@ -1299,10 +1299,11 @@ function kindOrigin(context, known) {
     };
 }
 
-// What a kept order (resort) depends on besides its items. A sort by library can show a
-// library's name, so a rename invalidates it.
+// Which kept order (resort) a list sorts in: what the order depends on besides its items, and which list it is
+// (base, listId), as a long list shows the kept order while it sorts. A sort by library can show a library's name,
+// so a rename invalidates it.
 function sortSignature(type, options, sortKey, libraries) {
-    return JSON.stringify([type, options.filters, options.rules, sortKey, options.descending === true, sortKey === "library" ? libraries.map(l => [l.id, l.name]) : null]);
+    return JSON.stringify([type, options.base ?? "", options.listId ?? "", options.filters, options.rules, sortKey, options.descending === true, sortKey === "library" ? libraries.map(l => [l.id, l.name]) : null]);
 }
 
 // The group an item falls in for a custom page's Group by; "" when it has none

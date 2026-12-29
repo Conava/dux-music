@@ -176,8 +176,9 @@ func TestTheOpenArtistPageWaitsForItsPicture(t *testing.T) {
 
 		_, err = s.Info(context.Background(), "srv", "ar2")
 		require.NoError(t, err)
-		_, _, err = s.Image(context.Background(), "srv", "ar2", "Page", "", 0)
-		assert.EqualError(t, err, "no image", "asked, and nobody has one")
+		path, _, err := s.Image(context.Background(), "srv", "ar2", "Page", "", 0)
+		assert.NoError(t, err)
+		assert.Empty(t, path, "asked, and nobody has one")
 		assert.Contains(t, f.sent(), `artist:"Page"`)
 		assert.NotContains(t, f.sent(), `artist:"Tile"`)
 	})

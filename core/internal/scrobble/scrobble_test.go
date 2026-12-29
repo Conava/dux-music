@@ -892,3 +892,59 @@ func TestASignalDuringAResendRunsItAgain(t *testing.T) {
 		assert.Equal(t, []string{"single one", "single two"}, lb)
 	})
 }
+
+// A library whose server is another one now takes its waiting plays with it:
+// the ids they name are the old server's. The accounts still get theirs.
+func TestPlaysOfAReplacedServerAreDropped(t *testing.T) {
+	server := &serverSource{localSource: localSource{"srv"}}
+	other := &serverSource{localSource: localSource{"other"}}
+	held := &atomic.Bool{}
+	held.Store(true)
+	l := libs{"srv": server, "other": other}
+	f := &fakeServices{}
+	s := newTestService(t, unchecked{l, held}, f, t.TempDir())
+	require.NoError(t, s.ConnectListenBrainz(context.Background(), "good"))
+	f.setOffline(true)
+	s.report(track("srv", "held"), false, time.Now())
+	s.report(track("other", "of another library"), false, time.Now())
+	l.remove("srv")
+	s.report(track("srv", "while down"), false, time.Now())
+	l.set("srv", server)
+
+	s.DropServerPlays("srv")
+	held.Store(false)
+	f.setOffline(false)
+	s.Flush()
+
+	assert.Empty(t, server.taken())
+	assert.Equal(t, []string{"of another library"}, other.taken())
+	lb, _ := f.take()
+	assert.ElementsMatch(t, []string{"single held", "single of another library", "single while down"}, lb)
+	assert.Zero(t, s.Status().Queued)
+}
+
+func TestDroppingAServersPlaysWhilePlaysAreKeptDoesNotHang(t *testing.T) {
+	l := libs{"srv": &serverSource{localSource: localSource{"srv"}}}
+	s := newTestService(t, l, &fakeServices{}, t.TempDir())
+	l.remove("srv") // its plays are kept for later
+	var work sync.WaitGroup
+	var kept atomic.Bool
+	work.Go(func() {
+		defer kept.Store(true)
+		for i := range 2000 {
+			s.report(track("srv", "x"), false, time.Unix(int64(i), 0))
+		}
+	})
+	work.Go(func() {
+		for !kept.Load() {
+			s.DropServerPlays("srv")
+		}
+	})
+	done := make(chan struct{})
+	go func() { work.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(testenv.Wait):
+		t.Fatal("deadlock")
+	}
+}

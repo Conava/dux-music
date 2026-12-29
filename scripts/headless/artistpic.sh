@@ -1,5 +1,7 @@
 # A YouTube Music artist page's picture against the fake server: the header's address with the long option list
-# loads, and a picture that shows stays when the one the live answer names can't be fetched. Needs YTM=1.
+# loads, and a picture that shows stays when the one the live answer names can't be fetched. Top artists shows the
+# picture of an artist who isn't in the library, and still does after a restart with the service answering nothing.
+# Needs YTM=1.
 failed=0
 fact() { # fact NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then
@@ -57,5 +59,40 @@ fact "the live picture has no options left" "$(ask props ArtistPage live | pytho
 fact "the picture shows" "$(picture showsCover)" true
 shot artist-wide-picture
 rm "$W/ytm/widepic"
+
+# 3. Top artists: an artist the library doesn't list gets the picture of the artist's page, and it stays on disk
+stranger=UCheadlessMore01
+touch "$W/ytm/more"
+listed() {
+    python3 -I -c 'import sqlite3, sys
+db = sqlite3.connect(sys.argv[1], timeout=10)
+print(db.execute("SELECT count(*) FROM artists WHERE id = ?", (sys.argv[2],)).fetchone()[0])' "$XDG_DATA_HOME/dmusic/library.db" "$stranger"
+}
+fact "the played artist isn't in the library" "$(listed)" 0
+python3 -I -c '
+import json, sys, time
+lib, artist = sys.argv[1], sys.argv[2]
+track = {"library": lib, "id": "headless101", "title": "Dawn Chorus", "artist": "Amber Quay", "artistId": artist,
+         "artists": [{"id": artist, "name": "Amber Quay"}], "duration": 52}
+now = int(time.time())
+print(json.dumps([[now - 3600, track], [now - 7200, track]]))' "$lib" "$stranger" | seed_plays
+top() { ask objectProp statsArtistImage "$1"; }
+top_shows() { [ "$(top showsCover)" = true ]; }
+ui surface home '{"zones":{"shelves":[{"id":"statistics","type":"statistics","hidden":false,"placement":"auto","options":{}}]}}'
+go home
+wait_until "the top artist's picture" 30 top_shows
+settle 1.5
+before=$(top source)
+shot top-artists
+touch "$W/ytm/down"
+dp restart >"$W/out/restart.log" 2>&1
+fact "restart exits cleanly" "$?" 0
+wait_until "the window after the restart" 30 ask route
+go home
+wait_until "the top artist's picture after the restart" 20 top_shows
+settle 1.5
+fact "it is the same file" "$(top source)" "$before"
+shot top-artists-restarted
+rm "$W/ytm/down" "$W/ytm/more"
 
 exit $failed

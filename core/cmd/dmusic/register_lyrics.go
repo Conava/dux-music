@@ -86,6 +86,7 @@ func init() {
 						return d.Meter.Decode(ctx, path, lyrics.FitRate, read)
 					}})
 				current.Store(svc)
+				d.onNetwork = append(d.onNetwork, svc.NetworkChanged)
 				var queue *player.QueueSnapshot
 				d.Bus.On(d.Ctx, func(topic string, data any) {
 					index := 0

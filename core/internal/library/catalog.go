@@ -172,7 +172,9 @@ func (m *Manager) walk(ctx context.Context, id string, src source.Source, cs sou
 		return stats, err
 	}
 	albumTracks := 0
-	if err := batch.UnlistAlbums(ctx); err != nil {
+	if l, ok := src.(source.CutLists); ok && l.ListsCut() {
+		batch.listing = true
+	} else if err := batch.UnlistAlbums(ctx); err != nil {
 		return stats, err
 	}
 	for _, a := range albums {
@@ -189,12 +191,15 @@ func (m *Manager) walk(ctx context.Context, id string, src source.Source, cs sou
 	// they came. Total is no end marker: a Subsonic server's is an estimate.
 	seen := map[string]bool{}
 	total, offset := 0, 0
+	// cut is a list the source read only in part: nothing is taken off then.
+	cut := false
 	for offset < m.maxCatalog {
 		page, err := pager.TrackPage(ctx, source.TrackQuery{Offset: offset, Limit: walkPage, Details: true})
 		if err != nil {
 			return stats, err
 		}
 		total = max(total, page.Total)
+		cut = cut || page.Cut
 		if page.Estimated && albumTracks > 0 {
 			total = albumTracks
 		}
@@ -229,11 +234,18 @@ func (m *Manager) walk(ctx context.Context, id string, src source.Source, cs sou
 	}
 	// A server whose disk is unmounted lists little, and answers as if all
 	// were well.
-	shrunk := len(seen)*2 < stored
+	shrunk := len(seen)*2 < stored && !cut
+	if cut {
+		log.Warnf("library %s: the lists are longer than the app reads; nothing removed", id)
+	}
 	if mode != syncAuto {
-		pending, err := m.pendingClear(ctx, id, src, batch, leave, followed, shrunk, len(seen) == 0, old == "")
+		pending, err := m.pendingClear(ctx, id, src, batch, leave, follows && !cut, followed, shrunk, len(seen) == 0 && !cut, old == "")
 		if err != nil {
 			return stats, err
+		}
+		if pending != nil && cut {
+			// A cut sync removes no tracks, so only the favorites are asked about.
+			pending.Tracks = 0
 		}
 		if pending != nil && (mode == syncAsked || pending.Tracks > told.Tracks || pending.Favorites > told.Favorites) {
 			return stats, pending
@@ -241,14 +253,16 @@ func (m *Manager) walk(ctx context.Context, id string, src source.Source, cs sou
 	}
 	// The walk leaves favorites alone with the sync off, but lists the follows.
 	// Stored before the sweep, which drops artists with neither tracks nor heart.
-	if follows && leave {
+	if follows && leave && !cut {
 		if err := batch.Commit(); err != nil {
 			return stats, err
 		}
 		m.applyFollows(ctx, id, src, account, followed, m.catalogHooks(), mode == syncConfirmed)
 	}
-	if mode == syncAuto && shrunk {
-		log.Warnf("library %s: the server lists %d tracks, %d are stored; nothing removed", id, len(seen), stored)
+	if cut || mode == syncAuto && shrunk {
+		if !cut {
+			log.Warnf("library %s: the server lists %d tracks, %d are stored; nothing removed", id, len(seen), stored)
+		}
 		if err := batch.Commit(); err != nil {
 			return stats, err
 		}
@@ -274,7 +288,7 @@ func (m *Manager) walk(ctx context.Context, id string, src source.Source, cs sou
 // pendingClear says what a sync the user asked for would remove that needs
 // their say first, or nil. A first sync has no favorites of the app's to
 // take off.
-func (m *Manager) pendingClear(ctx context.Context, id string, src source.Source, batch *Batch, leave bool, followed []source.Artist, shrunk, empty, first bool) (*ClearPending, error) {
+func (m *Manager) pendingClear(ctx context.Context, id string, src source.Source, batch *Batch, leave, follows bool, followed []source.Artist, shrunk, empty, first bool) (*ClearPending, error) {
 	p := &ClearPending{Empty: empty, Shrunk: shrunk && !empty}
 	if f, ok := src.(source.Favorites); ok && !leave && !first {
 		listed, err := f.Favorites(ctx)
@@ -290,7 +304,7 @@ func (m *Manager) pendingClear(ctx context.Context, id string, src source.Source
 			p.Favorites = dropped
 		}
 	}
-	if _, ok := keepsFollows(src); ok && leave && !first {
+	if follows && leave && !first {
 		if dropped, short, err := m.store.FollowsShort(ctx, id, followed); err != nil {
 			return nil, err
 		} else if short && !m.believesShort(id, followed) {
@@ -413,6 +427,8 @@ type CatalogHooks struct {
 	Pending func(lib, kind, id string) bool
 	// DropPending forgets the marks waiting for a library's old account.
 	DropPending func(lib string)
+	// DropPlays forgets the plays waiting for a library's old server or account.
+	DropPlays func(lib string)
 	// TracksMarked shows favorites set on another device in the queue.
 	TracksMarked func(ctx context.Context, lib string, ids []string, favorite bool)
 	// WatchMetered says whether the connection is metered and reports

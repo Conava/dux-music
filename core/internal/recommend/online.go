@@ -183,9 +183,12 @@ func (s *Service) fetch(ctx context.Context) {
 		log.Warnf("recommendations: can't keep what services answered: %v", err)
 	}
 	s.mu.Lock()
-	later := len(busy) > 0 && s.retries < askAgain
+	// Refused before anything was sent, nothing was tried: that uses up no retry.
+	later := len(busy) > 0 && (sent == 0 || s.retries < askAgain)
 	if later {
-		s.retries++
+		if sent > 0 {
+			s.retries++
+		}
 		s.busy, s.retryAt = append(busy, waiting...), h.Now().Add(askAgainAfter)
 	}
 	if sent == 0 && only == nil {

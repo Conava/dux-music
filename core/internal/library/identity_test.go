@@ -22,6 +22,8 @@ func TestANewAddressIsComparedBeforeItIsTrusted(t *testing.T) {
 		server  *catalogServer
 		off     *clearRecorder
 		dropped *int
+		// plays counts the drops of the plays held for the old server.
+		plays *int
 	}
 	// Five songs are sampled. t0 is the account's heart, t1 and t2 are the
 	// app's own.
@@ -38,9 +40,9 @@ func TestANewAddressIsComparedBeforeItIsTrusted(t *testing.T) {
 		_, err = store.db.ExecContext(t.Context(), `INSERT INTO marks (library_id, kind, id, favorite, changed_at) VALUES ('srv', 'track', 't0', 1, 0)
 			ON CONFLICT (library_id, kind, id) DO UPDATE SET favorite = 1, changed_at = 0`)
 		require.NoError(t, err)
-		r := rig{m, store, server, &clearRecorder{}, new(int)}
+		r := rig{m, store, server, &clearRecorder{}, new(int), new(int)}
 		m.SetOffline(r.off)
-		m.StartCatalogs(t.Context(), CatalogHooks{DropPending: func(string) {
+		m.StartCatalogs(t.Context(), CatalogHooks{DropPlays: func(string) { *r.plays++ }, DropPending: func(string) {
 			*r.dropped++
 			lib, err := store.Library(t.Context(), "srv")
 			require.NoError(t, err)
@@ -109,6 +111,7 @@ func TestANewAddressIsComparedBeforeItIsTrusted(t *testing.T) {
 		assert.Equal(t, []string{"t2"}, hearts(t, r), "the app's heart on the same song stays")
 		assert.Equal(t, []string{"srv"}, r.off.cleared)
 		assert.Equal(t, 1, *r.dropped)
+		assert.Equal(t, 1, *r.plays)
 		assert.Contains(t, notices(t, r), source.NoticeServerReplaced)
 	})
 
@@ -133,6 +136,16 @@ func TestANewAddressIsComparedBeforeItIsTrusted(t *testing.T) {
 		"some lookups fail and nothing is proven": {func(s *catalogServer) {
 			unknown(s, errors.New("HTTP 503"), "t1", "t2", "t3", "t4")
 		}, false},
+		"one lookup keeps failing, the rest fit": {func(s *catalogServer) {
+			unknown(s, errors.New("HTTP 500"), "t2")
+		}, true},
+		"most of the sample fits, the rest fail": {func(s *catalogServer) {
+			unknown(s, errors.New("HTTP 500"), "t1", "t4")
+		}, true},
+		"not most of the sample fits and a lookup fails": {func(s *catalogServer) {
+			unknown(s, source.ErrNotFound, "t2", "t3")
+			s.trackErrs["t4"] = errors.New("HTTP 500")
+		}, false},
 		"lookups that fail":   {func(s *catalogServer) { s.trackErr = errors.New("HTTP 503") }, false},
 		"server out of reach": {func(s *catalogServer) { s.pingErr = source.ErrNoConnection }, false},
 	} {
@@ -152,6 +165,7 @@ func TestANewAddressIsComparedBeforeItIsTrusted(t *testing.T) {
 			assert.Equal(t, []string{"t0", "t1", "t2"}, hearts(t, r))
 			assert.Empty(t, r.off.cleared)
 			assert.Zero(t, *r.dropped)
+			assert.Zero(t, *r.plays)
 			assert.NotContains(t, notices(t, r), source.NoticeServerReplaced)
 		})
 	}

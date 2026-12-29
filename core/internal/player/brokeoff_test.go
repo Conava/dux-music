@@ -2,21 +2,32 @@ package player
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // endCurrent has playingMPV's current file end, and moves on to the one lined
 // up, which the fake doesn't do by itself.
 func endCurrent(ctx context.Context, p *Player, reason string) error {
+	return endWith(ctx, p, reason, "loading failed")
+}
+
+func endWith(ctx context.Context, p *Player, reason, fileError string) error {
 	next := p.nextEntry
-	p.handle(message{Event: "end-file", EntryID: p.curEntry, Reason: reason, FileError: "loading failed"})
+	p.handle(message{Event: "end-file", EntryID: p.curEntry, Reason: reason, FileError: fileError})
 	if next == 0 || p.endedInto != next {
 		return nil
 	}
@@ -36,7 +47,9 @@ func TestASongAServerBrokeOffGoesOn(t *testing.T) {
 		// once instead.
 		away time.Duration
 		ends bool
-		act  func(context.Context, *Player) error
+		// endsWith is the error the second end comes with, instead of just ending.
+		endsWith string
+		act      func(context.Context, *Player) error
 		// plays is what is current after 30 s, at at least from.
 		plays string
 		from  float64
@@ -49,7 +62,9 @@ func TestASongAServerBrokeOffGoesOn(t *testing.T) {
 		{name: "it stays away", at: 20, away: time.Hour, plays: "b", state: StatePlaying, codes: []string{"trackFailed"}},
 		{name: "the song is shorter than its library says", at: 40, ends: true, plays: "b", state: StatePlaying, loads: 2},
 		{name: "the song was as good as over", at: 55, plays: "b", from: 28, state: StatePlaying, loads: 1},
-		{name: "it can't be sought, so it would start again from 0", url: "https://server/unseekable-a", at: 20, plays: "b", from: 28, state: StatePlaying, loads: 1},
+		{name: "it can't be sought in", url: "https://server/unseekable-a", at: 20, plays: "a", from: 48, state: StatePlaying, loads: 2},
+		{name: "it can't be sought in and there is no rest", url: "https://server/unseekable-a", at: 40, ends: true,
+			endsWith: "no audio or video data played", plays: "b", state: StatePlaying, loads: 2},
 		{name: "a file", url: "/music/a.flac", at: 20, plays: "b", from: 28, state: StatePlaying, loads: 1},
 		{name: "sought while it is away", at: 20, away: 5 * time.Second, plays: "a", from: 50, state: StatePlaying,
 			act: func(ctx context.Context, p *Player) error { return p.Seek(ctx, 30, false) }},
@@ -89,7 +104,13 @@ func TestASongAServerBrokeOffGoesOn(t *testing.T) {
 				start := time.Now()
 				if tt.ends {
 					time.Sleep(50 * time.Millisecond)
-					end("eof")
+					if tt.endsWith == "" {
+						end("eof")
+					} else {
+						require.NoError(t, p.do(ctx, func(ctx context.Context) error {
+							return endWith(ctx, p, "error", tt.endsWith)
+						}))
+					}
 				}
 				acted := tt.act == nil
 				for time.Since(start) < 30*time.Second {
@@ -108,6 +129,9 @@ func TestASongAServerBrokeOffGoesOn(t *testing.T) {
 				assert.Equal(t, tt.state, st.State)
 				assert.GreaterOrEqual(t, st.Position, tt.from)
 				assert.ElementsMatch(t, tt.codes, h.codes())
+				if tt.plays == "a" && strings.Contains(url, "unseekable") {
+					assert.False(t, st.Seekable, "forced for mpv only")
+				}
 				if tt.loads > 0 {
 					n := 0
 					for _, u := range loads(t, log) {
@@ -120,4 +144,39 @@ func TestASongAServerBrokeOffGoesOn(t *testing.T) {
 			})
 		})
 	}
+}
+
+// mpv itself reaches the rest of a stream without ranges.
+func TestMPVGoesOnWithABrokenStreamItCantSeekIn(t *testing.T) {
+	bin, err := exec.LookPath("mpv")
+	if err != nil {
+		t.Skip("mpv not installed")
+	}
+	path := filepath.Join(t.TempDir(), "song.wav")
+	writeWAV(t, path, 16)
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	var asked atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/a" && asked.Add(1) == 1 {
+			_, _ = w.Write(data[:len(data)/4])
+			return
+		}
+		_, _ = w.Write(data)
+	}))
+	defer server.Close()
+	p := New(Config{Binary: bin, Socket: filepath.Join(testenv.SocketDir(t), "mpv.sock"), ExtraArgs: []string{"--ao=null"},
+		Resolver: pathResolver{"a": server.URL + "/a", "b": server.URL + "/b"}, Publish: func(string, any) {}})
+	ctx := run(t, t.Context(), p)
+	list := tracks("a", "b")
+	list[0].Duration, list[1].Duration = 16, 16
+	require.NoError(t, p.Play(ctx, list, 0, Origin{}))
+
+	require.Eventually(t, func() bool {
+		st, err := p.Status(ctx)
+		require.NoError(t, err)
+		require.Equal(t, "a", st.Track.ID, "the next song took over")
+		return st.Position > 7
+	}, testenv.Wait, 20*time.Millisecond)
+	assert.EqualValues(t, 2, asked.Load())
 }

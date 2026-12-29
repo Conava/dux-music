@@ -93,6 +93,9 @@ type Queue struct {
 	blocked func(Item) bool
 	// failed are the items that couldn't be played since something was heard.
 	failed map[uint64]bool
+	// stoodIn is the item last brought forward past held ones, cameNext the
+	// current one if it was marked Next when it got there.
+	stoodIn, cameNext uint64
 	// ahead, when set, hears which tracks a search is about to ask about.
 	ahead func([]source.Track)
 	// version changes with the queue, stamp with what skip and held answer.
@@ -524,6 +527,12 @@ func (q *Queue) selectUID(uid uint64) {
 func (q *Queue) setCur(i int) {
 	q.version++
 	q.cur = i
+	switch it := q.items[i]; {
+	case it.Next:
+		q.cameNext = it.UID
+	case it.UID != q.cameNext:
+		q.cameNext = 0
+	}
 	for j := range q.items[:i+1] {
 		q.items[j].Next = false
 	}
@@ -727,21 +736,77 @@ func (q *Queue) PassesOver(uid uint64) bool {
 			return false
 		}
 		if q.items[j].UID == uid {
-			return true
+			// A held one stays to come.
+			return q.failed[uid] || q.cantPlay(q.items[j])
 		}
 	}
 	return false
 }
 
 // PassHeld moves past a current item that is held to one within reach; false
-// when there is none after it.
+// when there is none after it. The current item stays to come.
 func (q *Queue) PassHeld() bool {
 	j := q.find(true)
 	if j < 0 || j == q.cur {
 		return false
 	}
-	q.selectUID(q.items[j].UID)
+	q.moveOn(j, true)
 	return true
+}
+
+// moveOn selects item j as the one playing now. Held items on the way to it are
+// not left behind: j moves to right before the first of them. unplayed says
+// that the current one is such an item too. It reports a move.
+func (q *Queue) moveOn(j int, unplayed bool) bool {
+	k := q.firstPassed(j, unplayed)
+	if j == q.cur {
+		q.stoodIn = q.items[j].UID // it repeats in place of all others
+	}
+	if k < 0 {
+		q.setCur(j)
+		return false
+	}
+	if k == q.cur && q.items[k].UID == q.cameNext {
+		q.items[k].Next = true
+	}
+	it := q.items[j]
+	q.items = slices.Delete(q.items, j, j+1)
+	if j < k {
+		k--
+	}
+	q.items = slices.Insert(q.items, k, it)
+	q.stoodIn = it.UID
+	q.setCur(k)
+	return true
+}
+
+// firstPassed is the first item on the way to j that may still play, or -1. It
+// doesn't ask held: a hold can end between lining an item up and its start.
+func (q *Queue) firstPassed(j int, unplayed bool) int {
+	if q.held == nil || q.cur < 0 || j < q.cur && q.repeat != RepeatAll {
+		return -1
+	}
+	n := len(q.items)
+	first := 1
+	if unplayed {
+		first = 0
+	}
+	for i := first; i < (j-q.cur+n)%n; i++ {
+		k := (q.cur + i) % n
+		if !q.failed[q.items[k].UID] && !q.cantPlay(q.items[k]) {
+			return k
+		}
+	}
+	return -1
+}
+
+// heldBack is the held item that would play next were it not held.
+func (q *Queue) heldBack() (Item, bool) {
+	j := q.find(false)
+	if j < 0 || q.held == nil || !q.held(q.items[j]) {
+		return Item{}, false
+	}
+	return q.items[j], true
 }
 
 // Back moves to the closest earlier item that can play; false when there
@@ -762,12 +827,19 @@ func (q *Queue) Back() bool {
 
 // Advance moves to the item Peek returns; false at the end of the queue.
 func (q *Queue) Advance() bool {
-	it, ok := q.Peek()
-	if !ok {
+	j := q.after()
+	if j < 0 {
 		return false
 	}
-	q.selectUID(it.UID)
+	q.moveOn(j, false)
 	return true
+}
+
+// advanceTo is Advance to the item with uid, which the backend went on to by
+// itself. It reports a change of order.
+func (q *Queue) advanceTo(uid uint64) bool {
+	j := slices.IndexFunc(q.items, func(it Item) bool { return it.UID == uid })
+	return j >= 0 && q.moveOn(j, false)
 }
 
 // Mark sets the favorite and/or rating of every entry of ref; false when the

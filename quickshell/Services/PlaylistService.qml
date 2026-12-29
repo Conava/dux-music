@@ -142,6 +142,7 @@ Singleton {
             "descending": view.descending,
             "lines": view.lines,
             "lineOptions": view.lineOptions,
+            "listId": view.listId,
             "now": now === true
         });
     }

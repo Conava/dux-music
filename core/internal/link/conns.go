@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -176,6 +177,37 @@ func Holds(pid int, gone func(netip.Addr) bool) bool {
 		}
 	}
 	return false
+}
+
+// Received is how many bytes the process's TCP connections have taken in, 0
+// where the kernel doesn't let it be asked: only a process of our own can be.
+func Received(pid int) uint64 {
+	fds, err := os.ReadDir(fmt.Sprintf("/proc/%d/fd", pid))
+	if err != nil {
+		return 0
+	}
+	proc, err := unix.PidfdOpen(pid, 0)
+	if err != nil {
+		return 0
+	}
+	defer func() { _ = unix.Close(proc) }()
+	var total uint64
+	for _, f := range fds {
+		to, err := os.Readlink(fmt.Sprintf("/proc/%d/fd/%s", pid, f.Name()))
+		n, numErr := strconv.Atoi(f.Name())
+		if err != nil || numErr != nil || !strings.HasPrefix(to, "socket:[") {
+			continue
+		}
+		fd, err := unix.PidfdGetfd(proc, n, 0)
+		if err != nil {
+			continue
+		}
+		if info, err := unix.GetsockoptTCPInfo(fd, unix.IPPROTO_TCP, unix.TCP_INFO); err == nil {
+			total += info.Bytes_received
+		}
+		_ = unix.Close(fd)
+	}
+	return total
 }
 
 // scanTCP reads a /proc/net/tcp table: local address second, state fourth,

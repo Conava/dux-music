@@ -52,7 +52,25 @@ func blockedEntry(it player.Item) bool {
 // blocking is what a change of the blocks does to the rest of the daemon.
 type blocking struct{ deps func() ipc.Deps }
 
-func (b blocking) Dislikes(ref source.Ref) bool { return ipc.TakesDislikes(b.deps(), ref.Library) }
+// A dislike set on the service before the block isn't the block's to take back.
+func (b blocking) Dislikes(ref source.Ref) bool {
+	deps := b.deps()
+	if !ipc.TakesDislikes(deps, ref.Library) {
+		return false
+	}
+	// One the app set itself, and still has to take back, is the app's.
+	if s := recommender.Load(); s != nil {
+		if _, told := s.DislikeState(ref); told {
+			return true
+		}
+	}
+	src, err := deps.Libraries.Get(ref.Library)
+	if err != nil {
+		return false
+	}
+	known, ok := src.(source.KnownDislikes)
+	return !ok || !known.KnownDisliked(ref.ID)
+}
 
 func (b blocking) Blocked(ctx context.Context, s history.BlockedSong, favorite bool) {
 	deps := b.deps()

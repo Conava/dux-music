@@ -68,6 +68,8 @@ type catalog struct {
 	// favAlbums are the favorite albums, refused an album that can't be read.
 	favAlbums []string
 	refused   string
+	// cut says the saved lists are read only in part.
+	cut bool
 }
 
 func (c *catalog) list(id string) {
@@ -132,7 +134,7 @@ func (s *server) SetFavorite(context.Context, string, string, bool) error { retu
 func (s *server) Favorites(context.Context) (source.SearchResult, error) {
 	s.list("favorites")
 	s.mu.Lock()
-	res := source.SearchResult{Tracks: s.tracks(s.favs)}
+	res := source.SearchResult{Tracks: s.tracks(s.favs), Cut: s.cut}
 	for _, id := range s.favAlbums {
 		res.Albums = append(res.Albums, source.Album{ID: id})
 	}
@@ -144,6 +146,11 @@ func (s *server) Favorites(context.Context) (source.SearchResult, error) {
 	return res, err
 }
 func (s *server) Artists(context.Context) ([]source.Artist, error) { return nil, nil }
+func (s *server) ListsCut() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cut
+}
 func (s *server) Albums(_ context.Context, artist string) ([]source.Album, error) {
 	s.list("albums")
 	s.mu.Lock()

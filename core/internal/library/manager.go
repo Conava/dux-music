@@ -268,6 +268,9 @@ func NewManager(store *Store, registry source.Registry, env source.Env, builtin 
 	if m.env.Metered == nil {
 		m.env.Metered = m.meteredKnown
 	}
+	if m.env.Pictures == nil && store != nil {
+		m.env.Pictures = store
+	}
 	for _, b := range builtin {
 		m.builtin[b.Library().ID] = b
 	}

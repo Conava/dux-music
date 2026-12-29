@@ -145,7 +145,7 @@ Item {
         }
         const asked = libraryId;
         OnlineCatalogService.explore(asked, reply => {
-            if (asked === root.libraryId && root.exploreOn)
+            if (asked === root?.libraryId && root.exploreOn)
                 root.overview = reply.error === undefined ? reply : null;
         }, "library");
     }
@@ -188,7 +188,7 @@ Item {
             buttonSize: Theme.buttonHeightS
             iconSize: Theme.iconSize
             busy: RefreshService.busy(root.libraryId)
-            tooltipText: I18n.tr("Refresh suggestions", "tooltip of the button that loads new suggestions")
+            tooltipText: I18n.tr("Refresh", "tooltip of the button that loads new suggestions")
             onClicked: RefreshService.start(root.libraryId)
         }
     }

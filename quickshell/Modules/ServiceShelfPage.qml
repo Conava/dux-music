@@ -26,6 +26,8 @@ Item {
                 "shelf": ownShelf
             }
         })
+    // Discover says no reason under its items
+    readonly property bool explained: own && ownShelf !== "discover"
     readonly property string title: own ? UiConfig.suggestedTitle(ownShelf) : UiConfig.shelfSourceLabel(shelfId)
     // [{type, item}] of the shelf's feed, mixed kinds
     property var entries: []
@@ -193,7 +195,7 @@ Item {
             buttonSize: Theme.buttonHeightS
             iconSize: Theme.iconSize
             busy: RefreshService.busy("", root.ownShelf)
-            tooltipText: I18n.tr("Refresh suggestions", "tooltip of the button that loads new suggestions")
+            tooltipText: I18n.tr("Refresh", "tooltip of the button that loads new suggestions")
             onClicked: RefreshService.start("", root.ownShelf)
         }
     }
@@ -227,7 +229,7 @@ Item {
         clip: true
         cellWidth: Math.floor(width / columnCount)
         // the app's own suggestions say why they are there
-        cellHeight: cellWidth + PlayerMetrics.gridCaptionHeight + (root.own ? PlayerMetrics.tileReasonHeight : 0)
+        cellHeight: cellWidth + PlayerMetrics.gridCaptionHeight + (root.explained ? PlayerMetrics.tileReasonHeight : 0)
         model: RowModel {
             rows: root.entries.length
         }
@@ -320,7 +322,7 @@ Item {
             height: grid.cellHeight
             kind: type
             item: root.entries[index]?.item ?? null
-            explained: root.own
+            explained: root.explained
             lines: UiConfig.pageOptions(type + "s", "").lines
             onActivated: root.play(index)
         }

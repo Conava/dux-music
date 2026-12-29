@@ -212,7 +212,12 @@ Item {
         _opening = false;
         (transferParts.item as TransferParts)?.wait.stop();
     }
-    Component.onDestruction: _openToken++
+    onOpenedChanged: Router.showMenu(root, opened)
+    Component.onDestruction: {
+        _openToken++;
+        if (opened)
+            Router.showMenu(root, false);
+    }
 
     // The rows as the state says now, and as they show: a later answer fills in around the entry the pointer is on, and
     // what was held back lands when the pointer moves to another row or leaves. Closed, nothing is computed.

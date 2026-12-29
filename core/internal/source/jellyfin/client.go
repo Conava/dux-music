@@ -396,6 +396,8 @@ func (c *Client) image(ctx context.Context, id string, size int) ([]byte, error)
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized:
 		return nil, fmt.Errorf("image: %w", ErrUnauthorized)
+	case resp.StatusCode == http.StatusNotFound:
+		return nil, fmt.Errorf("image: HTTP %d: %w", resp.StatusCode, source.ErrNotFound)
 	case resp.StatusCode != http.StatusOK:
 		return nil, fmt.Errorf("image: HTTP %d", resp.StatusCode)
 	}

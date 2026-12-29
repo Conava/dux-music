@@ -164,3 +164,22 @@ func TestAnOlderHistoryBecomesCounted(t *testing.T) {
 	read(t, s)
 	assert.True(t, s.Counted(ctx, "nd"))
 }
+
+// Counts beyond what a read takes are kept, not taken for gone.
+func TestAReadCutShortKeepsTheCountsBeyondIt(t *testing.T) {
+	pagePause = 0
+	s, err := Open(t.Context(), filepath.Join(t.TempDir(), "history.db"))
+	require.NoError(t, err)
+	defer func() { require.NoError(t, s.Close()) }()
+	src := &pagedServer{}
+	require.NoError(t, s.readAll(t.Context(), "nd", src))
+
+	old := maxServerTracks
+	maxServerTracks = 1
+	defer func() { maxServerTracks = old }()
+	require.NoError(t, s.readAll(t.Context(), "nd", src))
+
+	var n int
+	require.NoError(t, s.db.QueryRowContext(t.Context(), "SELECT count(*) FROM server_counts WHERE library = 'nd'").Scan(&n))
+	assert.Equal(t, 2, n)
+}

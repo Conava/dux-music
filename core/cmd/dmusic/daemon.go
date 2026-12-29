@@ -420,7 +420,8 @@ func continueQueue(libs *library.Manager) func(context.Context, string, []source
 			if r.Code != "" {
 				away.Store(&r)
 			}
-			return r.Code != ""
+			// A held track can't play now either.
+			return r.Code != "" || libs.Held(t.Ref())
 		}
 		if mode == player.ContinueSimilar {
 			found := map[source.Ref]similar.Why{}

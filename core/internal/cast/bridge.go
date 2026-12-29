@@ -51,6 +51,9 @@ const (
 	// closeWait bounds how long the helper may take to pass on the last
 	// commands before it is killed.
 	closeWait = 2 * time.Second
+	// settleWait bounds how long reports from before a jump or a seek are
+	// held back.
+	settleWait = 5 * time.Second
 )
 
 var (
@@ -68,6 +71,8 @@ const (
 	// errPrivate is a server reached with a certificate or headers the
 	// receiver doesn't have.
 	errPrivate = "privateServer"
+	// errHelperStopped is cast-helper ending by itself during our cast.
+	errHelperStopped = "helperStopped"
 )
 
 type Player interface {
@@ -77,6 +82,9 @@ type Player interface {
 	// ends the cast through Remote.Stop when a stop rule really ends there,
 	// else it does nothing.
 	RemoteRanOut(ctx context.Context, uid uint64) error
+	// RemoteFailed: the device picked never played. paused is for a cast that
+	// had played elsewhere (played).
+	RemoteFailed(ctx context.Context, played, paused bool) error
 }
 
 type Libraries interface {
@@ -142,14 +150,17 @@ type Bridge struct {
 	closed   bool
 	ready    chan struct{}
 	protocol int
-	// final: the queue handed to Load ends at a stop rule. sentLoop is the
-	// loop flag of the last queue sent.
-	final, sentLoop bool
-	version         string
-	devices         []Device
-	sess            *session
-	discovering     bool
-	lastErr         *ErrorInfo
+	// final: the queue handed to Load ends at a stop rule.
+	final bool
+	// sentRepeat is what the receiver was last told to repeat, playing the
+	// entry it is to be on.
+	sentRepeat  string
+	playing     uint64
+	version     string
+	devices     []Device
+	sess        *session
+	discovering bool
+	lastErr     *ErrorInfo
 	// Our cast. started is set once the helper shows a session on our device;
 	// sent is the queue uids in the cast's order, at the receiver's index in
 	// it; gen discards stale queue builds.
@@ -161,9 +172,19 @@ type Bridge struct {
 	// heard: the device picked has played. A pause before that is kept in
 	// pausing and sent then, as a device starts playing by itself.
 	heard, pausing bool
+	// played: a device of this cast has played; wasPaused: the last one was
+	// paused as another was picked.
+	played, wasPaused bool
+	// asked is the index of a jump the receiver hasn't reported yet, seekTo
+	// where a seek sent on the first play should land; zero times for neither.
+	asked                 int
+	seekTo                float64
+	askedUntil, seekUntil time.Time
 	// repause: the queue being sent anew was paused and stays so.
-	repause     bool
-	device      string
+	repause bool
+	device  string
+	// kind is that device's protocol, "" until the helper listed it.
+	kind        string
 	sent        []uint64
 	gen         int
 	pendingSeek float64
@@ -183,6 +204,8 @@ type Bridge struct {
 	// loop is the player's repeat all: the receiver starts over after its
 	// last item, so the whole queue is sent when it fits.
 	loop bool
+	// one is the player's repeat one.
+	one bool
 }
 
 func New(cfg Config) *Bridge {
@@ -195,6 +218,8 @@ func New(cfg Config) *Bridge {
 // endLocked ends our cast and the stream lookups made for it.
 func (b *Bridge) endLocked() {
 	b.casting, b.started, b.leaving, b.heard, b.pausing, b.repause = false, false, false, false, false, false
+	b.played, b.wasPaused = false, false
+	b.askedUntil, b.seekUntil = time.Time{}, time.Time{}
 	b.cancelLookupLocked()
 }
 
@@ -276,6 +301,8 @@ func (b *Bridge) onEvent(p *proc, ev event) {
 		b.mu.Unlock()
 		return
 	}
+	// From before the cast can end below.
+	heard, played := b.heard, b.played
 	detach := false
 	var ranOut uint64
 	ended, errLog := "", ""
@@ -320,12 +347,13 @@ func (b *Bridge) onEvent(p *proc, ev event) {
 	case "exit":
 		// discovering stays set: the helper comes back while the device
 		// list is still on screen.
-		b.proc = nil
+		b.proc, b.sess = nil, nil
 		if b.discovering {
 			time.AfterFunc(b.watchEvery, b.reviveDiscovery)
 		}
 		b.readyLocked()
 		if b.casting {
+			b.lastErr = &ErrorInfo{Code: errHelperStopped, Detail: "cast-helper exited during the cast"}
 			b.endLocked()
 			detach = true
 			ended = "cast-helper exited"
@@ -354,7 +382,14 @@ func (b *Bridge) onEvent(p *proc, ev event) {
 	}
 	if detach {
 		log.Infof("cast ended: %s", ended)
-		if err := b.cfg.Player.SetRemote(b.cfg.Ctx, nil, false); err != nil {
+		var err error
+		if heard {
+			err = b.cfg.Player.SetRemote(b.cfg.Ctx, nil, false)
+		} else {
+			// Nobody listening to a speaker expects this computer to start.
+			err = b.cfg.Player.RemoteFailed(b.cfg.Ctx, played, true)
+		}
+		if err != nil {
 			log.Warnf("cast ended: %v", err)
 		}
 	}
@@ -397,9 +432,24 @@ func (b *Bridge) followLocked(prev *session) (detach bool, ranOut uint64, update
 		b.endLocked()
 		return true, ranOut, nil
 	}
-	b.device = s.Device
+	b.castToLocked(s.Device)
+	answered := false
+	if !b.askedUntil.IsZero() {
+		if s.Index != b.asked && time.Now().Before(b.askedUntil) {
+			return false, 0, nil // from before the jump
+		}
+		answered, b.askedUntil = s.Index == b.asked, time.Time{}
+	}
+	if s.Index != b.at && s.Index >= 0 && s.Index < len(b.sent) && !answered {
+		// The receiver moved on by itself: a position wanted is the other song's.
+		b.seekUntil = time.Time{}
+		if !b.heard && b.at >= 0 {
+			b.pendingSeek = 0
+		}
+	}
 	if b.pendingSeek > 1 && s.Phase == "casting" && s.PlayerState == "PLAYING" {
 		b.send(map[string]any{"cmd": "seek", "position": b.pendingSeek})
+		b.seekTo, b.seekUntil = b.pendingSeek, time.Now().Add(settleWait)
 		b.pendingSeek = -1
 	}
 	if s.Phase == "casting" && (s.PlayerState == "PLAYING" || s.PlayerState == "PAUSED") {
@@ -407,11 +457,17 @@ func (b *Bridge) followLocked(prev *session) (detach bool, ranOut uint64, update
 			b.send(map[string]any{"cmd": "pause"})
 			s.Paused = true
 		}
-		b.heard, b.pausing = true, false
+		b.heard, b.played, b.pausing = true, true, false
 	}
 	update = b.updateLocked()
 	if s.Index != b.at {
 		b.at = s.Index
+		if s.Index >= 0 && s.Index < len(b.sent) && !b.replacedLocked(b.sent[s.Index]) {
+			b.playing = b.sent[s.Index]
+			if b.repeats() != b.sentRepeat {
+				b.repeatLocked()
+			}
+		}
 		b.refillLocked()
 	}
 	if s.PlayerState == "IDLE" && prev != nil && prev.Index == s.Index {
@@ -481,12 +537,11 @@ func (b *Bridge) queueLocked(i int, start float64) {
 	cmd := "queue"
 	if len(b.sent) > 0 && !b.reread {
 		cmd = "edit"
-		if b.sentLoop != b.loops() {
+		if b.sentRepeat != b.repeats() {
 			b.repeatLocked()
 		}
 	} else {
 		b.pendingSeek = start
-		b.sentLoop = b.loops()
 		if s := b.sess; b.reread && b.heard && s != nil && (s.Paused || s.PlayerState == "PAUSED") {
 			b.repause = true
 		}
@@ -524,10 +579,35 @@ func (b *Bridge) windowLocked(i int) []player.Item {
 // all, unless the queue was cut at a stop rule.
 func (b *Bridge) loops() bool { return b.loop && !b.final }
 
-// repeatLocked tells a running cast whether to start over after its last item.
+// repeats is what the receiver plays again when it ends: the song ("item"),
+// the queue ("show") or nothing. The stop entry of a cut queue plays once.
+func (b *Bridge) repeats() string {
+	switch {
+	case b.one && (!b.final || len(b.items) == 0 || b.playing != b.items[len(b.items)-1].UID):
+		return "item"
+	case b.loops():
+		return "show"
+	}
+	return ""
+}
+
+// repeatLocked tells a running cast what to repeat.
 func (b *Bridge) repeatLocked() {
-	b.sentLoop = b.loops()
-	b.send(map[string]any{"cmd": "repeat", "repeat": map[bool]string{true: "show", false: ""}[b.sentLoop]})
+	b.sentRepeat = b.repeats()
+	b.send(map[string]any{"cmd": "repeat", "repeat": b.sentRepeat})
+}
+
+// SetRepeatOne mirrors repeat one to the receiver.
+func (b *Bridge) SetRepeatOne(on bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.one == on {
+		return
+	}
+	b.one = on
+	if b.casting && len(b.sent) > 0 && b.repeats() != b.sentRepeat {
+		b.repeatLocked()
+	}
 }
 
 // SetLoop mirrors repeat all to the receiver.
@@ -551,7 +631,7 @@ func (b *Bridge) SetLoop(on bool) {
 // calls the player, which must happen without mu.
 func (b *Bridge) updateLocked() func() {
 	s := b.sess
-	if s == nil {
+	if s == nil || !b.askedUntil.IsZero() && s.Index != b.asked && time.Now().Before(b.askedUntil) {
 		return nil
 	}
 	var uid uint64
@@ -562,6 +642,20 @@ func (b *Bridge) updateLocked() func() {
 		return nil // the player has moved on from what still plays
 	}
 	pos, paused := s.position(time.Now()), b.pausing || s.Paused || s.PlayerState == "PAUSED"
+	// Until the device plays and has sought there, the song stays where it is
+	// to be.
+	switch {
+	case !b.heard:
+		if b.pendingSeek < 0 {
+			return nil
+		}
+		pos = b.pendingSeek
+	case b.seekUntil.IsZero():
+	case pos > b.seekTo-1 && pos < b.seekTo+10 || time.Now().After(b.seekUntil):
+		b.seekUntil = time.Time{}
+	default:
+		pos = b.seekTo
+	}
 	vol := -1.0
 	if s.CanVolume {
 		vol = s.Volume * 100
@@ -599,7 +693,8 @@ func (b *Bridge) Play(ctx context.Context, deviceID string) error {
 		b.cfg.Publish(Topic, b.Status())
 		return nil
 	}
-	b.casting, b.started, b.device, b.sent, b.lastErr, b.at = true, false, deviceID, nil, nil, -1
+	b.casting, b.started, b.sent, b.lastErr, b.at = true, false, nil, nil, -1
+	b.castToLocked(deviceID)
 	b.mark()
 	b.mu.Unlock()
 	if err := b.cfg.Player.SetRemote(ctx, b, false); err != nil {
@@ -725,7 +820,11 @@ func (b *Bridge) repickLocked(device string) {
 	if device == b.device {
 		return
 	}
-	b.device, b.lastErr = device, nil
+	b.castToLocked(device)
+	b.lastErr = nil
+	if s := b.sess; b.heard && s != nil {
+		b.wasPaused = s.Paused || s.PlayerState == "PAUSED"
+	}
 	if len(b.sent) == 0 {
 		return // nothing went out yet: what is being prepared goes to this one
 	}
@@ -733,10 +832,14 @@ func (b *Bridge) repickLocked(device string) {
 		b.wanted = b.sent[b.at]
 		if b.pendingSeek <= 1 {
 			b.pendingSeek = s.position(time.Now())
+			if !b.seekUntil.IsZero() {
+				b.pendingSeek = b.seekTo
+			}
 		}
 	}
 	b.gen++
 	b.cancelLookupLocked()
+	b.askedUntil, b.seekUntil = time.Time{}, time.Time{}
 	b.started, b.leaving, b.heard, b.sent, b.at = false, true, false, nil, -1
 	b.send(map[string]any{"cmd": "stop"})
 }
@@ -786,13 +889,21 @@ func (b *Bridge) StopCast(ctx context.Context, resume bool) error {
 		b.mu.Unlock()
 		return nil
 	}
+	// Before the device played, its state says nothing about the song.
+	unheard := resume && !b.heard
+	played, wasPaused := b.played, b.wasPaused
 	resume = resume && !b.pausing && b.sess != nil && !b.sess.Paused && b.sess.PlayerState != "PAUSED"
 	b.endLocked()
 	b.send(map[string]any{"cmd": "stop"})
 	b.releaseIfIdle()
 	b.retick()
 	b.mu.Unlock()
-	err := b.cfg.Player.SetRemote(ctx, nil, resume)
+	var err error
+	if unheard {
+		err = b.cfg.Player.RemoteFailed(ctx, played, wasPaused)
+	} else {
+		err = b.cfg.Player.SetRemote(ctx, nil, resume)
+	}
 	b.cfg.Publish(Topic, b.Status())
 	return err
 }
@@ -870,21 +981,30 @@ func (b *Bridge) Load(items []player.Item, index int, start float64, final bool)
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.items, b.final = items, final
+	b.items, b.final, b.playing = items, final, items[index].UID
 	window := b.windowLocked(index)
 	if start < 0 {
 		have := b.sent
 		if len(window) == 0 || window[0].UID == items[index].UID {
 			have = b.sent[min(max(b.at, 0), len(b.sent)):]
 		}
-		if len(have) > 0 && slices.Equal(uids(window), have) && b.sentLoop == b.loops() {
+		if len(have) > 0 && slices.Equal(uids(window), have) && b.sentRepeat == b.repeats() {
 			return
 		}
 		b.queueLocked(index, b.pendingSeek)
 		return
 	}
+	// A pick or skip before the device plays moves where that is.
+	b.seekUntil = time.Time{}
+	if !b.heard {
+		b.pendingSeek = start
+	}
 	if i := slices.Index(b.sent, items[index].UID); i >= 0 && start < 1 && b.lookup == nil && !b.reread {
+		if b.repeats() != b.sentRepeat {
+			b.repeatLocked()
+		}
 		b.send(map[string]any{"cmd": "jump", "index": i})
+		b.asked, b.askedUntil = i, time.Now().Add(settleWait)
 		return
 	}
 	b.queueLocked(index, start)
@@ -1008,12 +1128,19 @@ func (b *Bridge) sendQueue(lookups context.Context, gen int, cmd string, window 
 	}
 	if len(items) == 0 {
 		// Nothing the receiver may open: the cast ends before it starts.
+		heard, played := b.heard, b.played
 		b.endLocked()
 		b.releaseIfIdle()
 		b.retick()
 		b.mu.Unlock()
 		log.Warnf("cast ended: the receiver can open none of the %d tracks", len(window))
-		if err := b.cfg.Player.SetRemote(b.cfg.Ctx, nil, false); err != nil {
+		var err error
+		if heard {
+			err = b.cfg.Player.SetRemote(b.cfg.Ctx, nil, false)
+		} else {
+			err = b.cfg.Player.RemoteFailed(b.cfg.Ctx, played, true)
+		}
+		if err != nil {
 			log.Warnf("cast ended: %v", err)
 		}
 		b.cfg.Publish(Topic, b.Status())
@@ -1021,16 +1148,35 @@ func (b *Bridge) sendQueue(lookups context.Context, gen int, cmd string, window 
 	}
 	index := max(slices.Index(sent, current), 0)
 	b.sent, b.at = sent, index
+	b.askedUntil = time.Time{}
+	if sent[index] != current {
+		// The receiver starts on another song than the one asked for.
+		b.playing = sent[index]
+		if !b.heard || cmd == "queue" {
+			b.pendingSeek = 0
+		}
+	}
 	diskChanged := b.disk != disk
 	b.disk = disk
 	if cmd == "edit" {
 		b.send(map[string]any{"cmd": "edit", "items": items, "index": index})
+		if b.repeats() != b.sentRepeat {
+			b.repeatLocked()
+		}
 	} else {
 		if b.repause {
 			// A device starts playing by itself.
 			b.heard, b.pausing, b.repause = false, true, false
 		}
-		b.send(map[string]any{"cmd": "queue", "device": b.device, "items": items, "index": index, "loop": loop})
+		queue := map[string]any{"cmd": "queue", "device": b.device, "items": items, "index": index, "loop": loop}
+		b.sentRepeat = ""
+		if loop {
+			b.sentRepeat = "show"
+		}
+		if b.repeats() == "item" {
+			b.sentRepeat, queue["repeat"] = "item", "item"
+		}
+		b.send(queue)
 	}
 	b.mu.Unlock()
 	if insecure || private || diskChanged {
@@ -1044,7 +1190,21 @@ func (b *Bridge) sendQueue(lookups context.Context, gen int, cmd string, window 
 func (b *Bridge) FedFromHere() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.casting && (b.disk || strings.HasPrefix(b.device, "dlna:") || strings.HasPrefix(b.device, "sonos:"))
+	return b.casting && (b.disk || b.kind == "dlna" || b.kind == "sonos")
+}
+
+// castToLocked makes id the device of the cast. Its protocol is kept, since the
+// device can leave the list while it plays; a TV with several has an id that
+// doesn't name the one used.
+func (b *Bridge) castToLocked(id string) {
+	if id != b.device {
+		b.device, b.kind = id, ""
+	}
+	if i := slices.IndexFunc(b.devices, func(d Device) bool { return d.ID == id }); i >= 0 {
+		b.kind = b.devices[i].Protocol
+	} else if b.kind == "" {
+		b.kind, _, _ = strings.Cut(id, ":")
+	}
 }
 
 // onThisComputer is a stream the app itself serves. cast-helper passes it on.
@@ -1085,6 +1245,7 @@ func (b *Bridge) SetPaused(paused bool) {
 	defer b.mu.Unlock()
 	if b.casting && !b.heard {
 		b.pausing = paused
+		b.wasPaused = b.wasPaused && paused
 		return
 	}
 	b.send(map[string]any{"cmd": cmd})
@@ -1093,7 +1254,9 @@ func (b *Bridge) SetPaused(paused bool) {
 func (b *Bridge) Seek(pos float64) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.leaving {
+	b.seekUntil = time.Time{}
+	// A released helper drops a seek sent before the device plays.
+	if b.leaving || b.casting && !b.heard {
 		b.pendingSeek = pos
 		return
 	}

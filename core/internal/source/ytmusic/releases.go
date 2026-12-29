@@ -3,6 +3,7 @@ package ytmusic
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -15,8 +16,12 @@ var _ source.ReleaseWatcher = (*Source)(nil)
 
 // FollowedArtists are the account's subscriptions.
 func (s *Source) FollowedArtists(ctx context.Context) ([]source.Artist, error) {
-	artists, err := s.readArtists(ctx, browseSubscriptions, true)
-	return artists, s.fail(err)
+	artists, cut, err := s.readArtists(ctx, browseSubscriptions, true)
+	// A follow missing from a cut list would read as taken back.
+	if err == nil && cut {
+		err = fmt.Errorf("more than %d followed artists, too many to read", maxListItems)
+	}
+	return artists, err
 }
 
 // ListedReleases are the albums and singles on an artist's page, the first

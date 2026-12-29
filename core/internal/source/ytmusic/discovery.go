@@ -75,6 +75,12 @@ type discovery struct {
 	prefetched map[string]discoveryCached
 	// songReads are the artist songs lists being read, by artist id.
 	songReads map[string]*songsRead
+	// pictures keeps the artists' picture addresses, nil keeps none; picturable
+	// says whether a cover may be fetched from one.
+	pictures   source.PictureStore
+	picturable func(url string) bool
+	noteMu     sync.Mutex
+	noted      map[string]seenPicture
 	// hide takes AI-generated music out of what the service suggests.
 	hide *hider
 	// ahead is the next page of a track search, read in advance.
@@ -509,6 +515,7 @@ func (d *discovery) track(lt innertube.ListTrack) source.Track {
 	t := lt.Track
 	t.Library = d.library
 	t.Favorite = lt.LikeStatus == "LIKE"
+	t.Disliked = lt.LikeStatus == "DISLIKE"
 	return t
 }
 
@@ -525,6 +532,7 @@ func (d *discovery) album(a source.Album) source.Album {
 
 func (d *discovery) artist(a source.Artist) source.Artist {
 	a.Library = d.library
+	d.noteArtist(a.ID, a.CoverID, avatarPicture)
 	return a
 }
 

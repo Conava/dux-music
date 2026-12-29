@@ -230,6 +230,7 @@ func forgetData(ctx context.Context, tx *sql.Tx, was, now source.Library) error 
 		"DELETE FROM tracks WHERE library_id = ?",
 		"DELETE FROM albums WHERE library_id = ?",
 		"DELETE FROM artists WHERE library_id = ?",
+		"DELETE FROM artist_pictures WHERE library_id = ?",
 		"DELETE FROM item_artists WHERE library_id = ?",
 	}
 	before, _ := was.Config["url"].(string)

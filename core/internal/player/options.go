@@ -87,7 +87,7 @@ func (p *Player) SetRepeat(ctx context.Context, mode string) error {
 			}
 		}
 		if p.remote != nil {
-			p.remote.SetLoop(mode == RepeatAll)
+			p.tellRepeat()
 		}
 		p.syncNext(ctx)
 		p.publishQueue()

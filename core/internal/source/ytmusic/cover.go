@@ -25,6 +25,9 @@ const (
 	placeholderHost = "www.gstatic.com"
 )
 
+// errGone is a picture address that no longer leads anywhere.
+var errGone = fmt.Errorf("the address is gone: %w", source.ErrNotFound)
+
 // coverHost says whether a cover may be fetched from u: the hosts YouTube
 // Music serves thumbnails from, and the base host of a test server.
 func (s *Source) coverHost(u *url.URL) bool {
@@ -110,7 +113,12 @@ func (s *Source) Cover(ctx context.Context, coverID string, size int) (string, e
 			return nil, "", fmt.Errorf("cover: %w", err)
 		}
 		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
+		switch resp.StatusCode {
+		case http.StatusOK:
+		case http.StatusNotFound, http.StatusGone:
+			// Any other status, a 403 included, can be passing.
+			return nil, "", fmt.Errorf("cover: status %d: %w", resp.StatusCode, errGone)
+		default:
 			return nil, "", fmt.Errorf("cover: status %d", resp.StatusCode)
 		}
 		data, err := source.ReadCapped(resp.Body, source.MaxCover)

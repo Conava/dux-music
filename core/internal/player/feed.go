@@ -47,7 +47,8 @@ func (p *Player) maybeFeed() {
 	if p.feed == nil {
 		p.maybeContinue()
 	}
-	if p.feed == nil || p.feeding || p.queue.Len()-p.queue.Index()-1 > feedLow {
+	low := p.queue.Len()-p.queue.Index()-1 <= feedLow || p.waiting() && p.onlyHeld()
+	if p.feed == nil || p.feeding || !low {
 		return
 	}
 	p.feeding = true
@@ -78,6 +79,10 @@ func (p *Player) maybeFeed() {
 			}
 			p.queue.Extend(tracks)
 			p.syncNext(ctx)
+			// More held ones don't end the wait, and more would be fetched.
+			if p.waiting() && p.onlyHeld() {
+				p.goOn = false
+			}
 			p.publishQueue()
 			p.publishStatus()
 			return nil

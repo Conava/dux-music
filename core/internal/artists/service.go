@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -25,11 +24,15 @@ const ProviderFanartTV = "fanarttv"
 const (
 	// onlineWait bounds the online part of one request.
 	onlineWait = 20 * time.Second
+	// closeWait bounds Close.
+	closeWait = 3 * time.Second
 )
 
 type Config struct {
 	// Get returns a library's working source.
 	Get func(lib string) (source.Source, error)
+	// Stored is the cover id the index has for an artist, "" when it has none; may be nil.
+	Stored func(ctx context.Context, lib, id string) string
 	// Local are the local playlists; nil until they are open.
 	Local func() *playlists.Store
 	// Online says whether online lookups may be made.
@@ -59,6 +62,13 @@ func New(cfg Config) *Service {
 	s := &Service{cfg: cfg, keys: map[string]string{}, index: map[string]*plIndex{}}
 	s.online = newOnline(filepath.Join(cfg.CacheDir, "artists"), cfg.Version, cfg.Lang, s.key)
 	return s
+}
+
+// Close ends the pictures being asked for again behind their answers.
+func (s *Service) Close() {
+	if !s.online.work.Close(closeWait) {
+		log.Infof("artists: stopped waiting for lookups after %s", closeWait)
+	}
 }
 
 // MusicBrainzID is the id of the artist called name, "" when MusicBrainz has no sure match. It sends the name and
@@ -179,24 +189,13 @@ func (s *Service) Info(ctx context.Context, lib, id string) (source.ArtistInfo, 
 }
 
 // Image is the artist's image file and where it came from: the library's
-// own (the server's coverId, files next to the music), then online.
+// own (the server's coverId, else the indexed one, else what the source finds
+// itself), then online. An empty path without an error is an artist who has
+// none; an error says it isn't known yet.
 func (s *Service) Image(ctx context.Context, lib, id, name, coverID string, size int) (path, from string, err error) {
 	src, err := s.cfg.Get(lib)
 	if err != nil {
 		return "", "", err
-	}
-	if c, ok := src.(source.CoverArt); ok && coverID != "" {
-		if path, err := c.Cover(ctx, coverID, size); err == nil {
-			return path, "library", nil
-		}
-	}
-	if im, ok := src.(source.ArtistImager); ok {
-		if path, err := im.ArtistImage(ctx, id); err == nil {
-			return path, "library", nil
-		}
-	}
-	if name = source.Clean(name); name == "" || !s.cfg.Online() {
-		return "", "", errors.New("no image")
 	}
 	s.mu.Lock()
 	if s.open == lib+"\x00"+id {
@@ -204,18 +203,69 @@ func (s *Service) Image(ctx context.Context, lib, id, name, coverID string, size
 		ctx = source.WithPriority(ctx, source.PriorityForeground)
 	}
 	s.mu.Unlock()
+	// failed is why the library couldn't say. The search by name may find
+	// someone else, so it is only for a library that has none.
+	var failed error
+	if c, ok := src.(source.CoverArt); ok {
+		if path, failed = s.libraryCover(ctx, c, lib, id, coverID, size); path != "" {
+			return path, "library", nil
+		}
+	}
+	if im, ok := src.(source.ArtistImager); ok {
+		path, err := im.ArtistImage(ctx, id)
+		if err == nil {
+			return path, "library", nil
+		}
+		if !errors.Is(err, source.ErrNotFound) {
+			failed = err
+		}
+	}
+	if failed != nil {
+		return "", "", fmt.Errorf("no image: %w", failed)
+	}
+	if name = source.Clean(name); name == "" || !s.cfg.Online() {
+		return "", "", nil
+	}
 	octx, cancel := context.WithTimeout(ctx, onlineWait)
 	defer cancel()
 	e, err := s.online.lookup(octx, name, "", true)
 	if err != nil {
 		return "", "", fmt.Errorf("no image: %w", err)
 	}
-	if e.Image == "" {
-		return "", "", errors.New("no image")
+	if !s.online.has(e.Image) {
+		return "", "", nil
 	}
 	path = filepath.Join(s.online.dir, e.Image)
-	if _, err := os.Stat(path); err != nil {
-		return "", "", errors.New("no image")
-	}
 	return path, e.ImageSource, nil
+}
+
+// libraryCover is the picture of coverID, else of the indexed cover id, "" when
+// neither loads, with the error of one that may load later.
+func (s *Service) libraryCover(ctx context.Context, c source.CoverArt, lib, id, coverID string, size int) (string, error) {
+	var failed error
+	load := func(cover string) string {
+		if cover == "" {
+			return ""
+		}
+		path, err := c.Cover(ctx, cover, size)
+		if err == nil {
+			return path
+		}
+		if !errors.Is(err, source.ErrNotFound) {
+			failed = err
+		}
+		return ""
+	}
+	if path := load(coverID); path != "" {
+		return path, nil
+	}
+	if s.cfg.Stored == nil {
+		return "", failed
+	}
+	if stored := s.cfg.Stored(ctx, lib, id); stored != coverID {
+		if path := load(stored); path != "" {
+			return path, nil
+		}
+	}
+	return "", failed
 }

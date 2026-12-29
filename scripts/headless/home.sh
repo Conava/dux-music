@@ -717,4 +717,68 @@ settle 2
 expect "failed: Try again loads the list" "$(ask mainShown "New Song")" 1
 shot recent-retried
 
+# a press acts on the tile it was made on: Recently played reorders while the button is down
+playing() { rpc player.status '{}' | python3 -I -c 'import json, sys; d = json.load(sys.stdin); d = d.get("result", d); print((d.get("track") or {}).get("title", "")[:7])'; }
+played() { shelf recentTracks | cut -d' ' -f4 | cut -d, -f1; }
+# heard N: a counted play of Held N, newer than every one before, which moves it to the front of Recently played
+# ahead of every play seeded above
+heard_at=$(($(date +%s) + 100))
+heard() {
+    heard_at=$((heard_at + 1))
+    rpc browse.tracks "{\"library\":\"$held\",\"limit\":1000}" | python3 -I -c 'import json, sys
+d = json.load(sys.stdin)
+print(json.dumps([[int(sys.argv[2]), next(t for t in d.get("result", d)["tracks"] if t["title"].startswith(sys.argv[1]))]]))' "Held $1" "$heard_at" | seed_plays
+    ui refreshStats
+}
+# songs long enough to still play when they are looked at
+for n in 02 03 04; do
+    mkdir -p "$W/held/$n"
+    ffmpeg -loglevel error -f lavfi -i anullsrc=r=44100:cl=mono -t 60 -metadata title="Held $n" -metadata artist="Held" -metadata album="Held $n" "$W/held/$n/1.flac" </dev/null
+done
+# a library of their own: the steps above leave none on
+held=$(rpc libraries.add "{\"kind\":\"local\",\"name\":\"Held\",\"folders\":[\"$W/held\"]}" | python3 -I -c 'import json, sys; d = json.load(sys.stdin); print(d.get("result", d)["id"])')
+rpc libraries.scan "{\"library\":\"$held\"}" >/dev/null
+for n in 02 03 04; do wait_until "Held $n in the library" 30 eval "[ -n \"\$(ask albumId 'Held $n' | tr -d '\\n')\" ]"; done
+ui surface home '{"zones":{"shelves":[{"id":"pressed","type":"recentTracks","hidden":false,"placement":"auto","options":{"layout":"carousel","size":"m"}}]}}'
+go home
+# the song pressed is one whose place the new play changes
+for button in c:03 r:02; do
+    song="Held ${button#*:}" button=${button%:*}
+    for n in 02 03 04; do heard "$n"; done
+    settle 1.5
+    read -r x y _ <<<"$(ask tilePoint track "$song")"
+    read -r wx wy <<<"$(winat)"
+    newest=$(played)
+    pointer m "$((wx + x))" "$((wy + y))"
+    sleep 0.3
+    # a right-click is no tap once it has been held for 800 ms
+    if [ "$button" = c ]; then pointer d; else pointer D; fi
+    heard 02
+    sleep 0.3
+    expect "$button: the shelf keeps its order while the button is down" "$(played)" "$newest"
+    shot "pressed-$button"
+    if [ "$button" = c ]; then
+        pointer u
+        sleep 2
+        expect "a click plays the tile it was made on" "$(playing)" "$song"
+        settle 1
+        expect "released: the shelf follows" "$([ "$(played)" != "$newest" ] && echo yes)" yes
+    else
+        pointer U
+        settle 1
+        # the menu belongs to the pressed song until it closes
+        expect "the menu: the shelf keeps its order while it is open" "$(played)" "$newest"
+        # its first entry is Play next
+        key_menu() { wtype -k "$1"; settle 0.5 150; }
+        key_menu Down
+        key_menu Return
+        settle 1
+        next=$(rpc queue.list '{}' | python3 -I -c 'import json, sys; d = json.load(sys.stdin)["result"]; print(d["items"][d["index"] + 1]["track"]["title"][:7])')
+        expect "a right-click acts on the tile it was made on" "$next" "$song"
+        expect "the menu closed: the shelf follows" "$([ "$(played)" != "$newest" ] && echo yes)" yes
+    fi
+done
+pointer m 5 5
+ui resetSurface home
+
 [ "$failed" = 0 ]

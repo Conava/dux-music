@@ -249,6 +249,17 @@ var migrations = []string{
 		album_id   TEXT NOT NULL,
 		PRIMARY KEY (library_id, id)
 	);`,
+
+	// The picture addresses of an online catalog's artists, in the library's own
+	// list or not. url '' is an artist whose page has none.
+	`CREATE TABLE artist_pictures (
+		library_id TEXT NOT NULL REFERENCES libraries(id) ON DELETE CASCADE,
+		id         TEXT NOT NULL,
+		url        TEXT NOT NULL,
+		at         INTEGER NOT NULL,
+		PRIMARY KEY (library_id, id)
+	);
+	CREATE INDEX artist_pictures_at ON artist_pictures (at);`,
 }
 
 // natural_order is a collation for file names: digit runs compare as numbers, so

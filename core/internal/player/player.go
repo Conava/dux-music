@@ -165,6 +165,8 @@ type StreamHolder interface {
 	// StreamWorked is told that one could; true when its service gave it.
 	StreamWorked(ref source.Ref) bool
 	Held(ref source.Ref) bool
+	// CanAsk says that looking ref up again can tell that the hold is over.
+	CanAsk(ref source.Ref) bool
 	// Stamp changes whenever Held or Availability.Skip may answer differently.
 	Stamp() uint64
 }
@@ -532,7 +534,16 @@ type Player struct {
 	calledFor uint64
 	// dueNext is the next entry that was named as due.
 	dueNext uint64
-	ahead   dueLookup
+	// askedDuring is the entry during which askHeld last ran; refused is the one
+	// that was refused when it should have started.
+	askedDuring, refused uint64
+	refusedHeard         bool
+	// refusals is why each held library was refused.
+	refusals map[string]error
+	ahead    dueLookup
+	// before is whether a track was loaded, and paused, when the remote took
+	// over.
+	before struct{ held, paused bool }
 	// chosen is the item the user asked for, which plays also while blocked.
 	chosen uint64
 	// picked is the item the next load is for if the user chose it; toldHeld
@@ -564,14 +575,19 @@ type Player struct {
 	backend   string
 	onBuiltin atomic.Bool
 	noSeek    bool
+	// forcedEntry is the mpv entry that was loaded as seekable against what
+	// its stream can do; clients still see it as not seekable.
+	forcedEntry int64
 	// mpvArgs are the options mpv was started with after the base ones; a
 	// crossfade starts its second mpv with them too.
 	mpvArgs     []string
 	scriptProbe scriptProbe
 	// holds says whether a process has a connection from a gone address.
 	holds func(pid int, gone func(netip.Addr) bool) bool
-	stall stallWatch
-	cut   cutOff
+	// arrived counts the bytes a process's connections have taken in.
+	arrived func(pid int) uint64
+	stall   stallWatch
+	cut     cutOff
 	// start starts an mpv process (startProcess).
 	start func(ctx context.Context, binary, socket string, extra, env []string) (*process, error)
 	// retiring are backends that are still ending (retire).
@@ -625,11 +641,13 @@ func New(cfg Config) *Player {
 		resolving:   map[uint64]bool{},
 		outdated:    map[uint64]bool{},
 		toldHeld:    map[string]bool{},
+		refusals:    map[string]error{},
 		checking:    map[string]bool{},
 		passPause:   holdoff.Pause,
 		replyAfter:  playReplyAfter,
 		start:       startProcess,
 		holds:       link.Holds,
+		arrived:     link.Received,
 		stall:       stallWatch{told: map[string]bool{}},
 		saves:       make(chan savedState, 1),
 	}

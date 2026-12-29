@@ -107,14 +107,15 @@ func (m *Manager) waited(ctx context.Context, lib source.Library) time.Duration 
 
 // compare says whether the server is proven to be another one: at least two of
 // the sampled ids, and more than half of the sample, name songs there that
-// match neither by title nor by artist. Without that proof, an error says that
-// a lookup got no answer; "not found" is one.
+// match neither by title nor by artist. With more than half of the sample
+// matching it is the same one. Short of both, an error says that a lookup got no
+// answer; "not found" is one.
 func (m *Manager) compare(ctx context.Context, id string, src source.Source) (bool, error) {
 	ids, err := m.store.sampleTracks(ctx, id, compareSample)
 	if err != nil {
 		return false, err
 	}
-	different := 0
+	same, different := 0, 0
 	var failed error
 	for _, track := range ids {
 		fits, err := m.fits(ctx, id, src, track)
@@ -122,12 +123,18 @@ func (m *Manager) compare(ctx context.Context, id string, src source.Source) (bo
 		case errors.Is(err, source.ErrNotFound):
 		case err != nil:
 			failed = err
-		case !fits:
+		case fits:
+			same++
+		default:
 			different++
 		}
 	}
 	if different >= 2 && different*2 > len(ids) {
 		return true, nil
+	}
+	// A lookup that keeps failing doesn't hold up what the others show.
+	if same*2 > len(ids) {
+		return false, nil
 	}
 	return false, failed
 }
@@ -152,8 +159,14 @@ func (m *Manager) fits(ctx context.Context, id string, src source.Source, track 
 func (m *Manager) forgetOtherServer(ctx, lctx context.Context, id string, src source.Source) error {
 	log.Infof("library %s: another server at the new address", id)
 	defer m.endWrites(id)()
-	if run := m.catalog.Load(); run != nil && run.hooks.DropPending != nil {
-		run.hooks.DropPending(id)
+	if run := m.catalog.Load(); run != nil {
+		if run.hooks.DropPending != nil {
+			run.hooks.DropPending(id)
+		}
+		if run.hooks.DropPlays != nil {
+			// At the end, so plays held during the lookups below go too.
+			defer run.hooks.DropPlays(id)
+		}
 	}
 	if off := m.offline.Load(); off != nil {
 		if err := (*off).Clear(ctx, id); err != nil {

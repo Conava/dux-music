@@ -59,7 +59,8 @@ Item {
             "sortKey": sortKey,
             "descending": sortDescending,
             "lines": options.lines,
-            "lineOptions": options.lineOptions
+            "lineOptions": options.lineOptions,
+            "listId": (live ? "live:" : "playlist:") + playlistId
         })
     readonly property int libraryCount: tracks.map(t => t.library).filter((id, i, all) => all.indexOf(id) === i).length
     readonly property string serverName: PlayerService.libraryName((playlist ?? seed)?.library ?? "")

@@ -458,14 +458,14 @@ func TestEveryListenBeginsAndEnds(t *testing.T) {
 				r.ok(r.p.RemoteUpdate(r.ctx, 1, pos, false, -1))
 			}
 		}, want: []string{"a picked>quit 4s cast"}},
-		{name: "repeat one on the cast with more queued doesn't come round", do: func(r *listenRig) {
+		{name: "repeat one on the cast with more queued gives one per round", do: func(r *listenRig) {
 			r.ok(r.p.SetRemote(r.ctx, &fakeRemote{}, false))
 			r.ok(r.p.SetRepeat(r.ctx, RepeatOne))
 			r.play("a", "b")
 			for _, pos := range []float64{1, 2, 55, 1, 2} {
 				r.ok(r.p.RemoteUpdate(r.ctx, 1, pos, false, -1))
 			}
-		}, want: []string{"a picked>quit 3s cast"}},
+		}, want: []string{"a picked>played 2s cast", "a auto>quit 1s cast"}},
 		{name: "a cast position slipping back on a short track", do: func(r *listenRig) {
 			r.ok(r.p.SetRemote(r.ctx, &fakeRemote{}, false))
 			r.ok(r.p.SetRepeat(r.ctx, RepeatAll))

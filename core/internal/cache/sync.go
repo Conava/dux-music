@@ -49,7 +49,7 @@ func (c *Cache) sync(ctx context.Context, libID string, match func(key string) b
 	}
 	var lost []string
 	var fetch []source.Track
-	cover := func(key string, n uint64, tracks []source.Track, g guard, err error) (written bool) {
+	cover := func(key string, n uint64, tracks []source.Track, held []string, g guard, err error) (written bool) {
 		if err != nil {
 			log.Warnf("cache: list %s of %s: %v", key, src.Library().Name, err)
 			return false
@@ -61,6 +61,7 @@ func (c *Cache) sync(ctx context.Context, libID string, match func(key string) b
 				ids, mine = append(ids, t.ID), append(mine, t)
 			}
 		}
+		ids = append(ids, held...)
 		l, written, err := c.cover(ctx, listKey{libID, key}, n, ids, g)
 		if err != nil {
 			log.Warnf("cache: library %s, rule %s: %v", libID, key, err)
@@ -79,6 +80,10 @@ func (c *Cache) sync(ctx context.Context, libID string, match func(key string) b
 				err = c.doubtEmpty(ctx, src, k, r.Kind, list.Tracks)
 			}
 			c.listEnded(k, n, list.Limited, err)
+			var held []string
+			if err == nil && (r.Kind == KindFavorites || r.Kind == KindEverything) && list.Limited {
+				held = c.andHeld(ctx, k, list.Tracks)
+			}
 			if it, ok := itemOf(libID, k.key); ok {
 				items = append(items, it)
 			}
@@ -86,7 +91,7 @@ func (c *Cache) sync(ctx context.Context, libID string, match func(key string) b
 			if givenUp > 0 && c.lost(ctx, k, list.Tracks) <= givenUp {
 				g = trust
 			}
-			if cover(r.key(), n, list.Tracks, g, err) && list.Name != "" {
+			if cover(r.key(), n, list.Tracks, held, g, err) && list.Name != "" {
 				c.setName(ctx, libID, r.key(), list.Name)
 			}
 		}
@@ -95,7 +100,7 @@ func (c *Cache) sync(ctx context.Context, libID string, match func(key string) b
 		if c.cfg.LocalPlaylist != nil && match(localPrefix+id) {
 			n := c.nextList()
 			tracks, err := c.cfg.LocalPlaylist(ctx, id)
-			cover(localPrefix+id, n, tracks, trust, err)
+			cover(localPrefix+id, n, tracks, nil, trust, err)
 		}
 	}
 	if err := c.dropStale(ctx, libID); err != nil {
@@ -111,6 +116,23 @@ func (c *Cache) sync(ctx context.Context, libID string, match func(key string) b
 		gone[i] = source.Ref{Library: libID, ID: id}
 	}
 	c.touch(gone...)
+}
+
+// andHeld are the tracks a rule already holds that list lacks, for a list that
+// was cut off and so says nothing about them. They stay covered, but with only
+// an id there is nothing to download them by.
+func (c *Cache) andHeld(ctx context.Context, k listKey, list []source.Track) (ids []string) {
+	held, err := covered(ctx, c.db, k.library, k.key)
+	if err != nil {
+		log.Warnf("cache: library %s, rule %s: %v", k.library, k.key, err)
+	}
+	for _, t := range list {
+		delete(held, t.ID)
+	}
+	for id := range held {
+		ids = append(ids, id)
+	}
+	return ids
 }
 
 // lost counts the tracks a rule holds that its list no longer has.

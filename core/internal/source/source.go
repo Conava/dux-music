@@ -108,6 +108,9 @@ type Track struct {
 	// Video marks a music video, as opposed to the song, where the service
 	// says which it is.
 	Video bool `json:"video,omitempty"`
+	// Disliked says the list this was read from showed it as disliked in the
+	// account.
+	Disliked bool `json:"-"`
 }
 
 // ReplayGain values in dB; nil when unknown.
@@ -213,6 +216,9 @@ type SearchResult struct {
 	Artists []Artist `json:"artists"`
 	Albums  []Album  `json:"albums"`
 	Tracks  []Track  `json:"tracks"`
+	// Cut says a list was longer than the app reads, so what it lacks may
+	// still be there.
+	Cut bool `json:"-"`
 }
 
 // Links is optional: a source that knows its service's links and pictures, so
@@ -300,6 +306,8 @@ type TrackPage struct {
 	// Estimated says Total isn't what the source lists, so a sync prefers
 	// the sum of its albums' track counts.
 	Estimated bool `json:"-"`
+	// Cut is SearchResult.Cut for the whole list the page is of.
+	Cut bool `json:"-"`
 }
 
 // PictureID starts the cover id of a local track's own picture, where it
@@ -582,6 +590,18 @@ type Favorites interface {
 // Dislikes tells an account that a track isn't liked, and takes that back.
 type Dislikes interface {
 	SetDislike(ctx context.Context, id string, disliked bool) error
+}
+
+// KnownDislikes says, without asking the service, whether the account was seen
+// to dislike a track.
+type KnownDislikes interface {
+	KnownDisliked(id string) bool
+}
+
+// CutLists says whether the saved lists read last were longer than the app
+// reads.
+type CutLists interface {
+	ListsCut() bool
 }
 
 // Ratings sets 1–5 star ratings on tracks, albums and artists; 0 clears.
@@ -912,6 +932,18 @@ type ReleaseCheck struct {
 	// New is when each release that came out since the first check showed
 	// up, by album id.
 	New map[string]int64
+}
+
+// PictureStore keeps the picture addresses of an online catalog's artists.
+type PictureStore interface {
+	// ArtistPicture is the address noted for an artist, "" for one noted
+	// lately as having none; ok is false when nothing is known.
+	ArtistPicture(ctx context.Context, library, id string) (url string, ok bool)
+	// NotePictures notes addresses by artist id; "" is an artist without a
+	// picture.
+	NotePictures(ctx context.Context, library string, pictures map[string]string) error
+	// ForgetPicture drops the artist's address if it is still url.
+	ForgetPicture(ctx context.Context, library, id, url string) error
 }
 
 // ReleaseStore keeps the releases of followed artists.
@@ -1316,6 +1348,8 @@ type Env struct {
 	// Releases keeps what was found on followed artists' pages; nil keeps
 	// nothing.
 	Releases ReleaseStore
+	// Pictures keeps the artists' picture addresses; nil keeps nothing.
+	Pictures PictureStore
 	// Saved says whether a track is in favorites or a playlist of the app,
 	// which no filter may hide. Nil knows none.
 	Saved func(library, trackID string) bool

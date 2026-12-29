@@ -28,7 +28,7 @@ PinTargetSheet {
         for (const library of OnlineCatalogService.recommendationLibraries) {
             const id = library.id;
             OnlineCatalogService.recommendations(id, list => {
-                if (list.error !== undefined || root.feeds[id] !== undefined)
+                if (!root || list.error !== undefined || root.feeds[id] !== undefined)
                     return;
                 const next = Object.assign({}, root.feeds);
                 next[id] = list.filter(Catalog.suggestedFeed).map(s => ({

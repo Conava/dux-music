@@ -1287,6 +1287,36 @@ func TestABusyServiceIsAskedAgainLater(t *testing.T) {
 	}
 }
 
+func TestARefusalBeforeAnythingWasSentUsesNoRetry(t *testing.T) {
+	var local atomic.Bool
+	local.Store(true)
+	var sent atomic.Int32
+	l := newListener(t, 60, Online{Artists: func(_ context.Context, _, _ string, spend Spend) ([]Similar, bool, error) {
+		if local.Load() {
+			return nil, false, source.ErrBusy
+		}
+		if err := spend(1); err != nil {
+			return nil, false, err
+		}
+		sent.Add(1)
+		return nil, false, source.ErrBusy
+	}})
+	l.imports(l.shop.order[:300], 6, 3)
+	l.home()
+	pass := func() {
+		l.pass(askAgainAfter)
+		l.svc.fetch(t.Context())
+	}
+	for range 3 {
+		pass()
+	}
+	local.Store(false)
+	for range askAgain + 3 {
+		pass()
+	}
+	assert.EqualValues(t, 1+askAgain, sent.Load(), "the request and all its retries")
+}
+
 func TestTheDaemonAsksABusyServiceAgain(t *testing.T) {
 	// The only service, and it answers nothing, so nothing else gets Home made
 	// again.

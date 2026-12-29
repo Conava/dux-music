@@ -37,6 +37,11 @@ var (
 	errUnsupportedFm = errors.New("unsupported audio layout")
 )
 
+// Damaged says that file_error is about the file itself, not about reaching it.
+func Damaged(fileError string) bool {
+	return fileError == NeedsMPV || fileError == errBadFile.Error() || fileError == errUnsupportedFm.Error()
+}
+
 type format struct{ rate, channels int }
 
 func (f format) valid() bool {

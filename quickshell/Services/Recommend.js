@@ -13,13 +13,12 @@ function text(v) {
 const said = {
     "because": "because",
     "keepListening": "continue",
-    "discover": "fresh",
     "forgotten": "forgotten",
     "newReleases": "new",
     "timeOfDay": "time"
 };
 
-// quiet: the reason only repeats the shelf's title, so it isn't shown
+// quiet: the reason isn't shown, because it only repeats the shelf's title or the shelf is Discover, which shows none
 function suggestionOf(raw, shelf) {
     const reason = raw.reason ?? {};
     const out = {
@@ -30,7 +29,7 @@ function suggestionOf(raw, shelf) {
         "seedName": text(reason.seedName),
         "policy": Number.isInteger(raw.policy) ? raw.policy : 0
     };
-    if (out.reason === said[shelf])
+    if (shelf === "discover" || out.reason === said[shelf])
         out.quiet = true;
     return out;
 }

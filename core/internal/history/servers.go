@@ -24,12 +24,13 @@ const (
 	fullRetry    = time.Hour
 	fetchTimeout = 30 * time.Second
 	fullTimeout  = time.Hour
-	// maxServerTracks bounds a full read (500 per page).
-	maxServerTracks = 200_000
 )
 
 // pagePause keeps a full read gentle on the server; tests set it to 0.
 var pagePause = 250 * time.Millisecond
+
+// maxServerTracks bounds a full read (500 per page).
+var maxServerTracks = 200_000
 
 const (
 	refreshRecent = "recent_at"
@@ -283,7 +284,12 @@ func (s *Store) refresh(ctx context.Context, lib, col string, every, retry, time
 // ones; tracks the read didn't see as played are dropped.
 func (s *Store) readAll(ctx context.Context, lib string, tp source.TrackPager) error {
 	gen := s.now().UnixNano()
-	for offset := 0; offset < maxServerTracks; {
+	for offset := 0; ; {
+		if offset >= maxServerTracks {
+			// What wasn't read keeps the counts it had.
+			log.Warnf("play counts of library %s: more than %d tracks, read up to there", lib, maxServerTracks)
+			return s.counted(ctx, lib)
+		}
 		page, err := tp.TrackPage(ctx, source.TrackQuery{Offset: offset, Limit: 500})
 		if err != nil {
 			return err
@@ -303,6 +309,18 @@ func (s *Store) readAll(ctx context.Context, lib string, tp source.TrackPager) e
 		}
 	}
 	return s.sweep(ctx, lib, gen)
+}
+
+// counted marks a library's counts as read.
+func (s *Store) counted(ctx context.Context, lib string) error {
+	return s.current(ctx, lib, func() error {
+		_, err := s.db.ExecContext(ctx, `INSERT INTO server_refresh (library, counted) VALUES (?, 1)
+			ON CONFLICT (library) DO UPDATE SET counted = 1 WHERE counted = 0`, lib)
+		if err == nil {
+			s.markChanged(lib)
+		}
+		return err
+	})
 }
 
 // sweep ends a whole read: it drops the counts the read didn't see and marks

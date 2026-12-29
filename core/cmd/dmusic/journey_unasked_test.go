@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/player"
 )
@@ -22,7 +23,9 @@ func TestJourneyNothingGoesOutBeforeTheQuestionIsAnswered(t *testing.T) {
 	j.until("the song plays", func() bool { return j.status().State == player.StatePlaying })
 	j.await(events, "lyrics", `"ready"`)
 	artist := params{"library": lib, "id": track.ArtistID, "name": track.Artist}
-	assert.Error(t, call(false, "browse.artistImage", artist, nil), "no picture without asking")
+	var picture struct{ Path string }
+	require.NoError(t, call(false, "browse.artistImage", artist, &picture))
+	assert.Empty(t, picture.Path, "no picture without asking")
 	assert.Zero(t, web.asked("musicbrainz.org", ""))
 
 	j.do("services.confirm", nil)

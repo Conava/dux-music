@@ -43,7 +43,23 @@ Column {
             CatalogService.wantRecent();
     }
     readonly property var datedEntries: dated ? CatalogService.recentEntries() : []
-    readonly property var entries: dated ? datedEntries : feedItems
+    // what the tiles show: liveEntries and liveItems, but unchanged while Router.holdsShelves
+    property var entries: []
+    property var items: []
+    readonly property var liveEntries: dated ? datedEntries : feedItems
+    readonly property bool held: Router.holdsShelves
+    onHeldChanged: sync()
+    onLiveEntriesChanged: sync()
+    onLiveItemsChanged: sync()
+    Component.onCompleted: sync()
+
+    function sync() {
+        // a shelf built during a press has nothing to keep yet
+        if (held && items.length > 0)
+            return;
+        entries = liveEntries;
+        items = liveItems;
+    }
     readonly property bool mixed: recommended || service || suggested || dated && datedEntries.some(e => e.type === "track")
     readonly property string serviceLibrary: service ? OnlineCatalogService.homeShelfLibrary(source.id) : ""
     // New releases and Trending of a library without Home shelves (signed out) come from its Explore answer
@@ -76,7 +92,7 @@ Column {
         }
         return "album";
     }
-    readonly property var items: {
+    readonly property var liveItems: {
         switch (source.type) {
         case "favoriteTracks":
             // Home previews a sample of them, the library's page the newest
@@ -502,7 +518,7 @@ Column {
     readonly property real tileWidth: size === "s" ? PlayerMetrics.tileSizeS : size === "l" ? PlayerMetrics.tileSizeL : PlayerMetrics.shelfArtSize
     // the app's own suggestions say why they are here; one item with more to say than the title keeps the line for
     // all, and until they arrive the mixed shelves hold it
-    readonly property bool explained: suggested && (items.length > 0 ? items.some(i => Phrases.suggestionReason(i.suggestion) !== "") : ownId === "discover" || ownId === "weekly")
+    readonly property bool explained: suggested && (items.length > 0 ? items.some(i => Phrases.suggestionReason(i.suggestion) !== "") : ownId === "weekly")
     readonly property real reasonHeight: explained ? PlayerMetrics.tileReasonHeight : 0
     readonly property real captionHeight: (size === "l" ? PlayerMetrics.gridCaptionHeightL : PlayerMetrics.gridCaptionHeight) + reasonHeight
     // a ranked list is numbered, so it holds its rows whatever the size

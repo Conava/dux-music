@@ -418,6 +418,7 @@ func (s *Store) ClearCatalog(ctx context.Context, libID string, keepHearts bool)
 		"DELETE FROM item_artists WHERE library_id = ?1",
 		"DELETE FROM marks WHERE library_id = ?1",
 		"DELETE FROM playlist_added WHERE library_id = ?1",
+		"DELETE FROM artist_pictures WHERE library_id = ?1",
 	}
 	if keepHearts {
 		hearted := func(kind, col string) string {
@@ -433,6 +434,7 @@ func (s *Store) ClearCatalog(ctx context.Context, libID string, keepHearts bool)
 				AND id NOT IN (SELECT artist_id FROM albums WHERE library_id = ?1)
 				AND id NOT IN (SELECT artist_id FROM item_artists WHERE library_id = ?1)` + hearted(source.ItemArtist, "id"),
 			"DELETE FROM marks WHERE library_id = ?1 AND favorite = 0 AND rating = 0",
+			"DELETE FROM artist_pictures WHERE library_id = ?1",
 		}
 	}
 	for _, q := range clear {
@@ -518,6 +520,9 @@ func (s *Store) FavoritesShort(ctx context.Context, libID string, listed source.
 		return 0, false, err
 	}
 	dropped, short = shortFavorites(listedItems(listed), have)
+	if listed.Cut {
+		return 0, false, nil
+	}
 	return dropped, short, nil
 }
 
@@ -568,7 +573,7 @@ func (s *Store) ApplyFavorites(ctx context.Context, libID string, listed source.
 	}
 	// Acting on a short list deletes offline copies, so it gets the walk's
 	// rule: a real change arrives with the next walk, item by item.
-	if _, short := shortFavorites(want, have); short && !force {
+	if _, short := shortFavorites(want, have); short && !force && !listed.Cut {
 		return nil, fmt.Errorf("the server lists %d favorites, %d are stored; nothing changed", len(want), len(have))
 	}
 	var changes []MarkChange
@@ -604,6 +609,9 @@ func (s *Store) ApplyFavorites(ctx context.Context, libID string, listed source.
 				return nil, err
 			}
 		}
+	}
+	if listed.Cut {
+		return changes, tx.Commit()
 	}
 	for it := range have {
 		if !want[it] {

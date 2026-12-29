@@ -80,6 +80,8 @@ type fakePlayer struct {
 	pausedAt []bool
 	detach   int
 	ranOut   int
+	// failed counts the devices given up before they played.
+	failed int
 	// final is what Load reports: the queue ends at a stop rule.
 	final bool
 	// decline: RemoteRanOut leaves the cast alone, as the player does when
@@ -102,6 +104,13 @@ func (p *fakePlayer) SetRemote(_ context.Context, r player.Remote, _ bool) error
 		r.Load(items, 0, 0, final)
 	}
 	return nil
+}
+
+func (p *fakePlayer) RemoteFailed(ctx context.Context, _, _ bool) error {
+	p.mu.Lock()
+	p.failed++
+	p.mu.Unlock()
+	return p.SetRemote(ctx, nil, false)
 }
 
 func (p *fakePlayer) RemoteRanOut(_ context.Context, uid uint64) error {

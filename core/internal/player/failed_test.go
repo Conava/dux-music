@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
@@ -185,4 +186,97 @@ func TestShortTracksAllPlay(t *testing.T) {
 		assert.Equal(t, ids, f.tracks())
 		assert.Empty(t, f.codes())
 	})
+}
+
+// refusedSongs says why a stream broke, as YouTube Music does.
+type refusedSongs struct {
+	*pingedServer
+	why error
+}
+
+func (r refusedSongs) StreamFailure(ref source.Ref) error {
+	if strings.HasPrefix(ref.ID, "s") {
+		return r.why
+	}
+	return nil
+}
+
+// Songs that are damaged, gone or refused for themselves say nothing about
+// their server, so a long run of them doesn't keep a good one out of reach. A
+// server whose every answer looks like that is still asked more slowly in the end.
+func TestSongsThatFailForThemselvesDontSlowTheirServerDown(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		bad       int
+		fileError string
+		why       error
+		want      State
+		max       int
+	}{
+		{name: "damaged, on mpv", bad: 30, fileError: "unrecognized file format", want: StatePlaying, max: 31},
+		{name: "damaged, on the built-in player", bad: 25, fileError: "not a valid audio file", want: StatePlaying, max: 26},
+		{name: "refused by the service", bad: 25, fileError: "loading failed", why: source.ErrTrackUnavailable, want: StatePlaying, max: 26},
+		{name: "the server fails them", bad: 40, fileError: "loading failed", want: StatePlaying, max: 12},
+		{name: "nothing but such answers", bad: 400, fileError: "unrecognized file format", want: StatePlaying, max: 55},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				dir := t.TempDir()
+				log := filepath.Join(dir, "commands")
+				urls, ids := pathResolver{"g": "https://server/g"}, []string{}
+				for i := range tt.bad {
+					id := fmt.Sprintf("s%d", i)
+					urls[id], ids = "https://server/"+id, append(ids, id)
+				}
+				h := &heard{}
+				res := refusedSongs{&pingedServer{pathResolver: urls, ping: 20 * time.Millisecond}, tt.why}
+				p := New(Config{Socket: filepath.Join(dir, "mpv.sock"), Resolver: res, Publish: h.publish})
+				useFake(p, playingMPV(log))
+				ctx := run(t, t.Context(), p)
+				require.NoError(t, p.Play(ctx, serverTracks(append(ids, "g")...), 0, Origin{}))
+				for start := time.Now(); time.Since(start) < 20*time.Second; time.Sleep(10 * time.Millisecond) {
+					require.NoError(t, p.do(ctx, func(context.Context) error {
+						if it, _ := p.queue.Current(); p.active && it.Track.ID != "g" {
+							p.loaded = false // it never opened
+							p.handle(message{Event: "end-file", EntryID: p.curEntry, Reason: "error", FileError: tt.fileError})
+						}
+						return nil
+					}))
+				}
+				st, err := p.Status(ctx)
+				require.NoError(t, err)
+				assert.Equal(t, tt.want, st.State)
+				time.Sleep(time.Second) // for the last ping
+				n := len(loads(t, log))
+				assert.LessOrEqual(t, n, tt.max)
+				if tt.bad < tt.max {
+					assert.Equal(t, "g", st.Track.ID)
+					assert.Equal(t, tt.max, n)
+				}
+			})
+		})
+	}
+}
+
+// The same for songs that can't be looked up.
+func TestSongsThatAreGoneArePassedQuickly(t *testing.T) {
+	for _, why := range []error{source.ErrNotFound, source.ErrAgeRestricted, source.ErrTrackUnavailable} {
+		t.Run(why.Error(), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var ids, bad []string
+				for i := range 25 {
+					bad = append(bad, fmt.Sprintf("b%d", i))
+				}
+				ids = append(append([]string{}, bad...), "c")
+				p, _, ctx := watched(t, lookupFails{pathResolver: wavs(t, 300, "c"), bad: bad, why: why})
+				_ = p.Play(ctx, tracks(ids...), 0, Origin{})
+				go func() { _ = p.Next(ctx) }()
+				time.Sleep(15 * time.Second)
+				st, err := p.Status(ctx)
+				require.NoError(t, err)
+				assert.Equal(t, StatePlaying, st.State)
+				assert.Equal(t, "c", st.Track.ID)
+			})
+		})
+	}
 }

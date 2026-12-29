@@ -325,7 +325,7 @@ WindowDialog {
             // the field's height includes the floating label above its outline, so center on the outline
             anchors.top: parent.top
             anchors.topMargin: folderField.containerTop + (folderField.containerHeight - height) / 2
-            text: I18n.tr("Browse…", "library dialog button that opens the folder picker")
+            text: I18n.tr("Browse", "library dialog button that opens the folder picker")
             backgroundColor: Theme.secondaryContainer
             textColor: Theme.onSecondaryContainer
             onClicked: folderPicker.open()

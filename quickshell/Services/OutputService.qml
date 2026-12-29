@@ -134,6 +134,8 @@ Singleton {
             return I18n.tr("Lost the connection to the cast device", "cast error");
         case "deviceNotFound":
             return I18n.tr("The cast device is no longer on the network", "cast error");
+        case "helperStopped":
+            return I18n.tr("cast-helper stopped unexpectedly", "cast error, cast-helper is a program name");
         case "launchRefused":
             return I18n.tr("The cast device refused the cast", "cast error");
         case "unsupportedFile":
@@ -157,10 +159,15 @@ Singleton {
         return I18n.tr("Casting failed", "cast error");
     }
 
+    // The first status a window gets can carry an error shown long ago.
+    property bool _castSeen: false
+
     function _applyCast(status) {
         const before = JSON.stringify(castStatus.error ?? null);
+        const seen = _castSeen;
+        _castSeen = true;
         castStatus = status;
-        if (status.error && JSON.stringify(status.error) !== before) {
+        if (seen && status.error && JSON.stringify(status.error) !== before) {
             log.warn("cast:", status.error.code, status.error.detail ?? "");
             DaemonBridge.notice(castErrorText);
         }
@@ -180,7 +187,7 @@ Singleton {
         selectedOutputs = ids;
         DaemonBridge.request("devices.select", {
             "outputs": ids
-        }, I18n.tr("Couldn't switch the playback device", "toast when switching the playback device fails"), state => root._applyDevices(state), () => root._refresh());
+        }, reply => reply.code === "deviceNotFound" ? root._castErrorText(reply) : I18n.tr("Couldn't switch the playback device", "toast when switching the playback device fails"), state => root._applyDevices(state), () => root._refresh());
     }
 
     function _refresh() {

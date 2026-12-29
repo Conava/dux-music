@@ -118,11 +118,16 @@ if [ -n "$server" ]; then
 fi
 
 # album, artist and playlist pages of the server library
+# under load a page can still be moving after the longest settle, and a click then misses its row
+page_rests() { calm main 250 1 && [ -n "$(ask trackPoint)" ]; }
+menu_up() { [ "$(ask menuEntries | tr -d '\n')" != "[]" ]; }
 track_menu() {
     local x y wx wy
+    wait_until "the page to rest with its tracks" 20 page_rests
     read -r x y < <(ask trackPoint)
     read -r wx wy < <(winat)
     rclick "$((wx + x))" "$((wy + y))"
+    wait_until "the track menu" 10 menu_up
     settle 1
 }
 detail() { # detail SUFFIX

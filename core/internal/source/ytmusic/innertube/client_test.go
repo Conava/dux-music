@@ -198,6 +198,8 @@ func TestAuthRequiredSignedOut(t *testing.T) {
 		{"no account named", 200, loggedIn},
 		{"401", 401, `{}`},
 		{"403", 403, `{}`},
+		// A dead session may be answered so too, and nothing else would ask to sign in.
+		{"403 denied", 403, `{"error":{"code":403,"status":"PERMISSION_DENIED"}}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -209,6 +211,19 @@ func TestAuthRequiredSignedOut(t *testing.T) {
 			assert.ErrorIs(t, err, ErrSignedOut)
 		})
 	}
+}
+
+// A request the service won't serve to a session it accepted.
+func TestADeniedRequestIsNotASignOut(t *testing.T) {
+	c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error":{"code":403,"message":"The caller does not have permission","status":"PERMISSION_DENIED"}}`))
+	}), Options{})
+	_, err := c.Post(context.Background(), "browse", BrowseBody("FEmusic_liked_albums", ""), AuthRequired)
+	assert.NotErrorIs(t, err, ErrSignedOut)
+	var status HTTPError
+	require.ErrorAs(t, err, &status)
+	assert.Equal(t, http.StatusForbidden, status.Status)
 }
 
 // A refused address is answered with a page, not with the API's JSON: that

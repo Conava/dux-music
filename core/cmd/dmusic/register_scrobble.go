@@ -1,6 +1,7 @@
 package main
 
 import (
+	"sync/atomic"
 	"time"
 
 	"github.com/Conava/dux-music/core/internal/ipc"
@@ -9,6 +10,9 @@ import (
 	"github.com/Conava/dux-music/core/internal/scrobble"
 	"github.com/Conava/dux-music/core/internal/source"
 )
+
+// scrobbler is set once scrobbling has started.
+var scrobbler atomic.Pointer[scrobble.Service]
 
 func init() {
 	addFeatureFunc(func() feature {
@@ -19,6 +23,7 @@ func init() {
 			start: func(d *daemon) error {
 				svc = scrobble.New(d.Ctx, scrobble.Config{ConfigDir: d.ConfigDir, StateDir: d.StateDir, Version: d.Version,
 					Libraries: d.Libraries, Secrets: d.Secrets, Publish: d.Bus.Publish, Counted: d.Libraries.PlayCounted})
+				scrobbler.Store(svc)
 				d.onNetwork = append(d.onNetwork, func() { go svc.Flush() })
 				d.Bus.On(d.Ctx, func(_ string, data any) {
 					switch v := data.(type) {

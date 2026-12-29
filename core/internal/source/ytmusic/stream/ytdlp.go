@@ -193,12 +193,6 @@ var ytdlpError = regexp.MustCompile(`(?m)^(?:ERROR|[^\s:/]+: error): (?:\[[^\]\n
 
 // ytdlpFailure turns what a failed run printed into an error.
 func ytdlpFailure(stderr string) error {
-	msg := strings.ToLower(stderr)
-	for _, w := range unavailableWords {
-		if strings.Contains(msg, "video "+w) || strings.Contains(msg, w+" video") {
-			return fmt.Errorf("%w: yt-dlp says so", ErrUnavailable)
-		}
-	}
 	var reason string
 	if all := ytdlpError.FindAllStringSubmatch(stderr, -1); len(all) > 0 {
 		reason = all[len(all)-1][1]
@@ -209,6 +203,12 @@ func ytdlpFailure(stderr string) error {
 		return &refused{code: source.ErrBotCheck, reason: "Sign in to confirm you're not a bot"}
 	case strings.Contains(lower, "http error 429"), strings.Contains(lower, "rate-limited"):
 		return &refused{code: source.ErrTooManyRequests, reason: "HTTP error 429"}
+	}
+	msg := strings.ToLower(stderr)
+	for _, w := range unavailableWords {
+		if strings.Contains(msg, "video "+w) || strings.Contains(msg, w+" video") {
+			return fmt.Errorf("%w: yt-dlp says so", ErrUnavailable)
+		}
 	}
 	// The first sentence says what happened, the rest how to report it.
 	reason, _, _ = strings.Cut(reason, ". ")

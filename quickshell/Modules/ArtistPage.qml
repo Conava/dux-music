@@ -90,7 +90,8 @@ Item {
             return Catalog.filterText(live?.topTracks ?? [], filterText);
         return CatalogService.refine(Catalog.filterText(artistTracks, filterText), "tracks", {
             "sort": "playCount",
-            "descending": true
+            "descending": true,
+            "listId": "artist:" + artistId
         });
     }
     // the live answer's album sections; a loaded section replaces its first page

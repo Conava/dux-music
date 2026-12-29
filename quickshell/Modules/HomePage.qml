@@ -155,7 +155,7 @@ Item {
             buttonSize: Theme.buttonHeightS
             iconSize: Theme.iconSize
             busy: RefreshService.busy("")
-            tooltipText: I18n.tr("Refresh suggestions", "tooltip of the button that loads new suggestions")
+            tooltipText: I18n.tr("Refresh", "tooltip of the button that loads new suggestions")
             onClicked: RefreshService.start("")
         }
 

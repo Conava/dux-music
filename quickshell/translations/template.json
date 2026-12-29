@@ -1584,14 +1584,7 @@
   {
     "term": "Back up",
     "translation": "",
-    "context": "file picker title",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Back up…",
-    "translation": "",
-    "context": "button that saves a backup file",
+    "context": "button that saves a backup file | file picker title",
     "reference": "",
     "comment": ""
   },
@@ -1820,16 +1813,16 @@
     "comment": ""
   },
   {
-    "term": "Browser extensions aren't available in the sign-in window.",
+    "term": "Browse",
     "translation": "",
-    "context": "shown with the sign-in window or its command",
+    "context": "library dialog button that opens the folder picker",
     "reference": "",
     "comment": ""
   },
   {
-    "term": "Browse…",
+    "term": "Browser extensions aren't available in the sign-in window.",
     "translation": "",
-    "context": "library dialog button that opens the folder picker",
+    "context": "shown with the sign-in window or its command",
     "reference": "",
     "comment": ""
   },
@@ -2184,6 +2177,13 @@
     "comment": ""
   },
   {
+    "term": "Choose",
+    "translation": "",
+    "context": "button that opens a folder picker",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Choose a folder first.",
     "translation": "",
     "context": "why automatic backups are unavailable",
@@ -2285,13 +2285,6 @@
     "term": "Choose your style",
     "translation": "",
     "context": "setup step title: colors and window style",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Choose…",
-    "translation": "",
-    "context": "button that opens a folder picker",
     "reference": "",
     "comment": ""
   },
@@ -4356,7 +4349,7 @@
   {
     "term": "Export",
     "translation": "",
-    "context": "custom theme action",
+    "context": "button that saves a file to export | custom theme action",
     "reference": "",
     "comment": ""
   },
@@ -4405,7 +4398,7 @@
   {
     "term": "Export…",
     "translation": "",
-    "context": "button that saves a file to export | playlist menu action",
+    "context": "playlist menu action",
     "reference": "",
     "comment": ""
   },
@@ -5189,7 +5182,7 @@
   {
     "term": "Import",
     "translation": "",
-    "context": "button that imports a file | button that imports a file or text",
+    "context": "button that imports a file | button that imports a file or text | button that opens a file to import | button that picks a file to import",
     "reference": "",
     "comment": ""
   },
@@ -5260,13 +5253,6 @@
     "term": "Imported. %1 not found.",
     "translation": "",
     "context": "snackbar after a playlist import, %1 is a count such as 20 tracks",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Import…",
-    "translation": "",
-    "context": "button that opens a file to import | button that picks a file to import",
     "reference": "",
     "comment": ""
   },
@@ -8022,7 +8008,7 @@
     "comment": ""
   },
   {
-    "term": "Refresh suggestions",
+    "term": "Refresh",
     "translation": "",
     "context": "tooltip of the button that loads new suggestions",
     "reference": "",
@@ -8577,7 +8563,7 @@
   {
     "term": "Restore",
     "translation": "",
-    "context": "restore confirm button | window handle menu item",
+    "context": "button that opens a backup file to restore | restore confirm button | window handle menu item",
     "reference": "",
     "comment": ""
   },
@@ -8606,13 +8592,6 @@
     "term": "Restores the default entries, names and order.",
     "translation": "",
     "context": "navigation reset description",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Restore…",
-    "translation": "",
-    "context": "button that opens a backup file to restore",
     "reference": "",
     "comment": ""
   },
@@ -9963,7 +9942,7 @@
   {
     "term": "Sync",
     "translation": "",
-    "context": "playback device sync page",
+    "context": "playback device action opening the delay settings | playback device sync page",
     "reference": "",
     "comment": ""
   },
@@ -9992,13 +9971,6 @@
     "term": "Syncing…",
     "translation": "",
     "context": "library status while a server library syncs",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Sync…",
-    "translation": "",
-    "context": "playback device action opening the delay settings",
     "reference": "",
     "comment": ""
   },
@@ -11382,6 +11354,13 @@
     "comment": ""
   },
   {
+    "term": "YouTube refused this connection. Playing other songs meanwhile.",
+    "translation": "",
+    "context": "snackbar when YouTube refuses the connection and the queue goes on with other songs",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "YouTube refused this connection. Try again later or without a VPN.",
     "translation": "",
     "context": "why a track can't play",
@@ -11399,6 +11378,13 @@
     "term": "cast-helper is out of date. Update it to cast.",
     "translation": "",
     "context": "playback device picker note",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "cast-helper stopped unexpectedly",
+    "translation": "",
+    "context": "cast error, cast-helper is a program name",
     "reference": "",
     "comment": ""
   },

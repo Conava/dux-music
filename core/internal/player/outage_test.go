@@ -1,6 +1,7 @@
 package player
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -130,6 +131,7 @@ type lookupFails struct {
 	pathResolver
 	bad  []string
 	take time.Duration
+	why  error // nil is one that could be anything
 }
 
 func (r lookupFails) Stream(ctx context.Context, ref source.Ref) (Stream, error) {
@@ -138,7 +140,7 @@ func (r lookupFails) Stream(ctx context.Context, ref source.Ref) (Stream, error)
 	}
 	select {
 	case <-time.After(r.take):
-		return Stream{}, errors.New("video unavailable")
+		return Stream{}, cmp.Or(r.why, errors.New("video unavailable"))
 	case <-ctx.Done():
 		return Stream{}, ctx.Err()
 	}
@@ -161,7 +163,7 @@ func TestALookupThatFailsIsPassedOver(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				files := wavs(t, 10, "a", "b", "c")
 				writeWAV(t, files["c"], 900)
-				p, f, ctx := watched(t, lookupFails{files, tt.bad, tt.take})
+				p, f, ctx := watched(t, lookupFails{pathResolver: files, bad: tt.bad, take: tt.take})
 				require.NoError(t, p.Play(ctx, tracks("a", "b", "c"), 0, Origin{}))
 				time.Sleep(10 * time.Minute)
 				st, err := p.Status(ctx)
@@ -234,7 +236,7 @@ func TestAServerThatFailsEverySongIsAskedMoreAndMoreSlowly(t *testing.T) {
 func TestSlowLookupsThatFailAreGivenUp(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		files := wavs(t, 300, "a", "b", "c", "d", "e")
-		p, f, ctx := watched(t, lookupFails{files, []string{"b", "c", "d"}, 50 * time.Second})
+		p, f, ctx := watched(t, lookupFails{pathResolver: files, bad: []string{"b", "c", "d"}, take: 50 * time.Second})
 		require.NoError(t, p.Play(ctx, tracks("a", "b", "c", "d", "e"), 0, Origin{}))
 		go func() { _ = p.Next(ctx) }()
 		time.Sleep(145 * time.Second) // 50 for b, 90 from then on
@@ -253,7 +255,7 @@ func TestSlowLookupsThatFailAreGivenUp(t *testing.T) {
 func TestPlayDuringARunOfFailedLookupsTakesItsTimeAgain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		files := wavs(t, 300, "a", "b", "c", "d", "e")
-		p, ctx := startBuiltinPlayer(t, lookupFails{files, []string{"b", "c", "d"}, 50 * time.Second})
+		p, ctx := startBuiltinPlayer(t, lookupFails{pathResolver: files, bad: []string{"b", "c", "d"}, take: 50 * time.Second})
 		require.NoError(t, p.Play(ctx, tracks("a", "b", "c", "d", "e"), 0, Origin{}))
 		go func() { _ = p.Next(ctx) }()
 		time.Sleep(100 * time.Second)

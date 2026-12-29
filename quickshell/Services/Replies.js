@@ -29,7 +29,10 @@ function apply(t, key, ticket, whole, heldWhole) {
     return whole && !heldWhole;
 }
 
-// Lookups asked once per id and cached, except failures: those wait until their library is retried.
+// Lookups asked once per id and cached, except failures: those are asked again when a view asks for them a while
+// later, or when their library is retried.
+const askAgainAfter = 60000;
+
 function lookups() {
     return {
         "asked": {},
@@ -37,24 +40,42 @@ function lookups() {
     };
 }
 
-// true the first time an id is asked for
-function ask(l, id) {
-    if (l.asked[id])
+// true the first time an id is asked for, and again a while after it failed; now is in ms
+function ask(l, id, now) {
+    const failed = l.failed[id];
+    if (l.asked[id] && !(failed && now - failed.at >= askAgainAfter))
         return false;
     l.asked[id] = true;
+    delete l.failed[id];
     return true;
 }
 
 // whether the answer for item ({id, library}) is to be cached
-function keep(l, item, failed) {
+function keep(l, item, failed, now) {
     if (failed)
-        l.failed[item.id] = item;
+        l.failed[item.id] = {
+            "item": item,
+            "at": now
+        };
     return !failed;
+}
+
+// The answers without the empty ones, whose ids may be asked again; answers itself when none is empty.
+function forgetEmpty(l, answers) {
+    const empty = Object.keys(answers).filter(id => answers[id] === "");
+    if (empty.length === 0)
+        return answers;
+    const out = Object.assign({}, answers);
+    for (const id of empty) {
+        delete out[id];
+        delete l.asked[id];
+    }
+    return out;
 }
 
 // the items of a library whose lookup failed, to be asked again
 function retry(l, libraryId) {
-    const out = Object.values(l.failed).filter(i => i.library === libraryId);
+    const out = Object.values(l.failed).map(f => f.item).filter(i => i.library === libraryId);
     for (const i of out)
         delete l.failed[i.id];
     return out;

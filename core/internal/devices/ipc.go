@@ -49,7 +49,7 @@ func Register(r *ipc.Registry, svc func() *Service) {
 			err = s.TestTone(ctx)
 		}
 		if err != nil {
-			w.RespondError(req.ID, err.Error())
+			ipc.RespondCoded(w, req.ID, err)
 			return
 		}
 		w.Respond(req.ID, s.State())

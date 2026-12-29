@@ -470,6 +470,29 @@ func (s *Service) apiKeys() (lastFMKeys, error) {
 	return lastFMKeys{}, errors.Join(kerr, serr, errors.New("no Last.fm API key"))
 }
 
+// DropServerPlays forgets the plays waiting for a library's server, which is
+// another one now and would count them for other songs. Plays still waiting for
+// a destination keep the accounts.
+func (s *Service) DropServerPlays(library string) {
+	// Read first: keep takes s.mu before the queue's lock.
+	accounts := s.targets(nil, library)
+	s.queue.replace(func(p pending) []pending {
+		switch {
+		case p.Library != library:
+		case p.Target == targetLibrary:
+			return nil
+		case p.Target == targetUnknown:
+			var out []pending
+			for _, target := range accounts {
+				out = append(out, pending{Target: target, Listen: p.Listen})
+			}
+			return out
+		}
+		return []pending{p}
+	})
+	s.publish()
+}
+
 // Flush retries the queued plays, each target's in order. A failure that may
 // pass leaves that target's plays waiting and the others go on; refused plays
 // are dropped. A server play waits while its library is down or turned off and
@@ -511,6 +534,10 @@ func (s *Service) flushQueue() {
 			done = append(done, p)
 			continue
 		}
+		// Dropped since the snapshot.
+		if !s.queue.has(p) {
+			continue
+		}
 		var src source.Source
 		// The accounts need no library.
 		if p.Target == targetLibrary || p.Target == targetUnknown {
@@ -533,7 +560,8 @@ func (s *Service) flushQueue() {
 				continue
 			}
 		}
-		if down[p.route()] || p.Target == targetLibrary && s.cfg.Libraries.Uncompared(p.Library) {
+		// In this order: a server's plays are dropped before it counts as compared.
+		if down[p.route()] || p.Target == targetLibrary && (s.cfg.Libraries.Uncompared(p.Library) || !s.queue.has(p)) {
 			continue
 		}
 		err := s.send(s.ctx, src, p.Target, p.Listen, false)

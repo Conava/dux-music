@@ -831,6 +831,8 @@ DFloatingWindow {
             onCloseRequested: window.closeRequested()
         }
 
+        PressWatch {}
+
         AddToPlaylistDialog {}
 
         FolderDialog {}

@@ -31,7 +31,7 @@ WindowDialog {
     actions: [
         DButton {
             visible: list.several
-            text: I18n.tr("Sync…", "playback device action opening the delay settings")
+            text: I18n.tr("Sync", "playback device action opening the delay settings")
             iconName: "tune"
             backgroundColor: Theme.secondaryContainer
             textColor: Theme.onSecondaryContainer

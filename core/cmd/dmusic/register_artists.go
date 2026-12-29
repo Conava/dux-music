@@ -18,9 +18,15 @@ func init() {
 		var svc *artists.Service
 		return feature{
 			register: func(r *ipc.Registry, d *daemon) { artists.Register(r, func() *artists.Service { return svc }) },
+			stop: func() {
+				if svc != nil {
+					svc.Close()
+				}
+			},
 			start: func(d *daemon) error {
 				svc = artists.New(artists.Config{
-					Get: d.Libraries.Get,
+					Get:    d.Libraries.Get,
+					Stored: d.Libraries.Store().ArtistCover,
 					Local: func() *playlists.Store {
 						if p := localPlaylists.Load(); p != nil {
 							return p.Store

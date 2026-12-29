@@ -497,7 +497,9 @@ func (c *Client) once(ctx context.Context, endpoint string, payload []byte, sign
 		// The API refuses a session in JSON; a page is the address being
 		// blocked, as with some VPNs.
 		page := resp.StatusCode == http.StatusForbidden && strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html")
-		if auth == AuthRequired && !page {
+		// The account menu is what a ping asks for, so a refusal there asks
+		// to sign in whatever it says.
+		if auth == AuthRequired && !page && (resp.StatusCode != http.StatusForbidden || endpoint == "account/account_menu" || !denied(resp)) {
 			return Node{}, 0, ErrSignedOut
 		}
 		return Node{}, askedWait(resp.Header.Get("Retry-After")), HTTPError{Status: resp.StatusCode}
@@ -526,6 +528,26 @@ func (c *Client) once(ctx context.Context, endpoint string, payload []byte, sign
 		return Node{}, 0, ErrSignedOut
 	}
 	return n, 0, nil
+}
+
+// denied says a 403 is the API refusing this request to a session it accepted:
+// a dead session is answered with 401 or as logged out.
+func denied(resp *http.Response) bool {
+	var body struct {
+		Error struct {
+			Status string `json:"status"`
+		} `json:"error"`
+	}
+	var r io.Reader = resp.Body
+	if strings.EqualFold(resp.Header.Get("Content-Encoding"), "gzip") {
+		zr, err := gzip.NewReader(r)
+		if err != nil {
+			return false
+		}
+		defer zr.Close()
+		r = zr
+	}
+	return json.NewDecoder(io.LimitReader(r, 64<<10)).Decode(&body) == nil && body.Error.Status == "PERMISSION_DENIED"
 }
 
 // loggedInReply reads the login flag in responseContext. A reply without

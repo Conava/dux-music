@@ -200,7 +200,7 @@ SettingsCard {
             anchors.verticalCenter: parent.verticalCenter
             objectName: "eqImportButton"
             enabled: correctionRow.enabled
-            text: I18n.tr("Import…", "button that picks a file to import")
+            text: I18n.tr("Import", "button that picks a file to import")
             tooltipText: I18n.tr("AutoEQ or Equalizer APO file", "tooltip of the correction import button")
             backgroundColor: Theme.secondaryContainer
             textColor: Theme.onSecondaryContainer

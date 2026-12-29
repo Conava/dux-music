@@ -100,15 +100,22 @@ func (p *Player) checkStall(ctx context.Context) {
 	p.giveUpOn(ctx, it)
 }
 
-// received is how many bytes of the playing stream the backend holds, 0 while
-// it can't tell, as mpv can't before it has opened the file.
+// received is how many bytes of the playing stream the backend holds. mpv can't
+// tell before it has opened the file, which takes long with a huge cover in it,
+// and its cache stands still while it reads up to the rest of a stream it can't
+// seek in, so then it is what came in over its connections.
 func (p *Player) received(ctx context.Context) float64 {
 	var state struct {
 		Total float64 `json:"total-bytes"`
 	}
-	if data, err := p.cmd(ctx, "get_property", "demuxer-cache-state"); err == nil {
-		_ = json.Unmarshal(data, &state)
+	data, err := p.cmd(ctx, "get_property", "demuxer-cache-state")
+	if err != nil || p.curEntry == p.forcedEntry {
+		if p.proc == nil || p.proc.builtin {
+			return 0
+		}
+		return float64(p.arrived(p.proc.pid))
 	}
+	_ = json.Unmarshal(data, &state)
 	return state.Total
 }
 
@@ -142,16 +149,14 @@ func (p *Player) giveUpOn(ctx context.Context, it Item) {
 	p.turn = turnFailed
 	p.endListen(EndFailed)
 	at := p.pos
-	if !p.stopsAtEnd() && p.queue.PassHeld() {
-		if next, _ := p.queue.Current(); next.Track.Library != ref.Library {
-			if err := p.loadCurrent(ctx, 0, !p.halted()); err != nil && !errors.Is(err, errLoading) {
-				p.publishFailure(err)
-			}
-			p.publishQueue()
-			p.publishStatus()
-			return
+	next, ok := p.queue.Peek()
+	if ok && next.Track.Library != ref.Library && !p.stopsAtEnd() && p.passRefused(true) {
+		if err := p.loadCurrent(ctx, 0, !p.halted()); err != nil && !errors.Is(err, errLoading) {
+			p.publishFailure(err)
 		}
-		p.queue.selectUID(it.UID)
+		p.publishQueue()
+		p.publishStatus()
+		return
 	}
 	p.stop(ctx)
 	p.pos = at

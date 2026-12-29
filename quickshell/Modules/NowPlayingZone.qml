@@ -143,7 +143,8 @@ RowLayout {
     function menuEntry(type) {
         const entry = {
             "id": type,
-            "text": UiConfig.elementLabel(type),
+            // as a menu entry it opens a dialog, so it takes the menu's label
+            "text": type === "addToPlaylist" ? UiConfig.actionLabel(type) : UiConfig.elementLabel(type),
             "icon": UiConfig.elementIcon(type)
         };
         switch (type) {

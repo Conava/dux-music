@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"math"
 	"net"
+	"net/http/httptrace"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -183,11 +184,22 @@ const closeWait = 3 * time.Second
 
 // Close cancels the lookups and waits up to closeWait for the service's
 // goroutines. A dux-go lookup that was already running isn't cancelled and
-// may still write its cache entry after Close returns.
+// may still write its cache entry after Close returns, but sends nothing more.
 func (s *Service) Close() {
 	if !s.work.Close(closeWait) {
 		log.Infof("lyrics: stopped waiting for background work after %s", closeWait)
 	}
+}
+
+// endsWithService keeps lookups made with ctx from sending once the service
+// closed. dux-go detaches its requests from ctx's cancellation but not from its
+// values, so each connection a request is given is closed before it is written.
+func (s *Service) endsWithService(ctx context.Context) context.Context {
+	return httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(c httptrace.GotConnInfo) {
+		if s.baseCtx.Err() != nil {
+			_ = c.Conn.Close()
+		}
+	}})
 }
 
 func (s *Service) newClient(dir string) *duxlyrics.Client {
@@ -272,6 +284,33 @@ func (s *Service) TrackChanged(t *source.Track) {
 	}
 }
 
+func found(r *duxlyrics.Result) bool { return r != nil && r.Found }
+
+// NetworkChanged looks again for the lyrics that weren't found, as a lookup
+// without the network can't tell that from a song without any. A source that
+// did answer "none" is answered from dux-go's cache and not asked again.
+func (s *Service) NetworkChanged() {
+	s.work.Go(func() {
+		if !s.enabled() || !Online() {
+			return
+		}
+		s.mu.Lock()
+		// The folders of prefetched entries stay: they hold the answers there were.
+		s.warm = slices.DeleteFunc(s.warm, func(w warmed) bool { return !found(w.res) })
+		s.decided = slices.DeleteFunc(s.decided, func(d decision) bool { return len(d.choices) == 0 })
+		missed := s.track != nil && !s.last.Chosen && !found(s.last.Result)
+		watched := s.cfg.HasSubscriber(Topic)
+		if missed && !watched {
+			s.shown = "" // the next subscriber looks it up
+		}
+		s.mu.Unlock()
+		if missed && watched {
+			s.lookUp(true)
+		}
+		s.prefetch()
+	})
+}
+
 // Subscribed runs after any subscribe: a new lyrics subscriber gets the
 // current state, fetching it if nobody was watching when the track changed.
 func (s *Service) Subscribed() {
@@ -291,7 +330,11 @@ func (s *Service) Subscribed() {
 	s.prefetch()
 }
 
-func (s *Service) refresh() {
+func (s *Service) refresh() { s.lookUp(false) }
+
+// lookUp finds the current track's lyrics and shows them. A quiet one is a
+// second look, which leaves what is shown until it has an answer.
+func (s *Service) lookUp(quiet bool) {
 	s.mu.Lock()
 	ahead := s.track
 	s.mu.Unlock()
@@ -355,10 +398,14 @@ func (s *Service) refresh() {
 		return
 	}
 	ev := Event{Library: t.Library, ID: t.ID, State: "loading"}
-	s.last = ev
+	if !quiet {
+		s.last = ev
+	}
 	s.beginLocked(key(t))
 	s.mu.Unlock()
-	s.publish(ev)
+	if !quiet {
+		s.publish(ev)
+	}
 
 	s.work.Go(func() {
 		defer cancel()
@@ -902,6 +949,7 @@ const syncGrace = 2 * time.Second
 // its plain text won once the others took longer than dux-go's sync grace,
 // so slower synced lyrics never showed.
 func (s *Service) Lookup(ctx context.Context, t source.Track) (*duxlyrics.Result, error) {
+	ctx = s.endsWithService(ctx)
 	order := s.order()
 	req, serverID := s.request(ctx, t, order)
 	if res := s.fileLyrics(ctx, t, req.FileURL); res != nil {
@@ -1256,6 +1304,7 @@ func (s *Service) Stored(ctx context.Context, t source.Track) {
 // gather asks every source on its own. Loose answers, found only without the
 // track's length, come apart from the others.
 func (s *Service) gather(ctx context.Context, client *duxlyrics.Client, t source.Track) (results, loose []*duxlyrics.Result) {
+	ctx = s.endsWithService(ctx)
 	order := s.order()
 	req, serverID := s.request(ctx, t, order)
 	ids := slices.Clone(req.Providers)
@@ -1350,6 +1399,14 @@ func (s *Service) resolve(id duxlyrics.Provider) (duxlyrics.Source, bool) {
 	return duxlyrics.Source{
 		Attribution: duxlyrics.Attribution{Name: src.Library().Name},
 		Fetch: func(ctx context.Context, _ duxlyrics.Request) (*duxlyrics.Lyrics, error) {
+			// Cancelled rather than left to the closed connection: the
+			// server's client takes that one for a dead network.
+			ctx, cancel := context.WithCancel(ctx)
+			defer cancel()
+			defer context.AfterFunc(s.baseCtx, cancel)()
+			if s.baseCtx.Err() != nil {
+				return nil, s.baseCtx.Err()
+			}
 			l, err := sl.Lyrics(ctx, track)
 			if err == nil && l == nil {
 				l = &duxlyrics.Lyrics{}

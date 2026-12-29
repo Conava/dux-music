@@ -31,6 +31,12 @@ type moreTimer struct {
 // ranOut is playback out of tracks that can play. It goes on by itself once a
 // library that is being checked turns out to be fine or more tracks arrive.
 func (p *Player) ranOut() {
+	// Held songs may still follow: the queue hasn't ended then.
+	defer func() {
+		if _, more := p.queue.Peek(); more {
+			p.ended = false
+		}
+	}()
 	p.goOn = !p.halted()
 	p.ended = len(p.checking) == 0
 	if !p.goOn || !p.ended {
@@ -67,6 +73,14 @@ func (p *Player) armMore() {
 
 func (p *Player) askAgain() {
 	p.more.at, p.more.tick = time.Time{}, nil
+	// The refused song waited on: its hold may be over, or end with an answer.
+	if cur, ok := p.queue.Current(); ok && p.waiting() && cur.UID == p.refused {
+		if !p.isHeld(cur) {
+			p.takeUp(context.Background())
+			return
+		}
+		p.askFor(cur)
+	}
 	p.maybeFeed()
 	p.endWait()
 }
@@ -105,15 +119,39 @@ func (p *Player) broughtNothing(err error) {
 
 // takeUp starts the next track if playback waits for one.
 func (p *Player) takeUp(ctx context.Context) bool {
-	if !p.waiting() || !p.queue.Advance() {
+	if !p.waiting() || !p.goForward() {
 		return false
 	}
 	p.goOn = false
 	p.pauseAfterFailures()
-	if err := p.loadCurrent(ctx, 0, true); err != nil && !errors.Is(err, errLoading) {
+	if err := p.loadNext(ctx); err != nil && !errors.Is(err, errLoading) {
 		p.publishFailure(err)
 	}
 	return true
+}
+
+// loadNext loads what the queue went on to: a refused track, which stayed, from
+// where it stopped.
+func (p *Player) loadNext(ctx context.Context) error {
+	if p.queue.currentUID() == p.refused {
+		return p.reloadCurrent(ctx, p.pos, true)
+	}
+	return p.loadCurrent(ctx, 0, true)
+}
+
+// onlyHeld says that something follows the current track, all of it held.
+func (p *Player) onlyHeld() bool {
+	next, ok := p.queue.Upcoming()
+	return ok && p.isHeld(next)
+}
+
+// goForward is Advance, except that a current track that was refused is only
+// left for one that can play. It stays when its hold is over.
+func (p *Player) goForward() bool {
+	if cur, ok := p.queue.Current(); ok && cur.UID == p.refused {
+		return !p.isHeld(cur) || p.passRefused(p.refusedHeard)
+	}
+	return p.queue.Advance()
 }
 
 // check has the library of a track that failed checked.

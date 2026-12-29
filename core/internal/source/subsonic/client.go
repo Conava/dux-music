@@ -72,6 +72,16 @@ func (e *APIError) Is(target error) bool {
 	return target == source.ErrSignInRefused && (e.Code == 40 || e.Code == 44)
 }
 
+// noSuchPicture marks a server's "not found" as source.ErrNotFound. gonic up
+// to 0.20.0 says it with 10, the missing-parameter code.
+func noSuchPicture(err error) error {
+	var he *httpStatusError
+	if code := apiCode(err); code == 70 || code == 10 || errors.As(err, &he) && he.code == http.StatusNotFound {
+		return fmt.Errorf("%w: %w", source.ErrNotFound, err)
+	}
+	return err
+}
+
 func apiCode(err error) int {
 	var e *APIError
 	if errors.As(err, &e) {
@@ -624,7 +634,7 @@ func (c *Client) CoverArt(ctx context.Context, id string, size int) ([]byte, str
 	}
 	resp, err := c.get(ctx, c.state(), "getCoverArt", params, false)
 	if err != nil {
-		return nil, "", err
+		return nil, "", noSuchPicture(err)
 	}
 	defer resp.Body.Close()
 	data, err := source.ReadCapped(resp.Body, source.MaxCover)
@@ -635,7 +645,7 @@ func (c *Client) CoverArt(ctx context.Context, id string, size int) ([]byte, str
 	if !strings.HasPrefix(ct, "image/") {
 		// Errors come back as a JSON envelope with status 200.
 		if _, err := decode("getCoverArt", data, nil); err != nil {
-			return nil, "", err
+			return nil, "", noSuchPicture(err)
 		}
 		return nil, "", fmt.Errorf("getCoverArt: unexpected %s", ct)
 	}

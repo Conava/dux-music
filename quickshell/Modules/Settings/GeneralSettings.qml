@@ -247,7 +247,7 @@ SettingsPage {
                     spacing: Theme.spacingS
 
                     DButton {
-                        text: I18n.tr("Export…", "button that saves a file to export")
+                        text: I18n.tr("Export", "button that saves a file to export")
                         iconName: "save"
                         backgroundColor: Theme.secondaryContainer
                         textColor: Theme.onSecondaryContainer
@@ -255,7 +255,7 @@ SettingsPage {
                     }
 
                     DButton {
-                        text: I18n.tr("Import…", "button that opens a file to import")
+                        text: I18n.tr("Import", "button that opens a file to import")
                         iconName: "file_open"
                         backgroundColor: Theme.secondaryContainer
                         textColor: Theme.onSecondaryContainer
@@ -306,7 +306,7 @@ SettingsPage {
 
                     DButton {
                         objectName: "backupCreate"
-                        text: I18n.tr("Back up…", "button that saves a backup file")
+                        text: I18n.tr("Back up", "button that saves a backup file")
                         iconName: "save"
                         enabled: !BackupService.busy
                         backgroundColor: Theme.secondaryContainer
@@ -316,7 +316,7 @@ SettingsPage {
 
                     DButton {
                         objectName: "backupRestore"
-                        text: I18n.tr("Restore…", "button that opens a backup file to restore")
+                        text: I18n.tr("Restore", "button that opens a backup file to restore")
                         iconName: "file_open"
                         enabled: !BackupService.busy
                         backgroundColor: Theme.secondaryContainer
@@ -376,7 +376,7 @@ SettingsPage {
             DButton {
                 objectName: "backupFolder"
                 anchors.verticalCenter: parent?.verticalCenter
-                text: I18n.tr("Choose…", "button that opens a folder picker")
+                text: I18n.tr("Choose", "button that opens a folder picker")
                 backgroundColor: Theme.secondaryContainer
                 textColor: Theme.onSecondaryContainer
                 onClicked: folderPicker.open()

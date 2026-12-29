@@ -680,9 +680,6 @@
   "Back up": {
     "Back up": "Sichern"
   },
-  "Back up…": {
-    "Back up…": "Sichern …"
-  },
   "Backed up to %1": {
     "Backed up to %1": "Nach %1 gesichert"
   },
@@ -779,11 +776,11 @@
   "Brings back the data from %1. Later changes are kept in a backup file. The player restarts.": {
     "Brings back the data from %1. Later changes are kept in a backup file. The player restarts.": "Stellt die Daten vom %1 wieder her. Spätere Änderungen bleiben in einer Sicherungsdatei. Der Player startet neu."
   },
+  "Browse": {
+    "Browse": "Durchsuchen"
+  },
   "Browser extensions aren't available in the sign-in window.": {
     "Browser extensions aren't available in the sign-in window.": "Im Anmeldefenster gibt es keine Browsererweiterungen."
-  },
-  "Browse…": {
-    "Browse…": "Durchsuchen …"
   },
   "Built-in player": {
     "Built-in player": "Integrierter Player"
@@ -935,6 +932,9 @@
   "Checking the new address. Favorites and ratings are sent afterward.": {
     "Checking the new address. Favorites and ratings are sent afterward.": "Neue Adresse wird geprüft. Favoriten und Bewertungen werden danach gesendet."
   },
+  "Choose": {
+    "Choose": "Auswählen"
+  },
   "Choose a folder first.": {
     "Choose a folder first.": "Zuerst einen Ordner wählen."
   },
@@ -979,9 +979,6 @@
   },
   "Choose your style": {
     "Choose your style": "Stil wählen"
-  },
-  "Choose…": {
-    "Choose…": "Wählen …"
   },
   "Chosen lyrics and timing": {
     "Chosen lyrics and timing": "Gewählte Liedtexte und Zeiten"
@@ -2255,9 +2252,6 @@
   "Imported. %1 not found.": {
     "Imported. %1 not found.": "Importiert. %1 nicht gefunden."
   },
-  "Import…": {
-    "Import…": "Importieren …"
-  },
   "Improved discovery": {
     "Improved discovery": "Bessere Entdeckungen"
   },
@@ -3437,8 +3431,8 @@
   "Reduce motion": {
     "Reduce motion": "Bewegung reduzieren"
   },
-  "Refresh suggestions": {
-    "Refresh suggestions": "Vorschläge neu laden"
+  "Refresh": {
+    "Refresh": "Aktualisieren"
   },
   "Reload, then select a request to %1.": {
     "Reload, then select a request to %1.": "Neu laden, dann eine Anfrage an %1 auswählen."
@@ -3688,9 +3682,6 @@
   },
   "Restores the default entries, names and order.": {
     "Restores the default entries, names and order.": "Stellt Einträge, Namen und Reihenfolge der Vorgabe wieder her."
-  },
-  "Restore…": {
-    "Restore…": "Wiederherstellen …"
   },
   "Results": {
     "Results": "Ergebnisse"
@@ -4283,9 +4274,6 @@
   "Syncing…": {
     "Syncing…": "Wird synchronisiert …"
   },
-  "Sync…": {
-    "Sync…": "Synchronisieren …"
-  },
   "System": {
     "System": "System"
   },
@@ -4877,6 +4865,9 @@
   "YouTube refused this connection": {
     "YouTube refused this connection": "YouTube hat diese Verbindung abgelehnt"
   },
+  "YouTube refused this connection. Playing other songs meanwhile.": {
+    "YouTube refused this connection. Playing other songs meanwhile.": "YouTube hat diese Verbindung abgelehnt. Solange laufen andere Titel."
+  },
   "YouTube refused this connection. Try again later or without a VPN.": {
     "YouTube refused this connection. Try again later or without a VPN.": "YouTube hat diese Verbindung abgelehnt. Später oder ohne VPN erneut versuchen."
   },
@@ -4885,6 +4876,9 @@
   },
   "cast-helper is out of date. Update it to cast.": {
     "cast-helper is out of date. Update it to cast.": "cast-helper ist veraltet. Zum Übertragen aktualisieren."
+  },
+  "cast-helper stopped unexpectedly": {
+    "cast-helper stopped unexpectedly": "cast-helper wurde unerwartet beendet"
   },
   "ffmpeg is not installed. Tracks without ReplayGain tags play without loudness correction.": {
     "ffmpeg is not installed. Tracks without ReplayGain tags play without loudness correction.": "ffmpeg ist nicht installiert. Titel ohne ReplayGain-Tags spielen ohne Lautheitskorrektur."

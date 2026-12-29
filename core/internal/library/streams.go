@@ -274,6 +274,15 @@ func (m *Manager) endHold(id string, h *streamHold) {
 	}
 }
 
+// CanAsk implements player.StreamHolder. Only a service with a gate says by a
+// lookup whether it serves again; others name an address without being reached.
+func (m *Manager) CanAsk(ref source.Ref) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	h := m.held[ref.Library]
+	return h != nil && h.gated
+}
+
 // Held implements player.StreamHolder.
 func (m *Manager) Held(ref source.Ref) bool { return m.holds(ref.Library) && !m.hasCopy(ref) }
 

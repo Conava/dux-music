@@ -1180,6 +1180,11 @@ Singleton {
             notice(I18n.tr("%1 isn't responding", "snackbar when a server stops sending a song, %1 is the library").arg(CatalogService.libraryName(e.library)));
             return;
         }
+        // goesOn: songs of other libraries, or ones kept on this device, play while the refusal lasts
+        if (e.goesOn && (e.code === "botCheck" || e.code === "tooManyRequests")) {
+            notice(I18n.tr("YouTube refused this connection. Playing other songs meanwhile.", "snackbar when YouTube refuses the connection and the queue goes on with other songs"));
+            return;
+        }
         if (_namedFailure(e.code)) {
             notice(Phrases.reason(e.code, e.message));
             return;

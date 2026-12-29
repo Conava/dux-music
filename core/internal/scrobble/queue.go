@@ -136,6 +136,25 @@ func (q *queue) drop(target string) {
 	q.saveLocked()
 }
 
+// has says that p is still waiting.
+func (q *queue) has(p pending) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return slices.Contains(q.items, p)
+}
+
+// replace swaps every entry for what with returns for it.
+func (q *queue) replace(with func(pending) []pending) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	next := make([]pending, 0, len(q.items))
+	for _, p := range q.items {
+		next = append(next, with(p)...)
+	}
+	q.items = next[max(0, len(next)-maxQueued):]
+	q.saveLocked()
+}
+
 // remove drops the given entries (compared by value) and saves.
 func (q *queue) remove(done []pending) {
 	if len(done) == 0 {

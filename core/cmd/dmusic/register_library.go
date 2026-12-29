@@ -35,6 +35,11 @@ func init() {
 					d.Marks.DropLibrary(lib)
 					forgetDislikes(d.Ctx, lib)
 				},
+				DropPlays: func(lib string) {
+					if s := scrobbler.Load(); s != nil {
+						s.DropServerPlays(lib)
+					}
+				},
 				TracksMarked: func(ctx context.Context, lib string, ids []string, favorite bool) {
 					if err := d.Player.MarkMany(ctx, lib, ids, favorite); err != nil {
 						log.Warnf("queue marks: %v", err)

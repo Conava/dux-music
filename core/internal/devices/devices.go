@@ -113,9 +113,17 @@ type Player interface {
 	Builtin() bool
 }
 
+// castPrefix starts the id of every Extra device.
+const castPrefix = "cast:"
+
+// goneError refuses a cast device that isn't listed. The UI words its code.
+type goneError struct{}
+
+func (goneError) Error() string     { return "the cast device is no longer on the network" }
+func (goneError) ErrorCode() string { return "deviceNotFound" }
+
 // Extra adds playback targets that aren't mpv outputs (the cast feature).
-// Device ids must not collide with PipeWire node names (the cast feature
-// uses "cast:<id>").
+// Device ids are "cast:<id>", which no PipeWire node is named.
 type Extra interface {
 	Devices() []Device
 	// Select hands playback to id, or takes it back with "" when the user
@@ -635,7 +643,12 @@ func (s *Service) apply(ctx context.Context, sel []string) error {
 		}
 	}
 	for _, id := range sel {
-		if id != Default && !validSink.MatchString(id) || id == Default && len(sel) > 1 {
+		// A cast id is never a local output: mpv takes any name and plays nowhere.
+		cast := strings.HasPrefix(id, castPrefix)
+		if cast && s.extraFor(id) == nil {
+			return goneError{}
+		}
+		if cast || id != Default && !validSink.MatchString(id) || id == Default && len(sel) > 1 {
 			return fmt.Errorf("%q can't be played on together with other outputs", id)
 		}
 	}

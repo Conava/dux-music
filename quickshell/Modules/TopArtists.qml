@@ -27,10 +27,11 @@ Column {
             required property var modelData
             required property int index
             readonly property bool linked: modelData.id !== "" && CatalogService.enabledLibrary(modelData.library)
-            // the catalog's own artist once it is loaded, else what the statistics know of it
-            readonly property var artist: CatalogService.artist(modelData.library + ":" + modelData.id) ?? ({
-                    "id": modelData.library + ":" + modelData.id,
-                    "rawId": modelData.id,
+            // the catalog's own artist once it is loaded, else what the statistics know of it. Their id is
+            // "library:artist", empty for an artist without one.
+            readonly property var artist: CatalogService.artist(modelData.id) ?? ({
+                    "id": modelData.id || modelData.library + ":?" + modelData.name,
+                    "rawId": modelData.id.slice(modelData.id.indexOf(":") + 1),
                     "library": modelData.library,
                     "name": modelData.name
                 })

@@ -28,3 +28,18 @@ func TestAContinueFailsWhileTheOnlySourceIsAway(t *testing.T) {
 		require.Empty(t, ts)
 	}
 }
+
+// A source whose service refuses streams adds nothing to the queue either.
+func TestAContinuePicksNothingOfAHeldSource(t *testing.T) {
+	rig := newRecsRig(t, 4, func(s *shelfSource) source.Source { return s })
+	pick := func(mode string) []source.Track {
+		ts, _, err := continueQueue(rig.libs)(t.Context(), mode, rig.tracks[:1], map[source.Ref]bool{})
+		require.NoError(t, err, mode)
+		return ts
+	}
+	require.NotEmpty(t, pick(player.ContinueRandom))
+	require.True(t, rig.libs.StreamFailed(rig.tracks[0].Ref(), source.ErrNoConnection))
+	for _, mode := range []string{player.ContinueSimilar, player.ContinueRandom} {
+		require.Empty(t, pick(mode), mode)
+	}
+}

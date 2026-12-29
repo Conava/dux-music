@@ -47,7 +47,7 @@ shot card-before
 # a settings file that can't be read is named, and one play still waits for Last.fm
 echo '{"bro' >"$XDG_CONFIG_HOME/dmusic/devices.json"
 echo '{"version":1,"items":[{"target":"lastfm","library":"x","id":"1","title":"Waiting","artist":"A","startedAt":1}]}' >"$XDG_STATE_HOME/dmusic/scrobble-queue.json"
-ask press "Back up…" 0 >/dev/null
+ask press "Back up" 0 >/dev/null
 settle 2
 shot picker-save
 wtype -k Return
@@ -67,7 +67,7 @@ expect "removed: playlist" "$(playlists)" ""
 expect "removed: library" "$(libs)" ""
 
 card
-ask press "Restore…" 0 >/dev/null
+ask press "Restore" 0 >/dev/null
 settle 2
 # the file's row, then Open
 click 1258 575
@@ -85,7 +85,7 @@ wtype -k Escape
 settle 1.5
 expect "Escape closes the restore dialog" "$(ask shown Cancel | tr -d "\n")" 0
 expect "Escape restores nothing" "$(playlists)" ""
-ask press "Restore…" 0 >/dev/null
+ask press "Restore" 0 >/dev/null
 settle 2
 click 1258 575
 click 1655 991
@@ -135,7 +135,7 @@ expect "three copies for undo" "$(status 'd.get("dropsFrom", 0) > 0')" True
 dmusic-dev show -c "$W/tree" >>"$W/out/cli-copies.log" 2>&1
 settle 2
 card
-ask press "Restore…" 0 >/dev/null
+ask press "Restore" 0 >/dev/null
 settle 2
 click 1258 575
 click 1655 991
@@ -168,7 +168,7 @@ PY
 rm -f "$db-wal" "$db-shm"
 mv "$W/playlists.bad" "$db"
 card
-ask press "Restore…" 0 >/dev/null
+ask press "Restore" 0 >/dev/null
 settle 2
 click 1258 575
 click 1655 991

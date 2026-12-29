@@ -41,6 +41,8 @@ type account struct {
 	told          []string
 	// What the account holds, and the dislikes the app ever set in it.
 	liked, disliked, ever map[string]bool
+	// before are dislikes made on the service, which the app has read.
+	before map[string]bool
 	// foreign are takebacks of dislikes the app never set.
 	foreign []string
 }
@@ -109,6 +111,12 @@ func (a *account) SetDislike(_ context.Context, id string, on bool) error {
 }
 func (a *account) Favorites(context.Context) (source.SearchResult, error) {
 	return source.SearchResult{}, nil
+}
+
+func (a *account) KnownDisliked(id string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.before[id]
 }
 
 func (a *account) set(offline, refuse bool) {
@@ -228,7 +236,7 @@ func (b *blockRig) quiet(t testing.TB) {
 func TestBlockingASongDislikesItInTheAccount(t *testing.T) {
 	s := testenv.NewSteps(t)
 	b := newBlockRig(t)
-	one, two := b.tracks[0], b.tracks[1]
+	one, two, three := b.tracks[0], b.tracks[1], b.tracks[2]
 
 	s.Step("blocked, disliked; unblocked, taken back")
 	b.block(s, one)
@@ -274,6 +282,15 @@ func TestBlockingASongDislikesItInTheAccount(t *testing.T) {
 	b.sent(s, "dislike "+two.ID+" true")
 	forgetDislikes(t.Context(), two.Library)
 	b.unblock(s, two)
+	b.quiet(s)
+
+	s.Step("a dislike made on the service stays through a block and its removal")
+	b.acc.mu.Lock()
+	b.acc.before = map[string]bool{three.ID: true}
+	b.acc.mu.Unlock()
+	b.block(s, three)
+	b.quiet(s)
+	b.unblock(s, three)
 	b.quiet(s)
 
 	s.Step("with Sync favorites off the account hears nothing")

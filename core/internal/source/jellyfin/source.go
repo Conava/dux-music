@@ -442,6 +442,9 @@ func (s *Source) items(ctx context.Context, path string, q url.Values, limit int
 		if len(r.Items) < page {
 			break
 		}
+		if limit <= 0 && len(out) >= maxItems {
+			log.Warnf("jellyfin: a list has more than %d entries and is read up to there", maxItems)
+		}
 	}
 	return out, nil
 }

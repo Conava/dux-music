@@ -51,7 +51,7 @@ func TestArtistPagesOverTheSocket(t *testing.T) {
 	_, err = s.online.fanartImage(ctx, "mb-known")
 	require.Error(t, err)
 	assert.NotContains(t, err.Error(), "secretkey", "the key stays out of errors")
-	call("browse.artistImage", `"library":"srv","id":"c","name":"Nobody"`, "no image")
+	call("browse.artistImage", `"library":"srv","id":"c","name":"Nobody"`, `"path":""`)
 	call("browse.artistPlaylists", known, `"result"`)
 	call("artistInfo.status", "", `"online":true`)
 	call("artistInfo.setKey", `"provider":"nope","key":"x"`, "provider must be")

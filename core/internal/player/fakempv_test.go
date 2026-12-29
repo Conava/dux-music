@@ -293,15 +293,22 @@ func servePlaying(c net.Conn, logPath string) {
 					break
 				}
 				url := fmt.Sprint(arg(req, 1))
+				// mpv reaches a start in a stream without ranges only when it is
+				// forced to take it as seekable.
+				forced := strings.Contains(fmt.Sprint(arg(req, 4)), "force-seekable=yes")
+				canSeek := forced || !strings.Contains(url, "unseekable")
 				start := 0.0
 				for _, o := range strings.Split(fmt.Sprint(arg(req, 4)), ",") {
 					if v, ok := strings.CutPrefix(o, "start="); ok {
 						start, _ = strconv.ParseFloat(v, 64)
 					}
 				}
+				if !canSeek {
+					start = 0
+				}
 				after = func() {
-					loaded, seekable = true, !strings.Contains(url, "unseekable")
-					frozen = strings.Contains(url, "silent") && !(strings.Contains(url, "silent-once") && silenced[url])
+					loaded, seekable = true, canSeek
+					frozen = strings.Contains(url, "opening") || strings.Contains(url, "silent") && !(strings.Contains(url, "silent-once") && silenced[url])
 					silenced[url] = true
 					playing, filled, thaw = url, 1000, nil
 					if strings.Contains(url, "buffering") {
@@ -316,6 +323,10 @@ func servePlaying(c net.Conn, logPath string) {
 					prop("time-pos", pos())
 				}
 			case "get_property":
+				// Like mpv while it is still opening the file.
+				if arg(req, 1) == "demuxer-cache-state" && strings.Contains(playing, "opening") {
+					reply["error"] = "property unavailable"
+				}
 				if arg(req, 1) == "demuxer-cache-state" && loaded {
 					if strings.Contains(playing, "buffering") {
 						filled += 1000

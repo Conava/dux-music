@@ -436,7 +436,7 @@ Singleton {
         case "speed":
             return I18n.tr("Playback speed", "now playing button");
         case "addToPlaylist":
-            return I18n.tr("Add to playlist…", "track menu action");
+            return I18n.tr("Add to playlist", "track row action");
         case "goToAlbum":
             return I18n.tr("Go to album", "track menu action");
         case "goToArtist":
