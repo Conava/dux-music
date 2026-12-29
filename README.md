@@ -5,7 +5,7 @@
 
 **Local files, your own server and YouTube Music, in one player.**
 
-<a href="https://github.com/Conava/dux-music/releases"><img alt="Release 0.1.0" src="https://img.shields.io/badge/release-0.1.0-e0a030"></a>
+<a href="https://github.com/Conava/dux-music/releases"><img alt="Release 0.1.1" src="https://img.shields.io/badge/release-0.1.1-e0a030"></a>
 <a href="https://aur.archlinux.org/packages/dux-music"><img alt="AUR version" src="https://img.shields.io/aur/version/dux-music?label=AUR&color=1793d1"></a>
 <a href="https://github.com/Conava/dux-music/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Conava/dux-music/ci.yml?branch=master&label=CI"></a>
 <a href="https://github.com/duxlabs-dev/dux-shell"><img alt="Made for Dux Shell" src="https://img.shields.io/badge/made%20for-Dux%20Shell-8b5cf6"></a>
