@@ -184,6 +184,13 @@ Optional, picked up when installed:
 | Discord desktop client | Rich Presence |
 | A CJK font such as Noto Sans CJK | Chinese, Japanese and Korean titles |
 
+Casting to a Chromecast needs Avahi running. If a firewall is on, casting also needs two open ports: TCP 47830, over which devices fetch songs from this computer, and UDP 47831, to find DLNA and Sonos devices. With `ufw`, for a home network with addresses like 192.168.1.20:
+
+```sh
+sudo ufw allow from 192.168.1.0/24 to any port 47830 proto tcp
+sudo ufw allow from 192.168.1.0/24 to any port 47831 proto udp
+```
+
 ## Privacy and online services
 
 Dux Music talks to the servers you add and, for the features below, to a few services. Settings > Privacy turns them off one by one, or links to the page that does, and its Use online services switch turns them off all at once. Hide known AI songs is not part of that switch and keeps fetching its list while it is on. A new installation sends nothing for them before the question in the setup or the notice about online services is answered.
