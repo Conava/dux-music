@@ -79,12 +79,12 @@ The [full feature list](docs/FEATURES.md) has the details, the keyboard shortcut
 
 ## Installation
 
-On Arch Linux, install one of the AUR packages with an AUR helper, for example `yay -S dux-music`:
+On Arch Linux, install one of the AUR packages with an AUR helper, for example `yay -S dux-music-bin`:
 
 | Package | |
 |---|---|
-| `dux-music` | Builds the latest release |
 | `dux-music-bin` | The latest release, prebuilt |
+| `dux-music` | Builds the latest release |
 | `dux-music-git` | Builds the latest `master` |
 
 On Nix, try it without installing:
