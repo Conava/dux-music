@@ -59,7 +59,7 @@ func TestTopAnswersBeforeTheServerAndSaysWhenItsCountsChanged(t *testing.T) {
 	steps.Step("a server that hangs holds nothing up")
 	start := time.Now()
 	assert.Equal(steps, []string{"near"}, ids())
-	assert.Less(steps, time.Since(start), testenv.Wait/2)
+	assert.Less(steps, time.Since(start), 5*time.Second)
 
 	steps.Step("its counts are announced once they are in")
 	close(server.release)

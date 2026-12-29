@@ -7,8 +7,9 @@ import (
 
 // Wait is how long to wait for something that should happen, as in
 // assert.Eventually. A passing test never takes it, so it is generous enough
-// for a loaded machine under the race detector.
-const Wait = 10 * time.Second
+// for a loaded machine under the race detector or a slow CI runner. It is no
+// limit for how fast something has to be.
+const Wait = 30 * time.Second
 
 // Poll waits Wait for ok, calling it on the caller's goroutine, and says whether
 // it held. For an ok that writes what is read afterwards: assert.Eventually

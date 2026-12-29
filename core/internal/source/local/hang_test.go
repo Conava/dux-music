@@ -176,7 +176,7 @@ func TestAHungFolderDoesNotHoldUpTheDaemon(t *testing.T) {
 	m := start()
 	assert.Equal(s, map[string]string{"B1": ""}, titles(m, "good"))
 	assert.Equal(s, map[string]string{"A1": "", "N1": ""}, titles(m, "mixed"), "an unanswered folder's tracks were touched")
-	assert.Less(s, time.Since(began), testenv.Wait/2, "the build waited for the share")
+	assert.Less(s, time.Since(began), 5*time.Second, "the build waited for the share")
 
 	s.Step("the other libraries and folders work")
 	_, err := m.Scan(ctx, "good", nil)
