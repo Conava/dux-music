@@ -532,6 +532,12 @@ func (c *Cache) prefetchOne(ctx context.Context, b *buffered) {
 	if _, ok := c.Cached(ctx, ref); ok || c.cfg.Libraries.Unavailable(ctx, ref).Code != "" {
 		return
 	}
+	if c.board.MissingHeld(ref.Library) {
+		c.mu.Lock()
+		b.failed, b.far = true, true // tried again once it is the next one
+		c.mu.Unlock()
+		return
+	}
 	src, err := c.cfg.Libraries.Get(ref.Library)
 	if err != nil {
 		return
@@ -541,11 +547,23 @@ func (c *Cache) prefetchOne(ctx context.Context, b *buffered) {
 		return
 	}
 	size, err := c.prefetchDownload(ctx, src, b)
+	if ctx.Err() == nil {
+		c.board.Tried(ref, err)
+	}
 	if err != nil {
 		if ctx.Err() == nil {
 			log.Warnf("prefetch %q: %v", b.track.Title, err)
 			c.mu.Lock()
 			b.failed = true
+			// A library that is gone isn't asked for the tracks after it.
+			if errors.Is(err, source.ErrNoMusic) {
+				for other, o := range c.pre.buf {
+					if other.Library == ref.Library && !o.started {
+						o.started, o.failed, o.far = true, true, true
+						close(o.done)
+					}
+				}
+			}
 			c.mu.Unlock()
 		}
 		return

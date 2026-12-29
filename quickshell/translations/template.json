@@ -252,6 +252,13 @@
     "comment": ""
   },
   {
+    "term": "%1 has no music right now. Its music folder may be unavailable.",
+    "translation": "",
+    "context": "why a server library can't be used, %1 is the library",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "%1 is empty",
     "translation": "",
     "context": "library page without sections, %1 is the library",
@@ -10227,6 +10234,20 @@
     "comment": ""
   },
   {
+    "term": "The file is missing on %1",
+    "translation": "",
+    "context": "why a track of a server library can't play or be downloaded, %1 is the library",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "The file is missing on the server",
+    "translation": "",
+    "context": "why a track of a server library can't play or be downloaded",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "The file is too large",
     "translation": "",
     "context": "why a layout file can't be imported | why a theme file can't be imported",
@@ -10335,6 +10356,13 @@
     "term": "The server asks for a client certificate",
     "translation": "",
     "context": "why a server check failed",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "The server has no music right now. Its music folder may be unavailable.",
+    "translation": "",
+    "context": "why a server library can't be used",
     "reference": "",
     "comment": ""
   },

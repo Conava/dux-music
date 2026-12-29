@@ -567,6 +567,8 @@ const (
 	// another server.
 	NoticeAddressUnchecked = "addressUnchecked"
 	NoticeServerReplaced   = "serverReplaced"
+	// NoticeLibraryEmpty shares the code of ErrNoMusic.
+	NoticeLibraryEmpty = "libraryEmpty"
 )
 
 // Kinds of items that take favorites and ratings.
@@ -743,6 +745,12 @@ var (
 	ErrTrackUnavailable = CodeError{"trackUnavailable", "the track is unavailable"}
 	ErrNoConnection     = CodeError{"noConnection", "couldn't reach the service"}
 	ErrTimedOut         = CodeError{"timedOut", "the service took too long to answer"}
+
+	// ErrFileMissing is a track the server lists without having its file.
+	ErrFileMissing = CodeError{"fileMissing", "the server has the song but not its file"}
+	// ErrNoMusic is a server whose library is gone for now, as when its drive
+	// isn't mounted.
+	ErrNoMusic = CodeError{"libraryEmpty", "the server has no music right now"}
 )
 
 // ConnectionRefused says whether err is the service refusing streams to this
@@ -781,6 +789,15 @@ type DueStreams interface {
 	// StreamsDue names the tracks of the library that play now or start within
 	// a minute, replacing those named before. It must not block.
 	StreamsDue(ids []string)
+}
+
+// StreamReplies is a source that knows what its server means by an answer sent
+// in place of a stream.
+type StreamReplies interface {
+	// StreamReply is why the server answered status and body instead of the
+	// track, nil when that says nothing. It may ask the server once, and logs
+	// the server's own words, which must not reach the error.
+	StreamReply(ctx context.Context, id string, status int, body []byte) error
 }
 
 // FailedStreams is a source that knows why a stream it handed out broke.
@@ -1353,9 +1370,17 @@ type Env struct {
 	// Saved says whether a track is in favorites or a playlist of the app,
 	// which no filter may hide. Nil knows none.
 	Saved func(library, trackID string) bool
+	// Stored says whether the app holds songs of a library. Nil means it does.
+	Stored func(library string) bool
 	// AIChecks says whether the list of AI artists and the labels of tracks
 	// may be asked for. Nil means yes.
 	AIChecks func() bool
+}
+
+// Emptiable is optional: a server that can be without its music for a while.
+type Emptiable interface {
+	// Empty says that the server was last seen without it. It must not block.
+	Empty() bool
 }
 
 type Factory func(lib Library, env Env) (Source, error)

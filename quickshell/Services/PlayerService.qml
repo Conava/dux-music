@@ -145,7 +145,7 @@ Singleton {
         }, true);
     }
 
-    readonly property var _namedFailures: ["ageRestricted", "needsYtDlp", "botCheck", "tooManyRequests", "trackUnavailable", "noConnection", "timedOut"]
+    readonly property var _namedFailures: ["ageRestricted", "needsYtDlp", "botCheck", "tooManyRequests", "trackUnavailable", "noConnection", "timedOut", "fileMissing", "libraryEmpty"]
     function _namedFailure(code) {
         return _namedFailures.indexOf(code) >= 0;
     }
@@ -1186,7 +1186,7 @@ Singleton {
             return;
         }
         if (_namedFailure(e.code)) {
-            notice(Phrases.reason(e.code, e.message));
+            notice(Phrases.reason(e.code, e.message, e.library ? CatalogService.libraryName(e.library) : ""));
             return;
         }
         if (e.code === "needsMpv") {

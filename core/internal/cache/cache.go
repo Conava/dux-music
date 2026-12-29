@@ -402,10 +402,15 @@ func (c *Cache) Cached(ctx context.Context, ref source.Ref) (player.Stream, bool
 	if err != nil {
 		return player.Stream{}, false
 	}
-	if _, err := os.Stat(f); err != nil {
+	info, err := os.Stat(f)
+	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			c.dropEntry(ctx, ref)
 		}
+		return player.Stream{}, false
+	}
+	if c.noSong(f, info.Size()) {
+		c.removeBroken(ctx, ref, f)
 		return player.Stream{}, false
 	}
 	if _, err := c.db.ExecContext(ctx, "UPDATE entries SET used = unixepoch() WHERE library_id = ? AND id = ? AND used < unixepoch() - 60",

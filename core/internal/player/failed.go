@@ -51,7 +51,7 @@ type failRun struct {
 // songsOwn says that err is about the song: it is gone or refused for itself.
 func songsOwn(err error) bool {
 	return errors.Is(err, source.ErrNotFound) || errors.Is(err, fs.ErrNotExist) ||
-		errors.Is(err, source.ErrAgeRestricted) || errors.Is(err, source.ErrTrackUnavailable)
+		errors.Is(err, source.ErrAgeRestricted) || errors.Is(err, source.ErrTrackUnavailable) || errors.Is(err, source.ErrFileMissing)
 }
 
 // streamOwn is songsOwn for a stream that broke with the backend's fileError.
@@ -129,20 +129,25 @@ func (p *Player) giveUp(ctx context.Context) {
 	p.publishStatus()
 }
 
-// tellFailure publishes why a track failed, once per run and code.
-func (p *Player) tellFailure(msg, code string) {
-	if p.fails.told[code] {
+// tellFailure publishes why a track failed, once per run and code, and library
+// where the message names one.
+func (p *Player) tellFailure(msg, code, library string) {
+	key := code + "\x00" + library
+	if p.fails.told[key] {
 		log.Debugf("playback: %s", msg)
 		return
 	}
 	if p.fails.told == nil {
 		p.fails.told = map[string]bool{}
 	}
-	p.fails.told[code] = true
+	p.fails.told[key] = true
 	log.Warnf("playback: %s", msg)
 	e := map[string]string{"message": msg}
 	if code != "" {
 		e["code"] = code
+	}
+	if library != "" {
+		e["library"] = library
 	}
 	p.cfg.Publish(TopicError, e)
 }

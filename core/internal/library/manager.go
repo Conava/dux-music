@@ -172,6 +172,8 @@ type Manager struct {
 	// each last ran.
 	checks  map[string]bool
 	checked map[string]time.Time
+	// emptied holds the empty libraries whose next check waits.
+	emptied map[string]bool
 	// syncOff holds the libraries with Sync favorites off.
 	syncOff map[string]bool
 	// confirmShortAfter is how long a short list of follows has to stay the
@@ -213,6 +215,12 @@ type Manager struct {
 }
 
 func NewManager(store *Store, registry source.Registry, env source.Env, builtin ...source.Source) *Manager {
+	if env.Stored == nil {
+		env.Stored = func(id string) bool {
+			n, err := store.TrackCount(context.Background(), id)
+			return err == nil && n > 0
+		}
+	}
 	m := &Manager{
 		store:             store,
 		registry:          registry,
@@ -244,6 +252,7 @@ func NewManager(store *Store, registry source.Registry, env source.Env, builtin 
 		walks:             make(map[string]walkRun),
 		nextWalk:          make(map[string]time.Time),
 		checks:            make(map[string]bool),
+		emptied:           make(map[string]bool),
 		checked:           make(map[string]time.Time),
 		syncOff:           make(map[string]bool),
 		confirmShortAfter: 10 * time.Minute,
@@ -297,6 +306,9 @@ func (m *Manager) Close() {
 	}
 	wg.Wait()
 }
+
+// Go runs f as work that Close waits for, or not at all once it has begun.
+func (m *Manager) Go(f func()) { m.work.Go(f) }
 
 func (m *Manager) Kinds() []string { return m.registry.Kinds() }
 

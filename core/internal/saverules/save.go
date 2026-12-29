@@ -95,6 +95,9 @@ func (r *Runner) save(ctx context.Context, j job) (tried bool, became outcome, e
 	format := r.file.format
 	r.mu.Unlock()
 	err = r.writeTrack(ctx, j, format)
+	if ctx.Err() == nil {
+		r.board.Tried(ref, err)
+	}
 	if err == nil {
 		r.mu.Lock()
 		r.saved++

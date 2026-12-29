@@ -51,6 +51,9 @@ type Source struct {
 	quickOff atomic.Bool
 	// second is the server's other address, nil with one.
 	second *url.URL
+	music  source.Emptied
+	// stored says whether the app holds songs of this library, nil if so.
+	stored func() bool
 }
 
 var (
@@ -143,7 +146,11 @@ func Factory(lib source.Library, env source.Env) (source.Source, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Source{Conn: conn, lib: lib, client: c, second: second, coverDir: filepath.Join(env.CacheDir, "covers", lib.ID)}, nil
+	s := &Source{Conn: conn, lib: lib, client: c, second: second, coverDir: filepath.Join(env.CacheDir, "covers", lib.ID)}
+	if env.Stored != nil {
+		s.stored = func() bool { return env.Stored(lib.ID) }
+	}
+	return s, nil
 }
 
 func secondAddress(lib source.Library) (*url.URL, error) {
@@ -195,10 +202,10 @@ func (s *Source) Notices() []source.Notice {
 			continue
 		}
 		if n, ok := source.PlainHTTPNotice(u); ok {
-			return []source.Notice{n}
+			return s.music.Notices([]source.Notice{n}, s.lib.Name)
 		}
 	}
-	return nil
+	return s.music.Notices(nil, s.lib.Name)
 }
 
 // FilterCapabilities adds playlistCovers (Jellyfin playlists have their
@@ -964,6 +971,10 @@ func (s *Source) CatalogChanged(ctx context.Context, stamp string) (bool, string
 	if err != nil {
 		return false, "", err
 	}
+	if count == 0 && (s.stored == nil || s.stored()) {
+		return false, "", s.music.Gone()
+	}
+	s.music.Back()
 	now := time.Now().UTC().Add(-stampSkew)
 	if d := s.client.serverDate.Load(); d != 0 {
 		now = time.Unix(d, 0).UTC()

@@ -2,6 +2,7 @@ package cache
 
 import (
 	"context"
+	"slices"
 
 	"github.com/duxlabs-dev/dux-go/log"
 
@@ -50,13 +51,16 @@ func (c *Cache) LibrariesChanged(ctx context.Context) {
 	var back []string
 	c.mu.Lock()
 	for _, info := range infos {
-		if info.Available && !c.online[info.ID] {
+		// A server without its music is away too.
+		up := info.Available && !slices.ContainsFunc(info.NoticeCodes, func(n source.Notice) bool { return n.Code == source.NoticeLibraryEmpty })
+		if up && !c.online[info.ID] {
 			back = append(back, info.ID)
 		}
-		c.online[info.ID] = info.Available
+		c.online[info.ID] = up
 	}
 	c.mu.Unlock()
 	for _, id := range back {
+		c.board.Served(id)
 		c.Sync(ctx, id, all)
 	}
 }

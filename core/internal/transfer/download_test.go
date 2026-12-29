@@ -17,6 +17,8 @@ import (
 
 func TestOpenSaysWhatKindOfFailureItWas(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Stand-ins for audio: under Go's sniffed text type they would be an error.
+		w.Header().Set("Content-Type", "audio/mpeg")
 		switch r.URL.Path {
 		case "/file":
 			_, _ = w.Write([]byte("music"))

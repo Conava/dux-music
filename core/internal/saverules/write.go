@@ -129,6 +129,10 @@ func (r *Runner) fetch(ctx context.Context, src source.Source, t source.Track, j
 		}
 	}
 	ready, ext, err := r.prepare(ctx, src, w, t)
+	err = transfer.Explain(ctx, src, t.ID, err)
+	if errors.Is(err, source.ErrNoMusic) {
+		r.cfg.Libraries.PublishChanges(ctx) // the source's page says it
+	}
 	if folderCode(err) == codeFolderFull {
 		return &folderError{codeFolderFull, folderWait, err} // the app's own disk is
 	}

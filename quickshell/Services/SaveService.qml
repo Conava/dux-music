@@ -251,7 +251,7 @@ Singleton {
         case "failed":
             // tracks that were left out show on their rows and in the finish toast
             if (!Transfer.isSkipCode(e.code ?? ""))
-                DaemonBridge.notice(Phrases.reason(e.code ?? "saveFailed", e.error));
+                DaemonBridge.notice(Phrases.reason(e.code ?? "saveFailed", e.error, e.track?.library ? CatalogService.libraryName(e.track.library) : ""));
             return;
         }
     }

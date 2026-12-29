@@ -5,7 +5,8 @@
 #   bus. The session waits for its catalog sync. Needs gnome-keyring-daemon. Writing MS to "$W/server/delay" makes it
 #   answer every call after MS milliseconds; deleting the file stops that. Creating "$W/server/empty" makes it list no
 #   artists, albums, tracks or favorites; deleting the file ends that. Creating "$W/server/down" makes it hang up on every
-#   call, streams too; deleting the file ends that.
+#   call, streams too; deleting the file ends that. Creating "$W/server/gone" makes every stream the error of a song
+#   without its file, "$W/server/unmounted" also an empty library (error 70 from getIndexes, playlists without songs).
 # CAST=1 make headless puts a fake cast-helper (fakecast.py) with a Chromecast, a Sonos group, a Sonos speaker and two
 #   DLNA devices in front of the app; "Attic radio" can't be connected to. No device answers while "$W/cast/none"
 #   exists. "$W/cast/commands" holds what the app sent.

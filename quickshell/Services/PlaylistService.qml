@@ -1031,6 +1031,11 @@ Singleton {
                 root._listServer(id);
         }
 
+        // the list is read again with the catalog; open ones need their tracks too
+        function onLibraryRefilled(id) {
+            root.playlists.filter(p => p.library === id && p.loaded).forEach(p => root.loadPlaylist(p.id, null, null, true));
+        }
+
         function onLibraryDropped(id) {
             root.playlists = root.playlists.filter(p => p.library !== id);
             root._stopSharingOf(id);

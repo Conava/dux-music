@@ -138,7 +138,7 @@ func (r *Runner) waitsLocked(j job) (code string, waits bool) {
 		}
 		delete(r.folders, j.folder)
 	}
-	return r.board.Waits(j.track.Ref())
+	return r.board.WaitsFor(j.track.Ref(), j.hand)
 }
 
 func (r *Runner) run() {

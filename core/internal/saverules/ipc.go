@@ -6,6 +6,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/transfer"
+	"github.com/Conava/dux-music/core/internal/transfer/request"
 )
 
 // Register adds the save methods; the runner is nil outside the daemon and
@@ -38,17 +39,17 @@ func Register(r *ipc.Registry, run func() *Runner) {
 			}
 			ipc.Reply(w, req.ID)(s.SetLocation(mode, folder))
 		case "save.state":
-			items, tracks, err := transfer.Params(p)
+			items, tracks, err := request.Params(p)
 			if err != nil {
 				w.RespondError(req.ID, err.Error())
 				return
 			}
 			ipc.Reply(w, req.ID)(s.State(ctx, items, tracks, true))
 		case "save.item":
-			ipc.Reply(w, req.ID)(s.SaveItem(ctx, transfer.RefParam(p), ipc.Str(p, "folder")))
+			ipc.Reply(w, req.ID)(s.SaveItem(ctx, request.RefParam(p), ipc.Str(p, "folder")))
 		case "save.open":
 			var ref *transfer.Ref
-			if it := transfer.RefParam(p); it != (transfer.Ref{}) {
+			if it := request.RefParam(p); it != (transfer.Ref{}) {
 				ref = &it
 			}
 			ipc.ReplyOK(w, req.ID, s.Open(ctx, ref))
@@ -66,7 +67,7 @@ func Register(r *ipc.Registry, run func() *Runner) {
 			n, err := s.SaveTracks(ctx, refs, ipc.Str(p, "folder"))
 			ipc.Reply(w, req.ID)(map[string]int{"queued": n}, err)
 		case "save.cancel":
-			if it := transfer.RefParam(p); it != (transfer.Ref{}) {
+			if it := request.RefParam(p); it != (transfer.Ref{}) {
 				n, err := s.StopItem(ctx, it)
 				ipc.Reply(w, req.ID)(map[string]int{"canceled": n}, err)
 				return
@@ -79,7 +80,7 @@ func Register(r *ipc.Registry, run func() *Runner) {
 		ipc.MethodSpec{Name: "save.setFormat", Desc: "Choose the file format of tracks saved from now on", Params: []ipc.ParamSpec{ipc.Req("format", "opus|aac")}},
 		ipc.MethodSpec{Name: "save.setLocation", Desc: "Choose where tracks picked by hand are saved", Params: []ipc.ParamSpec{ipc.Opt("mode", "ask: every save names its folder; folder: always the same one"), ipc.Opt("folder", "absolute path of an existing folder; empty for the downloads folder")}},
 		ipc.MethodSpec{Name: "save.item", Desc: "Save a track or all tracks of an album, playlist or artist as files once; replies with its state", Params: []ipc.ParamSpec{ipc.Req("library", "a source that can save files"), ipc.Req("kind", strings.Join(transfer.Kinds, "|")), ipc.Req("id", "the item's id"), ipc.Opt("folder", "absolute path of an existing folder; the save location without one")}},
-		ipc.MethodSpec{Name: "save.state", Desc: "How far items are that were saved by hand, and whether tracks are saved; the saveState topic reports changes", Params: transfer.ParamSpecs(), Read: true},
+		ipc.MethodSpec{Name: "save.state", Desc: "How far items are that were saved by hand, and whether tracks are saved; the saveState topic reports changes", Params: request.ParamSpecs(), Read: true},
 		ipc.MethodSpec{Name: "save.open", Desc: "Open the folder of a saved item in the file manager, or the save location without one", Params: []ipc.ParamSpec{ipc.Opt("library", ""), ipc.Opt("kind", strings.Join(transfer.Kinds, "|")), ipc.Opt("id", "")}, Read: true},
 		ipc.MethodSpec{Name: "save.addRule", Desc: "Save a source's tracks as files into a folder, now and after each sync", Params: []ipc.ParamSpec{ipc.Req("library", "a source that can save files"), ipc.Req("kind", strings.Join(kinds, "|")), ipc.Opt("id", "playlist, album or artist id"), ipc.Req("folder", "absolute path of an existing folder")}},
 		ipc.MethodSpec{Name: "save.removeRule", Desc: "Remove a save rule; saved files stay", Params: []ipc.ParamSpec{ipc.Req("id", "the rule's id")}},

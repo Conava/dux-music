@@ -2,6 +2,7 @@ package subsonic
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -389,12 +390,14 @@ func (c *Client) ScanCount(ctx context.Context) (int, error) {
 	return n, err
 }
 
-// IndexesModified is getIndexes' lastModified; 0 when the server sends none.
-// since, when not empty, is a lastModified of an earlier reply.
-func (c *Client) IndexesModified(ctx context.Context, since string) (int64, error) {
+// Indexes is when the index last changed, and whether the answer lists
+// anything: with since, an unchanged one doesn't.
+func (c *Client) Indexes(ctx context.Context, since string) (int64, bool, error) {
 	var out struct {
 		Indexes struct {
-			LastModified num `json:"lastModified"`
+			LastModified num                   `json:"lastModified"`
+			Index        list[json.RawMessage] `json:"index"`
+			Child        list[json.RawMessage] `json:"child"`
 		} `json:"indexes"`
 	}
 	var params url.Values
@@ -402,7 +405,7 @@ func (c *Client) IndexesModified(ctx context.Context, since string) (int64, erro
 		params = url.Values{"ifModifiedSince": {since}}
 	}
 	if _, err := c.call(ctx, "getIndexes", params, &out); err != nil {
-		return 0, err
+		return 0, false, err
 	}
-	return int64(out.Indexes.LastModified), nil
+	return int64(out.Indexes.LastModified), len(out.Indexes.Index)+len(out.Indexes.Child) > 0, nil
 }

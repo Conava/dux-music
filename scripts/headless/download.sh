@@ -83,6 +83,8 @@ pick "$W/picked"
 shot download-6-picked
 wait_until "the saved files" 60 eq "done 7 of 7" state "$(item al-1-1)"
 fact "files in the picked folder" "$(files "$W/picked")" 7
+# it waits for "Downloading to" to be read
+wait_until "the finish toast" 10 eq 1 ask mainShown "Downloaded 7 tracks"
 fact "the finish toast" "$(ask mainShown "Downloaded 7 tracks")" 1
 fact "its button opens the folder" "$(ask mainShown "Open folder")" 1
 click $(bpoint "Open folder")

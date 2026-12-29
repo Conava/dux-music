@@ -123,6 +123,16 @@ Item {
         }, true, true);
     }
 
+    // a read that failed while the server had no music works again
+    Connections {
+        target: CatalogService
+
+        function onLibraryRefilled(id) {
+            if (root.tracksFailure)
+                root.loadTracks();
+        }
+    }
+
     // also runs once at creation: the key differs from the default then
     onLiveKeyChanged: loadLive()
 
@@ -269,7 +279,7 @@ Item {
             visible: root.failed
             iconName: "cloud_off"
             title: I18n.tr("Couldn't load the playlist", "toast when a playlist's tracks can't be loaded")
-            text: Phrases.reason(root.failure?.code, root.failure?.error)
+            text: Phrases.reason(root.failure?.code, root.failure?.error, root.playlist?.library ? CatalogService.libraryName(root.playlist.library) : "")
             actionText: I18n.tr("Try again", "library action that checks an unavailable library again")
             actionIcon: "refresh"
             onActionClicked: root.retry()

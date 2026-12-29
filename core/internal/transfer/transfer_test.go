@@ -56,3 +56,31 @@ func TestChangesAreReportedTogetherAndNeverTooOften(t *testing.T) {
 		assert.Len(t, got, 4, "nothing after Close")
 	})
 }
+
+func TestAnItemIsAsFarAsItsTracks(t *testing.T) {
+	ref := Ref{"l", source.ItemAlbum, "A"}
+	track := func(state, code string) Track { return Track{State: state, Code: code} }
+	for _, c := range []struct {
+		name   string
+		tracks []Track
+		want   Item
+	}{
+		{"all there or left out", []Track{track(Done, ""), track(Skipped, "big"), track(Skipped, "age"), track(Skipped, "big")},
+			Item{State: Done, Done: 1, Total: 4, Skipped: []Skip{{"big", 2}, {"age", 1}}}},
+		{"waiting gives the first reason", []Track{track(Pending, "offline"), track(Pending, "metered")},
+			Item{State: Waiting, Code: "offline", Total: 2}},
+		{"one that can go on makes it active", []Track{track(Pending, "offline"), track(Pending, ""), track(Pending, "metered")},
+			Item{State: Active, Total: 3}},
+		{"a running one too", []Track{track(Active, ""), track(Pending, "offline")}, Item{State: Active, Total: 2}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := Item{Ref: ref, State: Idle, Total: len(c.tracks)}
+			for _, tr := range c.tracks {
+				got.Add(tr)
+			}
+			got.Settle()
+			c.want.Ref = ref
+			assert.Equal(t, c.want, got)
+		})
+	}
+}

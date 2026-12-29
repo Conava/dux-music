@@ -262,7 +262,7 @@ func TestBeforeTheDevicePlays(t *testing.T) {
 		// With repeat all the receiver keeps its queue, so the index says which song.
 		d, j := connecting(t, "repeat", "all")
 		j.cmd("next")
-		require.Len(t, d.sent("jump"), 1)
+		j.until("the jump is sent", func() bool { return len(d.sent("jump")) == 1 })
 		d.reported("slow", "", 0, 0.25)
 		assert.Equal(t, "Dawn 2", track(j))
 		d.reported("slow", "PLAYING", 0, 0.5)

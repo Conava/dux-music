@@ -192,7 +192,11 @@ func (p *Player) publishFailure(err error) {
 		return
 	}
 	log.Warnf("playback: %v", err)
-	p.cfg.Publish(TopicError, map[string]string{"message": err.Error(), "code": code})
+	e := map[string]string{"message": err.Error(), "code": code}
+	if library := namedLibrary(err); library != "" {
+		e["library"] = library
+	}
+	p.cfg.Publish(TopicError, e)
 }
 
 // errorCoder is an error that names itself for the UI (source.CodeError).

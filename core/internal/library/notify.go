@@ -3,6 +3,7 @@ package library
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
@@ -98,6 +99,11 @@ func (m *Manager) PublishChanges(ctx context.Context) {
 		connection := fmt.Sprint(cert, info.Config[source.ConfigSecondURL], info.Config[source.ConfigClientCert],
 			info.Config[source.ConfigHeaders], info.Config[source.ConfigTrust], info.OtherNetwork)
 		now[info.ID] = fmt.Sprint(info.Enabled, info.Available, info.Error, info.Capabilities, info.Notices, info.Synced, fav, hide, queue, songs, connection)
+	}
+	for _, info := range infos {
+		if slices.ContainsFunc(info.NoticeCodes, func(n source.Notice) bool { return n.Code == source.NoticeLibraryEmpty }) {
+			m.watchEmpty(info.ID)
+		}
 	}
 	m.mu.Lock()
 	changed := len(now) != len(m.reported)

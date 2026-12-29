@@ -236,7 +236,8 @@ func (m *Manager) StreamFailed(ref source.Ref, err error) bool {
 	wait, isHeld := source.HeldFor(err)
 	refused := source.ConnectionRefused(err)
 	switch {
-	case !refused && !isHeld && !errors.Is(err, source.ErrRateLimited) && !errors.Is(err, source.ErrNoConnection):
+	case !refused && !isHeld && !errors.Is(err, source.ErrRateLimited) && !errors.Is(err, source.ErrNoConnection) &&
+		!errors.Is(err, source.ErrNoMusic):
 		return false
 	}
 	now := time.Now()

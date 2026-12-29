@@ -264,29 +264,16 @@ func (p *Player) onEndFile(m message) {
 	if cur && p.askForRest(it, m.Reason) {
 		return
 	}
+	if cur && m.Reason == "error" && p.askWhy(it, m.FileError) {
+		return
+	}
 	reason := m.Reason
 	if reason == "eof" && p.endedAtOnce() {
 		reason, m.FileError = "error", noSound
 	}
-	var why, code string
 	switch reason {
 	case "error":
-		p.turn = turnFailed
-		p.endListen(EndFailed)
-		server := ""
-		if remoteStream(p.streams[it.UID].URL) && (!p.streamOwn(it, m.FileError) || !p.songAlone(it.Track.Library)) {
-			server = it.Track.Library
-		}
-		p.fail(server)
-		why, code = p.whyFailed(it, m.FileError)
-		if cur && code != CodeNeedsMPV {
-			p.check(it.Track.Ref())
-		}
-		// The backend goes on by itself with what is lined up, which may be this
-		// entry again.
-		if p.nextEntry != 0 && (p.failing() || p.queue.failed[p.nextUID]) {
-			p.dropNext(context.Background())
-		}
+		p.trackFailed(it, p.streams[it.UID].URL, m.FileError)
 	case "eof":
 		if p.xf != nil && p.xf.in != nil {
 			// Ended before a position update reached the fade's start.
@@ -295,18 +282,42 @@ func (p *Player) onEndFile(m message) {
 		}
 		p.turn = turnPlayed
 		p.endListen(EndPlayed)
-	default:
-		return
+		p.moveOn(func() {})
 	}
-	tell := func() {
-		if why == "" {
-			return
-		}
+}
+
+// trackFailed deals with the current track, whose stream at url the backend
+// couldn't play.
+func (p *Player) trackFailed(it Item, url, fileError string) {
+	_, cur := p.queue.Current()
+	p.turn = turnFailed
+	p.endListen(EndFailed)
+	server := ""
+	if remoteStream(url) && (!p.streamOwn(it, fileError) || !p.songAlone(it.Track.Library)) {
+		server = it.Track.Library
+	}
+	p.fail(server)
+	why, code := p.whyFailed(it, fileError)
+	if cur && code != CodeNeedsMPV {
+		p.check(it.Track.Ref())
+	}
+	// The backend goes on by itself with what is lined up, which may be this
+	// entry again.
+	if p.nextEntry != 0 && (p.failing() || p.queue.failed[p.nextUID]) {
+		p.dropNext(context.Background())
+	}
+	p.moveOn(func() {
 		if p.ended && !p.goOn && code == CodeTrackFailed {
 			code = "" // nothing is skipped, playback stops
 		}
-		p.tellFailure(fmt.Sprintf("couldn't play %q: %s", it.Track.Title, why), code)
-	}
+		p.tellFailure(fmt.Sprintf("couldn't play %q: %s", it.Track.Title, why), code, "")
+	})
+}
+
+// moveOn follows a track that is over: the backend goes on with what is lined
+// up, or the next one is loaded. tell says why it is over, once it is known
+// what follows.
+func (p *Player) moveOn(tell func()) {
 	if p.nextEntry != 0 {
 		p.endedInto = p.nextEntry
 		tell()

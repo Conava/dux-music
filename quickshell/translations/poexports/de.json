@@ -107,6 +107,9 @@
   "%1 genres": {
     "%1 genres": "%1 Genres"
   },
+  "%1 has no music right now. Its music folder may be unavailable.": {
+    "%1 has no music right now. Its music folder may be unavailable.": "%1 hat gerade keine Musik. Der Musikordner ist möglicherweise nicht verfügbar."
+  },
   "%1 is empty": {
     "%1 is empty": "%1 ist leer"
   },
@@ -4382,6 +4385,12 @@
   "The file is empty": {
     "The file is empty": "Die Datei ist leer"
   },
+  "The file is missing on %1": {
+    "The file is missing on %1": "Die Datei fehlt auf %1"
+  },
+  "The file is missing on the server": {
+    "The file is missing on the server": "Die Datei fehlt auf dem Server"
+  },
   "The file is too large": {
     "The file is too large": "Die Datei ist zu groß"
   },
@@ -4429,6 +4438,9 @@
   },
   "The server asks for a client certificate": {
     "The server asks for a client certificate": "Der Server verlangt ein Client-Zertifikat"
+  },
+  "The server has no music right now. Its music folder may be unavailable.": {
+    "The server has no music right now. Its music folder may be unavailable.": "Der Server hat gerade keine Musik. Der Musikordner ist möglicherweise nicht verfügbar."
   },
   "The server redirected to another address. Use that address instead.": {
     "The server redirected to another address. Use that address instead.": "Der Server leitet auf eine andere Adresse um. Diese stattdessen verwenden."

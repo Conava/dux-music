@@ -153,6 +153,8 @@ Singleton {
     // a scan left the library as it was, so it isn't loaded again
     signal libraryUnchanged(string id)
     signal libraryDropped(string id)
+    // a server has its music again: nothing read while it was empty holds
+    signal libraryRefilled(string id)
     // a library acts as another account now: nothing read from the old one holds
     signal accountChanged(string id)
     // a library's index of which playlists hold which artists changed
@@ -1649,17 +1651,23 @@ Singleton {
             root.librariesLoaded = true;
             SettingsData.pruneEmptyShelves(root.libraries.map(l => l.id));
             const now = root.libraries.filter(Catalog.browsable).map(l => l.id);
+            const refilled = Catalog.refilled(settled, root.libraries);
             for (const id of wasEnabled) {
                 if (!root.enabledLibrary(id))
                     root._dropLibrary(id);
             }
             for (const id of now) {
-                if (reloadAll || before.indexOf(id) < 0) {
+                if (reloadAll || before.indexOf(id) < 0 || refilled.indexOf(id) >= 0) {
                     root._loadLibrary(id);
                     root._retryImages(id);
                 } else if (online.indexOf(id) < 0 && root.library(id).available) {
                     root._retryImages(id);
                 }
+            }
+            if (refilled.length > 0) {
+                root._fetchFavorites();
+                root._fetchRecent();
+                refilled.forEach(id => root.libraryRefilled(id));
             }
             if (reloadAll)
                 root.scanProgress = {};

@@ -1006,6 +1006,14 @@ function patchArtists(artists, library, named, rows, oldAlbums, albums) {
     return changed ? out : patched;
 }
 
+// The ids of the libraries whose server has its music again. Its sync may find
+// the catalog as it was, so what was read meanwhile has to be read again.
+function refilled(before, now) {
+    const empty = l => (l.noticeCodes ?? []).some(n => n.code === "libraryEmpty");
+    const was = before.filter(empty).map(l => l.id);
+    return now.filter(l => was.indexOf(l.id) >= 0 && l.available && !empty(l)).map(l => l.id);
+}
+
 // old: the UI's earlier copy, whose loaded tracks are kept
 function playlist(p, old) {
     return {

@@ -8,6 +8,7 @@ import qs.Services
 import "../Common/EditSnapshot.js" as EditSnapshot
 import "../Common/EscapeStack.js" as Escape
 import "../Common/Layouts.js" as Layouts
+import "../Common/NoticeQueue.js" as NoticeQueue
 import "../Common/Setup.js" as Setup
 import "../Services/Catalog.js" as Catalog
 
@@ -812,29 +813,35 @@ Singleton {
     }
 
     function notify(text) {
-        if (_undoOffered) {
-            _waiting = () => notify(text);
-            return;
-        }
-        noticeUndo = null;
-        noticeActionLabel = "";
-        notice = text;
-        noticeTimer.interval = PlayerMetrics.snackbarDuration;
-        noticeTimer.restart();
+        _post(text, "", null);
     }
 
     // A toast with a button that runs `run`, e.g. Open folder.
     function notifyAction(text, label, run) {
-        if (_undoOffered) {
-            _waiting = () => notifyAction(text, label, run);
-            return;
-        }
-        notice = text;
-        noticeUndo = run;
+        _post(text, label, run);
+    }
+
+    function _post(text, label, run) {
+        const entry = {
+            "text": text,
+            "label": label,
+            "run": run,
+            "at": Date.now()
+        };
+        if (NoticeQueue.waits(notice, text, readTimer.running, _undoOffered))
+            _waiting = NoticeQueue.add(_waiting, entry);
+        else
+            _showNotice(entry);
+    }
+
+    function _showNotice(entry) {
+        notice = entry.text;
+        noticeUndo = entry.run;
         _undoInEdit = false;
-        noticeActionLabel = label;
-        noticeTimer.interval = PlayerMetrics.undoDuration;
+        noticeActionLabel = entry.label;
+        noticeTimer.interval = entry.label === "" ? PlayerMetrics.snackbarDuration : PlayerMetrics.undoDuration;
         noticeTimer.restart();
+        readTimer.restart();
     }
 
     // After removing something: a toast with Undo. commit(done), when given, is the removal itself,
@@ -848,6 +855,7 @@ Singleton {
         _pendingCommit = commit ?? null;
         noticeTimer.interval = PlayerMetrics.undoDuration;
         noticeTimer.restart();
+        readTimer.stop();
     }
 
     function showSheet(sheet, shown) {
@@ -880,18 +888,29 @@ Singleton {
         _showWaiting();
     }
 
-    // a message that arrives while an Undo is offered waits for that toast to end; only the last one is kept
+    // messages that wait for the toast on screen (NoticeQueue)
     readonly property bool _undoOffered: noticeUndo !== null && noticeActionLabel === ""
-    property var _waiting: null
+    property var _waiting: []
 
     function _showWaiting() {
-        const show = _waiting;
-        _waiting = null;
-        show?.();
+        const next = NoticeQueue.next(_waiting, Date.now(), PlayerMetrics.noticeMaxAge, readTimer.running, _undoOffered);
+        _waiting = next.rest;
+        if (next.entry)
+            _showNotice(next.entry);
+    }
+
+    readonly property Timer _readTimer: Timer {
+        id: readTimer
+        interval: PlayerMetrics.noticeReadDuration
+        onTriggered: {
+            if (!root._undoOffered)
+                root._showWaiting();
+        }
     }
 
     function _clearNotice() {
         noticeTimer.stop();
+        readTimer.stop();
         notice = "";
         noticeUndo = null;
         noticeActionLabel = "";

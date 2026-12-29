@@ -91,7 +91,11 @@ type cacheDaemon struct {
 func startCache(t *testing.T, rules string, prep func(d *cacheDaemon)) *cacheDaemon {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("music")) }))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		// A stand-in for audio: under Go's sniffed text type it would be an error.
+		w.Header().Set("Content-Type", "audio/mpeg")
+		_, _ = w.Write([]byte("music"))
+	}))
 	t.Cleanup(srv.Close)
 	d := &cacheDaemon{up: make(chan struct{})}
 	store := openLibrary(t)

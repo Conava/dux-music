@@ -44,7 +44,7 @@ func SettleDislike(deps Deps, ref source.Ref) {
 	// A dislike that is wanted is sent even when noted as told: a removal
 	// whose answer got lost may have arrived.
 	if want, has := deps.Dislikes.DislikeState(ref); (want || has) && queueDislike(deps, ref) {
-		go FlushMarks(deps.Ctx, deps)
+		deps.flushMarksSoon()
 	}
 }
 
@@ -184,7 +184,7 @@ func Unfavorite(ctx context.Context, deps Deps, ref source.Ref, seen bool) error
 		if err := deps.Marks.Add(pendingmarks.Change{Library: ref.Library, Kind: source.ItemTrack, ID: ref.ID, Favorite: &off}); err != nil {
 			return err
 		}
-		go FlushMarks(deps.Ctx, deps)
+		deps.flushMarksSoon()
 	}
 	return nil
 }

@@ -47,6 +47,7 @@ func (c *Cache) enqueue(tracks []source.Track, sync bool) {
 func (c *Cache) Start() {
 	old := &loudness.Loop{Meter: c.cfg.Meter, Pending: c.pendingSilence, Save: c.saveSilence, Spawn: c.Spawn}
 	old.Start(c.ctx)
+	c.Spawn(func() { c.findBroken(c.ctx) })
 	c.Spawn(func() { c.runPrefetch(c.ctx) })
 	c.Spawn(func() { c.run(c.ctx) })
 	c.Spawn(func() { c.recheckLoop(c.ctx) })
@@ -72,6 +73,9 @@ func (c *Cache) run(ctx context.Context) {
 			err = source.Unreachable(err)
 		}
 		later := false
+		if jctx.Err() == nil {
+			c.board.Tried(j.track.Ref(), err)
+		}
 		if err != nil && jctx.Err() == nil {
 			out, away := c.away(j.track.Ref(), err)
 			if out {
@@ -144,11 +148,11 @@ func (c *Cache) take(ctx context.Context, cancel context.CancelFunc) (job, bool)
 	if !idle {
 		c.watchMetered(c.ctx)
 	}
-	metered := c.meteredHold(ctx)
+	metered, hand := c.meteredHold(ctx), c.keptByHand(ctx)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for i, j := range c.queue {
-		if _, waits := c.board.Waits(j.track.Ref()); waits || metered(j) || c.awaitsCopy(j.track.Ref()) {
+		if _, waits := c.board.WaitsFor(j.track.Ref(), hand[j.track.Ref()]); waits || metered(j) || c.awaitsCopy(j.track.Ref()) {
 			continue
 		}
 		c.queue = slices.Delete(c.queue, i, i+1)
@@ -191,25 +195,32 @@ func (c *Cache) meteredHold(ctx context.Context) func(job) bool {
 	if !on {
 		return func(job) bool { return false }
 	}
-	hand := map[source.Ref]bool{}
-	rows, err := c.db.QueryContext(ctx, "SELECT library_id, id FROM covers WHERE rule = ?", keptKey)
-	if err != nil {
-		log.Warnf("cache: read the tracks kept by hand: %v", err)
-	} else {
-		defer rows.Close()
-		for rows.Next() {
-			var ref source.Ref
-			if rows.Scan(&ref.Library, &ref.ID) == nil {
-				hand[ref] = true
-			}
-		}
-	}
+	hand := c.keptByHand(ctx)
 	return func(j job) bool {
 		ref := j.track.Ref()
 		// A copy downloaded ahead costs nothing to take.
 		b := c.pre.buf[ref]
 		return !hand[ref] && j.from == nil && (b == nil || !b.ready)
 	}
+}
+
+// keptByHand are the tracks the user picked one by one, also those a rule had
+// queued before.
+func (c *Cache) keptByHand(ctx context.Context) map[source.Ref]bool {
+	hand := map[source.Ref]bool{}
+	rows, err := c.db.QueryContext(ctx, "SELECT library_id, id FROM covers WHERE rule = ?", keptKey)
+	if err != nil {
+		log.Warnf("cache: read the tracks kept by hand: %v", err)
+		return hand
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var ref source.Ref
+		if rows.Scan(&ref.Library, &ref.ID) == nil {
+			hand[ref] = true
+		}
+	}
+	return hand
 }
 
 // poke has the download loop look at its queue again, and stops a download

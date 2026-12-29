@@ -308,6 +308,9 @@ Singleton {
             return "";
         if (library.error)
             return libraryError(library);
+        const empty = library.noticeCodes?.find(n => n.code === "libraryEmpty");
+        if (empty)
+            return reason(empty.code, empty.message);
         return libraryBusy(library);
     }
 
@@ -427,6 +430,10 @@ Singleton {
         case "botCheck":
         case "tooManyRequests":
             return I18n.tr("YouTube refused this connection. Try again later or without a VPN.", "why a track can't play");
+        case "fileMissing":
+            return detail ? I18n.tr("The file is missing on %1", "why a track of a server library can't play or be downloaded, %1 is the library").arg(detail) : I18n.tr("The file is missing on the server", "why a track of a server library can't play or be downloaded");
+        case "libraryEmpty":
+            return detail ? I18n.tr("%1 has no music right now. Its music folder may be unavailable.", "why a server library can't be used, %1 is the library").arg(detail) : I18n.tr("The server has no music right now. Its music folder may be unavailable.", "why a server library can't be used");
         case "trackUnavailable":
             return I18n.tr("This track is unavailable", "why a track can't play");
         case "noConnection":

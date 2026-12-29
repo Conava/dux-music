@@ -95,6 +95,15 @@ Singleton {
         });
     }
 
+    // answers given while the server was empty don't hold either
+    readonly property Connections _refilled: Connections {
+        target: CatalogService
+
+        function onLibraryRefilled(id) {
+            root.forgetAccount(id);
+        }
+    }
+
     // Switching Hide AI-generated music makes every answer of the library stale: what is held goes, and views that
     // follow the account's revision ask again.
     property var _hideAI: ({})

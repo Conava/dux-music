@@ -499,8 +499,9 @@ func (p *Player) finishLoad(ctx context.Context, l *load, it Item, st Stream, er
 	} else if p.cut.uid == it.UID && p.askForRest(it, "error") {
 		l.finish(nil)
 		return
-	} else if (errors.Is(err, ErrNoCopy) || p.queue.skip != nil && p.queue.skip(it)) && p.goPast(it) {
-		// Its copy failed too, or it went away while it was looked up.
+	} else if namedLibrary(err) == "" && (errors.Is(err, ErrNoCopy) || p.queue.skip != nil && p.queue.skip(it)) && p.goPast(it) {
+		// Its copy failed too, or it went away while it was looked up. What a
+		// server said of its stream is told all the same.
 		p.loadInstead(ctx, l)
 		return
 	} else if h, ok := p.cfg.Resolver.(StreamHolder); ok && h.StreamFailed(it.Track.Ref(), err) {
@@ -534,7 +535,12 @@ func (p *Player) finishLoad(ctx context.Context, l *load, it Item, st Stream, er
 		if cueing || p.toldPassed && !l.waited {
 			log.Warnf("playback: %v", err)
 		} else if !l.waited || l.settled.Swap(true) {
-			p.publishFailure(err)
+			// Once per library and reason, however many of its songs fail.
+			if coded, lib := errorCoder(nil), namedLibrary(err); lib != "" && errors.As(err, &coded) {
+				p.tellFailure(err.Error(), coded.ErrorCode(), lib)
+			} else {
+				p.publishFailure(err)
+			}
 		} else {
 			log.Warnf("playback: %v", err)
 		}
@@ -589,9 +595,9 @@ func (p *Player) passOver(ctx context.Context, it Item, err error, play bool) bo
 			p.publishFailure(err)
 		}
 	case errors.As(err, &coded):
-		p.tellFailure(err.Error(), coded.ErrorCode())
+		p.tellFailure(err.Error(), coded.ErrorCode(), namedLibrary(err))
 	default:
-		p.tellFailure(err.Error(), CodeTrackFailed)
+		p.tellFailure(err.Error(), CodeTrackFailed, "")
 	}
 	if cur, _ := p.queue.Current(); cur.Track.Library == it.Track.Library {
 		p.passWait = p.passPause
@@ -629,6 +635,9 @@ func (p *Player) tellPassed(library string) {
 	var coded errorCoder
 	if errors.As(err, &coded) {
 		e["code"] = coded.ErrorCode()
+	}
+	if namedLibrary(err) != "" {
+		e["library"] = library
 	}
 	log.Warnf("playback: %v", err)
 	p.cfg.Publish(TopicError, e)

@@ -930,6 +930,9 @@ func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 				}
 				deps.PlaylistsListed(ctx, lib, ids)
 			}
+			if errors.Is(err, source.ErrNoMusic) {
+				deps.Libraries.PublishChanges(ctx) // the source's page says it
+			}
 			replyServer(w, req.ID)(list, err)
 			return
 		}
@@ -937,6 +940,9 @@ func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 		pl, err := readPlaylist(ctx, deps, pls, lib, id, false, first(p), func() (source.Playlist, error) { return pls.Playlist(ctx, id) })
 		if err == nil {
 			deps.Libraries.NotePlaylistRead(ctx, lib, pl)
+		}
+		if errors.Is(err, source.ErrNoMusic) {
+			deps.Libraries.PublishChanges(ctx)
 		}
 		replyServer(w, req.ID)(playlistReply(deps, pl), err)
 	case "playlists.create", "playlists.update":

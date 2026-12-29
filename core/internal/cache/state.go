@@ -84,7 +84,7 @@ func passing(err error) bool {
 	var network net.Error
 	var reply interface{ HTTPStatus() int }
 	switch {
-	case errors.Is(err, errKeepsFailing), errors.Is(err, transfer.ErrStalled), errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, context.DeadlineExceeded),
+	case errors.Is(err, errKeepsFailing), errors.Is(err, transfer.ErrBroken), errors.Is(err, transfer.ErrStalled), errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, context.DeadlineExceeded),
 		errors.Is(err, source.ErrTimedOut), errors.Is(err, source.ErrStreamRefused), errors.Is(err, source.ErrNoConnection), errors.Is(err, source.ErrSignInRefused):
 		return true
 	case errors.As(err, &reply):

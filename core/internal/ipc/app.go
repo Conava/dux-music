@@ -373,7 +373,7 @@ func (t markTurn) done() {
 	}
 	t.release()
 	if t.deps.Marks.Has(t.lib, t.kind, t.id) {
-		go FlushMarks(t.deps.Ctx, t.deps)
+		t.deps.flushMarksSoon()
 	}
 }
 
@@ -383,7 +383,7 @@ func queueBehind(deps Deps, c pendingmarks.Change) error {
 		return err
 	}
 	// That request may have ended just before the change was queued.
-	go FlushMarks(deps.Ctx, deps)
+	deps.flushMarksSoon()
 	return nil
 }
 
@@ -428,6 +428,11 @@ func queueMark(ctx context.Context, deps Deps, event map[string]any) bool {
 		return false
 	}
 	return true
+}
+
+// flushMarksSoon runs FlushMarks on its own, waited for as the libraries close.
+func (d Deps) flushMarksSoon() {
+	d.Libraries.Go(func() { FlushMarks(d.Ctx, d) })
 }
 
 // FlushMarks sends the queued favorites and ratings of the libraries that

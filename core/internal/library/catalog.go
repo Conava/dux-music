@@ -128,6 +128,10 @@ func (m *Manager) walk(ctx context.Context, id string, src source.Source, cs sou
 	}
 	// Taken first, so what changes during the walk shows at the next check.
 	_, stamp, err := cs.CatalogChanged(ctx, syncStamp(old))
+	if mode != syncAuto && errors.Is(err, source.ErrNoMusic) {
+		// The user may have emptied it on purpose, and is asked below.
+		stamp, err = old, nil
+	}
 	if err != nil {
 		return stats, err
 	}
@@ -544,6 +548,7 @@ func (m *Manager) catalogCheck(id string, src source.Source, force bool) {
 		}
 	}
 	due, err := m.walkDue(ctx, id, cs)
+	m.watchCaps() // the check may have found the music gone, or back
 	if errors.Is(err, source.ErrSignInRefused) {
 		m.retry(run.ctx, id)
 		return

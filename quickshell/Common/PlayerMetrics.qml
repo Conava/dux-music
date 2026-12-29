@@ -294,6 +294,9 @@ Singleton {
     // seconds a position report may move the clock before the lyrics schedule their next line again
     readonly property real lyricsResyncDrift: 0.15
     readonly property int snackbarDuration: 4000
+    // how long a snackbar stays before a waiting one may take its place, and how long one may wait
+    readonly property int noticeReadDuration: 3000
+    readonly property int noticeMaxAge: 10000
     // how long a removal stays undoable
     readonly property int undoDuration: 5000
     // the floating player: one round pill that fills up as the track plays, the cover at its start

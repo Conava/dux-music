@@ -269,6 +269,8 @@ func setup(t *testing.T) *env {
 				http.Error(w, "busy", cat.status)
 				return
 			}
+			// Stand-ins for audio: under Go's sniffed text type they would be an error.
+			w.Header().Set("Content-Type", "audio/flac")
 			_, _ = w.Write(cat.originals[id])
 			return
 		}

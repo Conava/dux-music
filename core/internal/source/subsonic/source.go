@@ -42,6 +42,14 @@ type Source struct {
 	albumMu     sync.Mutex
 	sizes       []albumSize
 	albumsAsked time.Time
+	music       source.Emptied
+	// stored says whether the app holds songs of this library, nil if so.
+	stored func() bool
+	// askMu guards the kept answer of noMusic and the question under way.
+	askMu     sync.Mutex
+	askedAt   time.Time
+	askedNone bool
+	asking    *question
 }
 
 type albumSize struct {
@@ -102,7 +110,15 @@ func Factory(lib source.Library, env source.Env) (source.Source, error) {
 			return nil, err
 		}
 	}
-	return &Source{Conn: conn, lib: lib, client: client, coverDir: filepath.Join(env.CacheDir, "covers", lib.ID)}, nil
+	return &Source{Conn: conn, lib: lib, client: client, coverDir: filepath.Join(env.CacheDir, "covers", lib.ID),
+		stored: storedCheck(env, lib.ID)}, nil
+}
+
+func storedCheck(env source.Env, id string) func() bool {
+	if env.Stored == nil {
+		return nil
+	}
+	return func() bool { return env.Stored(id) }
 }
 
 // identify tells servers apart by what ping says without a sign-in. Subsonic
@@ -219,7 +235,7 @@ func (s *Source) Notices() []source.Notice {
 		out = append(out, source.Notice{Code: source.NoticePasswordSignIn,
 			Message: "Signs in with the password itself; this server doesn't accept token sign-in."})
 	}
-	return out
+	return s.music.Notices(out, s.lib.Name)
 }
 
 func (s *Source) track(x Song) source.Track {
@@ -389,11 +405,20 @@ func (s *Source) Playlists(ctx context.Context) ([]source.Playlist, error) {
 	for i, p := range list {
 		out[i] = s.playlist(p)
 	}
-	return out, err
+	if err == nil && len(out) > 0 && !slices.ContainsFunc(out, func(p source.Playlist) bool { return p.TrackCount > 0 }) {
+		err = s.unlessNoMusic(ctx)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (s *Source) Playlist(ctx context.Context, id string) (source.Playlist, error) {
 	p, err := s.client.Playlist(ctx, id)
+	if err == nil && len(p.Entry) == 0 {
+		err = s.unlessNoMusic(ctx)
+	}
 	return s.playlist(p), err
 }
 
@@ -645,9 +670,24 @@ func (s *Source) pageByAlbums(ctx context.Context, q source.TrackQuery) (source.
 // some servers answer an unchanged catalog without one, and one that never
 // sends it can't be gated, so only the daily walk finds its new music.
 func (s *Source) CatalogChanged(ctx context.Context, stamp string) (bool, string, error) {
-	last, err := s.client.IndexesModified(ctx, stamp)
+	since := stamp
+	if s.music.Empty() {
+		since = "" // an unchanged catalog is answered without its index
+	}
+	last, listed, err := s.client.Indexes(ctx, since)
+	if apiCode(err) == 70 { // "library not found or empty"
+		_ = s.noteEmptied()
+	}
 	if err != nil {
 		return false, "", err
+	}
+	switch {
+	case listed:
+		s.refilled()
+	case since == "" || strconv.FormatInt(last, 10) > since:
+		if err := s.noteEmptied(); err != nil {
+			return false, "", err
+		}
 	}
 	if last == 0 && stamp != "" {
 		return false, stamp, nil

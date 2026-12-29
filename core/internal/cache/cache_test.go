@@ -254,6 +254,8 @@ func setup(t *testing.T, dir string, libCfg map[string]any, prep func(e *env)) *
 			http.ServeFile(w, r, file)
 			return
 		}
+		// Stand-ins for audio: under Go's sniffed text type they would be an error.
+		w.Header().Set("Content-Type", "audio/mpeg")
 		_, _ = w.Write([]byte(strings.Repeat(r.URL.Path[1:], 40)[:40]))
 	}))
 	t.Cleanup(srv.Close)

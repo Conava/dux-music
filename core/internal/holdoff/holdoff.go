@@ -29,6 +29,10 @@ const (
 	// plainWait is the wait when nothing says how long: the service couldn't be
 	// reached, or its gate has opened again already.
 	plainWait = time.Minute
+	// missingRow is how many songs in a row without a file on their server make
+	// their library wait for missingWait.
+	missingRow  = 5
+	missingWait = 15 * time.Minute
 )
 
 // Gate says how long the service of a library refuses streams still; see
@@ -49,6 +53,8 @@ type Board struct {
 	tracks    map[source.Ref]entry
 	// open are the gates that let downloads through at the last Look.
 	open map[string]bool
+	// missing are the songs of each library in a row that had no file.
+	missing map[string]map[string]bool
 }
 
 type entry struct {
@@ -57,11 +63,13 @@ type entry struct {
 	// so, which a play or another network can bring about early.
 	until time.Time
 	gated bool
+	// missing is a hold for a row of songs without a file.
+	missing bool
 }
 
 // New returns an empty Board.
 func New(gate Gate) *Board {
-	return &Board{Plain: plainWait, gate: gate, now: time.Now, libraries: map[string]entry{}, tracks: map[source.Ref]entry{}, open: map[string]bool{}}
+	return &Board{Plain: plainWait, gate: gate, now: time.Now, libraries: map[string]entry{}, tracks: map[source.Ref]entry{}, open: map[string]bool{}, missing: map[string]map[string]bool{}}
 }
 
 // Later notes that ref failed with err, and says whether it can still be
@@ -88,10 +96,55 @@ func (b *Board) Later(ref source.Ref, err error) bool {
 		b.libraries[ref.Library] = entry{code: source.ErrRateLimited.Code, until: now.Add(max(held, minWait))}
 	case errors.Is(err, source.ErrNoConnection):
 		b.libraries[ref.Library] = entry{code: source.ErrNoConnection.Code, until: now.Add(b.Plain)}
+	case errors.Is(err, source.ErrNoMusic):
+		b.libraries[ref.Library] = entry{code: source.ErrNoMusic.Code, until: now.Add(b.Plain)}
 	default:
 		return false
 	}
 	return true
+}
+
+// Tried notes how a download of ref ended, nil being a success. A drive that
+// isn't there fails for every song, so a row of missing files holds the library.
+func (b *Board) Tried(ref source.Ref, err error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	switch {
+	case err == nil:
+		b.served(ref.Library)
+	case errors.Is(err, source.ErrFileMissing):
+		row := b.missing[ref.Library]
+		if row == nil {
+			row = map[string]bool{}
+			b.missing[ref.Library] = row
+		}
+		if row[ref.ID] = true; len(row) >= missingRow {
+			delete(b.missing, ref.Library)
+			b.libraries[ref.Library] = entry{until: b.now().Add(missingWait), missing: true}
+		}
+	}
+}
+
+// Served ends what a row of missing files set up: the library gave a song.
+func (b *Board) Served(library string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.served(library)
+}
+
+func (b *Board) served(library string) {
+	delete(b.missing, library)
+	if b.libraries[library].missing {
+		delete(b.libraries, library)
+	}
+}
+
+// MissingHeld says whether a row of missing files holds the library.
+func (b *Board) MissingHeld(library string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	e, ok := b.libraries[library]
+	return ok && e.missing && b.holds(e, library)
 }
 
 // Away counts err, which key met, when it is a server that can't be reached,
@@ -157,9 +210,15 @@ func (b *Board) Forget(ref source.Ref) {
 // Waits says whether ref has to wait, and the code of the reason; "" is only
 // its turn that hasn't come. It goes by the last Look.
 func (b *Board) Waits(ref source.Ref) (code string, waits bool) {
+	return b.WaitsFor(ref, false)
+}
+
+// WaitsFor is Waits for a download the user may have started by hand, which a
+// row of missing files doesn't hold.
+func (b *Board) WaitsFor(ref source.Ref, hand bool) (code string, waits bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if e, ok := b.libraries[ref.Library]; ok {
+	if e, ok := b.libraries[ref.Library]; ok && (!hand || !e.missing) {
 		if b.holds(e, ref.Library) {
 			return e.code, true
 		}
@@ -183,6 +242,7 @@ func (b *Board) Drop(library string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	delete(b.libraries, library)
+	delete(b.missing, library)
 	for ref := range b.tracks {
 		if ref.Library == library {
 			delete(b.tracks, ref)

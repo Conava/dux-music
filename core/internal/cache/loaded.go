@@ -19,6 +19,8 @@ import (
 // One it won't hold in full is downloaded there, if tracks ahead may be.
 func (c *Cache) Loaded(ctx context.Context, l player.Loaded) {
 	ref := l.Track.Ref()
+	// Only a stream of the server's own is told of, never a copy.
+	c.board.Served(ref.Library)
 	if _, ok := c.Cached(ctx, ref); ok || c.cfg.CopyLoaded == nil {
 		return
 	}

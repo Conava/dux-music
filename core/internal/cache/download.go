@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 
@@ -47,6 +48,10 @@ func (c *Cache) download(ctx context.Context, src source.Source, id, path string
 		n, err = c.downloadOnce(ctx, src, id, path, prefix)
 		return err
 	})
+	err = transfer.Explain(ctx, src, id, err)
+	if errors.Is(err, source.ErrNoMusic) {
+		c.cfg.Libraries.PublishChanges(ctx) // the source's page says it
+	}
 	return n, err
 }
 
@@ -74,6 +79,9 @@ func (c *Cache) downloadOnce(ctx context.Context, src source.Source, id, path st
 	n, err := io.Copy(f, io.LimitReader(body, limit+1))
 	if prefix > 0 && n > limit {
 		n, err = limit, f.Truncate(limit)
+	}
+	if err == nil && n == 0 {
+		err = fmt.Errorf("%w: the stream was empty", transfer.ErrBroken)
 	}
 	if err == nil && n > maxFileBytes {
 		err = errors.New("the file is too large to cache")

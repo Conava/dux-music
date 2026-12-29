@@ -296,11 +296,24 @@ METHODS = {
 EMPTY = {
     "getScanStatus": {"scanStatus": {"scanning": False, "count": 0}},
     "getArtists": {"artists": {"ignoredArticles": "", "index": []}},
-    "getIndexes": {"indexes": {"lastModified": STARTED, "ignoredArticles": "", "index": []}},
+    "getIndexes": {"indexes": {"lastModified": STARTED + 1000, "ignoredArticles": "", "index": []}},
     "getAlbumList2": {"albumList2": {}},
     "search3": {"searchResult3": {}},
     "getStarred2": {"starred2": {}},
 }
+
+
+def empty_playlists(method, q):
+    """What Navidrome answers for playlists while it has no files: the lists, without their songs."""
+    lists = METHODS[method](q)
+    for p in lists.get("playlists", {}).get("playlist", []) + [lists.get("playlist", {})]:
+        if p:
+            p.update(songCount=0, duration=0, entry=[])
+    return lists
+
+
+# The answer of a server whose song has no file, sent as the stream with HTTP 200.
+NO_FILE = "Internal Server Error: open /music/Artist/Song.mp3: no such file or directory"
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -333,6 +346,8 @@ class Handler(BaseHTTPRequestHandler):
             while method == "stream" and os.path.exists(SILENT_FILE):
                 time.sleep(0.5)
             if method == "stream" or method == "download":
+                if os.path.exists(GONE_FILE) or os.path.exists(UNMOUNTED_FILE):
+                    raise Fail(0, NO_FILE)
                 with lock:
                     file = songs[find(songs, q)]["file"]
                 self.send_file(file)
@@ -340,7 +355,13 @@ class Handler(BaseHTTPRequestHandler):
             self.delay()
             if method not in METHODS:
                 raise Fail(0, f"{method} is not implemented")
+            unmounted = os.path.exists(UNMOUNTED_FILE)
+            if unmounted and method == "getIndexes":
+                raise Fail(70, "Library not found or empty")
             with lock:
+                if unmounted and method in ("getPlaylists", "getPlaylist"):
+                    self.reply(dict(status="ok", **empty_playlists(method, q)))
+                    return
                 payload = EMPTY[method] if method in EMPTY and os.path.exists(EMPTY_FILE) else METHODS[method](q)
             self.reply(dict(status="ok", **payload))
         except Fail as e:
@@ -409,12 +430,14 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    global DELAY_FILE, DOWN_FILE, EMPTY_FILE, SILENT_FILE
+    global DELAY_FILE, DOWN_FILE, EMPTY_FILE, SILENT_FILE, GONE_FILE, UNMOUNTED_FILE
     manifest, portfile, tls = sys.argv[1], sys.argv[2], sys.argv[3:]
     DELAY_FILE = os.path.join(os.path.dirname(portfile), "delay")
     DOWN_FILE = os.path.join(os.path.dirname(portfile), "down")
     EMPTY_FILE = os.path.join(os.path.dirname(portfile), "empty")
     SILENT_FILE = os.path.join(os.path.dirname(portfile), "silent")
+    GONE_FILE = os.path.join(os.path.dirname(portfile), "gone")
+    UNMOUNTED_FILE = os.path.join(os.path.dirname(portfile), "unmounted")
     load(manifest)
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     server.daemon_threads = True

@@ -33,7 +33,9 @@ func TestCatalogChanged(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newFake(t, "demo", map[string]string{"ping": strings.Replace(okEnvelope, "%s", "", 1), "getIndexes": reply(tt.reply)})
-			changed, next, err := newSource(t, f, "demo").CatalogChanged(context.Background(), tt.stamp)
+			s := newSource(t, f, "demo")
+			s.stored = func() bool { return false } // no songs yet, so no index is missing them
+			changed, next, err := s.CatalogChanged(context.Background(), tt.stamp)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, changed)
 			assert.Equal(t, tt.wantNext, next)

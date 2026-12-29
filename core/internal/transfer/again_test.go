@@ -30,6 +30,7 @@ func TestAStalledDownloadIsTriedAgain(t *testing.T) {
 			var hits atomic.Int32
 			done := make(chan struct{})
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "audio/mpeg")
 				w.Header().Set("Content-Length", "4")
 				w.WriteHeader(tt.status)
 				if hits.Add(1) <= tt.silent {
