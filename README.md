@@ -72,7 +72,7 @@ Dux Music is a music player for Linux in the look and feel of [Dux Shell](https:
 - **Yours to arrange.** Home shelves, page columns, custom pages and the navigation all change to fit how you listen.
 - **Bring playlists along.** Import a Spotify account export or a CSV list, check the uncertain matches, and sort playlists into folders.
 - **Backup.** Settings, sources, playlists, favorites and history go into one file, by hand or on a schedule, and come back whole or in parts, with undo. Logins stay out.
-- **Connected.** Chromecast, DLNA and Sonos (the last two need a `cast-helper` version that isn't released yet), ListenBrainz and Last.fm scrobbling, hearts to ListenBrainz, Discord Rich Presence, MPRIS, an HTTP or SOCKS5 proxy and a `dmusic` command for every action.
+- **Connected.** Casting to Chromecast, DLNA and Sonos, ListenBrainz and Last.fm scrobbling, hearts to ListenBrainz, Discord Rich Presence, MPRIS, an HTTP or SOCKS5 proxy and a `dmusic` command for every action.
 - **English and German,** following the system language or chosen in Settings > General.
 
 The [full feature list](docs/FEATURES.md) has the details, the keyboard shortcuts and the text template syntax.
@@ -180,7 +180,7 @@ Optional, picked up when installed:
 | ffmpeg | Loudness and silence measurement, lyrics timing |
 | yt-dlp | YouTube Music tracks YouTube won't stream directly |
 | Deno | Lets yt-dlp read YouTube's player |
-| [dux-cast](https://github.com/Conava/dux-cast)'s `cast-helper` 0.2.0 or newer | Casting to a Chromecast; DLNA and Sonos need a version that isn't released yet |
+| [cast-helper](https://github.com/Conava/cast-helper) 0.5.0 or newer | Casting to Chromecast, DLNA and Sonos devices |
 | Discord desktop client | Rich Presence |
 | A CJK font such as Noto Sans CJK | Chinese, Japanese and Korean titles |
 

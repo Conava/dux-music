@@ -3,7 +3,7 @@ Dux Music is in public beta. Expect rough edges, and please [report them](https:
 ## Good to know
 
 - YouTube Music support uses the same private interface as its web app. Google's terms don't allow other clients, so an account could be restricted.
-- Casting to DLNA and Sonos needs a `cast-helper` version that isn't released yet.
+- Casting needs [cast-helper](https://github.com/Conava/cast-helper) 0.5.0 or newer. DLNA and Sonos are new and have only been tested with simulated devices so far.
 - After replacing an installed build, `dmusic restart` switches the running player to the new one.
 
 ## Downloads
