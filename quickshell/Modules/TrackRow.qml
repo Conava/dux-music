@@ -211,6 +211,10 @@ DListItem {
             readonly property bool checkbox: root.selecting
             // the number gives way to the grip icon while the pointer or the keys are on the row
             readonly property bool grip: root.gripped && (root.hovering || root.reordering || root.visualFocus)
+            readonly property bool art: root.showArt && !root.compact
+            // a click would play the row
+            readonly property bool playable: !root.gripped && !checkbox && !root.isCurrent && root.unavailable === ""
+            readonly property bool pointed: (root.hovering || root.visualFocus) && !Router.dragged
 
             Accessible.ignored: !root.gripped
             Accessible.role: Accessible.Grip
@@ -292,8 +296,10 @@ DListItem {
                         Router.dragSource = root.playlistId;
                         Router.dragShelf = root.shelfId;
                         ghost.active = true;
+                        Router.dragged = ghost.item as Item;
                         return;
                     }
+                    Router.dragged = null;
                     (ghost.item as Rectangle)?.Drag.drop();
                     ghost.active = false;
                 }
@@ -301,7 +307,7 @@ DListItem {
 
             Loader {
                 anchors.fill: parent
-                active: root.showArt && !root.compact
+                active: lead.art
                 visible: !lead.checkbox
 
                 sourceComponent: AlbumArt {
@@ -316,6 +322,63 @@ DListItem {
                 text: root.number > 0 ? root.number : ""
                 font.pixelSize: Theme.fontSizeMedium
                 color: root.supportingContentColor
+                opacity: 1 - ((playHint.item as Item)?.opacity ?? 0)
+            }
+
+            // built only while the row is pointed at, and until it has faded out
+            Loader {
+                id: playHint
+                // set by the icon: reading its opacity in `active` would be a binding loop
+                property bool fading: false
+                anchors.fill: parent
+                active: lead.playable && (lead.pointed || fading)
+                onActiveChanged: if (!active)
+                    fading = false
+
+                sourceComponent: Item {
+                    objectName: "rowPlay"
+                    // Ctrl or Shift make the click select; known from the pointer's last event only
+                    readonly property bool shown: lead.pointed && !(rowPointer.point.modifiers & (Qt.ControlModifier | Qt.ShiftModifier))
+
+                    // waits for the Loader to have the item, so the first showing fades too
+                    opacity: playHint.item && shown ? 1 : 0
+                    visible: opacity > 0
+                    onOpacityChanged: playHint.fading = opacity > 0
+
+                    Behavior on opacity {
+                        enabled: Theme.animationsEnabled
+
+                        NumberAnimation {
+                            duration: Theme.expressiveDurations.expressiveFastEffects
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: Theme.expressiveCurves.expressiveFastEffects
+                        }
+                    }
+
+                    HoverHandler {
+                        id: rowPointer
+                        parent: root
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        visible: lead.art
+                        radius: Theme.cornerRadiusS
+                        color: Theme.withAlpha(Theme.scrimColor, Theme.scrimAlpha)
+                    }
+
+                    DIcon {
+                        // light in both modes, as it sits on the dark scrim
+                        readonly property color onScrim: Theme.isLightMode ? Theme.surface : Theme.surfaceText
+
+                        anchors.centerIn: parent
+                        name: "play_arrow"
+                        filled: true
+                        size: Theme.iconSize
+                        color: lead.art ? onScrim : root.supportingContentColor
+                        Accessible.ignored: true
+                    }
+                }
             }
 
             Loader {

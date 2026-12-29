@@ -31,7 +31,7 @@ LICENSES=$(BUILD_DIR)/THIRD_PARTY_LICENSES
 # The lock of the builds in core/: the license script reads the tree they replace.
 FLOCK := $(if $(shell command -v flock 2>/dev/null),flock $(BUILD_DIR)/.lock)
 
-.PHONY: all build dev run run-builtin run-default run-setup headless headless-quick headless-all headless-affected deps clean check check-go check-qml test test-go test-qml test-race test-stress lint lint-go lint-qml lint-qml-format lint-settings-index lint-headless-rows lint-i18n fmt install uninstall quit \
+.PHONY: all build dev run run-builtin run-default run-setup headless headless-quick headless-all headless-affected deps clean check check-go check-qml test test-go test-qml test-race test-stress lint lint-go lint-qml lint-qml-format lint-settings-index lint-headless-rows lint-i18n lint-qml-words fmt install uninstall quit \
 	dist flatpak update-common update-qtruntime i18n-extract i18n-import i18n-status settings-index help
 
 all: build
@@ -106,7 +106,7 @@ check-go:
 	@$(MAKE) --no-print-directory test-race
 	@$(MAKE) --no-print-directory build
 
-check-qml: lint-qml lint-qml-format lint-settings-index lint-headless-rows lint-i18n test-qml
+check-qml: lint-qml lint-qml-format lint-settings-index lint-headless-rows lint-i18n lint-qml-words test-qml
 
 test: test-go test-qml
 
@@ -124,7 +124,7 @@ test-race:
 test-stress:
 	@$(MAKE) -C $(CORE_DIR) test-stress
 
-lint: lint-go lint-qml lint-qml-format lint-settings-index lint-headless-rows lint-i18n
+lint: lint-go lint-qml lint-qml-format lint-settings-index lint-headless-rows lint-i18n lint-qml-words
 
 lint-go:
 	@$(MAKE) -C $(CORE_DIR) lint
@@ -138,6 +138,11 @@ lint-qml-format:
 	@command -v $(QMLFORMAT) >/dev/null || { echo "qmlformat (Qt 6) not found; set QMLFORMAT="; exit 127; }
 	@out="$$(for f in $(QML_FILES); do $(QMLFORMAT) "$$f" | cmp -s - "$$f" || echo "$$f"; done)"; \
 		[ -z "$$out" ] || { echo "not qmlformat clean (run make fmt):"; echo "$$out"; exit 1; }
+
+# Qt 6.8 to 6.10 reject more reserved words than the qmllint of newer Qt.
+lint-qml-words:
+	@PYTHONDONTWRITEBYTECODE=1 python3 $(SHELL_DIR)/scripts/test_qml_words.py -q
+	@PYTHONDONTWRITEBYTECODE=1 python3 $(SHELL_DIR)/scripts/qml_words.py
 
 # The settings search index is generated from the settings pages; a stale one fails the check.
 # every file of the UI is covered by a headless scenario's row
@@ -246,7 +251,7 @@ help:
 	@echo "  run-builtin         Same, playing with the built-in player instead of mpv"
 	@echo "  quit                Stop the running player"
 	@echo "  check               lint, test, test-race and build, as CI runs them"
-	@echo "  lint                Go, qmllint, qmlformat, the settings index and the translations"
+	@echo "  lint                Go, qmllint, qmlformat, the settings index, the translations and reserved words"
 	@echo "  test                test-go and test-qml; TESTFLAGS=-shuffle=on passes flags to go test"
 	@echo "  test-race           The Go tests under the race detector (needs gcc)"
 	@echo "  test-stress         The Go tests COUNT times (default 20), each in a new order"

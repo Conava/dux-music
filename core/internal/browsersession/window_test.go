@@ -55,6 +55,14 @@ func TestTheSignInBrowserIsTheDefaultOneThatIsInstalled(t *testing.T) {
 		"the default one's distribution build": {programs: []string{"firefox", "flatpak"}, flathub: []string{"org.mozilla.firefox"}, handler: "firefox.desktop", want: "firefox/system"},
 		"a snap over the wrapper beside it":    {programs: []string{"firefox"}, snaps: []string{"firefox"}, handler: "firefox_firefox.desktop", want: "firefox/snap"},
 		"a snap mounted below /var/lib":        {snaps: []string{"../snapd/firefox"}, want: "firefox/snap"},
+		"developer edition":                    {programs: []string{"chromium", "firefox-developer-edition"}, handler: "firefox-developer-edition.desktop", want: "firefox/system"},
+		"nightly alone":                        {programs: []string{"firefox-nightly"}, want: "firefox/system"},
+		"ungoogled from flathub":               {programs: []string{"firefox", "flatpak"}, flathub: []string{"io.github.ungoogled_software.ungoogled_chromium"}, handler: "io.github.ungoogled_software.ungoogled_chromium.desktop", want: "ungoogled-chromium/flathub"},
+		"opera gx beside opera":                {programs: []string{"opera", "opera-gx"}, handler: "opera-gx.desktop", want: "opera-gx/system"},
+		"opera gx as a snap":                   {programs: []string{"firefox"}, snaps: []string{"opera-gx"}, handler: "opera-gx_opera-gx.desktop", want: "opera-gx/snap"},
+		"helium under its upstream name":       {programs: []string{"firefox", "helium"}, handler: "helium.desktop", want: "helium/system"},
+		"helium under its AUR name":            {programs: []string{"firefox", "helium-browser"}, handler: "net.imput.helium.desktop", want: "helium/system"},
+		"brave origin beside brave":            {programs: []string{"brave", "brave-origin"}, handler: "brave-origin.desktop", want: "brave-origin/system"},
 		"another one when it isn't supported":  {programs: []string{"chromium"}, handler: "org.gnome.Epiphany.desktop", want: "chromium/system"},
 		"a flathub one without flatpak":        {flathub: []string{"org.mozilla.firefox"}},
 		"none":                                 {},
@@ -89,9 +97,11 @@ func TestTheSignInBrowserIsTheDefaultOneThatIsInstalled(t *testing.T) {
 func TestManualBuildsOfferEveryDistributionAndFlathubBrowser(t *testing.T) {
 	e := windowEnv(t)
 	got := builds(ManualBuilds(e))
-	require.Len(t, got, 22)
+	require.Len(t, got, 27)
 	assert.Equal(t, []string{"firefox/system", "firefox/flathub", "zen/system", "zen/flathub", "librewolf/system"}, got[:5])
 	assert.NotContains(t, strings.Join(got, " "), "snap")
+	assert.Contains(t, got, "ungoogled-chromium/flathub")
+	assert.NotContains(t, got, "ungoogled-chromium/system", "it has no program of its own")
 }
 
 func TestWindowCommands(t *testing.T) {
@@ -101,10 +111,12 @@ func TestWindowCommands(t *testing.T) {
 	}
 	const dir, url = "/home/a b/dir", "https://music.example.com"
 	for build, want := range map[string][]string{
-		"zen/system":     {"zen-browser", "--no-remote", "--profile", dir},
-		"zen/flathub":    {"flatpak", "run", "--filesystem=" + dir + ":create", "app.zen_browser.zen", "--no-remote", "--profile", dir},
-		"chrome/system":  {"google-chrome-stable", "--user-data-dir=" + dir, "--no-first-run", "--no-default-browser-check", "--password-store=basic", url},
-		"chrome/flathub": {"flatpak", "run", "--filesystem=" + dir + ":create", "com.google.Chrome", "--user-data-dir=" + dir, "--no-first-run", "--no-default-browser-check", "--password-store=basic", url},
+		"zen/system":          {"zen-browser", "--no-remote", "--profile", dir},
+		"zen/flathub":         {"flatpak", "run", "--filesystem=" + dir + ":create", "app.zen_browser.zen", "--no-remote", "--profile", dir},
+		"chrome/system":       {"google-chrome-stable", "--user-data-dir=" + dir, "--no-first-run", "--no-default-browser-check", "--password-store=basic", url},
+		"helium/system":       {"helium", "--user-data-dir=" + dir, "--no-first-run", "--no-default-browser-check", "--password-store=basic", url},
+		"brave-origin/system": {"brave-origin", "--user-data-dir=" + dir, "--no-first-run", "--no-default-browser-check", "--password-store=basic", url},
+		"chrome/flathub":      {"flatpak", "run", "--filesystem=" + dir + ":create", "com.google.Chrome", "--user-data-dir=" + dir, "--no-first-run", "--no-default-browser-check", "--password-store=basic", url},
 	} {
 		assert.Equal(t, want, all[build].Command(dir, url), build)
 	}

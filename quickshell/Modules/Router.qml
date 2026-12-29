@@ -6,6 +6,7 @@ import Quickshell
 import qs.Common
 import qs.Services
 import "../Common/EditSnapshot.js" as EditSnapshot
+import "../Common/AutoPanel.js" as AutoPanel
 import "../Common/EscapeStack.js" as Escape
 import "../Common/Layouts.js" as Layouts
 import "../Common/NoticeQueue.js" as NoticeQueue
@@ -104,8 +105,10 @@ Singleton {
     // the full view shows only with a track: an emptied queue closes it, so the window doesn't stay blank
     readonly property bool hasTrack: PlayerService.current !== null
     onHasTrackChanged: {
-        if (!hasTrack)
+        if (!hasTrack) {
             nowPlayingOpen = false;
+            _panelReturns = false;
+        }
     }
     property bool sleepPickerOpen: false
     property bool speedPickerOpen: false
@@ -173,6 +176,9 @@ Singleton {
     property string dragSource: ""
     // the shelf a drag started on, "" for none
     property string dragShelf: ""
+    // a track drag's chip or the queue row being moved; other rows still get hover events meanwhile. Null again on its
+    // own when that item is destroyed
+    property Item dragged: null
 
     // the snackbar's text, "" when none shows
     property string notice: ""
@@ -538,7 +544,7 @@ Singleton {
             return;
         karaokeOpen = false;
         if (panel === "lyrics")
-            panel = "";
+            _setPanelByApp("");
         viewPanes = viewPanes.filter(p => p !== "lyrics");
     }
 
@@ -578,10 +584,87 @@ Singleton {
         panel = panel === view ? "" : view;
     }
 
-    // The view a panel showing the queue or the lyrics was last on, however it opened, for the lyrics and queue
-    // toggle. A button that opens the only view it has leaves the choice alone.
+    // The panel also opens by itself (AutoPanel). panelAuto: the app opened the shown or last panel, which then
+    // never covers the page. Set by the main window: the page area's width, whether the window and what plays are
+    // known and on screen, and whether something stands over the pages.
+    property bool panelAuto: false
+    property real panelRoom: 0
+    property bool panelReady: false
+    property bool panelBlocked: false
+    // Set while a window that just came up takes its size, so its panel stands there without moving. The compositor
+    // may name the final size only after the first frame.
+    property bool panelPlacing: false
+    readonly property int panelSettleDelay: 500
+    readonly property Timer _panelSettle: Timer {
+        interval: root.panelSettleDelay
+        onTriggered: root.panelPlacing = false
+    }
+    // the app closed its panel for a narrow window and brings it back
+    property bool _panelReturns: false
+    readonly property string panelMove: AutoPanel.move({
+        "ready": panelReady,
+        "panel": panel,
+        "auto": panelAuto,
+        "closed": SettingsData.panelClosed,
+        "returns": _panelReturns,
+        "blocked": panelBlocked || nowPlayingOpen,
+        "loaded": hasTrack,
+        "playing": PlayerService.playing,
+        "width": panelRoom,
+        "minWidth": PlayerMetrics.autoPanelMinWidth,
+        "slack": PlayerMetrics.autoPanelSlack
+    })
+    // later, as a resize changes several of these one after another
+    onPanelMoveChanged: Qt.callLater(_movePanel)
+    onPanelReadyChanged: {
+        if (panelReady) {
+            panelPlacing = true;
+            _panelSettle.restart();
+        }
+        Qt.callLater(_movePanel);
+    }
+    onPanelRoomChanged: {
+        if (panelPlacing)
+            _panelSettle.restart();
+    }
+
+    function _movePanel() {
+        if (!panelReady)
+            return;
+        const move = panelMove;
+        if (move === "open") {
+            panelAuto = true;
+            _panelReturns = false;
+            _setPanelByApp(Layouts.sidePanelView(UiConfig.panes, SettingsData.panelView));
+        } else if (move === "close") {
+            _panelReturns = hasTrack;
+            _setPanelByApp("");
+        }
+    }
+
+    function _setPanelByApp(view) {
+        _panelByApp = true;
+        panel = view;
+        _panelByApp = false;
+    }
+
+    // Any other change is the user's: opening and closing are remembered, and so is the view a panel showing the queue
+    // or the lyrics was last on, for the lyrics and queue toggle. A button that opens the only view it has leaves that
+    // choice alone.
+    property bool _panelByApp: false
     property bool _panelOpening: false
+    property string _panelWas: ""
     onPanelChanged: {
+        const was = _panelWas;
+        _panelWas = panel;
+        if (_panelByApp)
+            return;
+        // switching the view of an open panel leaves it as whoever opened it left it
+        if (was === "" || panel === "") {
+            panelAuto = false;
+            _panelReturns = false;
+            SettingsData.panelClosed = panel === "";
+        }
         if (!_panelOpening && (panel === "lyrics" || panel === "queue"))
             SettingsData.panelView = panel;
     }

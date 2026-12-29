@@ -51,13 +51,14 @@ Item {
 
     Rectangle {
         id: sideHost
+        objectName: "sidePanelHost"
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         // covering the page, it ends above the pill
         anchors.bottomMargin: Router.pageEndInset * overlayMix
-        // a compact window has no room beside the page, so the panel covers it
-        readonly property bool overlay: host.compact
+        // a compact window has no room beside the page, so the panel covers it. One the app opened is closed instead
+        readonly property bool overlay: host.compact && !Router.panelAuto
         readonly property bool covering: overlay && Router.panel !== ""
         readonly property Component wanted: !host.appShown ? null : Router.panel !== "" ? panelComponent : null
         // keeps the outgoing panel on screen while the host closes
@@ -124,7 +125,7 @@ Item {
         }
 
         Behavior on reveal {
-            enabled: Theme.animationsEnabled
+            enabled: Theme.animationsEnabled && !Router.panelPlacing
             SideMotion {}
         }
 
@@ -136,7 +137,7 @@ Item {
         Loader {
             id: panelLoader
             // built off the main thread while closed (reveal waits for it)
-            asynchronous: sideHost.reveal === 0
+            asynchronous: sideHost.reveal === 0 && !Router.panelPlacing
             anchors.left: parent.left
             anchors.top: parent.top
             height: sideHost.height

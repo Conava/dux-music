@@ -4,6 +4,8 @@
 # A scenario's first lines may carry "# headless-timeout: SECONDS" (default 420) and "# headless-nolib": the session
 # then adds no Test and no server library before the window opens, so the window starts with an empty library list.
 # The session has no offline rule, as an install from before the default one; "# headless-new-install" keeps that rule.
+# The lyrics and queue panel starts closed by the user, so playing doesn't open it over the layout a scenario expects;
+# `ui pref panelClosed false` lets it open by itself again.
 set -u
 # The whole script is one group, so bash reads all of it before running any: editing it doesn't disturb a run.
 {
@@ -160,6 +162,20 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 listening = false;
                 armed = false;
             }
+        }
+    }
+
+    // how far the side panel stood open in the same turn it opened: 1 without motion, 0 for one that slides in
+    QtObject {
+        id: panelProbe
+        property real openedAt: -1
+        readonly property string panel: Router.panel
+        onPanelChanged: {
+            if (panel !== "")
+                Qt.callLater(panelProbe.look);
+        }
+        function look() {
+            openedAt = frameProbe.firstIn(frameProbe.window().contentItem, i => i.objectName === "sidePanelHost")?.reveal ?? -1;
         }
     }
 
@@ -818,6 +834,9 @@ cat >>"$W/tree/shell.qml" <<'Q'
         }
         function panel(): string {
             return Router.panel;
+        }
+        function panelOpenedAt(): real {
+            return panelProbe.openedAt;
         }
         function offset(): real {
             const view = Router.pageScroll?.view;
@@ -2904,6 +2923,9 @@ if ! head -n 10 "$scenario" | grep -q '^# headless-new-install[[:space:]]*$'; th
     mkdir -p "$W/config/dmusic"
     echo '{"rules":[]}' >"$W/config/dmusic/cache.json"
 fi
+
+mkdir -p "$W/state/dmusic"
+echo '{"panelClosed":true}' >"$W/state/dmusic/ui-state.json"
 
 # The bus socket goes into the run's runtime dir: the default config leaves it in /tmp when the run is killed.
 sed "s|<listen>[^<]*</listen>|<listen>unix:dir=$W/rt</listen>|" /usr/share/dbus-1/session.conf >"$W/dbus.conf"

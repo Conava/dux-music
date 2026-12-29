@@ -18,11 +18,15 @@ Singleton {
             "floorp": "Floorp",
             "waterfox": "Waterfox",
             "chromium": "Chromium",
+            "ungoogled-chromium": "Ungoogled Chromium",
             "chrome": "Chrome",
             "brave": "Brave",
+            "brave-origin": "Brave Origin",
             "edge": "Edge",
             "vivaldi": "Vivaldi",
-            "opera": "Opera"
+            "opera": "Opera",
+            "opera-gx": "Opera GX",
+            "helium": "Helium"
         };
         return names[id] ?? id.charAt(0).toUpperCase() + id.slice(1);
     }

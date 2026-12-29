@@ -322,7 +322,7 @@ func TestInFlatpakTheUsersCommandOpensTheWindow(t *testing.T) {
 			Default                  bool
 		} `json:"commands"`
 	}](t, call(t, rig.r, "libraries.windowSignIn", map[string]any{"kind": "fake"}))
-	require.Len(t, got.Commands, 22)
+	require.Len(t, got.Commands, 27)
 	i := slices.IndexFunc(got.Commands, func(c struct {
 		Browser, Source, Command string
 		Default                  bool

@@ -35,6 +35,8 @@ Singleton {
     // seconds left in the queue from the current track's start; subtract position for what's left
     readonly property real queueLeft: _queueSums[Math.max(0, queueIndex)] ?? 0
     property bool playing: false
+    // the daemon has said what plays, if anything
+    property bool statusKnown: false
     // a track is loaded, playing or paused: a stopped player keeps its current track and takes seeks, which play then starts from
     readonly property bool active: _state !== "stopped"
     // a stream URL is still being looked up; the position stands until it plays
@@ -504,8 +506,8 @@ Singleton {
             return;
         // in list order, so turning shuffle off restores it; a longer list only has room for a sample, whole
         // albums drawn at random for an album list
-        const long = list.length > PlayerMetrics.queueRefsMax;
-        const tracks = !long ? list : ctx.albums === true ? Catalog.albumSample(list, PlayerMetrics.queueRefsMax) : Catalog.shuffled(list).slice(0, PlayerMetrics.queueRefsMax);
+        const tooLong = list.length > PlayerMetrics.queueRefsMax;
+        const tracks = !tooLong ? list : ctx.albums === true ? Catalog.albumSample(list, PlayerMetrics.queueRefsMax) : Catalog.shuffled(list).slice(0, PlayerMetrics.queueRefsMax);
         _start({
             "context": ctx,
             "method": "player.play",
@@ -1021,6 +1023,7 @@ Singleton {
         sleepAt = sleep.at ?? 0;
         sleepRemaining = sleepMode === "minutes" ? Math.max(0, sleepAt - Date.now() / 1000) : 0;
         _applyPosition(s, false);
+        statusKnown = true;
         if (s.error)
             log.warn("player:", s.error);
     }

@@ -1908,8 +1908,8 @@ Singleton {
     // Kept orders hold the lists a load replaces. The long one used last stays: the page showing it has something to show
     // while the new list is sorted.
     function _releaseOrders() {
-        const long = _orders.kept.filter(e => (e.value.list?.length ?? 0) > PlayerMetrics.sortSlicedAbove);
-        const shown = long[long.length - 1];
+        const large = _orders.kept.filter(e => (e.value.list?.length ?? 0) > PlayerMetrics.sortSlicedAbove);
+        const shown = large[large.length - 1];
         _orders.kept = _orders.kept.filter(e => e === shown || e.value.sorting);
         _derived.genres = _derived.genreTracks = _derived.byAlbum = _derived.albumTracks = undefined;
     }

@@ -345,16 +345,25 @@ func TestValuesWithControlCharactersAreDropped(t *testing.T) {
 
 func TestDefaultBrowser(t *testing.T) {
 	for name, tc := range map[string]struct{ list, want string }{
-		"zen":             {"[Default Applications]\nx-scheme-handler/https=zen.desktop\n", "zen"},
-		"zen flatpak":     {"[Default Applications]\nx-scheme-handler/https=app.zen_browser.zen.desktop;\n", "zen"},
-		"firefox":         {"[Default Applications]\nx-scheme-handler/https=firefox.desktop\n", "firefox"},
-		"firefox flatpak": {"[Default Applications]\nx-scheme-handler/https=org.mozilla.firefox.desktop\n", "firefox"},
-		"chromium":        {"[Default Applications]\nx-scheme-handler/https=chromium.desktop\n", "chromium"},
-		"chrome":          {"[Default Applications]\nx-scheme-handler/https=google-chrome.desktop\n", "chrome"},
-		"first known":     {"[Default Applications]\nx-scheme-handler/https=viewer.desktop;brave-browser.desktop\n", "brave"},
-		"unknown":         {"[Default Applications]\nx-scheme-handler/https=lynx.desktop\n", ""},
-		"other section":   {"[Added Associations]\nx-scheme-handler/https=zen.desktop\n", ""},
-		"unset":           {"[Default Applications]\ntext/html=zen.desktop\n", ""},
+		"zen":               {"[Default Applications]\nx-scheme-handler/https=zen.desktop\n", "zen"},
+		"zen flatpak":       {"[Default Applications]\nx-scheme-handler/https=app.zen_browser.zen.desktop;\n", "zen"},
+		"firefox":           {"[Default Applications]\nx-scheme-handler/https=firefox.desktop\n", "firefox"},
+		"firefox flatpak":   {"[Default Applications]\nx-scheme-handler/https=org.mozilla.firefox.desktop\n", "firefox"},
+		"chromium":          {"[Default Applications]\nx-scheme-handler/https=chromium.desktop\n", "chromium"},
+		"chrome":            {"[Default Applications]\nx-scheme-handler/https=google-chrome.desktop\n", "chrome"},
+		"first known":       {"[Default Applications]\nx-scheme-handler/https=viewer.desktop;brave-browser.desktop\n", "brave"},
+		"helium":            {"[Default Applications]\nx-scheme-handler/https=helium.desktop\n", "helium"},
+		"helium app id":     {"[Default Applications]\nx-scheme-handler/https=net.imput.helium.desktop\n", "helium"},
+		"brave origin":      {"[Default Applications]\nx-scheme-handler/https=brave-origin.desktop\n", "brave-origin"},
+		"developer edition": {"[Default Applications]\nx-scheme-handler/https=firefox-developer-edition.desktop\n", "firefox"},
+		"devedition":        {"[Default Applications]\nx-scheme-handler/https=firefox-devedition.desktop\n", "firefox"},
+		"firefox beta":      {"[Default Applications]\nx-scheme-handler/https=firefox-beta.desktop\n", "firefox"},
+		"firefox nightly":   {"[Default Applications]\nx-scheme-handler/https=firefox-nightly.desktop\n", "firefox"},
+		"ungoogled":         {"[Default Applications]\nx-scheme-handler/https=io.github.ungoogled_software.ungoogled_chromium.desktop\n", "ungoogled-chromium"},
+		"opera gx":          {"[Default Applications]\nx-scheme-handler/https=opera-gx.desktop\n", "opera-gx"},
+		"unknown":           {"[Default Applications]\nx-scheme-handler/https=lynx.desktop\n", ""},
+		"other section":     {"[Added Associations]\nx-scheme-handler/https=zen.desktop\n", ""},
+		"unset":             {"[Default Applications]\ntext/html=zen.desktop\n", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			env := testEnv(t)
@@ -479,6 +488,11 @@ func TestProfilesInEveryInstallLocation(t *testing.T) {
 		{"edge", "~/.var/app/com.microsoft.Edge/config/microsoft-edge", "edge@flathub:Default"},
 		{"vivaldi", "~/.var/app/com.vivaldi.Vivaldi/config/vivaldi", "vivaldi@flathub:Default"},
 		{"opera", "xdg-config/opera", "opera:Default"},
+		{"ungoogled-chromium", "~/.var/app/io.github.ungoogled_software.ungoogled_chromium/config/chromium", "ungoogled-chromium@flathub:Default"},
+		{"opera-gx", "xdg-config/opera-gx", "opera-gx:Default"},
+		{"opera-gx", "~/.var/app/com.opera.opera-gx/config/opera-gx", "opera-gx@flathub:Default"},
+		{"brave-origin", "xdg-config/BraveSoftware/Brave-Origin", "brave-origin:Default"},
+		{"helium", "xdg-config/net.imput.helium", "helium:Default"},
 		{"opera", "~/.var/app/com.opera.Opera/config/opera", "opera@flathub:Default"},
 	} {
 		t.Run(tc.root, func(t *testing.T) {
@@ -490,7 +504,7 @@ func TestProfilesInEveryInstallLocation(t *testing.T) {
 				family = "firefox"
 				profilesIni(t, root, "abc.Default")
 				firefoxDB(t, filepath.Join(root, "abc.Default"), []ffCookie{{".youtube.com", "SID", "s1", "", future.Unix()}})
-			case tc.browser == "opera":
+			case tc.browser == "opera", tc.browser == "opera-gx":
 				// Opera keeps its one profile in the root itself.
 				chromiumDB(t, filepath.Join(root, "Network", "Cookies"), 24, func(insert func(string, string, []byte, int64)) {
 					insert(".youtube.com", "SID", encrypt(t, "v10", "peanuts", "s1", true), chromeTime(future))
@@ -542,7 +556,11 @@ func TestChromiumKeyFallbacks(t *testing.T) {
 		{"edge under chromium", "microsoft-edge/Default", "chromium", []string{"microsoft-edge", "microsoft-edge", "chromium", "chromium"}},
 		{"vivaldi under chrome", "vivaldi/Default", "chrome", []string{"vivaldi", "vivaldi", "chrome", "chrome"}},
 		{"edge own key", "microsoft-edge/Default", "microsoft-edge", []string{"microsoft-edge", "microsoft-edge"}},
+		{"opera gx under chromium", "opera-gx", "chromium", []string{"opera", "opera", "chromium", "chromium"}},
 		{"vivaldi own key", "vivaldi/Default", "vivaldi", []string{"vivaldi", "vivaldi"}},
+		{"ungoogled keeps chromium's name", "../.var/app/io.github.ungoogled_software.ungoogled_chromium/config/chromium/Default", "chromium", []string{"chromium", "chromium"}},
+		{"helium keeps chromium's name", "net.imput.helium/Default", "chromium", []string{"chromium", "chromium"}},
+		{"brave origin keeps brave's name", "BraveSoftware/Brave-Origin/Default", "brave", []string{"brave", "brave"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := testEnv(t)
@@ -602,11 +620,15 @@ func TestInstallsNameTheFoldersProfilesAreReadFrom(t *testing.T) {
 		"floorp system", "floorp flathub",
 		"waterfox system", "waterfox flathub",
 		"chromium system", "chromium flathub",
+		"ungoogled-chromium flathub",
 		"chrome system", "chrome flathub",
 		"brave system", "brave flathub",
+		"brave-origin system",
 		"edge system", "edge flathub",
 		"vivaldi system", "vivaldi flathub",
 		"opera system", "opera flathub",
+		"opera-gx system", "opera-gx flathub",
+		"helium system",
 	}, order)
 }
 

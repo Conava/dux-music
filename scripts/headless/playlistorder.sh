@@ -1,13 +1,14 @@
-# headless-timeout: 360
+# headless-timeout: 420
 # A playlist's custom order: while the list is sorted by the playlist's own order, unsearched and editable, the number
 # of each row is its drag grip (grab cursor, tooltip) and the rows lay out as in any other sort. Dragging a number moves
 # the row and saves the order (local playlist and the fake server's), Ctrl+Up and Ctrl+Down move the focused row, a
 # search or another sort takes the grips away, and the order holds after the page is opened again. A click on a number or
-# a title plays the track. Checkboxes never
-# show on hover: Select in the right-click and the ⋮ menu turns the numbers into checkboxes, and Escape turns them
-# back. When the server's playlist changed on another device since the window read it, a drag and a removal leave it
-# alone, say so and show what the server has. An Undo whose place can't be told any more, after such a change or a move
-# of one's own, brings the track back at the end. Needs SERVER=1.
+# a title plays the track. A hovered or keyboard-focused row that a click would play shows a play icon over its cover or
+# in place of its number; a grip, a checkbox, the current track, a held Ctrl or a drag (a playlist's tile too) show
+# none. Checkboxes never show on hover: Select in the right-click and the ⋮ menu turns the numbers into checkboxes, and
+# Escape turns them back. When the server's playlist changed on another device since the window read it, a drag and a
+# removal leave it alone, say so and show what the server has. An Undo whose place can't be told any more, after such a
+# change or a move of one's own, brings the track back at the end. Needs SERVER=1.
 failed=0
 fact() { echo "$*" >>"$W/out/facts.txt"; }
 fail() {
@@ -63,6 +64,16 @@ drag() { # N M SHOT
 # what the player has loaded, without the position
 playing() { dp status | head -1 | sed 's/ [0-9]*:[0-9][0-9] \/.*//'; }
 queue_size() { rpc queue.list '{}' | jsonq 'len(d["items"])'; }
+plays() { [ "$(rpc player.status '{}' | jsonq 'd["state"] + " " + (d.get("track") or {}).get("title", "")')" = "playing $1" ]; }
+# the play icons showing on rows
+hints() { ask countObjects rowPlay; }
+# the pointer off the list, onto the window's top strip
+away() {
+    local wx wy
+    read -r wx wy < <(winat)
+    pointer m "$((wx + 300))" "$((wy + 8))"
+    settle 0.5
+}
 stored() { # LOCAL_ID: the stored track ids, in order
     rpc localPlaylists.get "{\"id\":\"$1\"}" | jsonq '",".join(t["id"] for t in d.get("tracks", d.get("items", [])))'
 }
@@ -70,6 +81,73 @@ stored() { # LOCAL_ID: the stored track ids, in order
 library=$(dp ipc libraries.list | python3 -I -c 'import json, sys; d = json.load(sys.stdin); d = d.get("result", d) if isinstance(d, dict) else d; print([l["id"] for l in d if l.get("kind", "local") == "local"][0])')
 go tracks
 settle 2
+
+# rows with a cover. The restored queue differs by run, so the fifth row is made the current one.
+fifth=$(row 5 1)
+wclick "$(($(row 5 4) + 50))" "$(row 5 5)"
+wait_until "the fifth track to play" 8 plays "$fifth"
+dp pause >/dev/null
+settle 1
+hover 5
+expect "the current cover row shows no play icon" "$(hints)" 0
+hover 1
+shot play-cover
+expect "a hovered cover row shows the play icon" "$(hints)" 1
+away
+expect "and loses it when the pointer leaves" "$(hints)" 0
+wtype -M ctrl
+hover 2
+expect "no play icon while Ctrl is held" "$(hints)" 0
+keys_drop
+hover 3
+expect "the icon is back once Ctrl is released" "$(hints)" 1
+for color in white black; do
+    magick -size 64x64 "xc:$color" "$W/$color.png"
+    ui coverGap "file://$W/$color.png"
+    hover 1
+    shot "play-on-$color"
+    look light
+    hover 1
+    shot "play-on-$color-light"
+    look dark
+done
+# a cover dragged over other rows
+hover 1
+read -r wx wy < <(winat)
+hx=$((wx + $(row 1 4)))
+hy=$((wy + $(row 1 5)))
+ty=$((wy + $(row 3 5)))
+pointer m "$hx" "$hy"
+sleep 0.2
+pointer d
+sleep 0.2
+for step in 1 2 3 4 5 6; do
+    pointer m "$((hx + step * 8))" "$((hy + (ty - hy) * step / 6))"
+    sleep 0.08
+done
+settle 0.5
+shot play-cover-drag
+expect "no play icon while a track is dragged" "$(hints)" 0
+pointer u
+settle 1
+away
+
+# a search result reached with the arrows
+go search
+ui focusSearch
+settle 1
+wtype "Test Album"
+settle 1.5
+# the top result, then the first two tracks
+for _ in 1 2 3; do
+    wtype -k Down
+    settle 0.5
+done
+shot play-keyboard
+expect "the arrows reached the second result" "$(ask focusName | tr -d '\n')" "Track 2, Test Artist"
+expect "a row focused with the keys shows the play icon" "$(hints)" 1
+wtype -k Escape
+wtype -k Escape
 refs=$(rpc browse.tracks "{\"library\":\"$library\"}" | python3 -I -c '
 import json, sys
 t = json.load(sys.stdin)["result"]
@@ -87,6 +165,7 @@ expect "every number is a grip" "$(handles)" 6
 grid=$(numbers)
 hover 2
 shot number-hover
+expect "a row whose number is a grip shows no play icon" "$(hints)" 0
 # the pointer on the number of the nth row
 on_number() { # N
     local wx wy
@@ -111,7 +190,6 @@ expect "no checkbox shows on hover" "$(ask props TrackRow selecting | tr -d '[]'
 expect "the tooltip says what the number does" "$(ask mainShown "Drag to reorder" | tr -d '\n' | awk '{ print ($1 > 0) ? "shown" : "missing" }')" shown
 
 # a plain click plays the row, on its number as on its title
-plays() { [ "$(rpc player.status '{}' | jsonq 'd["state"] + " " + (d.get("track") or {}).get("title", "")')" = "playing $1" ]; }
 clicked_plays() { # NAME TITLE: whether the click just made starts the track
     for _ in $(seq 1 60); do
         plays "$2" && break
@@ -196,6 +274,46 @@ settle 1.5
 hover 2
 expect "no grip while sorted by title" "$(handles)" 0
 shot sorted-by-title
+expect "a hovered numbered row shows the play icon" "$(hints)" 1
+away
+current=$(rpc player.status '{}' | jsonq 'd["track"]["title"]')
+at=$(titles | tr , '\n' | grep -nx "$current" | cut -d: -f1)
+hover "$at"
+expect "the playing row shows no play icon" "$(hints)" 0
+dp pause >/dev/null
+settle 1
+expect "nor while it is paused" "$(hints)" 0
+rpc player.stop '{}' >/dev/null
+# a queue row dragged over the list
+ui act pane queue
+settle 1.5
+read -r x y w h <<<"$(row 1 2)"
+read -r wx wy < <(winat)
+# the queue row's drag handle goes by the track's title
+read -r hx hy < <(ask namedAll "$(rpc queue.list '{}' | jsonq 'd["items"][0]["track"]["title"]')" |
+    awk -v edge="$((x + w))" '$1 >= edge' | sort -n | awk 'NR == 1 { print int($1 + $3 / 2), int($2 + $4 / 2) }')
+[ -n "$hx" ] || fail "no queue row to drag"
+pointer m "$((wx + hx))" "$((wy + hy))"
+sleep 0.2
+pointer d
+sleep 0.2
+# down first: the handle drags vertically only, then on over the list
+for dy in 8 16 30 50 80; do
+    pointer m "$((wx + hx))" "$((wy + hy + dy))"
+    sleep 0.08
+done
+for step in 1 2 3 4 5 6; do
+    pointer m "$((wx + hx + (x + w / 2 - hx) * step / 6))" "$((wy + hy + 80 + (y + h * 2 - hy - 80) * step / 6))"
+    sleep 0.08
+done
+settle 0.5
+shot queue-row-drag
+expect "the queue row is being dragged" "$(ask props DDragHandle dragging | tr -d '[]' | tr ',' '\n' | grep -c true)" 1
+expect "no play icon while a queue row is dragged" "$(hints)" 0
+pointer u
+settle 1
+ui act pane queue
+settle 1.5
 expect "the numbers stand where they do in the playlist's order" "$(numbers)" "$grid"
 clicknamed "#"
 settle 1.5
@@ -219,6 +337,8 @@ shot select-mode
 expect "every row shows a checkbox once Select ran" "$(selecting_rows)" 6
 expect "only the chosen row is selected" "$(selected_rows)" 1
 expect "no grips while selecting" "$(handles)" 0
+hover 5
+expect "no play icon while selecting" "$(hints)" 0
 expect "the numbers stand where they did" "$(numbers)" "$grid"
 wtype -k Escape
 settle 1
@@ -266,6 +386,7 @@ for step in 1 2 3 4 5 6 7 8; do
 done
 sleep 0.4
 shot title-drag-out
+expect "no play icon while a title is dragged out" "$(hints)" 0
 pointer u
 settle 1.5
 expect "dragging a title onto the queue adds the track" "$(queue_size)" "$((queued + 1))"
@@ -370,6 +491,54 @@ wait_until "the track back at the end" 8 ask_is "$moved,$gone" playlistOrder "$p
 settle 1
 shot undo-after-move
 expect "Undo after a move of one's own appends the track" "$(server_rows)" "$moved,$gone"
+
+# a playlist's tile dragged over track rows: the search page lists both once there is a folder to drop on
+box=$(rpc localPlaylists.create "{\"name\":\"Track Box\",\"tracks\":$refs}" | jsonq 'd["id"]')
+rpc playlistFolders.create "{\"name\":\"Shelved\",\"playlist\":\"$box\"}" >/dev/null
+go search
+ui focusSearch
+settle 1
+wtype "Track"
+settle 2
+# "X Y" of the middle of the playlist's tile, in window points
+box_tile() { ask tiles | awk '$1 == "playlist" && /Track Box$/ { print int($2 + $4 / 2), int($3 + $5 / 2); exit }'; }
+read -r wx wy < <(winat)
+read -r _ wh <<<"$(hyprctl clients -j | python3 -I -c 'import json, sys; print(*next(c["size"] for c in json.load(sys.stdin) if c["title"] == "Dux Music"))')"
+pointer m "$((wx + 500))" "$((wy + wh / 2))"
+for _ in $(seq 1 12); do
+    read -r bx by <<<"$(box_tile)"
+    [ -n "$by" ] && [ "$by" -lt "$((wh - 120))" ] && break
+    pointer w 1
+    settle 0.5
+done
+shot playlist-tile
+row_y=$(ask trackRows | awk -F'|' -v top=80 -v tile="$by" '{ split($2, r, " "); m = r[2] + int(r[4] / 2) } NF && m > top && m < tile - 80 { y = m } END { print y }')
+if [ -n "$bx" ] && [ -n "$row_y" ]; then
+    pointer m "$((wx + bx))" "$((wy + by))"
+    sleep 0.2
+    pointer d
+    sleep 0.2
+    for step in 1 2 3 4 5 6; do
+        pointer m "$((wx + bx + step * 10))" "$((wy + by + (row_y - by) * step / 6))"
+        sleep 0.08
+    done
+    settle 0.5
+    shot playlist-over-rows
+    expect "the dragged playlist is over a track row" "$(ask props TrackRow hovering | tr -d '[]' | tr ',' '\n' | grep -c true)" 1
+    expect "no play icon while a playlist is dragged" "$(hints)" 0
+    pointer u
+    settle 1
+    hover_y=$((row_y - 1))
+    pointer m "$((wx + bx + 61))" "$((wy + hover_y))"
+    settle 0.5
+    expect "the play icon is back after the drop" "$(hints)" 1
+else
+    fail "no playlist tile and track row in one view"
+fi
+wtype -k Escape
+wtype -k Escape
+ui open playlist ":$local"
+settle 2
 
 # a narrow window has no columns, and a right-to-left language puts the number at the other end
 ui open playlist ":$local"

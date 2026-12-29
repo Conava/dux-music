@@ -37,24 +37,30 @@ type Build struct {
 
 type launcher struct {
 	browser string
-	// programs are the distribution builds' names, the usual one first.
+	// programs are the distribution builds' names, the usual one first; none for
+	// a browser that only has its own name on Flathub.
 	programs []string
 	// snap is the name of its Snap, "" for none.
 	snap string
 }
 
 var launchers = []launcher{
-	{browser: "firefox", programs: []string{"firefox", "firefox-esr"}, snap: "firefox"},
+	{browser: "firefox", programs: []string{"firefox", "firefox-esr", "firefox-developer-edition", "firefox-devedition", "firefox-beta", "firefox-nightly"}, snap: "firefox"},
 	{browser: "zen", programs: []string{"zen-browser", "zen"}},
 	{browser: "librewolf", programs: []string{"librewolf"}},
 	{browser: "floorp", programs: []string{"floorp"}},
 	{browser: "waterfox", programs: []string{"waterfox"}},
 	{browser: "chromium", programs: []string{"chromium", "chromium-browser"}, snap: "chromium"},
+	// Distribution packages of it go by Chromium's names.
+	{browser: "ungoogled-chromium"},
 	{browser: "chrome", programs: []string{"google-chrome-stable", "google-chrome"}},
 	{browser: "brave", programs: []string{"brave-browser", "brave"}, snap: "brave"},
+	{browser: "brave-origin", programs: []string{"brave-origin"}},
 	{browser: "edge", programs: []string{"microsoft-edge-stable", "microsoft-edge"}},
 	{browser: "vivaldi", programs: []string{"vivaldi-stable", "vivaldi"}},
 	{browser: "opera", programs: []string{"opera"}, snap: "opera"},
+	{browser: "opera-gx", programs: []string{"opera-gx"}, snap: "opera-gx"},
+	{browser: "helium", programs: []string{"helium", "helium-browser"}},
 }
 
 // flathubApp is the app id of a browser's Flathub build, "" for none, taken
@@ -148,7 +154,9 @@ func ManualBuilds(env Env) []Build {
 	browser, source := defaultBuild(env)
 	var out []Build
 	for _, l := range launchers {
-		out = append(out, Build{Browser: l.browser, Source: "system", program: l.programs[0]})
+		if len(l.programs) > 0 {
+			out = append(out, Build{Browser: l.browser, Source: "system", program: l.programs[0]})
+		}
 		if id := flathubApp(l.browser); id != "" {
 			out = append(out, Build{Browser: l.browser, Source: "flathub", program: id})
 		}

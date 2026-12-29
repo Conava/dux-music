@@ -28,7 +28,7 @@ Names: binary and XDG dirs `dmusic`, app id `io.github.conava.DuxMusic`, icon `d
 
 ### Commands
 
-- `make check`: `lint` (Go, qmllint, qmlformat, settings index; changes nothing), `test`, `test-race`, `build`. CI runs them as parallel jobs, with the Go tests shuffled and uncached.
+- `make check`: `lint` (Go, qmllint, qmlformat, settings index, translations, reserved words in QML; changes nothing), `test`, `test-race`, `build`. CI runs them as parallel jobs, with the Go tests shuffled and uncached.
 - `make test` and `make test-race` reuse cached results of unchanged packages, which don't notice a new mpv or ffmpeg or a file outside `core/`. `TESTFLAGS=-count=1` runs everything, `TESTFLAGS=-shuffle=on` also reorders, `make test-stress COUNT=n` repeats shuffled.
 - `make fmt`, `make settings-index`, `make i18n-extract`: format, regenerate the settings search index, extract strings.
 - `make headless`, `make headless-affected`, `make headless-all`: the sandboxed real app, see below.

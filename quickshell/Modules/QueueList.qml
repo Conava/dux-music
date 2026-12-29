@@ -516,13 +516,20 @@ Item {
                         // the marker folds away on drag start; its row may not be built, so measure the shift
                         queueList.forceLayout();
                         root.dragShift = before - slot.y;
+                        Router.dragged = entry;
                     }
                     onMoved: position => {
                         root.dragY = position.y;
                         root.previewMove(root.dragIndex());
                     }
-                    onFinished: root.endDrag(true)
-                    onDragCanceled: root.endDrag(false)
+                    onFinished: {
+                        Router.dragged = null;
+                        root.endDrag(true);
+                    }
+                    onDragCanceled: {
+                        Router.dragged = null;
+                        root.endDrag(false);
+                    }
                     onMoveRequested: delta => PlayerService.queueMove(entry.index, entry.index + delta)
                 }
 

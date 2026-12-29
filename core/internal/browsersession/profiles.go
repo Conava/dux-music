@@ -55,21 +55,27 @@ var installs = []Install{
 	firefoxInstall("waterfox", "flathub", "~/.var/app/net.waterfox.waterfox/.waterfox", "~/.var/app/net.waterfox.waterfox/config/waterfox"),
 	chromiumInstall("chromium", "system", "xdg-config/chromium"),
 	chromiumInstall("chromium", "flathub", "~/.var/app/org.chromium.Chromium/config/chromium"),
+	chromiumInstall("ungoogled-chromium", "flathub", "~/.var/app/io.github.ungoogled_software.ungoogled_chromium/config/chromium"),
 	chromiumInstall("chrome", "system", "xdg-config/google-chrome"),
 	chromiumInstall("chrome", "flathub", "~/.var/app/com.google.Chrome/config/google-chrome"),
 	chromiumInstall("brave", "system", "xdg-config/BraveSoftware/Brave-Browser"),
 	chromiumInstall("brave", "flathub", "~/.var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser"),
+	chromiumInstall("brave-origin", "system", "xdg-config/BraveSoftware/Brave-Origin"),
 	chromiumInstall("edge", "system", "xdg-config/microsoft-edge"),
 	chromiumInstall("edge", "flathub", "~/.var/app/com.microsoft.Edge/config/microsoft-edge"),
 	chromiumInstall("vivaldi", "system", "xdg-config/vivaldi"),
 	chromiumInstall("vivaldi", "flathub", "~/.var/app/com.vivaldi.Vivaldi/config/vivaldi"),
 	chromiumInstall("opera", "system", "xdg-config/opera"),
 	chromiumInstall("opera", "flathub", "~/.var/app/com.opera.Opera/config/opera"),
+	chromiumInstall("opera-gx", "system", "xdg-config/opera-gx"),
+	chromiumInstall("opera-gx", "flathub", "~/.var/app/com.opera.opera-gx/config/opera-gx"),
+	chromiumInstall("helium", "system", "xdg-config/net.imput.helium"),
 }
 
 // Installs lists every place a supported browser keeps its profiles: the
-// Firefox family, then Chromium, Chrome, Brave, Edge, Vivaldi and Opera, each
-// browser's distribution build first.
+// Firefox family, then Chromium, Ungoogled Chromium, Chrome, Brave, Brave
+// Origin, Edge, Vivaldi, Opera, Opera GX and Helium, each browser's
+// distribution build first.
 func Installs() []Install {
 	out := make([]Install, len(installs))
 	for i, in := range installs {

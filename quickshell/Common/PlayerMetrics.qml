@@ -130,6 +130,10 @@ Singleton {
     readonly property real accentTrackAlpha: 0.28
     readonly property real volumePanelWidth: 280
     readonly property real queueWidth: 380
+    // the narrowest page area the side panel opens in by itself: the page beside it stays as wide as a non-compact one
+    readonly property real autoPanelMinWidth: compactBreakpoint + Theme.windowInset + queueWidth
+    // and what it takes on top to bring back a panel that a narrow window closed
+    readonly property real autoPanelSlack: Theme.spacingXL
     // M3 modal side sheet: the page strip left uncovered when the panel overlays a compact window
     readonly property real compactPanelPeek: 56
     // the rail that opens over the page: its surface is solid from this share of its growth on

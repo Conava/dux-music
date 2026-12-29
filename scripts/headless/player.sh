@@ -2,7 +2,7 @@
 # The player's looks and options end to end: the floating player (size, place, page ends, fill, open area), the seekbar's styles in the docked bar and the full view, the queue's ⋮ with Clear and
 # Undo, and the full view's bottom bar layout: the lyrics and queue toggles and the area, Ambient mode and Card or Integrated
 # controls from Settings and from ⋮ > Customize, the narrow layout, lyrics with nothing to show, right to left, and long
-# title and artist lines that run round.
+# title and artist lines that run round. Last, the side panel opening and closing by itself.
 # GAP_MAX (default 80 ms) is the longest frame gap allowed while the full view morphs; the worst gaps go to
 # facts.txt. Screenshots land in the output folder.
 failed=0
@@ -876,5 +876,128 @@ cap long-reduced
 ui reduceMotion false
 dp pause >/dev/null
 ui expand false
+
+# The side panel by itself: with a song playing it opens where the window has room, unless the user closed it
+# narrow W: the window that wide, at the same height
+narrow() {
+    hyprctl dispatch "hl.dsp.window.resize({x=$1,y=$tall})" >/dev/null
+    settle 1.5
+}
+panel_is() { wait_until "$1" 10 ask_is "$2" panel; expect "$1" "$(ask panel)" "$2"; }
+closed() { ask prefValue panelClosed | tr -d '\n'; }
+no_window() { [ "$(rpc ui.status '{}' | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["result"]["running"])')" = False ]; }
+reopen_window() {
+    qs kill -p "$W/tree" >/dev/null
+    wait_until "the window to close" 10 no_window
+    dp show -c "$W/tree" >>"$W/out/show.log" 2>&1 &
+    wait_until "the window again" 30 ask route
+    hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
+}
+ui playerLook floating
+narrow 1600
+dp play "$W/music" >/dev/null
+settle 1
+panel_is "auto: a closed panel stays closed while a song plays" ""
+ui pref panelView '"lyrics"'
+view=$(ask prefValue panelView | tr -d '\n')
+ask focusItem headerPanel >/dev/null
+had_focus=$(ask focused)
+ui pref panelClosed false
+panel_is "auto: it opens on the remembered view" "$(tr -d '"' <<<"$view")"
+expect "auto: opening leaves the remembered view" "$(ask prefValue panelView | tr -d '\n')" "$view"
+expect "auto: opening takes no focus" "$(ask focused)" "$had_focus"
+expect "auto: a later opening slides in" "$(ask panelOpenedAt | tr -d '\n')" 0
+settle 1.5
+read -r _ _ sw _ < <(rectw sidePanel)
+expect "auto: docked at its own width" "$sw" 380
+cap auto-open
+dp pause >/dev/null
+settle 1
+panel_is "auto: pausing keeps it" "$(tr -d '"' <<<"$view")"
+narrow 1200
+panel_is "auto: a window without room closes it" ""
+expect "auto: that isn't remembered as the user's" "$(closed)" false
+cap auto-narrow
+narrow 1600
+panel_is "auto: widening brings it back, paused too" "$(tr -d '"' <<<"$view")"
+narrow 740
+panel_is "auto: a compact window closes it rather than covering the page" ""
+expect "auto: no overlay is left" "$(rectw sidePanel)" ""
+cap auto-compact
+narrow 1600
+dp resume >/dev/null
+panel_is "auto: and back from compact" "$(tr -d '"' <<<"$view")"
+
+# picking the other view in its own selector leaves it the app's panel
+clickunder panelSwitcher Queue
+panel_is "auto: its selector switches to the queue" queue
+narrow 1200
+panel_is "auto: switched, a window without room still closes it" ""
+expect "auto: switched, that still isn't the user's" "$(closed)" false
+narrow 1600
+panel_is "auto: and widening brings it back on the queue" queue
+clickunder panelSwitcher Lyrics
+panel_is "auto: the selector switches back" lyrics
+# lyrics turned off under it: the app's own closing, so it comes back on the queue
+rpc settings.set '{"lyrics":false}' >/dev/null
+left_lyrics() { ! ask_is lyrics panel; }
+wait_until "the lyrics to leave the panel" 10 left_lyrics
+expect "auto: turning lyrics off isn't the user closing it" "$(closed)" false
+panel_is "auto: without lyrics it shows the queue" queue
+rpc settings.set '{"lyrics":true}' >/dev/null
+settle 1
+ui pref panelView '"lyrics"'
+ui act pane ""
+ui pref panelClosed false
+panel_is "auto: lyrics on again, it opens on them" lyrics
+
+# the user's own closing and opening
+clickrect headerPanel
+panel_is "auto: the header closes it" ""
+expect "auto: and that is remembered" "$(closed)" true
+narrow 1200
+narrow 1600
+panel_is "auto: widening leaves a closed panel closed" ""
+reopen_window
+settle 2
+panel_is "auto: a new window leaves it closed" ""
+narrow 1600
+clickrect headerPanel
+wait_until "the header to open it" 10 ask_is false prefValue panelClosed
+expect "auto: opening it forgets the closing" "$(closed)" false
+narrow 1200
+expect "auto: the user's panel stays in a narrower window" "$([ -n "$(ask panel)" ] && echo 1)" 1
+narrow 1600
+
+# a window that starts with a song playing, and the full view over it
+dp resume >/dev/null
+reopen_window
+wait_until "the panel of the new window" 10 ask_is "$(tr -d '"' <<<"$view")" panel
+expect "auto: a new window with a song playing has it without motion" "$(ask panelOpenedAt | tr -d '\n')" 1
+settle 2
+cap auto-start
+# back from the mini player at a start, what plays is known before the compositor has sized the window
+qs kill -p "$W/tree" >/dev/null
+wait_until "the window to close" 10 no_window
+dp mini >>"$W/out/show.log" 2>&1 &
+wait_until "the mini player" 30 ask route
+settle 1
+dp show >>"$W/out/show.log" 2>&1
+wait_until "the panel back from the mini player" 10 ask_is "$(tr -d '"' <<<"$view")" panel
+settle 1
+expect "auto: back from the mini player at a start it stands there without motion" "$(ask panelOpenedAt | tr -d '\n')" 1
+hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
+narrow 1600
+element lyrics bar
+panel_is "auto: the player's button closes it" ""
+expand true
+ui pref panelClosed false
+settle 1
+panel_is "auto: nothing opens under the full view" ""
+expand false
+panel_is "auto: it follows once the pages are back" lyrics
+rpc queue.clear '{}' >/dev/null
+panel_is "auto: an emptied queue closes it" ""
+expect "auto: and that isn't the user's either" "$(closed)" false
 
 exit $failed

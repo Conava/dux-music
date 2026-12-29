@@ -21,8 +21,10 @@ Item {
             if (active) {
                 Router.dragPlaylist = root.playlist.id;
                 ghost.active = true;
+                Router.dragged = ghost.item as Item;
                 return;
             }
+            Router.dragged = null;
             (ghost.item as Rectangle)?.Drag.drop();
             ghost.active = false;
         }

@@ -12,6 +12,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"github.com/godbus/dbus/v5"
 	"github.com/godbus/dbus/v5/introspect"
 	"github.com/godbus/dbus/v5/prop"
+	"golang.org/x/sys/unix"
 
 	"github.com/Conava/dux-music/core/internal/busprop"
 	"github.com/Conava/dux-music/core/internal/player"
@@ -39,7 +41,7 @@ const (
 )
 
 // icon.png is the app icon rendered for hosts that can't find it in the
-// icon theme (a build run from the source tree).
+// icon theme (a fresh install, or a build run from the source tree).
 //
 //go:generate rsvg-convert -w 64 -h 64 -o icon.png ../../../assets/dev.duxlabs.music.svg
 //go:embed icon.png
@@ -96,11 +98,6 @@ func Start(ctx context.Context, conn *dbus.Conn, cfg Config) (*Tray, error) {
 	if sandbox.InFlatpak() && len(conn.Names()) > 0 {
 		t.name, t.sandboxed = conn.Names()[0], true
 	}
-	// A host prefers IconName, so name the icon only when the theme has it.
-	name := ""
-	if themeHasIcon() {
-		name = iconName
-	}
 	icon, err := argb(iconPNG)
 	if err != nil {
 		return nil, err
@@ -112,7 +109,7 @@ func Start(ctx context.Context, conn *dbus.Conn, cfg Config) (*Tray, error) {
 		"Title":      ro("Dux Music"),
 		"Status":     ro("Active"),
 		"WindowId":   ro(int32(0)),
-		"IconName":   ro(name),
+		"IconName":   ro(""), // set by register
 		"IconPixmap": ro([]pixmap{icon}),
 		// The shell keys hidden and ordered items by Id and tooltip title,
 		// so the title stays fixed and the track goes in the text.
@@ -131,7 +128,7 @@ func Start(ctx context.Context, conn *dbus.Conn, cfg Config) (*Tray, error) {
 	node := &introspect.Node{Name: string(itemPath), Interfaces: []introspect.Interface{
 		introspect.IntrospectData, prop.IntrospectData,
 		{Name: ifaceItem, Methods: introspect.Methods(itemMethods{}), Properties: props.Introspection(ifaceItem),
-			Signals: []introspect.Signal{sig("NewToolTip"), sig("NewStatus")}},
+			Signals: []introspect.Signal{sig("NewIcon"), sig("NewToolTip"), sig("NewStatus")}},
 	}}
 	if err := conn.Export(introspect.NewIntrospectable(node), itemPath, "org.freedesktop.DBus.Introspectable"); err != nil {
 		return nil, err
@@ -225,11 +222,67 @@ func (t *Tray) register() {
 	}
 	ctx, cancel := context.WithTimeout(t.ctx, callTimeout)
 	defer cancel()
+	t.setIconName(t.hostIconName(ctx))
 	err := t.conn.Object(watcherName, "/StatusNotifierWatcher").
 		CallWithContext(ctx, watcherName+".RegisterStatusNotifierItem", 0, t.name).Err
 	if err != nil {
 		log.Debugf("tray: no watcher: %v", err)
 	}
+}
+
+func (t *Tray) setIconName(name string) {
+	if v, err := t.props.Get(ifaceItem, "IconName"); err == nil && v.Value() == name {
+		return
+	}
+	busprop.Set(t.props, ifaceItem, "IconName", name)
+	t.emit(itemPath, ifaceItem+".NewIcon")
+}
+
+// hostIconName is the icon's theme name if the host can know it, else "" for
+// the pixmap. A host keeps the theme it loaded, shows an icon installed later
+// as a missing image and doesn't fall back to the pixmap.
+func (t *Tray) hostIconName(ctx context.Context) string {
+	// In a Flatpak the watcher's PID belongs to the host's /proc.
+	if t.sandboxed {
+		return ""
+	}
+	arrived, ok := iconArrived()
+	if !ok {
+		return ""
+	}
+	var pid uint32
+	err := t.conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.GetConnectionUnixProcessID", 0, watcherName).Store(&pid)
+	if err != nil {
+		return ""
+	}
+	started, err := processStart(pid)
+	if err != nil || !arrived.Before(started) {
+		return ""
+	}
+	return iconName
+}
+
+// processStart is when a process started, to the clock tick.
+func processStart(pid uint32) (time.Time, error) {
+	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	if err != nil {
+		return time.Time{}, err
+	}
+	// The command name before the last ')' may hold spaces; the start time is
+	// the 20th field after it, in ticks of 10 ms since boot.
+	fields := strings.Fields(string(data[bytes.LastIndexByte(data, ')')+1:]))
+	if len(fields) < 20 {
+		return time.Time{}, errors.New("short process stat")
+	}
+	ticks, err := strconv.ParseInt(fields[19], 10, 64)
+	if err != nil {
+		return time.Time{}, err
+	}
+	var up unix.Timespec
+	if err := unix.ClockGettime(unix.CLOCK_BOOTTIME, &up); err != nil {
+		return time.Time{}, err
+	}
+	return time.Now().Add(time.Duration(ticks)*10*time.Millisecond - time.Duration(up.Nano())), nil
 }
 
 // markup escapes what the tooltip's text may hold as markup.
@@ -311,7 +364,9 @@ func (m itemMethods) Scroll(delta int32, orientation string) *dbus.Error {
 	return nil
 }
 
-func themeHasIcon() bool {
+// iconArrived is when the theme first got the icon; ok is false when it has
+// none. It goes by the change time, as a package keeps the build's mtime.
+func iconArrived() (first time.Time, ok bool) {
 	dirs := []string{paths.XDGDataHome()}
 	if v := os.Getenv("XDG_DATA_DIRS"); v != "" {
 		dirs = append(dirs, filepath.SplitList(v)...)
@@ -319,11 +374,18 @@ func themeHasIcon() bool {
 		dirs = append(dirs, "/usr/local/share", "/usr/share")
 	}
 	for _, d := range dirs {
-		if m, _ := filepath.Glob(filepath.Join(d, "icons", "hicolor", "*", "apps", iconName+".*")); len(m) > 0 {
-			return true
+		matches, _ := filepath.Glob(filepath.Join(d, "icons", "hicolor", "*", "apps", iconName+".*"))
+		for _, m := range matches {
+			var st unix.Stat_t
+			if unix.Lstat(m, &st) != nil {
+				continue
+			}
+			if at := time.Unix(st.Ctim.Unix()); !ok || at.Before(first) {
+				first, ok = at, true
+			}
 		}
 	}
-	return false
+	return first, ok
 }
 
 // argb turns a PNG into the item's pixmap format: ARGB32, network byte order.

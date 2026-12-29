@@ -70,6 +70,8 @@ Singleton {
     property alias lastPane: stateAdapter.lastPane
     // "" (never chosen) | "queue" | "lyrics": the view the side panel toggle opens
     property alias panelView: stateAdapter.panelView
+    // the user closed the side panel, so it doesn't open by itself
+    property alias panelClosed: stateAdapter.panelClosed
     // the Statistics page's range in days: 7 | 14 | 30
     property alias statsDays: stateAdapter.statsDays
     // the wide rail as it was left: expanded, with labels beside the icons, or narrow
@@ -393,6 +395,7 @@ Singleton {
             property string sideTab: "cover"
             property string dock: ""
             property string panelView: ""
+            property bool panelClosed: false
             property int statsDays: 7
             property bool autoRailLabels: false
             property string libraryTab: ""

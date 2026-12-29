@@ -24,14 +24,19 @@ const hostHashLen = 32
 // chromiumApplications maps a browser to the application attributes its
 // "Safe Storage" item may carry, its own first. The others are a guess for
 // builds that use a shared name: Opera and some Edge builds have been seen
-// with Chromium's, Vivaldi with Chrome's.
+// with Chromium's, Vivaldi with Chrome's. Helium and Ungoogled Chromium keep
+// Chromium's name and Brave Origin keeps Brave's.
 var chromiumApplications = map[string][]string{
-	"chromium": {"chromium"},
-	"chrome":   {"chrome"},
-	"brave":    {"brave"},
-	"edge":     {"microsoft-edge", "chromium"},
-	"vivaldi":  {"vivaldi", "chrome"},
-	"opera":    {"opera", "chromium"},
+	"chromium":           {"chromium"},
+	"ungoogled-chromium": {"chromium"},
+	"chrome":             {"chrome"},
+	"brave":              {"brave"},
+	"brave-origin":       {"brave"},
+	"edge":               {"microsoft-edge", "chromium"},
+	"vivaldi":            {"vivaldi", "chrome"},
+	"opera":              {"opera", "chromium"},
+	"opera-gx":           {"opera", "chromium"},
+	"helium":             {"chromium"},
 }
 
 // chromiumCookies reads and decrypts a Chromium profile's cookies. Values

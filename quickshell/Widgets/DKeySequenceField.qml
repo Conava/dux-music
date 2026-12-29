@@ -17,7 +17,7 @@ FocusScope {
     signal refused
 
     // the combination as the keyboard labels it
-    readonly property string label: native.nativeText
+    readonly property string label: shortcutText.nativeText
     readonly property real fieldWidth: Style.buttonHeightS * 4
 
     // the key's portable name, or "" for a modifier alone or a key without one
@@ -127,7 +127,7 @@ FocusScope {
     }
 
     Shortcut {
-        id: native
+        id: shortcutText
         enabled: false
         sequence: root.sequence
     }

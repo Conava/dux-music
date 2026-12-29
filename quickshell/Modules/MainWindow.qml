@@ -149,6 +149,24 @@ DFloatingWindow {
         value: window.headerFieldPlanned
     }
 
+    Binding {
+        target: Router
+        property: "panelRoom"
+        value: main.finalWidth
+    }
+
+    Binding {
+        target: Router
+        property: "panelReady"
+        value: window.appShown && window.visible && window.backingWindowVisible && PlayerService.statusKnown
+    }
+
+    Binding {
+        target: Router
+        property: "panelBlocked"
+        value: window.inlineSettingsOpen
+    }
+
     // suggestions are counted on the page that shows, clear of the pill
     readonly property string shownRoute: Router.route
     onShownRouteChanged: SuggestionService.newVisit()

@@ -114,6 +114,19 @@ Then add the package in your configuration:
 
 The flake's `nixConfig` offers the duxlabs binary cache, which skips building dux-qt-runtime. The package embeds it and includes mpv, ffmpeg, yt-dlp, Deno and the PipeWire tools. `dux-music.override { withMpv = false; }` drops one, and `withFfmpeg`, `withYtDlp`, `withDeno` and `withPipewireTools` do the same for the others.
 
+Prebuilt, without a package: the [releases page](https://github.com/Conava/dux-music/releases) has `dmusic-<version>-x86_64.tar.gz` and `-aarch64.tar.gz`. It needs [dux-qt-runtime](https://github.com/duxlabs-dev/dux-qt-runtime) installed (on Debian, `libdux-qt-runtime0` from the Dux repository), and [mpv](https://mpv.io) is recommended. Unpack it for your user:
+
+```sh
+mkdir -p ~/.local
+tar -xzf dmusic-<version>-x86_64.tar.gz -C ~/.local --strip-components=1 --no-overwrite-dir
+```
+
+`~/.local/bin` has to be in `PATH`. For all users, unpack into `/usr/local` instead, with `sudo tar` and also `--no-same-owner`. To remove it again, run this in the folder it was unpacked into (with `sudo` for `/usr/local`):
+
+```sh
+rm -r bin/dmusic share/applications/io.github.conava.DuxMusic.desktop share/icons/hicolor/scalable/apps/dev.duxlabs.music.svg share/metainfo/io.github.conava.DuxMusic.metainfo.xml share/licenses/dux-music
+```
+
 From source:
 
 ```sh
