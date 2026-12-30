@@ -4,7 +4,6 @@
 # file plays the file too. With the rules of a new install, a song playing from its file is not downloaded from the
 # service, and with the service out of reach the file plays also where the service was preferred. Shots: copies-menu,
 # copies-picked, copies-setting. Needs SERVER=1 YTM=1; run it with both backends (DMUSIC_BACKEND=builtin).
-# headless-timeout: 500
 # headless-new-install
 failed=0
 fact() { echo "$1" >>"$W/out/facts.txt"; }

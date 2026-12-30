@@ -1,4 +1,3 @@
-# headless-timeout: 420
 # YouTube Music refuses the connection while songs put in with Play next wait, against the fake server (its "block"
 # file): the queue goes on with the next song of this device, which moves up so the three stay right behind it, the
 # window says so once, as that song starts, and they play in order once the service answers again. Once when a song ends, once with the Next

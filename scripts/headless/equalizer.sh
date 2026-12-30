@@ -1,4 +1,3 @@
-# headless-timeout: 300
 # The equalizer on a private PipeWire: an imported headphone correction, a preset per output and an own preset, checked
 # in the running filter chain, the level that reaches the output, and the settings card.
 # Run as DMUSIC_BACKEND=builtin make headless SCENARIO=scripts/headless/equalizer.sh

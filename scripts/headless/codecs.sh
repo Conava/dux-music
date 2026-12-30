@@ -1,4 +1,3 @@
-# headless-timeout: 300
 # The built-in engine plays what mpv isn't needed for: AAC in an .m4a with its index at the end, a fragmented .m4a,
 # Opus in .webm and .mka. Each is indexed with its title and length, plays, and follows a seek; an ALAC .m4a is
 # skipped with the snackbar and the queue moves on. Run as DMUSIC_BACKEND=builtin make headless SCENARIO=scripts/headless/codecs.sh

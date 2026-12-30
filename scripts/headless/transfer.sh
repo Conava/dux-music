@@ -1,5 +1,5 @@
 # Helpers for the scenarios that drive Add to cache and Download to folder through the window (download.sh,
-# ytmusic.sh, ytmanon.sh); a scenario sources it and needs fact, jsonq, lib and the lib.sh helpers.
+# ytmusic.sh); a scenario sources it and needs fact, jsonq, lib and the lib.sh helpers.
 # point LABEL: the screen point of the item with that tooltip, "" when none
 point() {
     read -r px py < <(ask pagePoint "$1")

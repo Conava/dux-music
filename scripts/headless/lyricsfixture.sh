@@ -1,4 +1,4 @@
-# The lyric tracks lyrics.sh and karaoke.sh play, in $dir: 1 synced with words, lines without words, a right-to-left line, a
+# The lyric tracks lyrics.sh plays, in $dir: 1 synced with words, lines without words, a right-to-left line, a
 # long intro and a break; 2 unsynced; 3 a duet with words, a line sung together at 13 s, an overlap at 20 s and, from 30 s,
 # two voices whose lines run into each other the way a real duet's do; 4 without lyrics, with an album and a cover of its own; 5 synced
 # with only blank and note lines. Not a scenario of its own.

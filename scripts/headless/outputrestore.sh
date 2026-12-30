@@ -1,4 +1,3 @@
-# headless-timeout: 180
 # Once a mixer has moved the app's stream, WirePlumber remembers that output for the app. A new stream of ours must
 # still play on the default output and follow it: built-in player, then mpv, then mpv through the equalizer.
 # Run as DMUSIC_BACKEND=builtin make headless SCENARIO=scripts/headless/outputrestore.sh

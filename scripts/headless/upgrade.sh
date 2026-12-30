@@ -1,4 +1,3 @@
-# headless-timeout: 300
 # Files of an older version on a new build: what only the app can show. They load without a warning, the upgraded layout
 # is written once with the keys and parts nobody touched, a second start leaves the file alone, the state file is written
 # before the settings, and choices made afterwards survive a restart. The app also turns the old looks into Floating with

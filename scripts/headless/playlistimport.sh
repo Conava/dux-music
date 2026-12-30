@@ -1,4 +1,3 @@
-# headless-timeout: 500
 # Imports a Spotify account export through the window: the choice of playlists, the check page (a match to confirm, a
 # song that isn't found, the matched ones folded) and the import; a CSV list through the CLI. Then playlist folders:
 # nothing of them shows before the first one; Move to folder makes one, a playlist drags onto it, its page lists

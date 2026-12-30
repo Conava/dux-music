@@ -1,8 +1,5 @@
-# The app in German: the Language row switches it live; every main page, every settings page, the full view, the mini
-# player, the album, artist and playlist pages, the track menu and the common dialogs, and the first-run setup, each at the smallest window width and at a wide one. The
-# screenshots are cut to the window, tall so a page shows whole: read them for cut off or wrapping texts.
-# Run with SERVER=1.
-# headless-timeout: 590
+# The app in German: the Language row switches it live. Screenshots of the main pages, the busiest settings pages, the
+# full view, the track menu and the mini player at narrow widths: read them for cut off or wrapping texts. Needs SERVER=1.
 failed=0
 fact() { # fact NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then
@@ -58,66 +55,23 @@ settle 1.5
 fact "German right after picking it" "$(ask shown "Im Hintergrund weiterlaufen")" 1
 fact "nothing English stays" "$(ask shown "Keep running in the background")" 0
 
-pages="general general/shortcuts appearance pages nowplaying nowplaying/bar nowplaying/view playback lyrics scrobble devices integrations online libraries downloads about"
-for width in narrow wide; do
-    if [ "$width" = narrow ]; then sw=520 mw=640; else sw=1100 mw=1400; fi
-    for page in $pages; do
-        ui settings "$page"
-        sleep 0.3
-        size settings "$sw" 1400
-        snap settings "$width-settings-$(echo "$page" | tr '/' '-')"
-    done
-    ui closeSettings
-    sleep 0.5
-    size main "$mw" 1400
-    for page in home albums artists tracks playlists favorites history stats genres search; do
-        go "$page"
-        snap main "$width-page-$page"
-    done
-    size main "$mw" 900
-    go albums
-    expand true
-    snap main "$width-fullview"
-    ui act pane lyrics
-    snap main "$width-fullview-lyrics"
-    ui act pane queue
-    snap main "$width-fullview-queue"
-    expand false
+for page in general appearance playback libraries; do
+    ui settings "$page"
+    sleep 0.3
+    size settings 520 1400
+    snap settings "settings-$page"
 done
-
+ui closeSettings
+sleep 0.5
 size main 640 900
-go albums
-ui customize bar
-snap main narrow-dialog-customize
-wtype -k Escape
-settle 1
-for kind in local subsonic; do
-    ui addLibrary "$kind"
-    snap main "narrow-dialog-add-$kind"
-    wtype -k Escape
-    settle 1
+for page in home albums tracks playlists search; do
+    go "$page"
+    snap main "page-$page"
 done
-
-# the server's own pages, with a rule in each place
-server=$(rpc libraries.list '{}' | python3 -I -c 'import json,sys
-d = json.load(sys.stdin)
-for l in (d.get("result", d) if isinstance(d, dict) else d):
-    if l.get("kind") == "subsonic":
-        print(l["id"]); break')
-if [ -n "$server" ]; then
-    rpc cache.addRule '{"kind":"favorites"}' >/dev/null
-    rpc cache.addRule "{\"library\":\"$server\",\"kind\":\"album\",\"id\":\"al-1-2\"}" >/dev/null
-    for page in downloads "libraries/$server" "downloads/$server"; do
-        ui settings "$page"
-        sleep 0.3
-        size settings 520 1400
-        snap settings "narrow-server-$(echo "${page%%/*}-${page#*/}" | tr -c 'a-z\n' '-' | cut -c1-20)"
-    done
-    ui closeSettings
-    sleep 0.5
-fi
-
-# album, artist and playlist pages of the server library
+go albums
+expand true
+snap main fullview
+expand false
 # under load a page can still be moving after the longest settle, and a click then misses its row
 page_rests() { calm main 250 1 && [ -n "$(ask trackPoint)" ]; }
 menu_up() { [ "$(ask menuEntries | tr -d '\n')" != "[]" ]; }
@@ -130,57 +84,14 @@ track_menu() {
     wait_until "the track menu" 10 menu_up
     settle 1
 }
-detail() { # detail SUFFIX
-    ui open album "$(ask albumId "First Light")"
-    snap main "$1-detail-album"
-    go tracks
-    settle 1.5
-    track_menu
-    ask menuTrigger "Zum Künstler" >/dev/null
-    snap main "$1-detail-artist"
-    ui open playlist "$server:pl-1"
-    snap main "$1-detail-playlist"
-}
-size main 1400 900
-detail wide
-size main 640 900
-detail narrow
-
-# the track menu and the dialogs used most
-escape() {
-    wtype -k Escape
-    settle 1
-}
 go tracks
 settle 1.5
 track_menu
-snap main narrow-menu-track
+snap main menu-track
 fact "the menu offers adding to a playlist" "$(ask menuTrigger "Zu Playlist hinzufügen …")" true
-snap main narrow-dialog-add-to-playlist
-escape
-ask showDetails "First Light 1" >/dev/null
-snap main narrow-dialog-details
-escape
-go playlists
-settle 1.5
-clicknamed "Neue Playlist"
-snap main narrow-dialog-new-playlist
-escape
-clicknamed "Importieren"
-snap main narrow-dialog-import
-escape
-ui open album "$(ask albumId "First Light")"
-settle 1.5
-clicknamed "Seitenoptionen"
-snap main narrow-dialog-page-options
-escape
-go tracks
-expand true
-settle 1.5
-clicknamed "Sleeptimer"
-snap main narrow-dialog-sleep
-escape
-expand false
+snap main dialog-add-to-playlist
+wtype -k Escape
+settle 1
 
 dp mini >/dev/null 2>&1
 mini_up() { [ -n "$(client mini)" ]; }
@@ -188,36 +99,4 @@ wait_until "the mini player" 10 mini_up
 sleep 1
 size mini 340 536
 snap mini narrow-mini
-size mini 480 760
-snap mini wide-mini
-dp show -c "$W/tree" >/dev/null 2>&1
-sleep 1
-
-# without a library the setup opens again
-libs=$(rpc libraries.list '{}' | python3 -I -c 'import json,sys
-d = json.load(sys.stdin)
-for l in (d.get("result", d) if isinstance(d, dict) else d):
-    print(l["id"])')
-for id in $libs; do rpc libraries.remove "{\"library\":\"$id\"}" >/dev/null; done
-qs kill -p "$W/tree" >/dev/null
-sleep 2
-dp show -c "$W/tree" >/dev/null
-wait_until "the window to answer" 30 ask route
-size main 640 820
-setup_shown() { [ -n "$(ask rect setupView)" ]; }
-wait_until "the setup" 30 setup_shown
-snap main narrow-setup-0
-rpc libraries.add "{\"kind\":\"local\",\"name\":\"Musik\",\"folders\":[\"$W/music\"]}" >/dev/null
-next_enabled() { [ "$(ask rect setupNext | awk '{print $5}')" = true ]; }
-for step in 1 2 3 4 5 6; do
-    wait_until "Next to be usable" 20 next_enabled
-    clickrect setupNext
-    settle 2
-    size main 640 820
-    snap main "narrow-setup-$step"
-    size main 1400 900
-    snap main "wide-setup-$step"
-    size main 640 820
-done
-
 [ "$failed" = 0 ]

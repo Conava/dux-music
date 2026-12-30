@@ -1,4 +1,3 @@
-# headless-timeout: 600
 # Lyrics stored inside music files and their reading in Latin letters: timed and plain tags, long Russian, Korean,
 # Chinese and Greek lines with the reading below them, a right-to-left line without one, the switch in Settings and in the
 # lyrics menu, the current line staying where it is as the reading comes and goes, in the full view, the side panel and

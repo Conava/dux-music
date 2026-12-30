@@ -1,4 +1,3 @@
-# headless-timeout: 300
 # Editing a page in place. Home's edit mode: every shelf stands in a frame, Hide dims a shelf and Show brings it back, a
 # drag moves a shelf to where its middle ends up, and Done leaves the frames. A list page's options sheet: its column
 # toggles keep the catalogue's order and land in this page's own options only, and Escape closes it.

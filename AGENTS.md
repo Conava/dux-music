@@ -22,7 +22,7 @@ Names: binary and XDG dirs `dmusic`, app id `io.github.conava.DuxMusic`, icon `d
 ### Definition of done
 
 1. `make check` passes.
-2. The headless scenarios covering the change pass and you have read their screenshots.
+2. At the end of the batch `make headless-affected` passes and you have read its screenshots.
 3. No dead code, no leftover old path. README, `docs/FEATURES.md` and other docs match the change.
 4. `make run` exercises the change end to end with no extra env vars, flags or wrappers.
 
@@ -40,19 +40,16 @@ The developer's desktop session keeps running while you work. Never restart sess
 
 `make headless` runs the real daemon, window and player in an invisible nested Hyprland with private `HOME`, XDG dirs, session bus and a generated library. It writes screenshots and `ui.log` to a folder, prints the path and fails on QML errors. A clean run says nothing about the look: read the screenshots.
 
-- Three levels:
-  - `make headless-quick`, about two minutes: every change.
-  - `make headless-affected`, the scenarios covering the files changed since `BASE=` (default: merge-base with `origin/master`) with the environment each needs: before a handover. `DRY=1` only prints the pick.
-  - `make headless-all`, every scenario: before a release or a large merge.
-- The file-to-scenario table is in `scripts/headless/sweep.sh`: a new scenario needs a row, and a scenario that covers new files an update. `make lint` fails on a UI file no row covers.
-- `make headless SCENARIO=scripts/headless/NAME.sh` runs one. The script's header says what it checks. Set the environment its row in `sweep.sh` lists: `SERVER=1` (fake Subsonic server), `YTM=1` (fake YouTube Music), `CAST=1` (fake cast-helper), `DMUSIC_BACKEND=builtin` (built-in player on a private PipeWire). Run `YTM=1` scenarios with both backends when their header says so.
-- `HEADLESS_SCALE=1.5` tests a fractional scale like the developer's screen. Use it for anything about sharpness, edges or covers (`stacks.sh`).
+- No scenario run per change. `make headless-affected` once at the end of a batch, after the code has settled: the scenarios for the files changed since `BASE=` (default: merge-base with `origin/master`), `DRY=1` only prints the pick. `make headless-all` (under 10 minutes) before a release.
+- A scenario stays under 90 s and tests only important or breakage-prone flows. A new one needs a row in `scripts/headless/sweep.sh` listing only the files it is about; window chrome and UI files no row names run `smoke`.
+- `make headless SCENARIO=scripts/headless/NAME.sh` runs one. Its header says what it checks, its row in `sweep.sh` the environment: `SERVER=1` (fake Subsonic server), `YTM=1` (fake YouTube Music), `CAST=1` (fake cast-helper), `DMUSIC_BACKEND=builtin` (built-in player on a private PipeWire). Run `YTM=1` scenarios with both backends when their header says so.
+- `HEADLESS_SCALE=1.5` tests a fractional scale like the developer's screen. Use it for anything about sharpness, edges or covers.
 - `lib.sh` lists the helpers for scenarios; add to the `headless` IPC target in `run.sh` what they lack. Wait for a state (`settle`, `wait_until`), not a time. Pointer feel goes through `pointer`/`click`, since QtTest events hide lag.
-- What the table can't know: a new settings page joins `corners.sh`; a new navigation style or player look `navstyles.sh`; a new field, popup or overlay `keys.sh`; anything new that covers the window `cursors.sh`; a new page's scrolling view declares a `PageScroll` and joins `scroll.sh`. After changing a motion, run `feel.sh` (`FEEL_LEGS="queue press"` for some legs) and report `gaps.txt` before and after. `readme.sh` regenerates `docs/screenshots/` when the look changes.
-- All sessions on the machine share `JOBS_MAX` slots (default: a third of the CPU threads, at least 4). A timing run that waits for all of them lets others in between tries and gives up after `SLOT_WAIT` seconds (default 3600), naming the holders.
-- A scenario marked `# headless-timing` measures frame gaps or click timing. It takes every slot and runs apart from the rest. A check of a time goes through `within`; a run that fails only on such limits is run again, and only a limit missed twice fails.
+- What the table can't know: a new settings page joins `corners.sh`; a new navigation style or player look `navstyles.sh`; a new field, popup or overlay `keys.sh`; a new page's scrolling view declares a `PageScroll` and joins `scroll.sh`.
+- Manual tools outside the table: after changing a motion run `feel.sh` (`FEEL_LEGS="queue press"` for some legs) and report `gaps.txt` before and after; it measures timing, so it takes every session slot. `readme.sh` regenerates `docs/screenshots/` when the look changes.
+- All sessions on the machine share `JOBS_MAX` slots (default: a third of the CPU threads, at least 4).
 - Output goes to `~/.cache/dmusic-headless/<worktree>/<scenario>/`, `latest` pointing at the newest. The last 3 runs and the last failed one stay, nothing older than 14 days; a file named `keep` protects a run.
-- A scenario's call timeout must exceed its own (`# headless-timeout`, default 420 s). Past 590 s, start it detached: `setsid make headless SCENARIO=… > "$log" 2>&1 & echo $!`, then check on the PID with `timeout 590 tail --pid=PID -f /dev/null; tail -5 "$log"`.
+- A scenario's limit is `# headless-timeout` (default 150 s). Start a sweep or a longer manual tool detached: `setsid make headless-affected > "$log" 2>&1 & echo $!`, then check on the PID with `timeout 590 tail --pid=PID -f /dev/null; tail -5 "$log"`.
 
 ## Architecture rules
 

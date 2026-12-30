@@ -1,4 +1,3 @@
-# headless-timeout: 540
 # YouTube Music with several accounts in the session, against the fake server (fakeytmusic.py with its account
 # switcher, where each account has its own likes, saved albums, followed artists, playlists, mixes and Home picks):
 # after the sign-in the Log in step lists the three accounts (name, then email or handle, none checked, Add off with its

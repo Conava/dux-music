@@ -42,13 +42,12 @@
 #   shot NAME        screenshot to out/NAME.png
 #   go PAGE          show a page: home, albums, history, search, ...
 #   expand true|false  open or close the full now playing view
-#   ui karaoke true|false, ask karaokeState   open (over the open full view) or close the karaoke view, and what it shows as JSON
+#   ui karaoke true|false             open (over the open full view) or close the karaoke view
 #   look MODE        theme: look dark
 #   element TYPE CONTEXT  run a player element: element queue view
 #   ui NAME ARGS     any function of the headless IPC target in run.sh: ui open album ID, ui settings PAGE, ui playerLook card,
 #                    ui pageOptions tracks '{"lines":["format"]}', ui surface home '{"zones":{"shelves":[]}}',
-#                    ui nowPlayingPatch '{"ambient":true}' sets any Now playing key (ask nowPlayingState reads them),
-#                    ui pageEndInset 80 pads the page ends
+#                    ui nowPlayingPatch '{"ambient":true}' sets any Now playing key
 #   dp ARGS          the dmusic CLI against this sandbox: dp play "$W/music", dp pause
 #   rpc METHOD JSON  one daemon IPC call; prints the whole reply
 #   pointer m X Y | c | r | d | u | D | U | s MS | w NOTCHES | h NOTCHES   through a real virtual pointer: move, click, right click,
@@ -65,23 +64,19 @@
 #   clickrect NAME   click the middle of the item ask rect NAME finds; fails when none shows
 #   clicknamed LABEL [N]  click the middle of the Nth (default 1st) item ask namedAll LABEL finds (accessible name or text); fails when none shows
 #   clickunder NAME LABEL  click the item labelled LABEL inside the item with objectName NAME (a tab of the Library tabs)
-#   ask covers       one line per visible cover: "KIND SHEETS STACK X Y W H TITLE" in window points (KIND: track, single, album, playlist)
 #   ask tiles        one line per visible tile: "KIND X Y W H SURFACE_TOP INSET TITLE" in window points
-#   ui suggestions JSON   shows those suggestions as if recs.home had answered with them
-#   other ask helpers: navLit (the selected navigation entry), tint (the page tint), playingTiles, carouselX, topItem
-#                    (the tile at the top of a page's list), heroRect (an album's cover and facts), dialTiles (Speed dial),
-#                    prefValue NAME (an app setting as JSON)
+#   other ask helpers: navLit (the selected navigation entry), playingTiles, carouselX, prefValue NAME (an app setting
+#                    as JSON)
 #   themeColor NAME  ask themeColor primary prints Theme.primary as #rrggbb
 #   objectText NAME, countObjects NAME   the text of the first visible item with that objectName, and how many there are
 #   ask objectProp NAME PROP   a property of the first visible item with that objectName in the main window, as JSON ("" when none shows)
-#   ask homeShelves, ask catalogSearch   the layout's Home shelves (a type, serviceShelf:ID for an online one, suggested:ID for one of the app's own suggestions) and whether search is set to show the catalog (1 or 0)
+#   ask homeShelves  the layout's Home shelves (a type, serviceShelf:ID for an online one, suggested:ID for one of the app's own suggestions)
 #   ask defaultSize   "WIDTH HEIGHT" the main window opens with on a fresh start
 #   ask reveal NAME   scrolls the setup's body so the item with that objectName is in view (1 when found)
 #   ask mainShown LABEL   how many visible items of the main window (and its dialogs) have that text, title or tooltip; shown does the same for the settings window
 #   swatches         ask swatches prints "X Y W H chosen" per Base color swatch of the settings window (window coordinates)
 #   settingsFocusSearch, settingsResults   focus the settings search field (then wtype the query); "page title" per result
 #   click X Y        move and click, in output coordinates
-#   frames NAME CMD  run CMD and write the ms between the main window's frames while its moving parts move to out/NAME.frames
 #   rclick X Y       move and right click
 #   ask timed ACTION ARG, then ask timedStop: the ms to the first frame and between frames while ACTION runs; besides
 #                    go, open, back and expand: forward, next, prev, queueAdd N, queueRemove I, queueMove "FROM TO",
@@ -299,17 +294,6 @@ logsince() {
         cat "$1"
     fi
 }
-# frames NAME CMD...: runs CMD, then records for 1.5 s the ms between frames, from the first to the last one in which the main window's moving parts moved, in out/NAME.frames
-frames() {
-    local name=$1
-    shift
-    qs ipc -p "$W/tree" call headless framesStart >/dev/null
-    "$@"
-    # 700 ms of quiet: a stall inside the motion is itself a gap to record, so the wait must outlast any stall worth failing on
-    calm main 700 1.5
-    qs ipc -p "$W/tree" call headless framesStop >"$W/out/$name.frames"
-}
-
 idleframes() {
     ui idleStart "${2:-main}"
     sleep "$(awk "BEGIN { print $1 / 1000 }")"

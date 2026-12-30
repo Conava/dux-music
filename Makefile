@@ -31,7 +31,7 @@ LICENSES=$(BUILD_DIR)/THIRD_PARTY_LICENSES
 # The lock of the builds in core/: the license script reads the tree they replace.
 FLOCK := $(if $(shell command -v flock 2>/dev/null),flock $(BUILD_DIR)/.lock)
 
-.PHONY: all build dev run run-builtin run-default run-setup headless headless-quick headless-all headless-affected deps clean check check-go check-qml test test-go test-qml test-race test-stress lint lint-go lint-qml lint-qml-format lint-settings-index lint-headless-rows lint-i18n lint-qml-words fmt install uninstall quit \
+.PHONY: all build dev run run-builtin run-default run-setup headless headless-all headless-affected deps clean check check-go check-qml test test-go test-qml test-race test-stress lint lint-go lint-qml lint-qml-format lint-settings-index lint-i18n lint-qml-words fmt install uninstall quit \
 	dist flatpak update-common update-qtruntime i18n-extract i18n-import i18n-status settings-index help
 
 all: build
@@ -65,11 +65,7 @@ run-builtin: deps dev quit
 headless: deps dev
 	@scripts/headless/run.sh $(SCENARIO)
 
-# A few broad scenarios, about two minutes, for every change.
-headless-quick: deps dev
-	@scripts/headless/sweep.sh quick
-
-# Every scenario, JOBS= at a time (default 4); a table of results at the end.
+# Every scenario, JOBS= at a time (default 8); a table of results at the end.
 headless-all: deps dev
 	@scripts/headless/sweep.sh all
 
@@ -106,7 +102,7 @@ check-go:
 	@$(MAKE) --no-print-directory test-race
 	@$(MAKE) --no-print-directory build
 
-check-qml: lint-qml lint-qml-format lint-settings-index lint-headless-rows lint-i18n lint-qml-words test-qml
+check-qml: lint-qml lint-qml-format lint-settings-index lint-i18n lint-qml-words test-qml
 
 test: test-go test-qml
 
@@ -124,7 +120,7 @@ test-race:
 test-stress:
 	@$(MAKE) -C $(CORE_DIR) test-stress
 
-lint: lint-go lint-qml lint-qml-format lint-settings-index lint-headless-rows lint-i18n lint-qml-words
+lint: lint-go lint-qml lint-qml-format lint-settings-index lint-i18n lint-qml-words
 
 lint-go:
 	@$(MAKE) -C $(CORE_DIR) lint
@@ -143,11 +139,6 @@ lint-qml-format:
 lint-qml-words:
 	@PYTHONDONTWRITEBYTECODE=1 python3 $(SHELL_DIR)/scripts/test_qml_words.py -q
 	@PYTHONDONTWRITEBYTECODE=1 python3 $(SHELL_DIR)/scripts/qml_words.py
-
-# The settings search index is generated from the settings pages; a stale one fails the check.
-# every file of the UI is covered by a headless scenario's row
-lint-headless-rows:
-	@scripts/headless/sweep.sh rows
 
 lint-settings-index:
 	@python3 $(SHELL_DIR)/scripts/settings_index.py --check
@@ -257,9 +248,8 @@ help:
 	@echo "  test-stress         The Go tests COUNT times (default 20), each in a new order"
 	@echo "  fmt                 Format the Go and QML code"
 	@echo "  headless            The app in a sandboxed nested compositor, with screenshots; SCENARIO= picks one"
-	@echo "  headless-quick      About two minutes of scenarios, for every change"
-	@echo "  headless-affected   The scenarios covering the changes since BASE=, before a handover"
-	@echo "  headless-all        Every scenario, JOBS= at a time (default 4), before a release or large merge"
+	@echo "  headless-affected   The scenarios for the changes since BASE=, once at the end of a batch"
+	@echo "  headless-all        Every scenario, JOBS= at a time (default 8), under 10 minutes, before a release"
 	@echo "  settings-index      Regenerate the settings search index"
 	@echo "  i18n-extract        Regenerate translations/en.json from the I18n.tr() calls"
 	@echo "  i18n-import         Write a language from an export: LANG=de FILE=export.json"

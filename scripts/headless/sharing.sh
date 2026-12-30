@@ -1,4 +1,3 @@
-# headless-timeout: 600
 # A YouTube Music playlist of the account's own, against the fake server: adding a track it holds asks first (Escape
 # adds nothing, Add anyway doubles it, Enter skips it), also from the Add to playlist dialog; overlapping adds are
 # neither doubled nor lost, and another playlist doesn't wait for them; its menu opens Sharing, which changes who can see it, says that

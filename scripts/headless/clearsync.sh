@@ -28,6 +28,7 @@ ids=$(rpc browse.tracks "{\"library\":\"$lib\",\"limit\":2}" | jsonq '" ".join(t
 for id in $ids; do
     rpc marks.setFavorite "{\"library\":\"$lib\",\"kind\":\"track\",\"id\":\"$id\",\"favorite\":true}" >/dev/null
 done
+hearted=$(date +%s)
 wait_until "two favorites" 20 eq 2 hearts
 # the badge of the page's "Cached tracks" row once nothing is cached
 no_cached() { ask shown "0 tracks · 0 MB"; }
@@ -41,6 +42,8 @@ fact "the library holds its tracks" "$([ "$full" -gt 0 ] && echo 1)" 1
 ui settings "libraries/$lib"
 settle 3
 syncs=$(lastscan)
+# A sync leaves hearts of its own second alone, and only one it has seen on the server counts in the dialog.
+wait_until "a second after the hearts" 5 eval '[ "$(date +%s)" -gt "$hearted" ]'
 fact "Sync now found" "$([ "$(ask press "Sync now" -1)" -ge 1 ] && echo 1)" 1
 wait_until "a sync that ends" 20 eval '[ "$(lastscan)" != "$syncs" ]'
 settle 1

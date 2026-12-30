@@ -3,7 +3,6 @@
 # first and by plays, read once for both and for Popular), its releases newest first and Popular, the three Home shelves, Explore
 # without artist shelves, Sync favorites off and on (the like reaches the service only when it is on), and a library
 # Albums list that holds the saved albums only, the page shape diagnostic, and the import of a Metrolist backup and CSV file. Needs YTM=1; run it with both backends (DMUSIC_BACKEND=builtin).
-# headless-timeout: 300
 failed=0
 fact() { # fact NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then
