@@ -50,8 +50,8 @@ Column {
 
         ConfirmDialog {
             host: root
-            title: !root.clearAsk ? "" : root.clearAsk.empty ? I18n.tr("No tracks left on the server", "dialog title: a sync would remove every track") : root.clearAsk.shrunk ? I18n.tr("Far fewer tracks on the server", "dialog title: a sync would remove most tracks") : I18n.tr("Favorites shrank on the server", "dialog title: a sync would take most favorites off")
-            supportingText: !root.clearAsk ? "" : root.clearAsk.downloads && root.clearAsk.favorites > 0 ? I18n.tr("Removes %1 from this device. Cached tracks of those favorites are deleted too.", "dialog text: what a sync clears, %1 is a count such as 20 tracks").arg(Phrases.clearWhat(root.clearAsk)) : I18n.tr("Removes %1 from this device.", "dialog text: what a sync clears, %1 is a count such as 20 tracks").arg(Phrases.clearWhat(root.clearAsk))
+            title: !root.clearAsk ? "" : root.clearAsk.empty ? I18n.tr("No tracks left on the server", "dialog title: a sync would remove every track") : root.clearAsk.shrunk ? I18n.tr("Many tracks are missing on the server", "dialog title: a sync would remove most tracks") : I18n.tr("Many favorites are missing on the server", "dialog title: a sync would take most favorites off")
+            supportingText: !root.clearAsk ? "" : root.clearAsk.downloads && root.clearAsk.favorites > 0 ? I18n.tr("This will remove %1 from this device. Cached copies of these favorites are also deleted.", "dialog text: what a sync clears, %1 is a count such as 20 tracks").arg(Phrases.clearWhat(root.clearAsk)) : I18n.tr("This will remove %1 from this device.", "dialog text: what a sync clears, %1 is a count such as 20 tracks").arg(Phrases.clearWhat(root.clearAsk))
             confirmText: !root.clearAsk ? "" : root.clearAsk.empty ? I18n.tr("Remove tracks", "button that confirms a sync removing most tracks") : root.clearAsk.shrunk ? I18n.tr("Remove tracks", "button that confirms a sync removing most tracks") : I18n.tr("Clear favorites", "button that confirms a sync clearing favorites")
             onRejected: {
                 opened = false;
@@ -216,7 +216,7 @@ Column {
     SettingsCard {
         SettingsToggleRow {
             text: I18n.tr("Enabled", "library row switch")
-            description: checked ? "" : I18n.tr("Off. Its tracks are hidden and skipped in playlists.", "disabled library status")
+            description: checked ? "" : I18n.tr("Tracks from this source are hidden, and skipped in playlists.", "disabled library status")
             checked: root.library?.enabled ?? false
             onToggled: value => PlayerService.setLibraryEnabled(root.libraryId, value)
         }
@@ -299,7 +299,7 @@ Column {
             // the daemon reports the option only for a server that keeps favorites
             visible: root.library?.syncFavorites !== undefined
             text: I18n.tr("Sync favorites", "library setting")
-            description: I18n.tr("Off hides the account's likes in the app.", "description of the Sync favorites library setting")
+            description: I18n.tr("When off, likes from the account are hidden in the app.", "description of the Sync favorites library setting")
             keywords: "likes hearts"
             toggling: root.pendingSync !== null
             checked: root.pendingSync ?? root.library?.syncFavorites ?? true
@@ -310,7 +310,7 @@ Column {
             // the daemon reports the option only for a server that keeps a queue
             visible: root.library?.syncQueue !== undefined
             text: I18n.tr("Sync play queue", "library setting")
-            description: I18n.tr("Replaces the queue saved on the server.", "description of the Sync play queue library setting")
+            description: I18n.tr("Saves the play queue to the server, replacing the one stored there.", "description of the Sync play queue library setting")
             keywords: "resume handoff"
             toggling: root.pendingQueue !== null
             checked: root.pendingQueue ?? root.library?.syncQueue ?? true
@@ -443,7 +443,7 @@ Column {
                 }
                 return "";
             }
-            subtitle: root.marksJob && SettingsService.markFiles.waiting ? I18n.tr("The current track is written when the next one starts", "why writing ratings to files waits") : ""
+            subtitle: root.marksJob && SettingsService.markFiles.waiting ? I18n.tr("The playing track's file is updated when the next track starts", "why writing ratings to files waits") : ""
         }
 
         Repeater {

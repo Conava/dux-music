@@ -502,7 +502,7 @@ Item {
         id: resetDialog
         host: root
         title: I18n.tr("Reset home?", "reset home confirmation title")
-        supportingText: I18n.tr("Home shelves are reset.", "reset home confirmation")
+        supportingText: I18n.tr("This will restore the default home shelves.", "reset home confirmation")
         confirmText: I18n.tr("Reset", "button that restores the defaults")
         onConfirmed: UiConfig.resetSurface("home")
     }

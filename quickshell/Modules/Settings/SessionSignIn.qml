@@ -459,7 +459,7 @@ Column {
                     const browser = root.windowBrowser || root.installed;
                     return browser ? I18n.tr("Waiting for sign-in in %1", "sign-in option while the sign-in window is open, %1 is a browser").arg(Phrases.browserName(browser)) : I18n.tr("Waiting for sign-in", "a sign-in while its window or command is awaited");
                 }
-                return root.windowError || I18n.tr("Stays signed in after browser logouts.", "highlighted sign-in option, what sets it apart from sharing a browser's login");
+                return root.windowError || I18n.tr("Stays signed in even after logging out in the browser.", "highlighted sign-in option, what sets it apart from sharing a browser's login");
             }
             subtitleColor: root.windowError !== "" ? Theme.error : root.noBrowser ? Theme.surfaceVariantText : Theme.onPrimaryContainer
             badgeIcon: "login"
@@ -504,7 +504,7 @@ Column {
 
         OptionRow {
             id: shareRow
-            subtitle: root.rowStatus("copy", I18n.tr("Logging out there also signs out here.", "sign-in option that shares a browser's login, what follows from it"))
+            subtitle: root.rowStatus("copy", I18n.tr("Logging out in the browser also signs out Dux Music.", "sign-in option that shares a browser's login, what follows from it"))
             subtitleColor: root.errorRow === "copy" ? Theme.error : Theme.surfaceVariantText
             badgeIcon: "link"
             spinning: root.importing === "copy" || root.listing

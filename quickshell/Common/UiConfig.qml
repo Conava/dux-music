@@ -452,36 +452,38 @@ UiLabels {
         switch (shelf.type === "suggested" ? shelf.options?.shelf : shelf.type) {
         case "favoriteTracks":
         case "favoriteAlbums":
-            return I18n.tr("Fills with favorites.", "empty home shelf in edit mode");
+            return I18n.tr("Shows favorites.", "empty home shelf in edit mode");
         case "recentTracks":
+            return I18n.tr("Shows recently played music.", "empty home shelf");
         case "mostPlayed":
+            return I18n.tr("Shows the most played music.", "empty home shelf");
         case "statistics":
-            return I18n.tr("Fills as music plays.", "empty home shelf");
+            return I18n.tr("Shows listening statistics.", "empty home shelf");
         case "recentlyAdded":
-            return I18n.tr("Fills as music is added.", "empty home shelf in edit mode");
+            return I18n.tr("Shows recently added music.", "empty home shelf in edit mode");
         case "playlists":
-            return I18n.tr("Fills once a playlist exists.", "empty home shelf in edit mode");
+            return I18n.tr("Shows playlists.", "empty home shelf in edit mode");
         case "keepListening":
-            return I18n.tr("Fills with started albums and playlists.", "empty home shelf in edit mode");
+            return I18n.tr("Shows started albums and playlists.", "empty home shelf in edit mode");
         case "because":
-            return I18n.tr("Fills after a few favorite songs.", "empty home shelf in edit mode");
+            return I18n.tr("Shows suggestions once a few songs are favorites.", "empty home shelf in edit mode");
         case "discover":
-            return I18n.tr("Fills with new music after some listening.", "empty home shelf in edit mode");
+            return I18n.tr("Shows new music after some listening.", "empty home shelf in edit mode");
         case "newReleases":
-            return I18n.tr("Fills when followed artists release music.", "empty home shelf in edit mode");
+            return I18n.tr("Shows new releases from followed artists.", "empty home shelf in edit mode");
         case "forgotten":
-            return I18n.tr("Fills with favorites not played lately.", "empty home shelf in edit mode");
+            return I18n.tr("Shows favorites not played lately.", "empty home shelf in edit mode");
         case "timeOfDay":
-            return I18n.tr("Fills with music often played at this hour.", "empty home shelf in edit mode");
+            return I18n.tr("Shows music often played at this time of day.", "empty home shelf in edit mode");
         case "weekly":
-            return I18n.tr("Fills with a new mix each week.", "empty home shelf in edit mode");
+            return I18n.tr("Shows a new mix each week.", "empty home shelf in edit mode");
         case "serviceShelf":
         case "recommendation":
-            return I18n.tr("Fills with suggestions from the service.", "empty home shelf in edit mode");
+            return I18n.tr("Shows suggestions from the service.", "empty home shelf in edit mode");
         case "genreChips":
-            return I18n.tr("Fills with the genres of the music.", "empty home shelf in edit mode");
+            return I18n.tr("Shows the genres of the music.", "empty home shelf in edit mode");
         }
-        return I18n.tr("Fills once it holds music.", "empty home shelf in edit mode");
+        return I18n.tr("Shows music once some is available.", "empty home shelf in edit mode");
     }
 
     function shelfIcon(shelf) {

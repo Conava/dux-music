@@ -71,7 +71,7 @@ clickrect serviceSetupLogIn
 wait_until "the Log in step" 15 in_settings "Paste cookies"
 fact "Log in skips the kind cards" "$(yes_no in_settings "Music folder")" no
 fact "the Log in step offers the sign-in window" "$(yes_no in_settings "Sign in to YouTube Music")" yes
-fact "and sharing a browser's login, with what follows from it" "$(yes_no in_settings "Logging out there also signs out here.")" yes
+fact "and sharing a browser's login, with what follows from it" "$(yes_no in_settings "Logging out in the browser also signs out Dux Music.")" yes
 fact "the Flatpak guide to browser access stays hidden outside Flatpak" "$(yes_no in_settings "Restart Dux Music")" no
 fact "the guide's folders for Firefox" "$(rpc libraries.browserFolders '{}' | jsonq '" ".join(next(i["folders"] for i in d if i["browser"] == "firefox" and i["source"] == "system"))')" "~/.mozilla/firefox xdg-config/mozilla/firefox"
 calm settings

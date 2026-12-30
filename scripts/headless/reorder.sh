@@ -150,7 +150,7 @@ expect "Icons only turns the labels off" "$(pref navLabelMode)" '"icons"'
 wtype -k Left
 settle 0.5
 expect "Left brings the labels back" "$(pref navLabelMode)" '"labels"'
-expect "Labels says what Automatic does" "$(ask shown "Automatic shows them on the rail only." | tr -d '\n')" 1
+expect "Labels says what Automatic does" "$(ask shown "Automatic shows labels only in the side rail." | tr -d '\n')" 1
 clickset navStyle-auto
 settle 0.5
 

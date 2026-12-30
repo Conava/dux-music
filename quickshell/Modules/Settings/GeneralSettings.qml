@@ -506,7 +506,7 @@ SettingsPage {
         ConfirmDialog {
             host: root
             title: I18n.tr("Undo the last restore?", "undo restore confirmation title")
-            supportingText: I18n.tr("Brings back the data from %1. Later changes are kept in a backup file. The player restarts.", "undo restore confirmation, %1 is date and time").arg(root.undoFrom)
+            supportingText: I18n.tr("This will bring back the data from %1 and restart the player. Changes made since then are saved to a backup file.", "undo restore confirmation, %1 is date and time").arg(root.undoFrom)
             confirmText: I18n.tr("Undo", "button that undoes the last action")
             onConfirmed: BackupService.undo()
         }
@@ -518,7 +518,7 @@ SettingsPage {
         ConfirmDialog {
             host: root
             title: I18n.tr("Replace the layout?", "layout import confirmation title")
-            supportingText: I18n.tr("Replaces all customization with the file's layout.", "layout import confirmation")
+            supportingText: I18n.tr("This will replace all current customization with the layout from the file.", "layout import confirmation")
             confirmText: I18n.tr("Replace", "layout import confirm button")
             onConfirmed: {
                 const problem = UiConfig.importLayout(root.pendingLayout);
@@ -538,7 +538,7 @@ SettingsPage {
         ConfirmDialog {
             host: root
             title: I18n.tr("Reset all customization?", "reset all customization confirmation title")
-            supportingText: I18n.tr("Resets now playing, pages, home and navigation. Custom pages are kept.", "reset all customization confirmation")
+            supportingText: I18n.tr("This will reset now playing, pages, home and navigation. Custom pages are not deleted.", "reset all customization confirmation")
             confirmText: I18n.tr("Reset", "button that restores the defaults")
             onConfirmed: {
                 UiConfig.resetAll();

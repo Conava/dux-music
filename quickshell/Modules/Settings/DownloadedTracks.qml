@@ -190,7 +190,7 @@ Column {
         SettingsRow {
             visible: !root.excludedOnly
             title: I18n.tr("Remove all cached tracks", "offline action for one library")
-            subtitle: I18n.tr("Rules and downloaded files stay.", "offline clear action description")
+            subtitle: I18n.tr("Caching rules are kept and may cache tracks again. Explicitly downloaded tracks are not deleted.", "offline clear action description")
             iconName: "delete_sweep"
 
             DButton {
@@ -307,7 +307,7 @@ Column {
     readonly property WindowDialog deleteDialog: WindowDialog {
         host: root
         title: root.pendingDelete?.track.title ?? ""
-        supportingText: I18n.tr("A rule may cache this track again. Exclude leaves it out of all rules.", "asks how to delete a cached track a rule covers")
+        supportingText: I18n.tr("A caching rule includes this track and may cache it again. \"Delete and exclude\" prevents that.", "asks how to delete a cached track a rule covers")
         onRejected: opened = false
 
         actions: [

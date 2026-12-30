@@ -371,13 +371,6 @@
     "comment": ""
   },
   {
-    "term": "%1 refused some favorites (%2). They stay in Dux Music.",
-    "translation": "",
-    "context": "toast, %1 is a library, %2 how many favorites",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "%1 scrobbles pending",
     "translation": "",
     "context": "scrobbling queue state, plural",
@@ -679,16 +672,16 @@
     "comment": ""
   },
   {
-    "term": "A play is scrobbled after half the track or four minutes, whichever comes first. Scrobbling is toggled %1per source%2.",
+    "term": "A caching rule includes this track and may cache it again. \"Delete and exclude\" prevents that.",
     "translation": "",
-    "context": "scrobbling settings intro, %1 and %2 enclose a link to the libraries",
+    "context": "asks how to delete a cached track a rule covers",
     "reference": "",
     "comment": ""
   },
   {
-    "term": "A rule may cache this track again. Exclude leaves it out of all rules.",
+    "term": "A play is scrobbled after half the track or four minutes, whichever comes first. Scrobbling is toggled %1per source%2.",
     "translation": "",
-    "context": "asks how to delete a cached track a rule covers",
+    "context": "scrobbling settings intro, %1 and %2 enclose a link to the libraries",
     "reference": "",
     "comment": ""
   },
@@ -1295,13 +1288,6 @@
     "comment": ""
   },
   {
-    "term": "Also removes its navigation entry and home shelf. No music is deleted.",
-    "translation": "",
-    "context": "delete custom page confirmation",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Always a side rail",
     "translation": "",
     "context": "navigation style description",
@@ -1340,20 +1326,6 @@
     "term": "An invite link lets others add tracks.",
     "translation": "",
     "context": "playlist sharing dialog",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Another account replaces ratings and synced favorites, and removes cached tracks.",
-    "translation": "",
-    "context": "note in the dialog that changes a server's sign-in",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Another account replaces ratings and synced favorites.",
-    "translation": "",
-    "context": "note in the dialog that changes a server's sign-in",
     "reference": "",
     "comment": ""
   },
@@ -1512,6 +1484,13 @@
     "comment": ""
   },
   {
+    "term": "At least one must stay visible",
+    "translation": "",
+    "context": "page options: why the last shown tab or section can't be hidden",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Audio playback",
     "translation": "",
     "context": "about page credit",
@@ -1547,7 +1526,7 @@
     "comment": ""
   },
   {
-    "term": "Automatic shows them on the rail only.",
+    "term": "Automatic shows labels only in the side rail.",
     "translation": "",
     "context": "navigation labels setting description",
     "reference": "",
@@ -1813,13 +1792,6 @@
     "comment": ""
   },
   {
-    "term": "Brings back the data from %1. Later changes are kept in a backup file. The player restarts.",
-    "translation": "",
-    "context": "undo restore confirmation, %1 is date and time",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Browse",
     "translation": "",
     "context": "library dialog button that opens the folder picker",
@@ -2023,6 +1995,20 @@
     "comment": ""
   },
   {
+    "term": "Caching rules are kept and may cache tracks again. Explicitly downloaded tracks are not deleted.",
+    "translation": "",
+    "context": "offline clear action description",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Can contain tracks from any source.",
+    "translation": "",
+    "context": "new playlist dialog hint for a local playlist",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Can only be replaced",
     "translation": "",
     "context": "why a part of a backup can't be added",
@@ -2030,7 +2016,14 @@
     "comment": ""
   },
   {
-    "term": "Can't seek in a track the server converts while it plays",
+    "term": "Can only contain tracks from this server. Available on all devices.",
+    "translation": "",
+    "context": "new playlist dialog hint for a server playlist",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Can't seek while the server is converting this track",
     "translation": "",
     "context": "snackbar when the seekbar is used on a stream that can't seek",
     "reference": "",
@@ -2187,6 +2180,13 @@
     "term": "Choose",
     "translation": "",
     "context": "button that opens a folder picker",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Choose \"Always the same folder\" first.",
+    "translation": "",
+    "context": "why the Folder setting is disabled",
     "reference": "",
     "comment": ""
   },
@@ -3178,6 +3178,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't read favorites and ratings from the source",
+    "translation": "",
+    "context": "why writing ratings to files couldn't start",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't read settings",
     "translation": "",
     "context": "toast when the settings file is invalid and a copy was kept",
@@ -3230,13 +3237,6 @@
     "term": "Couldn't read the sharing settings",
     "translation": "",
     "context": "playlist sharing dialog",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Couldn't read the source's marked tracks",
-    "translation": "",
-    "context": "why writing ratings to files couldn't start",
     "reference": "",
     "comment": ""
   },
@@ -3342,6 +3342,13 @@
     "term": "Couldn't restore. Unlock or start the keyring first.",
     "translation": "",
     "context": "why a restore was refused",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't save some favorites to %1 (%2). They are kept in Dux Music.",
+    "translation": "",
+    "context": "toast, %1 is a library, %2 how many favorites",
     "reference": "",
     "comment": ""
   },
@@ -3619,7 +3626,7 @@
     "comment": ""
   },
   {
-    "term": "Creating a link makes the playlist unlisted.",
+    "term": "Creating a link will change this playlist from private to unlisted.",
     "translation": "",
     "context": "playlist sharing dialog",
     "reference": "",
@@ -3752,16 +3759,16 @@
     "comment": ""
   },
   {
-    "term": "Data here is damaged. Also restore %1 with Replace.",
+    "term": "Data on this device is damaged. Restore a full backup first.",
     "translation": "",
-    "context": "why a restore was refused, %1 is a list of parts",
+    "context": "why undoing a restore was refused",
     "reference": "",
     "comment": ""
   },
   {
-    "term": "Data here is damaged. Restore a full backup first.",
+    "term": "Data on this device is damaged. Select %1 as well and use Replace.",
     "translation": "",
-    "context": "why undoing a restore was refused",
+    "context": "why a restore was refused, %1 is a list of parts",
     "reference": "",
     "comment": ""
   },
@@ -3867,13 +3874,6 @@
     "term": "Deleted \"%1\"",
     "translation": "",
     "context": "toast after deleting a playlist",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Deletes plays, history, play counts and recent searches on this device. Favorites, ratings and server play counts stay. Also deletes the undo copies.",
-    "translation": "",
-    "context": "delete plays and history confirmation",
     "reference": "",
     "comment": ""
   },
@@ -4438,13 +4438,6 @@
     "comment": ""
   },
   {
-    "term": "Far fewer tracks on the server",
-    "translation": "",
-    "context": "dialog title: a sync would remove most tracks",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Favorite",
     "translation": "",
     "context": "keyboard shortcut name | view info line",
@@ -4469,13 +4462,6 @@
     "term": "Favorites and ratings",
     "translation": "",
     "context": "part of a backup",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Favorites shrank on the server",
-    "translation": "",
-    "context": "dialog title: a sync would take most favorites off",
     "reference": "",
     "comment": ""
   },
@@ -4508,107 +4494,9 @@
     "comment": ""
   },
   {
-    "term": "Fills after a few favorite songs.",
-    "translation": "",
-    "context": "empty home shelf in edit mode",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Fills as music is added.",
-    "translation": "",
-    "context": "empty home shelf in edit mode",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Fills as music plays.",
-    "translation": "",
-    "context": "empty home shelf",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Fills once a playlist exists.",
-    "translation": "",
-    "context": "empty home shelf in edit mode",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Fills once it holds music.",
-    "translation": "",
-    "context": "empty home shelf in edit mode",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Fills the queue when it runs out.",
     "translation": "",
     "context": "playback setting description",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Fills when followed artists release music.",
-    "translation": "",
-    "context": "empty home shelf in edit mode",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Fills with a new mix each week.",
-    "translation": "",
-    "context": "empty home shelf in edit mode",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Fills with favorites not played lately.",
-    "translation": "",
-    "context": "empty home shelf in edit mode",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Fills with favorites.",
-    "translation": "",
-    "context": "empty home shelf in edit mode",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Fills with music often played at this hour.",
-    "translation": "",
-    "context": "empty home shelf in edit mode",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Fills with new music after some listening.",
-    "translation": "",
-    "context": "empty home shelf in edit mode",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Fills with started albums and playlists.",
-    "translation": "",
-    "context": "empty home shelf in edit mode",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Fills with suggestions from the service.",
-    "translation": "",
-    "context": "empty home shelf in edit mode",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Fills with the genres of the music.",
-    "translation": "",
-    "context": "empty home shelf in edit mode",
     "reference": "",
     "comment": ""
   },
@@ -4644,13 +4532,6 @@
     "term": "First %1",
     "translation": "",
     "context": "limit choice on a custom page: keeps the first N items",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "First address not used on this network.",
-    "translation": "",
-    "context": "second server address: why everything goes over it",
     "reference": "",
     "comment": ""
   },
@@ -5110,20 +4991,6 @@
     "comment": ""
   },
   {
-    "term": "Holds tracks from any source.",
-    "translation": "",
-    "context": "new playlist dialog hint for a local playlist",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Holds tracks from this server only. Available on all devices.",
-    "translation": "",
-    "context": "new playlist dialog hint for a server playlist",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Home",
     "translation": "",
     "context": "navigation destination",
@@ -5155,13 +5022,6 @@
     "term": "Home shelves",
     "translation": "",
     "context": "add pages step: group of shelves to add to Home",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Home shelves are reset.",
-    "translation": "",
-    "context": "reset home confirmation",
     "reference": "",
     "comment": ""
   },
@@ -5747,7 +5607,7 @@
     "comment": ""
   },
   {
-    "term": "Logging out there also signs out here.",
+    "term": "Logging out in the browser also signs out Dux Music.",
     "translation": "",
     "context": "sign-in option that shares a browser's login, what follows from it",
     "reference": "",
@@ -5869,6 +5729,20 @@
     "term": "Manual adjustment",
     "translation": "",
     "context": "lyrics menu slider moving a track's lyrics earlier or later by hand",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Many favorites are missing on the server",
+    "translation": "",
+    "context": "dialog title: a sync would take most favorites off",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Many tracks are missing on the server",
+    "translation": "",
+    "context": "dialog title: a sync would remove most tracks",
     "reference": "",
     "comment": ""
   },
@@ -6867,20 +6741,6 @@
     "comment": ""
   },
   {
-    "term": "Off hides the account's likes in the app.",
-    "translation": "",
-    "context": "description of the Sync favorites library setting",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Off. Its tracks are hidden and skipped in playlists.",
-    "translation": "",
-    "context": "disabled library status",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Often played at this time",
     "translation": "",
     "context": "why an item is suggested",
@@ -6930,13 +6790,6 @@
     "comment": ""
   },
   {
-    "term": "One stays shown",
-    "translation": "",
-    "context": "page options: why the last shown tab can't be hidden",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Online",
     "translation": "",
     "context": "search section and Home shelf source: results from an online library",
@@ -6958,7 +6811,7 @@
     "comment": ""
   },
   {
-    "term": "Online search failed. Only the sources were searched after that.",
+    "term": "Online search failed. The remaining songs were only searched in the added sources.",
     "translation": "",
     "context": "import: the online search kept failing",
     "reference": "",
@@ -7322,13 +7175,6 @@
     "comment": ""
   },
   {
-    "term": "Pinned entries and custom names are removed.",
-    "translation": "",
-    "context": "reset navigation confirmation",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "PipeWire filter failed to start",
     "translation": "",
     "context": "why the equalizer can't start",
@@ -7549,6 +7395,13 @@
     "term": "Playlists are damaged. Restore a backup to get them back.",
     "translation": "",
     "context": "toast when the playlists file can't be read",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Playlists in this folder are not deleted.",
+    "translation": "",
+    "context": "what deleting a playlist folder leaves",
     "reference": "",
     "comment": ""
   },
@@ -7966,13 +7819,6 @@
     "comment": ""
   },
   {
-    "term": "Recently played and Most played tracks are removed first.",
-    "translation": "",
-    "context": "offline storage limit description",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Recently played limit",
     "translation": "",
     "context": "offline rule limit dialog title",
@@ -8080,14 +7926,7 @@
   {
     "term": "Remove from cache",
     "translation": "",
-    "context": "menu action that takes an item out of the cache | track menu action that takes a track out of the cache",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Remove from cache?",
-    "translation": "",
-    "context": "remove offline rule confirmation title",
+    "context": "menu action that takes an item out of the cache | remove offline rule confirmation title | track menu action that takes a track out of the cache",
     "reference": "",
     "comment": ""
   },
@@ -8225,34 +8064,6 @@
     "comment": ""
   },
   {
-    "term": "Removes %1 from this device.",
-    "translation": "",
-    "context": "dialog text: what a sync clears, %1 is a count such as 20 tracks",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Removes %1 from this device. Cached tracks of those favorites are deleted too.",
-    "translation": "",
-    "context": "dialog text: what a sync clears, %1 is a count such as 20 tracks",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Removes the folders and the favorites and ratings of their tracks. No files are deleted.",
-    "translation": "",
-    "context": "remove local library confirmation",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Removes the source, its saved password and the favorites kept only in Dux Music. Nothing is deleted on the server.",
-    "translation": "",
-    "context": "remove server library confirmation when favorites aren't synced",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Rename",
     "translation": "",
     "context": "dialog confirm button | menu action that renames an item",
@@ -8347,27 +8158,6 @@
     "term": "Replaced data is in %1",
     "translation": "",
     "context": "after undoing a restore, %1 is a backup file",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Replaces all customization with the file's layout.",
-    "translation": "",
-    "context": "layout import confirmation",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Replaces the queue saved on %1.",
-    "translation": "",
-    "context": "setting description, %1 is a server library's name",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Replaces the queue saved on the server.",
-    "translation": "",
-    "context": "description of the Sync play queue library setting",
     "reference": "",
     "comment": ""
   },
@@ -8540,20 +8330,6 @@
     "comment": ""
   },
   {
-    "term": "Resets now playing, pages, home and navigation. Custom pages are kept.",
-    "translation": "",
-    "context": "reset all customization confirmation",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Resets the player and the full view.",
-    "translation": "",
-    "context": "reset now playing confirmation",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Resize column",
     "translation": "",
     "context": "track list column border handle",
@@ -8624,13 +8400,6 @@
     "comment": ""
   },
   {
-    "term": "Rules and downloaded files stay.",
-    "translation": "",
-    "context": "offline clear action description",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Run this in a terminal",
     "translation": "",
     "context": "browser sign-in guide step",
@@ -8683,6 +8452,20 @@
     "term": "Saved. %1",
     "translation": "",
     "context": "a second address was saved but doesn't work, %1 is why",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Saves the play queue to %1, replacing the one stored there.",
+    "translation": "",
+    "context": "setting description, %1 is a server library's name",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Saves the play queue to the server, replacing the one stored there.",
+    "translation": "",
+    "context": "description of the Sync play queue library setting",
     "reference": "",
     "comment": ""
   },
@@ -9254,6 +9037,125 @@
     "comment": ""
   },
   {
+    "term": "Shows a logo when no public cover is available.",
+    "translation": "",
+    "context": "discord album cover description with covers from the server",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Shows a new mix each week.",
+    "translation": "",
+    "context": "empty home shelf in edit mode",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Shows favorites not played lately.",
+    "translation": "",
+    "context": "empty home shelf in edit mode",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Shows favorites.",
+    "translation": "",
+    "context": "empty home shelf in edit mode",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Shows listening statistics.",
+    "translation": "",
+    "context": "empty home shelf",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Shows music often played at this time of day.",
+    "translation": "",
+    "context": "empty home shelf in edit mode",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Shows music once some is available.",
+    "translation": "",
+    "context": "empty home shelf in edit mode",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Shows new music after some listening.",
+    "translation": "",
+    "context": "empty home shelf in edit mode",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Shows new releases from followed artists.",
+    "translation": "",
+    "context": "empty home shelf in edit mode",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Shows playlists.",
+    "translation": "",
+    "context": "empty home shelf in edit mode",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Shows recently added music.",
+    "translation": "",
+    "context": "empty home shelf in edit mode",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Shows recently played music.",
+    "translation": "",
+    "context": "empty home shelf",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Shows started albums and playlists.",
+    "translation": "",
+    "context": "empty home shelf in edit mode",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Shows suggestions from the service.",
+    "translation": "",
+    "context": "empty home shelf in edit mode",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Shows suggestions once a few songs are favorites.",
+    "translation": "",
+    "context": "empty home shelf in edit mode",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Shows the genres of the music.",
+    "translation": "",
+    "context": "empty home shelf in edit mode",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Shows the most played music.",
+    "translation": "",
+    "context": "empty home shelf",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Shows the playing track on the Discord profile.",
     "translation": "",
     "context": "discord presence description",
@@ -9695,13 +9597,6 @@
     "comment": ""
   },
   {
-    "term": "Sources without public covers show the logo.",
-    "translation": "",
-    "context": "discord album cover description with covers from the server",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Space used",
     "translation": "",
     "context": "offline storage usage row",
@@ -9793,7 +9688,7 @@
     "comment": ""
   },
   {
-    "term": "Stays signed in after browser logouts.",
+    "term": "Stays signed in even after logging out in the browser.",
     "translation": "",
     "context": "highlighted sign-in option, what sets it apart from sharing a browser's login",
     "reference": "",
@@ -9936,6 +9831,20 @@
     "term": "Suggestion activity",
     "translation": "",
     "context": "setting: record what became of suggestions",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Switching accounts will replace all ratings and synced favorites, and delete cached tracks.",
+    "translation": "",
+    "context": "note in the dialog that changes a server's sign-in",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Switching accounts will replace all ratings and synced favorites.",
+    "translation": "",
+    "context": "note in the dialog that changes a server's sign-in",
     "reference": "",
     "comment": ""
   },
@@ -10178,13 +10087,6 @@
     "comment": ""
   },
   {
-    "term": "The current track is written when the next one starts",
-    "translation": "",
-    "context": "why writing ratings to files waits",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "The day can wait a while",
     "translation": "",
     "context": "sample lyrics line in the full view preview",
@@ -10262,7 +10164,14 @@
     "comment": ""
   },
   {
-    "term": "The first address has to answer once first.",
+    "term": "The first address isn't used on unknown networks.",
+    "translation": "",
+    "context": "second server address: why everything goes over it",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "The first address must connect once before a second one can be used.",
     "translation": "",
     "context": "why a server's second address can't be used yet",
     "reference": "",
@@ -10311,9 +10220,16 @@
     "comment": ""
   },
   {
-    "term": "The player restarts. Undo doesn't bring back logins or offline copies.",
+    "term": "The player will restart. Sources that the backup removes or changes may lose their login and cached tracks. Undoing the restore will not bring them back.",
     "translation": "",
     "context": "restore confirmation",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "The playing track's file is updated when the next track starts",
+    "translation": "",
+    "context": "why writing ratings to files waits",
     "reference": "",
     "comment": ""
   },
@@ -10325,13 +10241,6 @@
     "comment": ""
   },
   {
-    "term": "The playlists stay.",
-    "translation": "",
-    "context": "what deleting a playlist folder leaves",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "The port for casting files is already in use",
     "translation": "",
     "context": "cast error",
@@ -10339,16 +10248,16 @@
     "comment": ""
   },
   {
-    "term": "The screen can still turn off.",
+    "term": "The restore from %1 can no longer be undone after this.",
     "translation": "",
-    "context": "playback setting description",
+    "context": "restore confirmation, %1 is date and time of the oldest of the copies that are kept",
     "reference": "",
     "comment": ""
   },
   {
-    "term": "The server and its saved password are removed from Dux Music. Nothing is deleted on the server.",
+    "term": "The screen can still turn off.",
     "translation": "",
-    "context": "remove server library confirmation",
+    "context": "playback setting description",
     "reference": "",
     "comment": ""
   },
@@ -10412,13 +10321,6 @@
     "term": "The system keyring is locked",
     "translation": "",
     "context": "why a server library can't sign in",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "The undo copy from %1 is deleted.",
-    "translation": "",
-    "context": "restore confirmation, %1 is date and time of the oldest of the copies that are kept",
     "reference": "",
     "comment": ""
   },
@@ -10535,6 +10437,104 @@
     "comment": ""
   },
   {
+    "term": "This will also remove its navigation entry and home shelf. No music is deleted.",
+    "translation": "",
+    "context": "delete custom page confirmation",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "This will bring back the data from %1 and restart the player. Changes made since then are saved to a backup file.",
+    "translation": "",
+    "context": "undo restore confirmation, %1 is date and time",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "This will delete all plays, history, play counts and recent searches on this device. It also removes the option to undo past restores. Favorites, ratings and server play counts are not deleted.",
+    "translation": "",
+    "context": "delete plays and history confirmation",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "This will remove %1 from this device.",
+    "translation": "",
+    "context": "dialog text: what a sync clears, %1 is a count such as 20 tracks",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "This will remove %1 from this device. Cached copies of these favorites are also deleted.",
+    "translation": "",
+    "context": "dialog text: what a sync clears, %1 is a count such as 20 tracks",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "This will remove all pinned entries and custom names.",
+    "translation": "",
+    "context": "reset navigation confirmation",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "This will remove the folders from Dux Music and delete the favorites and ratings of their tracks. The music files are not deleted.",
+    "translation": "",
+    "context": "remove local library confirmation",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "This will remove the server, its login and its cached tracks from Dux Music. Nothing is deleted on the server.",
+    "translation": "",
+    "context": "remove server library confirmation",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "This will remove the server, its login, its cached tracks and all favorites that exist only in Dux Music. Nothing is deleted on the server.",
+    "translation": "",
+    "context": "remove server library confirmation when favorites aren't synced",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "This will remove the source, its cached tracks and all favorites that exist only in Dux Music.",
+    "translation": "",
+    "context": "remove confirmation of a source used without an account",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "This will replace all current customization with the layout from the file.",
+    "translation": "",
+    "context": "layout import confirmation",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "This will reset now playing, pages, home and navigation. Custom pages are not deleted.",
+    "translation": "",
+    "context": "reset all customization confirmation",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "This will reset the player and the full view to their defaults.",
+    "translation": "",
+    "context": "reset now playing confirmation",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "This will restore the default home shelves.",
+    "translation": "",
+    "context": "reset home confirmation",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Tile size",
     "translation": "",
     "context": "page options section | view options section",
@@ -10633,7 +10633,14 @@
     "comment": ""
   },
   {
-    "term": "Tracks another rule covers stay cached. Downloaded files stay.",
+    "term": "Tracks from this source are hidden, and skipped in playlists.",
+    "translation": "",
+    "context": "disabled library status",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Tracks included in another caching rule will remain cached.",
     "translation": "",
     "context": "remove offline rule confirmation",
     "reference": "",
@@ -10703,13 +10710,6 @@
     "comment": ""
   },
   {
-    "term": "Turn on Always the same folder first.",
-    "translation": "",
-    "context": "why the Folder setting is disabled",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Turn on Discord Rich Presence first.",
     "translation": "",
     "context": "why the Discord album cover switch is disabled",
@@ -10766,7 +10766,7 @@
     "comment": ""
   },
   {
-    "term": "Turned off after songs were refused to the account.",
+    "term": "Turned off because YouTube Music refused songs for this account.",
     "translation": "",
     "context": "why the app turned reporting plays off",
     "reference": "",
@@ -11179,6 +11179,20 @@
     "comment": ""
   },
   {
+    "term": "When full, tracks from the Recently played and Most played rules are removed first.",
+    "translation": "",
+    "context": "offline storage limit description",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "When off, likes from the account are hidden in the app.",
+    "translation": "",
+    "context": "description of the Sync favorites library setting",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "When off, playback moves to the system default output.",
     "translation": "",
     "context": "playback device setting description",
@@ -11375,16 +11389,16 @@
     "comment": ""
   },
   {
-    "term": "YouTube refused this connection",
+    "term": "YouTube is blocking this connection. Playing other available songs for now.",
     "translation": "",
-    "context": "why downloads are paused",
+    "context": "snackbar when YouTube refuses the connection and the queue goes on with other songs",
     "reference": "",
     "comment": ""
   },
   {
-    "term": "YouTube refused this connection. Playing other songs meanwhile.",
+    "term": "YouTube refused this connection",
     "translation": "",
-    "context": "snackbar when YouTube refuses the connection and the queue goes on with other songs",
+    "context": "why downloads are paused",
     "reference": "",
     "comment": ""
   },

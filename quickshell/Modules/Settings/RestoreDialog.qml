@@ -31,7 +31,7 @@ WindowDialog {
     }
 
     title: I18n.tr("Restore backup?", "restore confirmation title")
-    supportingText: I18n.tr("The player restarts. Undo doesn't bring back logins or offline copies.", "restore confirmation")
+    supportingText: I18n.tr("The player will restart. Sources that the backup removes or changes may lose their login and cached tracks. Undoing the restore will not bring them back.", "restore confirmation")
     acceptEnabled: ready
 
     onRejected: opened = false
@@ -69,7 +69,7 @@ WindowDialog {
     StyledText {
         width: parent.width
         visible: root.dropsFrom > 0
-        text: I18n.tr("The undo copy from %1 is deleted.", "restore confirmation, %1 is date and time of the oldest of the copies that are kept").arg(Phrases.shortDateTime(new Date(root.dropsFrom * 1000)))
+        text: I18n.tr("The restore from %1 can no longer be undone after this.", "restore confirmation, %1 is date and time of the oldest of the copies that are kept").arg(Phrases.shortDateTime(new Date(root.dropsFrom * 1000)))
         font.pixelSize: Theme.fontSizeSmall
         color: Theme.surfaceVariantText
         wrapMode: Text.WordWrap

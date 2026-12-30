@@ -188,7 +188,7 @@ Item {
                             required property int index
                             readonly property bool last: !modelData.hidden && root.shownSections === 1
                             text: UiConfig.sectionLabel(modelData.type)
-                            description: last ? I18n.tr("One stays shown", "page options: why the last shown tab can't be hidden") : ""
+                            description: last ? I18n.tr("At least one must stay visible", "page options: why the last shown tab or section can't be hidden") : ""
                             enabled: !last
                             checked: !modelData.hidden
                             onToggled: value => root.toggleSection(sectionRow.modelData.type, !value)
@@ -355,7 +355,7 @@ Item {
         ConfirmDialog {
             host: root
             title: I18n.tr("Delete this page?", "delete custom page confirmation title")
-            supportingText: I18n.tr("Also removes its navigation entry and home shelf. No music is deleted.", "delete custom page confirmation")
+            supportingText: I18n.tr("This will also remove its navigation entry and home shelf. No music is deleted.", "delete custom page confirmation")
             confirmText: I18n.tr("Delete", "confirm button that deletes an item")
             onConfirmed: root.deleteRequested()
         }

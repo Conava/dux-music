@@ -101,7 +101,7 @@ WindowDialog {
         objectName: "otherAccountNote"
         width: parent.width
         visible: root.otherAccount
-        text: signIn.moving ? I18n.tr("Another account replaces ratings and synced favorites, and removes cached tracks.", "note in the dialog that changes a server's sign-in") : I18n.tr("Another account replaces ratings and synced favorites.", "note in the dialog that changes a server's sign-in")
+        text: signIn.moving ? I18n.tr("Switching accounts will replace all ratings and synced favorites, and delete cached tracks.", "note in the dialog that changes a server's sign-in") : I18n.tr("Switching accounts will replace all ratings and synced favorites.", "note in the dialog that changes a server's sign-in")
         font.pixelSize: Theme.fontSizeSmall
         color: Theme.surfaceVariantText
         wrapMode: Text.WordWrap

@@ -111,7 +111,7 @@ Column {
             enabled: root.settings.discordPresence
             iconName: "image"
             text: I18n.tr("Album cover on Discord", "discord presence setting")
-            description: !root.settings.discordPresence ? I18n.tr("Turn on Discord Rich Presence first.", "why the Discord album cover switch is disabled") : root.settings.discordCoverServer ? I18n.tr("Sources without public covers show the logo.", "discord album cover description with covers from the server") : I18n.tr("Sends artist and album to MusicBrainz.", "discord album cover description")
+            description: !root.settings.discordPresence ? I18n.tr("Turn on Discord Rich Presence first.", "why the Discord album cover switch is disabled") : root.settings.discordCoverServer ? I18n.tr("Shows a logo when no public cover is available.", "discord album cover description with covers from the server") : I18n.tr("Sends artist and album to MusicBrainz.", "discord album cover description")
             checked: root.settings.discordCover
             onToggled: value => SettingsService.setSetting("discordCover", value)
         }
@@ -192,7 +192,7 @@ Column {
                     return root.onlineFirst;
                 switch (SettingsService.reportPlaysReason) {
                 case "refusedTracks":
-                    return I18n.tr("Turned off after songs were refused to the account.", "why the app turned reporting plays off");
+                    return I18n.tr("Turned off because YouTube Music refused songs for this account.", "why the app turned reporting plays off");
                 case "notArrived":
                     return I18n.tr("Last report didn't arrive", "reporting plays is paused: the watch history lacks what was sent");
                 case "signedOut":
@@ -275,7 +275,7 @@ Column {
                 page: "libraries/" + modelData.id
                 iconName: "queue_music"
                 title: I18n.tr("Sync play queue", "library setting")
-                subtitle: CatalogService.manyLibraries ? I18n.tr("Replaces the queue saved on %1.", "setting description, %1 is a server library's name").arg(modelData.name) : I18n.tr("Replaces the queue saved on the server.", "description of the Sync play queue library setting")
+                subtitle: CatalogService.manyLibraries ? I18n.tr("Saves the play queue to %1, replacing the one stored there.", "setting description, %1 is a server library's name").arg(modelData.name) : I18n.tr("Saves the play queue to the server, replacing the one stored there.", "description of the Sync play queue library setting")
                 on: modelData.syncQueue
             }
         }

@@ -84,7 +84,7 @@ SettingsCard {
         objectName: "secondAddressRow"
         visible: root.shown
         title: I18n.tr("Second address", "connection setting: another address of the same server")
-        subtitle: root.library?.otherNetwork ? root.library.secondUrl + "\n" + I18n.tr("First address not used on this network.", "second server address: why everything goes over it") : root.library?.secondUrl || I18n.tr("Used when the first address doesn't answer.", "second server address description")
+        subtitle: root.library?.otherNetwork ? root.library.secondUrl + "\n" + I18n.tr("The first address isn't used on unknown networks.", "second server address: why everything goes over it") : root.library?.secondUrl || I18n.tr("Used when the first address doesn't answer.", "second server address description")
         iconName: "alt_route"
         clickable: true
         onClicked: root.edit("address", root.library?.secondUrl ?? "")

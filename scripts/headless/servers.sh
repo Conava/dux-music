@@ -159,7 +159,7 @@ fact "the first address is held back elsewhere" "$(held)" True
 ui settings "libraries/$other"
 settle 2
 shot connection-held
-row=$(printf 'https://127.0.0.1:%s\nFirst address not used on this network.' "$port3")
+row=$(printf "https://127.0.0.1:%s\nThe first address isn't used on unknown networks." "$port3")
 fact "the row says so" "$(ask shown "$row")" 1
 fact "Use here found" "$([ "$(ask press "Use here" 0)" -ge 1 ] && echo 1)" 1
 wait_until "the network is confirmed" 20 eval '[ "$(held)" = False ]'
@@ -176,7 +176,7 @@ pointer m "$((wx + 600))" "$((wy + 500))"
 pointer w 30
 settle 1.5
 shot online-queue
-fact "the queue link is listed, without a switch" "$([ "$(ask shown "Replaces the queue saved on Server.")" -ge 1 ] && ! ask props DToggle text | grep -q "Sync play queue" && echo 1)" 1
+fact "the queue link is listed, without a switch" "$([ "$(ask shown "Saves the play queue to Server, replacing the one stored there.")" -ge 1 ] && ! ask props DToggle text | grep -q "Sync play queue" && echo 1)" 1
 ask settingsReveal syncQueueLink >/dev/null
 settle 0.5
 read -r x y w h _ <<<"$(ask rect syncQueueLink)"

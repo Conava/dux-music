@@ -41,7 +41,7 @@ StyledButton {
         if (id === "rename")
             Router.prompt(I18n.tr("Rename folder", "folder menu action"), at.name, I18n.tr("Rename", "dialog confirm button"), name => PlaylistService.renameFolder(at.id, name));
         else
-            Router.confirm(I18n.tr("Delete %1?", "title of the question before deleting a playlist folder, %1 is its name").arg(at.name), I18n.tr("The playlists stay.", "what deleting a playlist folder leaves"), I18n.tr("Delete folder", "button that deletes a playlist folder"), () => PlaylistService.deleteFolder(at.id));
+            Router.confirm(I18n.tr("Delete %1?", "title of the question before deleting a playlist folder, %1 is its name").arg(at.name), I18n.tr("Playlists in this folder are not deleted.", "what deleting a playlist folder leaves"), I18n.tr("Delete folder", "button that deletes a playlist folder"), () => PlaylistService.deleteFolder(at.id));
     }
 
     StateLayer {

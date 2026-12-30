@@ -245,7 +245,7 @@ Item {
             SettingsSliderRow {
                 text: I18n.tr("Size limit", "offline storage limit slider")
                 keywords: "keep offline download storage disk"
-                description: I18n.tr("Recently played and Most played tracks are removed first.", "offline storage limit description")
+                description: I18n.tr("When full, tracks from the Recently played and Most played rules are removed first.", "offline storage limit description")
                 // fine steps where a gigabyte matters; the saved size is always one of the stops
                 stops: {
                     const sizes = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100, 125, 150, 175, 200];
@@ -270,7 +270,7 @@ Item {
             SettingsRow {
                 title: I18n.tr("Remove all cached tracks", "offline action")
                 keywords: "kept offline delete clear download"
-                subtitle: (CacheService.cache.count ?? 0) > 0 ? I18n.tr("Rules and downloaded files stay.", "offline clear action description") : I18n.tr("No cached tracks", "why clearing the cache is disabled")
+                subtitle: (CacheService.cache.count ?? 0) > 0 ? I18n.tr("Caching rules are kept and may cache tracks again. Explicitly downloaded tracks are not deleted.", "offline clear action description") : I18n.tr("No cached tracks", "why clearing the cache is disabled")
                 iconName: "delete_sweep"
 
                 DButton {
@@ -381,7 +381,7 @@ Item {
                 readonly property bool fixed: SaveService.location.mode === "folder"
                 title: I18n.tr("Folder", "library dialog folder field")
                 keywords: "save change"
-                subtitle: fixed ? FilesService.label(SaveService.location.folder) : I18n.tr("Turn on Always the same folder first.", "why the Folder setting is disabled")
+                subtitle: fixed ? FilesService.label(SaveService.location.folder) : I18n.tr("Choose \"Always the same folder\" first.", "why the Folder setting is disabled")
                 iconName: "folder"
                 enabled: fixed
 

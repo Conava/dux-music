@@ -63,7 +63,7 @@ Item {
         case "off":
             return I18n.tr("Online search is off.", "import check page: only the libraries were searched");
         case "failed":
-            return I18n.tr("Online search failed. Only the sources were searched after that.", "import: the online search kept failing");
+            return I18n.tr("Online search failed. The remaining songs were only searched in the added sources.", "import: the online search kept failing");
         case "skipped":
             return I18n.tr("Online search was skipped.", "import: the user went on without the online search");
         }

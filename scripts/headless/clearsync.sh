@@ -52,7 +52,7 @@ wait_until "the question" 20 eval '[ "$(ask shown "No tracks left on the server"
 settle 1
 shot clearsync-dialog
 fact "Cached tracks counts the copies before the clear" "$(no_cached)" 0
-fact "the dialog counts what goes and says the favorites' cached tracks go" "$(ask shown "Removes $full tracks and 2 favorites from this device. Cached tracks of those favorites are deleted too.")" 1
+fact "the dialog counts what goes and says the favorites' cached tracks go" "$(ask shown "This will remove $full tracks and 2 favorites from this device. Cached copies of these favorites are also deleted.")" 1
 fact "nothing is removed before the answer" "$(tracks) $(hearts) $(copies)" "$full 2 $downloaded"
 fact "Remove tracks is offered" "$([ "$(ask shown "Remove tracks")" -ge 1 ] && echo 1)" 1
 

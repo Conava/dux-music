@@ -153,14 +153,14 @@ Write like a shipped desktop app: correct, concise, neutral. Agent-written text 
 - **Labels:** sentence case noun or verb phrases of two to five words ("Download on metered connections"). Options are one or two words ("Whole app").
 - **Descriptions** only when the label doesn't say it: one sentence or fragment of at most about ten words on what the setting does, starting with the verb or the fact ("Holds tracks from any library.").
 - **No "you" or "your".** No mechanics, no UI tours, no conditions the app can't detect; if uncertain, say so briefly.
-- **Dialogs:** the title names the thing or asks the question, the text says only what the buttons can't, usually in one short sentence. Buttons are verbs ("Delete and exclude").
+- **Dialogs:** the title names the thing or asks the question, buttons are verbs ("Delete and exclude"). A confirmation says in full sentences what will happen ("This will remove…"), names the exact thing affected, says what is not deleted when that is in doubt, and says so when it can't be undone. The ten-word limit doesn't apply. No clipped fragments ("Downloaded files stay.").
 - **Toasts** state the result in a few words ("Couldn't connect to server"), never a bare feature name or the raw error.
 - **Disabled reasons** are one imperative sentence: "Turn on a server library first."
 
 | Written | Shipped |
 |---|---|
 | Drag to set the navigation order; the eye shows or hides a page there. Select an entry to rename it. Edit opens the page in its edit mode. | Drag to reorder. Use the pencil to rename an entry. |
-| The playlist is deleted from %1 and every device that uses it. The tracks stay in their libraries. | Deletes the playlist from %1 on all devices. Tracks stay in their libraries. |
+| The playlist is deleted from %1 and every device that uses it. The tracks stay in their libraries. | This will delete the playlist from %1 on all devices. Its tracks are not deleted. |
 | Turn off when the server sends its plays to the same accounts. | Plays may count twice if the server also scrobbles. |
 
 ## Comments and Markdown

@@ -152,7 +152,7 @@ Item {
         ConfirmDialog {
             host: root
             title: I18n.tr("Reset now playing?", "reset now playing confirmation title")
-            supportingText: I18n.tr("Resets the player and the full view.", "reset now playing confirmation")
+            supportingText: I18n.tr("This will reset the player and the full view to their defaults.", "reset now playing confirmation")
             confirmText: I18n.tr("Reset", "button that restores the defaults")
             onConfirmed: UiConfig.resetNowPlaying()
         }

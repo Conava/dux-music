@@ -102,10 +102,34 @@ Item {
 
         ConfirmDialog {
             host: root
-            title: I18n.tr("Remove from cache?", "remove offline rule confirmation title")
-            supportingText: I18n.tr("Tracks another rule covers stay cached. Downloaded files stay.", "remove offline rule confirmation")
+            title: I18n.tr("Remove from cache", "remove offline rule confirmation title")
+            Accessible.description: note.text
             confirmText: I18n.tr("Remove", "button that removes an item")
             onConfirmed: CacheService.setKept(root.kind, root.item, false)
+
+            Row {
+                width: parent.width
+                spacing: Theme.spacingL
+
+                DIcon {
+                    id: noteIcon
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: "info"
+                    size: Theme.iconSize
+                    color: Theme.primary
+                }
+
+                StyledText {
+                    id: note
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - noteIcon.width - parent.spacing
+                    text: I18n.tr("Tracks included in another caching rule will remain cached.", "remove offline rule confirmation")
+                    font.pixelSize: Theme.fontSizeMedium
+                    color: Theme.surfaceVariantText
+                    wrapMode: Text.WordWrap
+                    horizontalAlignment: Text.AlignLeft
+                }
+            }
         }
     }
 }

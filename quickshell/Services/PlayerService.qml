@@ -1161,7 +1161,7 @@ Singleton {
 
     // the seekbar was used on a track that can't seek
     function explainNoSeek() {
-        notice(I18n.tr("Can't seek in a track the server converts while it plays", "snackbar when the seekbar is used on a stream that can't seek"));
+        notice(I18n.tr("Can't seek while the server is converting this track", "snackbar when the seekbar is used on a stream that can't seek"));
     }
 
     function _onPlayerError(e) {
@@ -1185,7 +1185,7 @@ Singleton {
         }
         // goesOn: songs of other libraries, or ones kept on this device, play while the refusal lasts
         if (e.goesOn && (e.code === "botCheck" || e.code === "tooManyRequests")) {
-            notice(I18n.tr("YouTube refused this connection. Playing other songs meanwhile.", "snackbar when YouTube refuses the connection and the queue goes on with other songs"));
+            notice(I18n.tr("YouTube is blocking this connection. Playing other available songs for now.", "snackbar when YouTube refuses the connection and the queue goes on with other songs"));
             return;
         }
         if (_namedFailure(e.code)) {

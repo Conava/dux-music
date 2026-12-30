@@ -130,11 +130,13 @@ Singleton {
         if (!library)
             return "";
         if (library.kind === "local")
-            return I18n.tr("Removes the folders and the favorites and ratings of their tracks. No files are deleted.", "remove local library confirmation");
+            return I18n.tr("This will remove the folders from Dux Music and delete the favorites and ratings of their tracks. The music files are not deleted.", "remove local library confirmation");
         // without an account or with the sync off, the hearts exist nowhere else
-        if (library.anonymous === true || library.syncFavorites === false)
-            return I18n.tr("Removes the source, its saved password and the favorites kept only in Dux Music. Nothing is deleted on the server.", "remove server library confirmation when favorites aren't synced");
-        return I18n.tr("The server and its saved password are removed from Dux Music. Nothing is deleted on the server.", "remove server library confirmation");
+        if (library.anonymous === true)
+            return I18n.tr("This will remove the source, its cached tracks and all favorites that exist only in Dux Music.", "remove confirmation of a source used without an account");
+        if (library.syncFavorites === false)
+            return I18n.tr("This will remove the server, its login, its cached tracks and all favorites that exist only in Dux Music. Nothing is deleted on the server.", "remove server library confirmation when favorites aren't synced");
+        return I18n.tr("This will remove the server, its login and its cached tracks from Dux Music. Nothing is deleted on the server.", "remove server library confirmation");
     }
 
     // what a confirmed sync would clear, {tracks, favorites}
@@ -528,7 +530,7 @@ Singleton {
         case "noSpace":
             return I18n.tr("Not enough free space", "why ratings weren't written to a file");
         case "listFailed":
-            return I18n.tr("Couldn't read the source's marked tracks", "why writing ratings to files couldn't start");
+            return I18n.tr("Couldn't read favorites and ratings from the source", "why writing ratings to files couldn't start");
         case "scanFailed":
             return I18n.tr("Couldn't scan the source", "library error");
         case "noFFmpeg":
@@ -561,7 +563,7 @@ Singleton {
         case "otherServer":
             return I18n.tr("Another server answers at this address", "why a server library can't be used");
         case "unknownServer":
-            return I18n.tr("The first address has to answer once first.", "why a server's second address can't be used yet");
+            return I18n.tr("The first address must connect once before a second one can be used.", "why a server's second address can't be used yet");
         case "badHeader":
             return I18n.tr("That header can't be added", "why an extra request header is refused");
         case "headerNeedsHttps":

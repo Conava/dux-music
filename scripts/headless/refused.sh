@@ -60,7 +60,7 @@ queue() { rpc queue.list '{}' | jsonq "' '.join('kept' if i['track']['library'] 
 queue_is() { [ "$(queue)" = "$1" ]; }
 player_calls() { ytstate 'd["calls"].get("player", 0)'; }
 asked_since() { [ "$(player_calls)" -gt "$1" ]; }
-said() { ask notices | grep -c "YouTube refused this connection. Playing other songs meanwhile."; }
+said() { ask notices | grep -c "YouTube is blocking this connection. Playing other available songs for now."; }
 said_times() { [ "$(said)" -ge "$1" ]; }
 near_end() { rpc player.seek "{\"position\":$(status 'd["duration"] - 3')}" >/dev/null; }
 

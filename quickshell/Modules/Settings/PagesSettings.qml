@@ -159,7 +159,7 @@ Item {
             SettingsButtonGroupRow {
                 objectName: "navLabels"
                 text: I18n.tr("Labels", "navigation setting: names beside the icons")
-                description: I18n.tr("Automatic shows them on the rail only.", "navigation labels setting description")
+                description: I18n.tr("Automatic shows labels only in the side rail.", "navigation labels setting description")
                 keywords: "icons only names text"
                 model: [UiConfig.navStyleLabel("auto"), I18n.tr("Labels", "navigation labels option"), I18n.tr("Icons only", "navigation labels option")]
                 currentIndex: UiConfig.navLabelModes.indexOf(UiConfig.navLabelMode)
@@ -239,7 +239,7 @@ Item {
         ConfirmDialog {
             host: root
             title: I18n.tr("Reset navigation?", "reset navigation confirmation title")
-            supportingText: I18n.tr("Pinned entries and custom names are removed.", "reset navigation confirmation")
+            supportingText: I18n.tr("This will remove all pinned entries and custom names.", "reset navigation confirmation")
             confirmText: I18n.tr("Reset", "button that restores the defaults")
             onConfirmed: UiConfig.setNavigation([])
         }

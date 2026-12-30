@@ -85,7 +85,7 @@ SettingsPage {
             enabled: root.discordOn
             text: I18n.tr("Show album cover", "discord presence setting")
             keywords: "discord artwork musicbrainz"
-            description: !root.discordOn ? I18n.tr("Turn on Discord Rich Presence first.", "why the Discord album cover switch is disabled") : root.discordFromServer ? I18n.tr("Sources without public covers show the logo.", "discord album cover description with covers from the server") : I18n.tr("Sends artist and album to MusicBrainz.", "discord album cover description")
+            description: !root.discordOn ? I18n.tr("Turn on Discord Rich Presence first.", "why the Discord album cover switch is disabled") : root.discordFromServer ? I18n.tr("Shows a logo when no public cover is available.", "discord album cover description with covers from the server") : I18n.tr("Sends artist and album to MusicBrainz.", "discord album cover description")
             checked: SettingsService.settings.discordCover
             onToggled: value => SettingsService.setSetting("discordCover", value)
         }

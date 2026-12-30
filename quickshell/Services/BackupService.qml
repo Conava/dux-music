@@ -85,8 +85,8 @@ Singleton {
         switch (reason) {
         case "damaged":
             if ((tick ?? []).length === 0)
-                return I18n.tr("Data here is damaged. Restore a full backup first.", "why undoing a restore was refused");
-            return I18n.tr("Data here is damaged. Also restore %1 with Replace.", "why a restore was refused, %1 is a list of parts").arg((tick ?? []).map(partName).join(", "));
+                return I18n.tr("Data on this device is damaged. Restore a full backup first.", "why undoing a restore was refused");
+            return I18n.tr("Data on this device is damaged. Select %1 as well and use Replace.", "why a restore was refused, %1 is a list of parts").arg((tick ?? []).map(partName).join(", "));
         case "unreadable":
             return I18n.tr("Couldn't restore. %1 can't be read.", "why a restore was refused, %1 is a part of the data on this device").arg((tick ?? []).map(partName).join(", "));
         case "keyring":
