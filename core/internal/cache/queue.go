@@ -145,9 +145,12 @@ func (c *Cache) take(ctx context.Context, cancel context.CancelFunc) (job, bool)
 	c.mu.Lock()
 	idle := len(c.queue) == 0
 	c.mu.Unlock()
-	if !idle {
-		c.watchMetered(c.ctx)
+	// A job added from here on wakes the loop again: taken now, it would skip
+	// the metered check.
+	if idle {
+		return job{}, false
 	}
+	c.watchMetered(c.ctx)
 	metered, hand := c.meteredHold(ctx), c.keptByHand(ctx)
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -303,7 +306,8 @@ func (c *Cache) fetch(ctx context.Context, j job) error {
 	if err := c.evict(ctx, ref, j.sync); err != nil {
 		return err
 	}
-	c.refresh(ctx, ref.Library, false)
+	// The copy is stored: stopping this download must not stop what follows.
+	c.refresh(c.ctx, ref.Library, false)
 	if c.cfg.Publish != nil {
 		c.cfg.Publish(TopicStored, t)
 	}

@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"strings"
-
-	"github.com/Conava/dux-music/core/internal/lastfm"
 )
 
 var errService = errors.New("service must be listenbrainz or lastfm")
@@ -31,9 +29,9 @@ func (s *Service) ConnectListenBrainz(ctx context.Context, token string) error {
 // FinishLastFM gets the session.
 func (s *Service) StartLastFM(ctx context.Context, apiKey, apiSecret string) (string, error) {
 	k := lastFMKeys{key: strings.TrimSpace(apiKey), secret: strings.TrimSpace(apiSecret)}
-	builtIn := k.key == "" && k.secret == "" && lastfm.APIKey != "" && lastfm.APISecret != ""
+	builtIn := k.key == "" && k.secret == "" && s.cfg.LastFMKey != "" && s.cfg.LastFMSecret != ""
 	if builtIn {
-		k = lastFMKeys{key: lastfm.APIKey, secret: lastfm.APISecret}
+		k = lastFMKeys{key: s.cfg.LastFMKey, secret: s.cfg.LastFMSecret}
 	}
 	if k.key == "" || k.secret == "" {
 		return "", errors.New("a Last.fm API key and shared secret are required")
@@ -65,7 +63,7 @@ func (s *Service) FinishLastFM(ctx context.Context) error {
 	if token == "" {
 		return errors.New("start the Last.fm sign-in first")
 	}
-	k := lastFMKeys{key: lastfm.APIKey, secret: lastfm.APISecret}
+	k := lastFMKeys{key: s.cfg.LastFMKey, secret: s.cfg.LastFMSecret}
 	if !builtIn {
 		var err error
 		if k, err = s.apiKeys(); err != nil {

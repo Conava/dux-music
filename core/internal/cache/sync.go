@@ -269,8 +269,16 @@ func (c *Cache) recompute(ctx context.Context, libID string, rules []Rule, serve
 		log.Warnf("cache: library %s: prune: %v", libID, err)
 	}
 	c.exMu.Lock()
-	c.setWanted(libID, c.wantedIDs(ctx, libID))
+	wanted, err := c.wantedIDs(ctx, libID)
+	if err == nil {
+		c.setWanted(libID, wanted)
+	}
 	c.exMu.Unlock()
+	if err != nil {
+		// Unknown, not empty: the queue would be dropped.
+		log.Warnf("cache: library %s: read what the rules want: %v", libID, err)
+		return
+	}
 	c.drop(libID, hasKind(rules, KindPlayed))
 	c.enqueue(fetch, true)
 }

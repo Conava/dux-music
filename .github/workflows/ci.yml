@@ -28,16 +28,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # -shuffle=on also keeps go test from reusing a result out of the restored cache, which doesn't
-        # notice that mpv, ffmpeg or a file outside core/ changed.
+        # -count=1 keeps go test from reusing a result out of the restored cache, which doesn't notice
+        # that mpv, ffmpeg or a file outside core/ changed. The race job may reuse them: the test job has
+        # run the same tests. Only the weekly run shuffles, so that a push fails for what it changed.
         include:
           - name: lint
             make: lint build QTRUNTIME=0
           - name: test
-            make: test TESTFLAGS="-count=1 -shuffle=on"
+            make: test TESTFLAGS=-count=1
             weekly: test-stress test-qml COUNT=3
           - name: race
-            make: test-race TESTFLAGS="-count=1 -shuffle=on"
+            make: test-race
+            weekly: test-race TESTFLAGS="-count=1 -shuffle=on"
     env:
       XDG_RUNTIME_DIR: /tmp/runtime
       GOCACHE: /var/cache/go/build

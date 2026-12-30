@@ -725,6 +725,7 @@ func TestServerPlaylistsAreReadOnceAWeek(t *testing.T) {
 }
 
 func TestAtMostFortyRequestsLeaveOnADay(t *testing.T) {
+	testenv.NotUnderRace(t, "counts requests, one refresh after another; TestDeletingTheHistoryWhileServicesAreAskedStopsThem runs the same goroutines")
 	for name, c := range map[string]struct {
 		failed error
 		record bool

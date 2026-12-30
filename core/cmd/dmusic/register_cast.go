@@ -63,3 +63,5 @@ func (c castOutputs) Select(ctx context.Context, id string) error {
 	}
 	return c.b.Play(ctx, strings.TrimPrefix(id, castPrefix))
 }
+
+func (c castOutputs) Casting() bool { return c.b.Status().Casting }

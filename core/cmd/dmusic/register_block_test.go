@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -227,6 +228,16 @@ func (b *blockRig) sent(t testing.TB, want ...string) {
 	assert.Equal(t, want, got)
 }
 
+// settled waits until the account was told something and nothing waits any more.
+func (b *blockRig) settled(t testing.TB) {
+	t.Helper()
+	require.True(t, testenv.Poll(func() bool {
+		b.acc.mu.Lock()
+		defer b.acc.mu.Unlock()
+		return slices.ContainsFunc(b.acc.told, func(s string) bool { return strings.HasPrefix(s, "dislike") }) && b.deps.Marks.Len() == 0
+	}))
+}
+
 func (b *blockRig) quiet(t testing.TB) {
 	t.Helper()
 	ipc.FlushMarks(t.Context(), b.deps)
@@ -248,7 +259,12 @@ func TestBlockingASongDislikesItInTheAccount(t *testing.T) {
 	b.heart(s, one, true)
 	b.sent(s, "like "+one.ID+" true")
 	b.call(s, "blocked.addSong", map[string]any{"library": one.Library, "id": one.ID, "favorite": true})
-	b.sent(s, "like "+one.ID+" false", "dislike "+one.ID+" true")
+	b.settled(s)
+	// What changes while it is being sent goes out again, so both may repeat.
+	told := b.acc.take()
+	assert.Equal(s, "like "+one.ID+" false", told[0])
+	assert.Equal(s, "dislike "+one.ID+" true", told[len(told)-1])
+	assert.Subset(s, []string{"like " + one.ID + " false", "dislike " + one.ID + " true"}, told)
 	b.heart(s, one, true)
 	b.sent(s, "like "+one.ID+" true")
 	assert.False(s, b.svc.SongBlocked(one.Ref()))

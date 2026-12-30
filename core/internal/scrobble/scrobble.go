@@ -20,7 +20,6 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 
 	"github.com/Conava/dux-music/core/internal/atomicfile"
-	"github.com/Conava/dux-music/core/internal/lastfm"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
 )
@@ -54,6 +53,8 @@ type Config struct {
 	// Endpoints, for tests; empty means the real services.
 	HTTP                                      *http.Client
 	ListenBrainzURL, LastFMURL, LastFMAuthURL string
+	// The app's own Last.fm account; empty when the build has none.
+	LastFMKey, LastFMSecret string
 }
 
 // Account is one service on the Scrobbling page.
@@ -171,7 +172,7 @@ func (s *Service) Position(pos float64) {
 
 func (s *Service) Status() Status {
 	s.mu.Lock()
-	st := Status{Settings: s.settings, LastFMBuiltIn: lastfm.APIKey != "" && lastfm.APISecret != ""}
+	st := Status{Settings: s.settings, LastFMBuiltIn: s.cfg.LastFMKey != "" && s.cfg.LastFMSecret != ""}
 	st.NoServerLibraries = slices.Clone(s.settings.NoServerLibraries)
 	st.NoAccountsLibraries = slices.Clone(s.settings.NoAccountsLibraries)
 	st.LastFM.AwaitingApproval = s.fmToken != ""
@@ -464,8 +465,8 @@ func (s *Service) apiKeys() (lastFMKeys, error) {
 	if kerr == nil && serr == nil && key != "" && secret != "" {
 		return lastFMKeys{key: key, secret: secret}, nil
 	}
-	if lastfm.APIKey != "" && lastfm.APISecret != "" {
-		return lastFMKeys{key: lastfm.APIKey, secret: lastfm.APISecret}, nil
+	if s.cfg.LastFMKey != "" && s.cfg.LastFMSecret != "" {
+		return lastFMKeys{key: s.cfg.LastFMKey, secret: s.cfg.LastFMSecret}, nil
 	}
 	return lastFMKeys{}, errors.Join(kerr, serr, errors.New("no Last.fm API key"))
 }

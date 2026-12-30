@@ -108,6 +108,7 @@ type Service struct {
 	wasOnline  bool
 	next       *source.Track
 	warm       []warmed // newest last
+	era        int      // counts the calls of forget
 	warming    string   // key of the track being prefetched
 	warmCancel context.CancelFunc
 	decided    []decision           // newest last
@@ -163,6 +164,9 @@ type warmed struct {
 	key string
 	res *duxlyrics.Result
 	dir string
+	// era is Service.era from when the search began: remember drops what was
+	// found under settings that have changed since.
+	era int
 }
 
 func New(ctx context.Context, cfg Config) *Service {
@@ -402,6 +406,7 @@ func (s *Service) lookUp(quiet bool) {
 		s.last = ev
 	}
 	s.beginLocked(key(t))
+	era := s.era
 	s.mu.Unlock()
 	if !quiet {
 		s.publish(ev)
@@ -422,7 +427,7 @@ func (s *Service) lookUp(quiet bool) {
 		s.show(ctx, t, Event{Library: t.Library, ID: t.ID, State: "ready", Result: res})
 		// Shown first so the view isn't held up; the slower sources may still improve it.
 		s.settle(ctx, s.client, *t, func(best *duxlyrics.Result) {
-			s.remember(warmed{key: key(t), res: best})
+			s.remember(warmed{key: key(t), res: best, era: era})
 			s.reshowAs(*t, best)
 		})
 		s.prefetch()
@@ -507,11 +512,12 @@ func (s *Service) prefetch() {
 	}
 	ctx, cancel := context.WithCancel(s.baseCtx)
 	s.warming, s.warmCancel = k, cancel
+	era := s.era
 	s.work.Go(func() {
 		defer cancel()
 		if m, ok := s.matchedFor(*t); ok && !s.superseded(ctx, *t) {
 			s.noteDecision(m.decision(k))
-			s.remember(warmed{key: k, res: m.Result})
+			s.remember(warmed{key: k, res: m.Result, era: era})
 		} else {
 			dir := filepath.Join(s.aheadDir(), hashed(k))
 			found := false
@@ -520,7 +526,7 @@ func (s *Service) prefetch() {
 			s.mu.Unlock()
 			s.settle(ctx, s.newClient(dir), *t, func(best *duxlyrics.Result) {
 				found = true
-				s.remember(warmed{key: k, res: best, dir: dir})
+				s.remember(warmed{key: k, res: best, dir: dir, era: era})
 			})
 			if !found {
 				discard(dir)
@@ -646,6 +652,7 @@ func (s *Service) repick(ctx context.Context, t source.Track) {
 		return
 	}
 	s.beginLocked(k)
+	era := s.era
 	s.mu.Unlock()
 	s.settle(ctx, client, t, func(best *duxlyrics.Result) {
 		s.mu.Lock()
@@ -655,7 +662,7 @@ func (s *Service) repick(ctx context.Context, t source.Track) {
 		}
 		s.mu.Unlock()
 		if w == nil {
-			s.remember(warmed{key: k, res: best})
+			s.remember(warmed{key: k, res: best, era: era})
 		}
 		s.reshowAs(t, best)
 	})
@@ -688,6 +695,11 @@ func (s *Service) warmedLocked(k string) *warmed {
 
 func (s *Service) remember(w warmed) {
 	s.mu.Lock()
+	if w.era != s.era {
+		s.mu.Unlock()
+		discard(w.dir)
+		return
+	}
 	var dropped []string
 	s.warm = slices.DeleteFunc(s.warm, func(old warmed) bool {
 		if old.key != w.key {
@@ -751,6 +763,7 @@ func (s *Service) forget() {
 	}
 	old := s.warm
 	s.warm, s.warming, s.decided = nil, "", nil
+	s.era++
 	s.mu.Unlock()
 	for _, w := range old {
 		discard(w.dir)

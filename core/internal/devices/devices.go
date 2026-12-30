@@ -129,6 +129,8 @@ type Extra interface {
 	// Select hands playback to id, or takes it back with "" when the user
 	// picks a local output again.
 	Select(ctx context.Context, id string) error
+	// Casting says whether playback is on one of them.
+	Casting() bool
 }
 
 // ExtrasChanged says the extra's device list changed. It never blocks.
@@ -304,7 +306,8 @@ func (s *Service) Run(ctx context.Context) {
 			s.tuneEQ(ctx)
 			s.update()
 		case <-s.ended:
-			if s.casting != nil {
+			// The report may be older than the pick of a device.
+			if s.casting != nil && !s.casting.Casting() {
 				s.casting = nil
 				if err := s.apply(ctx, s.chosen); err != nil {
 					log.Warnf("devices: back from casting: %v", err)

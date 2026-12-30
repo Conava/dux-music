@@ -106,10 +106,14 @@ COUNT?=20
 test:
 	CGO_ENABLED=0 $(TEST) ./...
 
+# SQLite is C translated to Go. Watching its every memory access doubles the time of
+# the race tests and finds nothing of ours, so it is compiled without.
+UNRACED=$(foreach p,modernc.org/sqlite/lib modernc.org/libc/... modernc.org/memory,-gcflags=$(p)=-race=false)
+
 # The race detector needs cgo and a C compiler, for the tests only: builds stay CGO_ENABLED=0.
 test-race:
 	@command -v $$($(GO) env CC) >/dev/null || { echo "make test-race needs a C compiler (gcc) for the race detector"; exit 1; }
-	CGO_ENABLED=1 $(TEST) -race ./...
+	CGO_ENABLED=1 $(TEST) -race $(UNRACED) ./...
 
 # COUNT rounds, each in a new order, to bring out a test that fails only sometimes.
 # A failure prints the -test.shuffle seed that repeats it.

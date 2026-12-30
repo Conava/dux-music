@@ -408,6 +408,7 @@ func TestAnAccountListThatProvesNothing(t *testing.T) {
 func TestAPlayIsOneStart(t *testing.T) {
 	for _, path := range []string{"/youtubei/v1/player", "/api/stats/playback"} {
 		t.Run(path, func(t *testing.T) {
+			t.Parallel() // each only waits out its timeout
 			srv := newReportServer(t)
 			s := reportSource(t, srv, reportCookies, mine(nil))
 			_, err := s.OpenPlayReport(context.Background(), "abcdefghijk", always)

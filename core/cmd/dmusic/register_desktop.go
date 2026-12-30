@@ -109,7 +109,6 @@ type deviceEvents interface {
 }
 
 func followDevices(d *daemon, dev deviceEvents) {
-	casting := false
 	d.Bus.On(d.Ctx, func(topic string, data any) {
 		switch topic {
 		case player.TopicAudioDevices:
@@ -123,11 +122,9 @@ func followDevices(d *daemon, dev deviceEvents) {
 			// A cast that ends by itself hands the selection back to the
 			// local one; every cast event may carry a new device list.
 			dev.ExtrasChanged()
-			st := data.(cast.Status)
-			if casting && !st.Casting {
+			if !data.(cast.Status).Casting {
 				dev.ExtraEnded()
 			}
-			casting = st.Casting
 		}
 	}, player.TopicAudioDevices, player.TopicBackend, ipc.TopicSettings, cast.Topic)
 }

@@ -128,7 +128,8 @@ func TestAChangeOfNetworkMovesTheRequestInFlight(t *testing.T) {
 	got, err := post(t, l, srv.URL+"/youtubei/v1/player")
 	require.NoError(t, err)
 	assert.Equal(t, "ok", got)
-	assert.EqualValues(t, 1, told.Load())
+	// The cut-off request is sent again before the listeners are called.
+	assert.Eventually(t, func() bool { return told.Load() == 1 }, testenv.Wait, time.Millisecond)
 }
 
 func ip(s string) netip.Addr {

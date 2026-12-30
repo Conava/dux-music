@@ -45,11 +45,14 @@ func TestJourneyHeldPlaysAreSentLater(t *testing.T) {
 
 	held("Tides 2")
 	sent = music.asked("submission=true")
+	changes := j.subscribe("libraries")
 	music.setDown(true)
 	j.until("the server shows as away", func() bool {
 		_ = call(false, "libraries.scan", params{"library": lib}, nil)
 		return j.library(lib).Error != ""
 	})
+	// Back before this was announced, nothing would have changed.
+	j.await(changes, "libraries", `"changed"`)
 	music.setDown(false)
 	j.do("libraries.retry", params{"library": lib})
 	j.until("sent once the server is back", queued("0"))

@@ -22,7 +22,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-music/core/internal/lastfm"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/testenv"
@@ -340,9 +339,13 @@ func (f *fakeServices) take() (lb, fm []string) {
 }
 
 func newTestService(t *testing.T, l Libraries, f *fakeServices, dir string) *Service {
-	return New(context.Background(), Config{ConfigDir: dir, StateDir: dir, Libraries: l, Secrets: secrets(t, dir),
+	return New(context.Background(), testConfig(t, l, f, dir))
+}
+
+func testConfig(t *testing.T, l Libraries, f *fakeServices, dir string) Config {
+	return Config{ConfigDir: dir, StateDir: dir, Libraries: l, Secrets: secrets(t, dir),
 		Publish: func(string, any) {}, HTTP: &http.Client{Transport: inProcess{f.handler(t)}},
-		ListenBrainzURL: "http://lb.example", LastFMURL: "http://fm.example/2.0/", LastFMAuthURL: "https://auth.example/"})
+		ListenBrainzURL: "http://lb.example", LastFMURL: "http://fm.example/2.0/", LastFMAuthURL: "https://auth.example/"}
 }
 
 // inProcess answers requests without a connection, which synctest can't wait for.
@@ -556,19 +559,17 @@ func TestServerPlayIsCounted(t *testing.T) {
 }
 
 func TestLastFMBuiltInAccount(t *testing.T) {
-	old, oldSecret := lastfm.APIKey, lastfm.APISecret
-	t.Cleanup(func() { lastfm.APIKey, lastfm.APISecret = old, oldSecret })
 	ctx := context.Background()
 	start := func(t *testing.T, builtIn bool, key, secret string, stored map[string]string) (*Service, string, error) {
-		lastfm.APIKey, lastfm.APISecret = "", ""
-		if builtIn {
-			lastfm.APIKey, lastfm.APISecret = "builtin", "shh"
-		}
 		dir := t.TempDir()
 		for k, v := range stored {
 			secrets(t, dir)[secretsFM+"/"+k] = v
 		}
-		s := newTestService(t, libs{}, &fakeServices{}, dir)
+		cfg := testConfig(t, libs{}, &fakeServices{}, dir)
+		if builtIn {
+			cfg.LastFMKey, cfg.LastFMSecret = "builtin", "shh"
+		}
+		s := New(ctx, cfg)
 		page, err := s.StartLastFM(ctx, key, secret)
 		return s, page, err
 	}

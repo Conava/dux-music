@@ -142,6 +142,7 @@ func TestARefreshGoesOnThroughNewReleases(t *testing.T) {
 }
 
 func TestRefreshesStayWithinTheDaysRequests(t *testing.T) {
+	testenv.NotUnderRace(t, "counts requests, one refresh after another; TestDeletingTheHistoryWhileServicesAreAskedStopsThem runs the same goroutines")
 	for name, failed := range map[string]error{"services answer": nil, "services are busy": source.ErrBusy} {
 		t.Run(name, func(t *testing.T) {
 			v := &services{failed: failed}

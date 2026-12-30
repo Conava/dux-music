@@ -283,9 +283,15 @@ func TestALeftOverLogIsNotReplayedIntoTheNewDatabase(t *testing.T) {
 	b := newDirs(t)
 	s, err := playlists.Open(ctx, b.playlistsDB())
 	require.NoError(t, err)
-	_, err = s.Create(ctx, "Theirs", nil)
-	require.NoError(t, err)
-	db, log := read(t, b.playlistsDB()), read(t, b.playlistsDB()+"-wal")
+	// Opening shrinks a new database in the background, which moves the log into
+	// the database: copy them again until that didn't happen in between.
+	db, log := "", ""
+	require.True(t, testenv.Poll(func() bool {
+		_, err := s.Create(ctx, "Theirs", nil)
+		require.NoError(t, err)
+		db, log = read(t, b.playlistsDB()), read(t, b.playlistsDB()+"-wal")
+		return log != "" && db == read(t, b.playlistsDB())
+	}))
 	require.NoError(t, s.Close())
 	write(t, b.playlistsDB(), db)
 	write(t, b.playlistsDB()+"-wal", log)

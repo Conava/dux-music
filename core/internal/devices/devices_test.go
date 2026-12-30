@@ -122,7 +122,7 @@ func (f *fakePlayer) last() string {
 
 func run(t testing.TB, dir string) (*Service, *fakePlayer) {
 	p := &fakePlayer{}
-	s := New(p, dir, t.TempDir(), settings.Equalizer{}, fakeCast{}, func(State) {})
+	s := New(p, dir, t.TempDir(), settings.Equalizer{}, fakeCast{new(atomic.Bool)}, func(State) {})
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go s.Run(ctx)
@@ -244,12 +244,13 @@ func TestDelayFollowsBluetoothDevice(t *testing.T) {
 		s.prefs.delays([]string{"bluez_output.AA_BB_CC_DD_EE_FF.2", "speaker"}))
 }
 
-type fakeCast struct{}
+type fakeCast struct{ casting *atomic.Bool }
 
 func (fakeCast) Devices() []Device {
 	return []Device{{ID: "cast:tv", Name: "TV", Kind: "cast", Available: true}}
 }
 func (fakeCast) Select(context.Context, string) error { return nil }
+func (c fakeCast) Casting() bool                      { return c.casting != nil && c.casting.Load() }
 
 // The equalizer's stream follows the default output unless it has a target,
 // and waits for a vanished target only when asked to.
@@ -447,6 +448,13 @@ func TestChoosingAnOutput(t *testing.T) {
 	require.NoError(st, s.Select(ctx, []string{"cast:tv"}))
 	selected("cast:tv")
 	forget()
+	casting := s.extra.(fakeCast).casting
+	casting.Store(true)
+	s.ExtraEnded() // of a cast before this one
+	require.Eventually(st, func() bool { return len(s.ended) == 0 }, testenv.Wait, time.Millisecond)
+	require.NoError(st, s.SetDelay(ctx, "speaker", 0))
+	assert.Equal(st, []string{"cast:tv"}, s.State().Selected)
+	casting.Store(false)
 	s.ExtraEnded()
 	selected("speaker")
 	assert.Equal(st, "pipewire/speaker", p.last())

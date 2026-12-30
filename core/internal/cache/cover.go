@@ -503,13 +503,16 @@ func (c *Cache) mostPlayed(ctx context.Context, libs []string, lib string, globa
 
 // wantedIDs are the tracks a sync fetches: everything covered except what
 // only played holds, which is fetched as it plays.
-func (c *Cache) wantedIDs(ctx context.Context, lib string) []source.Track {
-	ids, _ := column(ctx, c.db, "SELECT DISTINCT id FROM covers WHERE library_id = ? AND rule NOT IN (?, ?)", lib, KindPlayed, allPrefix+KindPlayed)
+func (c *Cache) wantedIDs(ctx context.Context, lib string) ([]source.Track, error) {
+	ids, err := column(ctx, c.db, "SELECT DISTINCT id FROM covers WHERE library_id = ? AND rule NOT IN (?, ?)", lib, KindPlayed, allPrefix+KindPlayed)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]source.Track, len(ids))
 	for i, id := range ids {
 		out[i] = source.Track{Library: lib, ID: id}
 	}
-	return out
+	return out, nil
 }
 
 func (c *Cache) setName(ctx context.Context, lib, key, name string) {

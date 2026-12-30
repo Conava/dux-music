@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/Conava/dux-music/core/internal/ipc"
+	"github.com/Conava/dux-music/core/internal/lastfm"
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/scrobble"
@@ -22,7 +23,8 @@ func init() {
 			register: func(r *ipc.Registry, d *daemon) { scrobble.Register(r, func() *scrobble.Service { return svc }) },
 			start: func(d *daemon) error {
 				svc = scrobble.New(d.Ctx, scrobble.Config{ConfigDir: d.ConfigDir, StateDir: d.StateDir, Version: d.Version,
-					Libraries: d.Libraries, Secrets: d.Secrets, Publish: d.Bus.Publish, Counted: d.Libraries.PlayCounted})
+					Libraries: d.Libraries, Secrets: d.Secrets, Publish: d.Bus.Publish, Counted: d.Libraries.PlayCounted,
+					LastFMKey: lastfm.APIKey, LastFMSecret: lastfm.APISecret})
 				scrobbler.Store(svc)
 				d.onNetwork = append(d.onNetwork, func() { go svc.Flush() })
 				d.Bus.On(d.Ctx, func(_ string, data any) {
