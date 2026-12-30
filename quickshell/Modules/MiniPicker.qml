@@ -18,6 +18,9 @@ FocusScope {
     required property real bottomSpace
     property bool opened: false
     property bool naming: false
+    // Registers all four before the first resize. Qt before 6.8.5 and 6.9.3 crashes when the list's scrollbar is the
+    // first to read x and y while the width changes (QTBUG-138056).
+    readonly property rect geometry: Qt.rect(x, y, width, height)
 
     function open() {
         naming = false;
