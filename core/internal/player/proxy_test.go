@@ -27,7 +27,8 @@ func TestRealMPVStreamsThroughTheProxy(t *testing.T) {
 	var seen []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
-		seen = append(seen, r.Method+" "+r.Host)
+		// FFmpeg 9 adds the default port.
+		seen = append(seen, r.Method+" "+strings.TrimSuffix(r.Host, ":80"))
 		mu.Unlock()
 		w.WriteHeader(http.StatusNotFound)
 	}))

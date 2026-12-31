@@ -138,8 +138,9 @@ func TestFMP4ToM4AIsReadByOtherToolsAndSeeks(t *testing.T) {
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		t.Skip("ffmpeg not installed")
 	}
+	// Floats, because integer output is rounded differently on ARM.
 	pcm := func(file string) []byte {
-		b, err := exec.Command("ffmpeg", "-v", "error", "-i", file, "-f", "s16le", "-").Output()
+		b, err := exec.Command("ffmpeg", "-v", "error", "-i", file, "-c:a", "pcm_f32le", "-f", "f32le", "-").Output()
 		require.NoError(t, err)
 		return b
 	}
@@ -149,7 +150,7 @@ func TestFMP4ToM4AIsReadByOtherToolsAndSeeks(t *testing.T) {
 	// from the rewritten file only.
 	have, full := pcm(path), pcm(srcPath)
 	assert.True(t, bytes.HasPrefix(full, have), "ffmpeg decodes the same audio")
-	assert.Less(t, len(full)-len(have), 1024*4)
+	assert.Less(t, len(full)-len(have), 1024*2*4)
 	probe, err := exec.Command("ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path).Output()
 	require.NoError(t, err)
 	secs, err := strconv.ParseFloat(strings.TrimSpace(string(probe)), 64)

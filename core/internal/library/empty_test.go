@@ -131,17 +131,17 @@ func TestOnlyTheServersIndexSaysThatItsMusicIsGone(t *testing.T) {
 				require.NoError(t, err)
 				return slices.ContainsFunc(list[0].NoticeCodes, func(n source.Notice) bool { return n.Code == source.NoticeLibraryEmpty })
 			}
+			// Adding a library starts a check of its own; let it finish first.
+			require.Eventually(t, func() bool {
+				m.mu.RLock()
+				defer m.mu.RUnlock()
+				return !m.checked[lib.ID].IsZero() && !m.checks[lib.ID]
+			}, testenv.Wait, time.Millisecond)
 			storeSong(t, store, lib.ID)
 
 			index.Store(c.index)
 			var rounds []bool
 			for range 3 {
-				// Waits out a check that is still under way.
-				require.Eventually(t, func() bool {
-					m.mu.RLock()
-					defer m.mu.RUnlock()
-					return !m.checks[lib.ID]
-				}, testenv.Wait, time.Millisecond)
 				m.catalogCheck(lib.ID, src, true)
 				rounds = append(rounds, said())
 				for i := range 6 {
