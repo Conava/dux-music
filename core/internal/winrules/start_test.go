@@ -17,7 +17,7 @@ import (
 func TestRulesWithTheToolsOnThePath(t *testing.T) {
 	s := testenv.NewSteps(t)
 	ctx := context.Background()
-	bin, dir := t.TempDir(), t.TempDir()
+	bin := t.TempDir()
 	calls := filepath.Join(bin, "calls")
 	tool := func(name, body string) {
 		require.NoError(s, os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\necho "+name+` "$3" >> `+calls+"\n"+body), 0o700))
@@ -29,16 +29,16 @@ func TestRulesWithTheToolsOnThePath(t *testing.T) {
 	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "x")
 
 	s.Step("without dms the rule is shown to add by hand")
-	st := New(dir).Status()
+	st := New().Status()
 	assert.Equal(s, ModeManual, st.Mode)
 	assert.NotEmpty(s, st.Snippet)
 
 	s.Step("with dms it is added and Hyprland reloads")
 	tool("dms", "echo '"+listed(appIDMatch, true)+"'\n")
 	tool("hyprctl", "exit 0\n")
-	service := New(dir)
+	service := New()
 	assert.Equal(s, ModeShell, service.Status().Mode)
-	st, err := service.Seed(ctx)
+	st, err := service.Set(ctx, true)
 	require.NoError(s, err)
 	assert.True(s, st.Active)
 	got, err := os.ReadFile(calls)
@@ -49,10 +49,6 @@ func TestRulesWithTheToolsOnThePath(t *testing.T) {
 	tool("dms", "echo 'no rules here' >&2; exit 1\n")
 	_, err = service.Refresh(ctx)
 	assert.ErrorContains(s, err, "no rules here")
-
-	s.Step("a damaged record of seeded compositors counts as none")
-	require.NoError(s, os.WriteFile(filepath.Join(dir, fileName), []byte("{"), 0o600))
-	assert.Empty(s, New(dir).seeded)
 
 	s.Step("mango is told over its socket and may refuse")
 	socket := filepath.Join(testenv.SocketDir(t), "mango")

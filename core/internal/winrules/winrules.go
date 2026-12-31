@@ -1,6 +1,7 @@
 // Package winrules implements "Open floating", compositor window rules for
 // the player's windows: through `dms config windowrules` with Dux Shell, else
-// as a snippet the user adds by hand.
+// as a snippet the user adds by hand. Only Set, the user's own toggle, may
+// write to the compositor's config.
 package winrules
 
 import (
@@ -10,12 +11,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,16 +21,14 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/duxlabs-dev/dux-music/core/internal/atomicfile"
 	"github.com/duxlabs-dev/dux-music/core/internal/capture"
 )
 
 const (
-	Topic    = "winrules"
-	RuleID   = "dplayer-floating-windows" // legacy id: an existing rule is found and rewritten
-	fileName = "winrules.json"
-	timeout  = 5 * time.Second
-	maxOut   = 1 << 20
+	Topic   = "winrules"
+	RuleID  = "dplayer-floating-windows" // legacy id: an existing rule is found and rewritten
+	timeout = 5 * time.Second
+	maxOut  = 1 << 20
 
 	ModeShell       = "shell"
 	ModeManual      = "manual"
@@ -108,9 +104,9 @@ func Snippet(comp string) string {
 	return ""
 }
 
-// active reads `dms config windowrules list` output. stale means our rule is
-// on but matches another app id, so it has to be written again.
-func active(out string) (on, stale bool, err error) {
+// active reads `dms config windowrules list` output. A rule for another app id
+// (one from before a rename) counts as off.
+func active(out string) (bool, error) {
 	var list struct {
 		Rules []struct {
 			ID            string `json:"id"`
@@ -124,45 +120,40 @@ func active(out string) (on, stale bool, err error) {
 		} `json:"rules"`
 	}
 	if err := json.Unmarshal([]byte(out), &list); err != nil {
-		return false, false, fmt.Errorf("read window rules: %w", err)
+		return false, fmt.Errorf("read window rules: %w", err)
 	}
 	for _, r := range list.Rules {
-		if r.ID == RuleID && (r.Enabled == nil || *r.Enabled) && r.Actions.OpenFloating != nil && *r.Actions.OpenFloating {
-			return true, r.MatchCriteria.AppID != appIDMatch, nil
+		if r.ID == RuleID && r.MatchCriteria.AppID == appIDMatch && (r.Enabled == nil || *r.Enabled) && r.Actions.OpenFloating != nil && *r.Actions.OpenFloating {
+			return true, nil
 		}
 	}
-	return false, false, nil
+	return false, nil
 }
 
 type Service struct {
 	comp  string
 	shell bool
-	path  string
 	// run and reload are replaced in tests.
 	run    func(ctx context.Context, argv []string) (string, error)
 	reload func(ctx context.Context, comp string) error
 
 	mu     sync.Mutex
 	status Status
-	seeded []string
 	// sets counts Set calls, so a Refresh that overlapped one keeps its result.
 	sets int
 }
 
-func New(configDir string) *Service {
+func New() *Service {
 	_, err := exec.LookPath("dms")
 	// DMUSIC_WINRULES=off keeps test and sandbox runs from writing rules or reloading the live compositor.
 	shell := err == nil && os.Getenv("DMUSIC_WINRULES") != "off"
-	s := &Service{comp: Detect(os.Getenv), shell: shell, path: filepath.Join(configDir, fileName), run: runCmd, reload: reload}
+	s := &Service{comp: Detect(os.Getenv), shell: shell, run: runCmd, reload: reload}
 	s.status = Status{Compositor: s.comp, Mode: ModeUnsupported}
 	switch {
 	case s.comp != "" && s.shell:
 		s.status.Mode = ModeShell
 	case s.comp != "":
 		s.status.Mode, s.status.Snippet = ModeManual, Snippet(s.comp)
-	}
-	if err := s.load(); err != nil {
-		log.Warnf("winrules: %v", err)
 	}
 	return s
 }
@@ -173,58 +164,26 @@ func (s *Service) Status() Status {
 	return s.status
 }
 
-// Seed turns the rule on the first time the player runs under a compositor
-// (it's on by default, like the shell's own). Later starts only write again
-// when the rule is on and outdated, or the mini player's was never added.
-func (s *Service) Seed(ctx context.Context) (Status, error) {
-	if s.Status().Mode != ModeShell {
-		return s.Status(), nil
-	}
-	s.mu.Lock()
-	seeded := slices.Contains(s.seeded, s.comp)
-	unpinned := pins(s.comp) && !slices.Contains(s.seeded, s.comp+":mini")
-	s.mu.Unlock()
-	if seeded {
-		st, stale, err := s.refresh(ctx)
-		if wanted := stale || unpinned && st.Active; err != nil || !wanted {
-			return st, err
-		}
-		return s.Set(ctx, true)
-	}
-	st, err := s.Set(ctx, true)
-	if err != nil {
-		return st, err
-	}
-	s.mark(s.comp)
-	return st, s.save()
-}
-
 // Refresh reads whether the rule is in place.
 func (s *Service) Refresh(ctx context.Context) (Status, error) {
 	if s.Status().Mode != ModeShell {
 		return s.Status(), nil
 	}
-	st, _, err := s.refresh(ctx)
-	return st, err
-}
-
-func (s *Service) refresh(ctx context.Context) (Status, bool, error) {
 	s.mu.Lock()
 	sets := s.sets
 	s.mu.Unlock()
 	out, err := s.run(ctx, listArgv(s.comp))
-	var on, outdated bool
+	var on bool
 	if err == nil {
-		on, outdated, err = active(out)
+		on, err = active(out)
 	}
 	s.mu.Lock()
 	overlapped := s.sets != sets
 	s.mu.Unlock()
 	if overlapped {
-		return s.Status(), false, nil
+		return s.Status(), nil
 	}
-	st, err := s.finish(on, err)
-	return st, outdated, err
+	return s.finish(on, err)
 }
 
 // Set adds or removes the rules and has the compositor reload it.
@@ -260,24 +219,7 @@ func (s *Service) setPin(ctx context.Context, enabled bool) {
 	}
 	if _, err := s.run(ctx, argv); err != nil {
 		log.Warnf("winrules: mini player rule: %v", err)
-		return
 	}
-	if enabled && s.mark(s.comp+":mini") {
-		if err := s.save(); err != nil {
-			log.Warnf("winrules: %v", err)
-		}
-	}
-}
-
-// mark records that key has been set up; false when it was already.
-func (s *Service) mark(key string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if slices.Contains(s.seeded, key) {
-		return false
-	}
-	s.seeded = append(s.seeded, key)
-	return true
 }
 
 func (s *Service) finish(on bool, err error) (Status, error) {
@@ -341,34 +283,4 @@ func mangoReload(socket string) error {
 		return fmt.Errorf("mango refused reload_config: %s", strings.TrimSpace(line))
 	}
 	return nil
-}
-
-type saved struct {
-	Seeded []string `json:"floatingSeeded"`
-}
-
-func (s *Service) load() error {
-	data, err := os.ReadFile(s.path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	var v saved
-	if err := json.Unmarshal(data, &v); err != nil {
-		return fmt.Errorf("%s: %w", s.path, err)
-	}
-	s.seeded = v.Seeded
-	return nil
-}
-
-func (s *Service) save() error {
-	s.mu.Lock()
-	data, err := json.Marshal(saved{Seeded: s.seeded})
-	s.mu.Unlock()
-	if err != nil {
-		return err
-	}
-	return atomicfile.WriteFile(s.path, append(data, '\n'), 0o600)
 }

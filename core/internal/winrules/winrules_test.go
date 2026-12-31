@@ -3,8 +3,6 @@ package winrules
 import (
 	"context"
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -46,17 +44,23 @@ func TestArgv(t *testing.T) {
 }
 
 func TestActive(t *testing.T) {
-	for out, want := range map[string]bool{
-		`{"rules":[{"id":"dplayer-floating-windows","enabled":true,"actions":{"openFloating":true}}]}`:  true,
-		`{"rules":[{"id":"dplayer-floating-windows","actions":{"openFloating":true}}]}`:                 true,
-		`{"rules":[{"id":"dplayer-floating-windows","enabled":false,"actions":{"openFloating":true}}]}`: false,
-		`{"rules":[{"id":"dplayer-floating-windows","enabled":true,"actions":{}}]}`:                     false,
-		`{"rules":[{"id":"dms-floating-windows","enabled":true,"actions":{"openFloating":true}}]}`:      false,
-		`{"rules":null}`: false,
+	for name, tc := range map[string]struct {
+		out  string
+		want bool
+	}{
+		"on":                 {listed(appIDMatch, true), true},
+		"on without a flag":  {strings.Replace(listed(appIDMatch, true), `"enabled":true,`, "", 1), true},
+		"off":                {listed(appIDMatch, false), false},
+		"no floating action": {strings.Replace(listed(appIDMatch, true), `"openFloating":true`, "", 1), false},
+		"another app id":     {listed(`^(org\.example\.Old)$`, true), false},
+		"another rule":       {strings.Replace(listed(appIDMatch, true), RuleID, "dms-floating-windows", 1), false},
+		"no rules":           {`{"rules":null}`, false},
 	} {
-		got, _, err := active(out)
-		require.NoError(t, err)
-		assert.Equal(t, want, got, out)
+		t.Run(name, func(t *testing.T) {
+			got, err := active(tc.out)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
 	}
 }
 
@@ -64,40 +68,6 @@ func TestActive(t *testing.T) {
 func listed(appID string, enabled bool) string {
 	m, _ := json.Marshal(appID)
 	return `{"rules":[{"id":"` + RuleID + `","enabled":` + strconv.FormatBool(enabled) + `,"matchCriteria":{"appId":` + string(m) + `},"actions":{"openFloating":true}}]}`
-}
-
-// A seeded start rewrites the rule only when it is on and matches another
-// app id (one from before a rename).
-func TestSeededStartReplacesOutdatedRule(t *testing.T) {
-	old := `^(org\.example\.Old)$`
-	for _, tc := range []struct {
-		name, list string
-		cmds       []string
-		active     bool
-	}{
-		{"current", listed(appIDMatch, true), []string{"list"}, true},
-		{"outdated", listed(old, true), []string{"list", "add", "add", "reload"}, true},
-		{"outdated but off", listed(old, false), []string{"list"}, false},
-		{"absent", `{"rules":[]}`, []string{"list"}, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
-			require.NoError(t, os.WriteFile(filepath.Join(dir, fileName), []byte(`{"floatingSeeded":["hyprland","hyprland:mini"]}`), 0o600))
-			f := &fake{}
-			s := service(t, dir, f)
-			s.run = func(_ context.Context, argv []string) (string, error) {
-				f.cmds = append(f.cmds, argv[3])
-				if argv[3] == "add" {
-					assert.Contains(t, [][]string{addArgv("hyprland"), miniAddArgv("hyprland")}, argv)
-				}
-				return tc.list, nil
-			}
-			st, err := s.Seed(context.Background())
-			require.NoError(t, err)
-			assert.Equal(t, tc.cmds, f.cmds)
-			assert.Equal(t, tc.active, st.Active)
-		})
-	}
 }
 
 // fake keeps a rules list the way dms would and records every command.
@@ -120,38 +90,39 @@ func (f *fake) run(_ context.Context, argv []string) (string, error) {
 	return `{"rules":[]}`, nil
 }
 
-func service(t *testing.T, dir string, f *fake) *Service {
+func service(t *testing.T, f *fake) *Service {
 	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "test")
-	s := New(dir)
+	s := New()
 	s.shell, s.status.Mode = true, ModeShell
 	s.run = f.run
 	s.reload = func(context.Context, string) error { f.cmds = append(f.cmds, "reload"); return nil }
 	return s
 }
 
-// Seeded once per compositor: turning it off sticks across restarts.
-func TestSeedOnce(t *testing.T) {
-	dir, f := t.TempDir(), &fake{}
+// The compositor's config is the user's: starting and reading never write to it.
+func TestOnlySetWritesRules(t *testing.T) {
+	f := &fake{}
 	ctx := context.Background()
-	st, err := service(t, dir, f).Seed(ctx)
-	require.NoError(t, err)
-	assert.True(t, st.Active)
-	assert.Equal(t, []string{"add", "add", "reload"}, f.cmds)
-
-	s := service(t, dir, f)
-	_, err = s.Set(ctx, false)
-	require.NoError(t, err)
-	f.cmds = nil
-	_, err = service(t, dir, f).Seed(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, []string{"list"}, f.cmds, "a seeded start only reads the rule")
+	s := service(t, f)
+	for _, on := range []bool{false, true, false} {
+		if on != f.on {
+			_, err := s.Set(ctx, on)
+			require.NoError(t, err)
+		}
+		f.cmds = nil
+		s = service(t, f)
+		st, err := s.Refresh(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, on, st.Active)
+		assert.Equal(t, []string{"list"}, f.cmds)
+	}
 }
 
 // winrules.status runs in parallel with writes: a list that started before
 // a Set must not overwrite what the Set did.
 func TestRefreshOverlappingSetKeepsTheSet(t *testing.T) {
 	ctx := context.Background()
-	s := service(t, t.TempDir(), &fake{})
+	s := service(t, &fake{})
 	listing, release := make(chan struct{}), make(chan struct{})
 	s.run = func(_ context.Context, argv []string) (string, error) {
 		if argv[3] == "list" {
@@ -179,7 +150,7 @@ func TestMiniPlayerRule(t *testing.T) {
 	for comp, pins := range map[string]bool{"hyprland": true, "niri": false, "mango": false} {
 		t.Run(comp, func(t *testing.T) {
 			var added, removed []string
-			s := service(t, t.TempDir(), &fake{})
+			s := service(t, &fake{})
 			s.comp = comp
 			s.run = func(_ context.Context, argv []string) (string, error) {
 				switch argv[3] {
@@ -208,29 +179,6 @@ func TestMiniPlayerRule(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(miniAddArgv("hyprland")[5]), &r))
 	assert.Equal(t, map[string]any{"appId": `^(dev\.duxlabs\.music)$`, "title": `^(Mini player)$`}, r["matchCriteria"])
 	assert.Equal(t, map[string]any{"openFloating": true, "pin": true}, r["actions"])
-}
-
-// An install that has the floating rule from before the mini player gets the
-// second rule once, and only while the first one is on.
-func TestUpgradeAddsTheMiniPlayerRuleOnce(t *testing.T) {
-	for name, on := range map[string]bool{"floating on": true, "floating off": false} {
-		t.Run(name, func(t *testing.T) {
-			dir, f := t.TempDir(), &fake{on: on}
-			require.NoError(t, os.WriteFile(filepath.Join(dir, fileName), []byte(`{"floatingSeeded":["hyprland"]}`), 0o600))
-			_, err := service(t, dir, f).Seed(context.Background())
-			require.NoError(t, err)
-			want := []string{"list"}
-			if on {
-				want = []string{"list", "add", "add", "reload"}
-			}
-			assert.Equal(t, want, f.cmds)
-
-			f.cmds = nil
-			_, err = service(t, dir, f).Seed(context.Background())
-			require.NoError(t, err)
-			assert.Equal(t, []string{"list"}, f.cmds)
-		})
-	}
 }
 
 // Without the shell the rules are added by hand.

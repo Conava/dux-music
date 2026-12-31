@@ -136,14 +136,7 @@ func init() {
 				winrules.Register(r, func() *winrules.Service { return wr }, func(st winrules.Status) { d.Bus.Publish(winrules.Topic, st) })
 			},
 			start: func(d *daemon) error {
-				wr = winrules.New(d.ConfigDir)
-				go func() {
-					st, err := wr.Seed(d.Ctx)
-					if err != nil {
-						log.Warnf("open floating: %v", err)
-					}
-					d.Bus.Publish(winrules.Topic, st)
-				}()
+				wr = winrules.New()
 				return nil
 			},
 		}
