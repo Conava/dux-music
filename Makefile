@@ -34,7 +34,7 @@ LICENSES=$(BUILD_DIR)/THIRD_PARTY_LICENSES
 FLOCK := $(if $(shell command -v flock 2>/dev/null),flock $(BUILD_DIR)/.lock)
 
 .PHONY: all build dev run run-builtin run-default run-setup headless headless-all headless-affected deps clean check check-go check-qml test test-go test-qml test-race test-stress lint lint-go lint-qml lint-qml-format lint-settings-index lint-i18n lint-qml-words fmt install uninstall quit \
-	dist flatpak update-common update-qtruntime i18n-extract i18n-import i18n-status settings-index help
+	dist flatpak update-common update-qtruntime update-go i18n-extract i18n-import i18n-status settings-index help
 
 all: build
 
@@ -212,6 +212,13 @@ update-common:
 update-qtruntime:
 	git submodule update --remote --merge dux-qt-runtime
 
+DUX_GO_MODULES ?= dux-go
+
+# GOWORK=off so a local go.work never leaks checkout paths into go.mod/go.sum.
+update-go:
+	cd core && GOWORK=off GOPROXY=direct go get $(addprefix github.com/duxlabs-dev/,$(addsuffix @master,$(DUX_GO_MODULES)))
+	cd core && GOWORK=off go mod tidy
+
 # Regenerates quickshell/Modules/Settings/SettingsSearchIndex.js from the settings pages.
 settings-index:
 	@python3 $(SHELL_DIR)/scripts/settings_index.py
@@ -261,5 +268,6 @@ help:
 	@echo "  i18n-status         List the missing texts per language"
 	@echo "  update-common       Bump the dux-qml-common submodule"
 	@echo "  update-qtruntime    Bump the dux-qt-runtime submodule"
+	@echo "  update-go           Bump the dux-go module to its latest master"
 	@echo "  dist                Release tarballs and checksums in dist/; VERSION= required"
 	@echo "  flatpak             Build and install the Flatpak for this user"
