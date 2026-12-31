@@ -6,7 +6,7 @@ on:
     paths:
       - "dux-qml-common"
       - "dux-qt-runtime"
-    branches: [master]
+    branches: [master, "stable-*"]
 
 permissions:
   contents: read

@@ -2,11 +2,11 @@ name: Notify packaging
 
 # Asks duxlabs-dev/dux-repo to check stable packages once this release is
 # published. dux-repo queues these, so the last suite release is always seen.
-# release.yml only drafts the release, so this waits for someone to publish it.
 
 on:
-  release:
-    types: [published]
+  workflow_run:
+    workflows: ["Create Release"]
+    types: [completed]
 
 permissions: {}
 
@@ -14,7 +14,8 @@ jobs:
   dispatch:
     if: >-
       github.repository_owner == 'duxlabs-dev' &&
-      !github.event.release.prerelease
+      github.event.workflow_run.conclusion == 'success' &&
+      !contains(github.event.workflow_run.head_branch, '-')
     runs-on: ubuntu-latest
     steps:
       - name: Create GitHub App token
@@ -30,7 +31,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
           OWNER: ${{ github.repository_owner }}
-          REF: ${{ github.event.release.tag_name }}
+          REF: ${{ github.event.workflow_run.head_branch }}
         run: |
           set -euo pipefail
           gh api "repos/${OWNER}/dux-repo/dispatches" \

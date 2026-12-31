@@ -6,7 +6,7 @@ on:
     paths:
       - "core/go.mod"
       - "core/go.sum"
-    branches: [master]
+    branches: [master, "stable-*"]
 
 permissions:
   contents: read
