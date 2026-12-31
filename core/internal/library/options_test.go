@@ -205,15 +205,18 @@ func periodicCheck(t testing.TB, m *Manager) {
 	require.NoError(t, m.refreshMarks(t.Context(), "srv", src, CatalogHooks{}))
 }
 
-// slowFavorites answers Favorites only once released.
+// slowFavorites answers Favorites only once released, or at once while it has
+// no channels.
 type slowFavorites struct {
 	*catalogServer
 	entered, release chan struct{}
 }
 
 func (s *slowFavorites) Favorites(ctx context.Context) (source.SearchResult, error) {
-	close(s.entered)
-	<-s.release
+	if s.entered != nil {
+		close(s.entered)
+		<-s.release
+	}
 	return s.catalogServer.Favorites(ctx)
 }
 
@@ -822,10 +825,11 @@ func TestSwitchingFavoritesSync(t *testing.T) {
 		{"a late refresh writes nothing", func(t *testing.T, ctx context.Context) {
 			server := newCatalogServer(2)
 			server.favorite = source.SearchResult{Tracks: []source.Track{{ID: "t0"}}}
-			slow := &slowFavorites{catalogServer: server, entered: make(chan struct{}), release: make(chan struct{})}
+			slow := &slowFavorites{catalogServer: server}
 			m, _ := catalogManagerOf(t, server, slow)
 			_, err := m.Scan(ctx, "srv", nil)
 			require.NoError(t, err)
+			slow.entered, slow.release = make(chan struct{}), make(chan struct{})
 			m.StartCatalogs(ctx, CatalogHooks{})
 
 			refreshed := make(chan error, 1)
@@ -844,10 +848,11 @@ func TestSwitchingFavoritesSync(t *testing.T) {
 		{"a late refresh keeps a sent heart", func(t *testing.T, ctx context.Context) {
 			server := newCatalogServer(3)
 			server.favorite = source.SearchResult{Tracks: []source.Track{{ID: "t1"}}}
-			slow := &slowFavorites{catalogServer: server, entered: make(chan struct{}), release: make(chan struct{})}
+			slow := &slowFavorites{catalogServer: server}
 			m, store := catalogManagerOf(t, server, slow)
 			_, err := m.Scan(ctx, "srv", nil)
 			require.NoError(t, err)
+			slow.entered, slow.release = make(chan struct{}), make(chan struct{})
 			require.NoError(t, store.SetMark(ctx, "srv", source.ItemTrack, "t2", boolPtr(true), nil))
 			_, err = store.db.ExecContext(ctx, "UPDATE marks SET changed_at = changed_at - 60")
 			require.NoError(t, err)

@@ -96,7 +96,7 @@ Column {
         switch (source.type) {
         case "favoriteTracks":
             // Home previews a sample of them, the library's page the newest
-            return library === "" ? Refresh.sample(PlayerService.favoriteTracks(), RefreshService.favorites) : PlayerService.favoriteTracks().filter(t => t.library === library);
+            return library === "" ? Refresh.sample(PlayerService.favoriteTracks(), RefreshService.favorites, t => CatalogService.heartedAt("track", CatalogService.key(t))) : PlayerService.favoriteTracks().filter(t => t.library === library);
         case "tracks":
             // in the index's order: sorting a large library on every publish would stall the page
             return PlayerService.query("tracks", {
@@ -126,7 +126,7 @@ Column {
         case "recentlyAdded":
             return datedEntries.map(e => e.item);
         case "favoriteAlbums":
-            return Refresh.sample(PlayerService.visibleAlbums().filter(a => a.favorite), RefreshService.favorites, a => CatalogService.heartedAt(a));
+            return Refresh.sample(PlayerService.visibleAlbums().filter(a => a.favorite), RefreshService.favorites, a => CatalogService.heartedAt("album", a.id));
         case "playlists":
             {
                 const all = PlayerService.query("playlists", {

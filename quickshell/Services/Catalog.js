@@ -134,39 +134,12 @@ function onlyFromService(shelf, online) {
     return false;
 }
 
-// Items of several sources in one list, newest first where there is a date. Those without one keep their source's
-// order (a lower position is newer) and the sources take turns, so none leads for having or lacking dates.
-function mixDated(items, sourceOf, dateOf, positionOf) {
-    const bySource = new Map();
-    for (const item of items) {
-        const source = sourceOf(item);
-        if (!bySource.has(source))
-            bySource.set(source, []);
-        bySource.get(source).push(item);
-    }
-    const newer = (a, b) => dateOf(b) - dateOf(a) || (positionOf(a) || Infinity) - (positionOf(b) || Infinity) || 0;
-    const queues = [...bySource.values()].map(list => ({
-                "list": mergeSort(list, newer),
-                "next": 0
-            }));
-    const head = q => q.list[q.next];
-    const out = [];
-    while (out.length < items.length) {
-        const open = queues.filter(q => q.next < q.list.length);
-        let newest = null;
-        for (const q of open) {
-            if (dateOf(head(q)) > 0 && (newest === null || dateOf(head(q)) > dateOf(head(newest))))
-                newest = q;
-        }
-        let pick = null;
-        for (const q of open) {
-            if ((q === newest || !(dateOf(head(q)) > 0)) && (pick === null || q.next < pick.next))
-                pick = q;
-        }
-        out.push(head(pick));
-        pick.next++;
-    }
-    return out;
+// Favorites of all sources by the date of their heart, newest first; one without a date yet counts as newest. A
+// shared date keeps the service's order, where position 1 is the newest.
+function newestFirst(tracks) {
+    const at = t => t.favoritedAt > 0 ? t.favoritedAt : Number.MAX_SAFE_INTEGER;
+    const position = t => t.favoritePosition || Number.MAX_SAFE_INTEGER;
+    return mergeSort(tracks, (a, b) => at(b) - at(a) || position(a) - position(b));
 }
 
 // Stable. Qt's Array.sort needs n² comparisons for a sorted list with an item added at its end.
@@ -253,12 +226,12 @@ function runSorts(queue, kept, items, until) {
     return done;
 }
 
-// The rows with their place in `list` as `position`. The same copies until the list changes, as a long sort of new ones
-// would start over each time.
+// The rows of a newest-first list, oldest first, with their place as `position`. The same copies while it holds the same
+// items, as a long sort of new ones would start over each time.
 function numberedRows(memo, list) {
-    if (memo.of !== list) {
+    if (!memo.of || memo.of.length !== list.length || list.some((t, i) => t !== memo.of[i])) {
         memo.of = list;
-        memo.rows = list.map((t, i) => Object.assign({}, t, {
+        memo.rows = list.slice().reverse().map((t, i) => Object.assign({}, t, {
                 "position": i
             }));
     }
@@ -1397,6 +1370,11 @@ function markIds(m) {
     if (Array.isArray(m.ids))
         return m.ids;
     return typeof m.id === "string" ? [m.id] : [];
+}
+
+// Whether a marks event is a heart set in the app: a sync sends "ids", also for a single item.
+function heartedHere(m) {
+    return m.favorite === true && typeof m.id === "string";
 }
 
 // a copy of list with patch applied to the library's items among ids, or null when none is there

@@ -93,8 +93,9 @@ type Track struct {
 	Format  string `json:"format,omitempty"`
 	Bitrate int    `json:"bitrate,omitempty"`
 	Added   int64  `json:"added,omitempty"`
-	// FavoritedAt is when the track became a favorite, FavoritePosition its
-	// place in the service's list of them, 1 first; 0 is unknown.
+	// FavoritedAt is when the track became a favorite, or for a service that
+	// gives no date, when a sync first showed it. FavoritePosition is its place
+	// in the service's list of them, 1 first. 0 is unknown.
 	FavoritedAt      int64 `json:"favoritedAt,omitempty"`
 	FavoritePosition int   `json:"favoritePosition,omitempty"`
 	// Unavailable says why the track can't play right now, in plain

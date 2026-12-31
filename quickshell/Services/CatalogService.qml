@@ -421,8 +421,8 @@ Singleton {
         return datedFavorites.map(t => track(t) ?? t).filter(t => t.favorite && on[t.library]);
     }
 
-    // the newest hearts first, every source taking its turn where one gives no date
-    readonly property var datedFavorites: Catalog.mixDated(favoriteTrackList, t => t.library, t => t.favoritedAt, t => t.favoritePosition)
+    // newest heart first
+    readonly property var datedFavorites: Catalog.newestFirst(favoriteTrackList)
 
     // also asks again after a failure
     function wantRecent() {
@@ -1405,11 +1405,16 @@ Singleton {
         Qt.callLater(root._fetchFavorites);
     }
 
-    // "library:rawId" -> unix seconds of an album hearted in this window: albums carry no such date of their own
+    // "kind|library:rawId" -> unix seconds of a heart set in this window
     property var _hearted: ({})
 
-    function heartedAt(album) {
-        return _hearted[album.library + ":" + album.rawId] ?? 0;
+    // ref: "library:rawId"
+    function heartedAt(kind, ref) {
+        return _hearted[kind + "|" + ref] ?? 0;
+    }
+
+    function _noteHearted(kind, ref) {
+        _hearted[kind + "|" + ref] = Math.floor(Date.now() / 1000);
     }
 
     function _applyMark(m) {
@@ -1431,6 +1436,9 @@ Singleton {
             return;
         switch (m.kind) {
         case "track":
+            // before the list changes, so it shows last in the sample
+            if (Catalog.heartedHere(m) && !favoriteTrackList.some(t => t.library === m.library && t.id === m.id))
+                _noteHearted(m.kind, m.library + ":" + m.id);
             for (const id of ids) {
                 const k = m.library + ":" + id;
                 _marks[k] = Object.assign({}, _marks[k], patch);
@@ -1442,11 +1450,9 @@ Singleton {
         case "album":
         case "artist":
             {
-                // before the list changes, so it shows with its date
-                if (m.kind === "album" && m.favorite === true)
-                    for (const id of ids)
-                        if (!albums.some(a => a.favorite && a.library === m.library && a.rawId === id))
-                            _hearted[m.library + ":" + id] = Math.floor(Date.now() / 1000);
+                // before the list changes, so it shows last in the sample
+                if (m.kind === "album" && Catalog.heartedHere(m) && !albums.some(a => a.favorite && a.library === m.library && a.rawId === m.id))
+                    _noteHearted(m.kind, m.library + ":" + m.id);
                 for (const id of ids) {
                     const k = m.kind + "|" + m.library + ":" + id;
                     _marks[k] = Object.assign({}, _marks[k], patch);

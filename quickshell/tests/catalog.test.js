@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Catalog.js"), "utf8").replace(".pragma library", "");
-const C = new Function(source + "; return { library, otherServer, trackPositions, notHeld, sortBy, sortSteps, sortsAnew, queueSort, runSorts, numberedRows, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, applyDiff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, mixDated, onlyFromService, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, releaseSections, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries, coverParams };")();
+const C = new Function(source + "; return { library, otherServer, trackPositions, notHeld, sortBy, sortSteps, sortsAnew, queueSort, runSorts, numberedRows, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, applyDiff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, newestFirst, heartedHere, onlyFromService, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, releaseSections, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries, coverParams };")();
 
 // the Discord preview asks with the album's id inside its library, as the card does
 assert.strictEqual(C.coverParams(C.track({ "library": "a", "id": "1", "albumId": "al:1" }), true).albumId, "al:1");
@@ -779,18 +779,22 @@ assert.strictEqual(C.holdsWhole(null), false, "no copy is not whole");
     assert.strictEqual(C.sortsAnew(memo, list), false);
 }
 
-// numbered rows are copied once per list, so that sorting them finds the same rows again
+// favorites are numbered from the oldest heart, on copies kept while the list holds the same tracks
 {
     const list = [];
-    for (let i = 0; i < 200; i++)
+    for (let i = 199; i >= 0; i--)
         list.push({ "id": "i" + i, "title": "Track " + i });
     const memo = {}, order = {};
     const rows = C.numberedRows(memo, list);
-    assert.deepStrictEqual([rows.length, rows[7].position, rows[7].id, list[7].position], [200, 7, "i7", undefined]);
+    assert.deepStrictEqual(rows.map(t => [t.id, t.position]), list.map((_, i) => ["i" + i, i]), "the list is newest first");
+    assert.strictEqual(list[0].position, undefined);
     C.resort(order, rows, t => t.title, t => t.title, false);
-    assert.strictEqual(C.numberedRows(memo, list), rows);
-    assert.strictEqual(C.sortsAnew(order, C.numberedRows(memo, list)), false);
-    assert.notStrictEqual(C.numberedRows(memo, list.slice()), rows);
+    assert.strictEqual(C.numberedRows(memo, list.slice()), rows, "a new array of the same tracks");
+    assert.strictEqual(C.sortsAnew(order, C.numberedRows(memo, list.slice())), false);
+    const hearted = C.numberedRows(memo, [{ "id": "new" }].concat(list));
+    assert.deepStrictEqual([hearted[200].id, hearted[200].position, hearted[0].id], ["new", 200, "i0"]);
+    const marked = C.numberedRows(memo, [{ "id": "new", "rating": 5 }].concat(list));
+    assert.deepStrictEqual([marked === hearted, marked[200].rating], [false, 5]);
 }
 
 // sortSteps: a long list sorted a few items at a time comes out as sorted at once; what changed while it ran (a mark, a
@@ -875,22 +879,32 @@ assert.strictEqual(C.holdsWhole(null), false, "no copy is not whole");
 assert.strictEqual(C.track({ "id": "t", "year": 2019, "originalYear": 1971 }).year, 1971);
 assert.strictEqual(C.track({ "id": "t", "year": 2019 }).year, 2019);
 
-// lists of several sources: real dates order them, what has none keeps its source's order and takes turns, so no
-// source leads for having or lacking dates
+// favorites of all sources are one list by date, newest first; a shared date keeps the service's order
 {
-    const item = (from, name, at, position) => ({ from, name, at, position });
-    const mix = list => C.mixDated(list, i => i.from, i => i.at, i => i.position).map(i => i.name);
-    const nav = [item("nav", "n80", 80, 0), item("nav", "n90", 90, 0), item("nav", "n70", 70, 0)];
-    const undated = [item("yt", "y2", 0, 2), item("yt", "y1", 0, 1), item("yt", "y3", 0, 3)];
+    const item = (name, favoritedAt, favoritePosition) => ({ name, favoritedAt, favoritePosition });
+    const order = list => C.newestFirst(list).map(i => i.name);
+    const nav = [item("n80", 80, 0), item("n90", 90, 0), item("n70", 70, 0)];
+    const synced = [item("y2", 85, 2), item("y1", 85, 1), item("y3", 85, 3)];
     const cases = [
-        ["dates order across sources", nav.concat([item("srv", "s85", 85, 0)]), ["n90", "s85", "n80", "n70"]],
-        ["the undated take turns", nav.concat(undated), ["n90", "y1", "n80", "y2", "n70", "y3"]],
-        ["whichever source comes first", undated.concat(nav), ["y1", "n90", "y2", "n80", "y3", "n70"]],
-        ["a new one has a date and leads", undated.concat([item("yt", "new", 100, 4)], nav), ["new", "n90", "y1", "n80", "y2", "n70", "y3"]],
-        ["one source keeps its own order", undated, ["y1", "y2", "y3"]],
+        ["dates order across sources", nav.concat(synced), ["n90", "y1", "y2", "y3", "n80", "n70"]],
+        ["a later heart leads what a sync dated", synced.concat([item("new", 100, 0)]), ["new", "y1", "y2", "y3"]],
+        ["a like not dated yet is newer than every dated one", nav.concat([item("u2", 0, 2), item("u1", 0, 1)]), ["u1", "u2", "n90", "n80", "n70"]],
+        ["no place comes after the listed ones of its date", [item("set", 85, 0)].concat(synced), ["y1", "y2", "y3", "set"]],
     ];
     for (const [why, list, want] of cases)
-        assert.deepStrictEqual(mix(list), want, why);
+        assert.deepStrictEqual(order(list), want, why);
+}
+
+// a heart set in the app is one event with an "id"; what a sync brings comes with "ids"
+{
+    const cases = [
+        [{ kind: "track", id: "a", favorite: true }, true],
+        [{ kind: "track", ids: ["a"], favorite: true }, false],
+        [{ kind: "track", id: "a", favorite: false }, false],
+        [{ kind: "track", id: "a", rating: 4 }, false],
+    ];
+    for (const [event, want] of cases)
+        assert.strictEqual(C.heartedHere(event), want, JSON.stringify(event));
 }
 
 // the shelves whose content is all the online service's carry its badge

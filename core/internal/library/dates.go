@@ -18,8 +18,7 @@ import (
 const maxNotedPlaylists = 100
 
 // OrderFavorites keeps the places of a service's liked tracks, and dates
-// them: by the service's own date, else by when a later listing first shows
-// one. Those of the first listing stay undated.
+// them: by the service's own date, else by now, which a like then keeps.
 func (s *Store) OrderFavorites(ctx context.Context, libID string, listed source.SearchResult, now int64) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -30,16 +29,23 @@ func (s *Store) OrderFavorites(ctx context.Context, libID string, listed source.
 	if _, err := tx.ExecContext(ctx, "UPDATE marks SET hearted_at = 0, position = 0 WHERE library_id = ? AND favorite = 0", libID); err != nil {
 		return err
 	}
-	var had bool
-	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM marks WHERE library_id = ? AND kind = ? AND position > 0)",
-		libID, source.ItemTrack).Scan(&had); err != nil {
+	// An undated like with a place is of a first listing that an earlier version
+	// left undated: it is as old as the earliest like that has a date.
+	if _, err := tx.ExecContext(ctx, `UPDATE marks SET hearted_at = coalesce(min(?1, (SELECT min(hearted_at) FROM marks
+		WHERE library_id = ?2 AND kind = ?3 AND favorite = 1 AND hearted_at > 0)), ?1)
+		WHERE library_id = ?2 AND kind = ?3 AND favorite = 1 AND hearted_at = 0 AND position > 0`,
+		now, libID, source.ItemTrack); err != nil {
+		return err
+	}
+	// Likes past the end of a cut list are dated too.
+	if _, err := tx.ExecContext(ctx, "UPDATE marks SET hearted_at = ? WHERE library_id = ? AND kind = ? AND favorite = 1 AND hearted_at = 0",
+		now, libID, source.ItemTrack); err != nil {
 		return err
 	}
 	for i, t := range listed.Tracks {
-		if _, err := tx.ExecContext(ctx, `UPDATE marks SET position = ?1,
-			hearted_at = CASE WHEN ?2 > 0 THEN ?2 WHEN ?3 AND hearted_at = 0 AND position = 0 THEN ?4 ELSE hearted_at END
-			WHERE library_id = ?5 AND kind = ?6 AND id = ?7 AND favorite = 1`,
-			i+1, source.Date(t.FavoritedAt), had, now, libID, source.ItemTrack, t.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE marks SET position = ?1, hearted_at = CASE WHEN ?2 > 0 THEN ?2 ELSE hearted_at END
+			WHERE library_id = ?3 AND kind = ?4 AND id = ?5 AND favorite = 1`,
+			i+1, source.Date(t.FavoritedAt), libID, source.ItemTrack, t.ID); err != nil {
 			return err
 		}
 	}

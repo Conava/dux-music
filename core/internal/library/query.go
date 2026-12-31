@@ -402,6 +402,7 @@ func (s *Store) SetMark(ctx context.Context, libID, kind, id string, favorite *b
 		VALUES (?1, ?2, ?3, coalesce(?4, 0), coalesce(?5, 0), unixepoch(), iif(?4, unixepoch(), 0))
 		ON CONFLICT (library_id, kind, id) DO UPDATE SET favorite = coalesce(?4, favorite),
 			hearted_at = CASE WHEN ?4 IS NULL THEN hearted_at WHEN NOT ?4 THEN 0 WHEN favorite THEN hearted_at ELSE unixepoch() END,
+			position = CASE WHEN NOT ?4 THEN 0 ELSE position END,
 			rating = coalesce(?5, rating), changed_at = unixepoch()`, libID, kind, id, favorite, rating)
 	return err
 }

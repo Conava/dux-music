@@ -1,6 +1,7 @@
 package library
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -273,8 +274,9 @@ func (m *Manager) walk(ctx context.Context, id string, src source.Source, cs sou
 	} else if stats.Removed, err = batch.Finish(ctx); err != nil {
 		return stats, err
 	}
-	if mode == syncConfirmed && !leave {
-		if err := m.takeFavorites(ctx, id, src, m.catalogHooks(), true); err != nil {
+	// Dated from the walk's start, so that a heart set here meanwhile is newer.
+	if !leave {
+		if err := m.takeFavorites(ctx, id, src, m.catalogHooks(), mode == syncConfirmed, since); err != nil {
 			return stats, err
 		}
 	}
@@ -568,7 +570,7 @@ func (m *Manager) catalogCheck(id string, src source.Source, force bool) {
 // one more failed sign-in.
 func (m *Manager) refreshMarks(ctx context.Context, id string, src source.Source, hooks CatalogHooks) error {
 	account := m.account(id)
-	if err := m.takeFavorites(ctx, id, src, hooks, false); errors.Is(err, source.ErrSignInRefused) {
+	if err := m.takeFavorites(ctx, id, src, hooks, false, 0); errors.Is(err, source.ErrSignInRefused) {
 		return err
 	}
 	if r, ok := src.(source.RecentPlays); ok {
@@ -603,8 +605,9 @@ func (m *Manager) catalogHooks() CatalogHooks {
 // takeFavorites stores the service's likes, or only its follows with Sync
 // favorites off. Only a forced one takes a list
 // too short to believe. An error other than a refusal is logged, and is what
-// a forced one returns.
-func (m *Manager) takeFavorites(ctx context.Context, id string, src source.Source, hooks CatalogHooks, force bool) error {
+// a forced one returns. Likes the service gives no date for get dated, or the
+// time of this read when that is 0.
+func (m *Manager) takeFavorites(ctx context.Context, id string, src source.Source, hooks CatalogHooks, force bool, dated int64) error {
 	if !m.SyncFavorites(id) {
 		return m.takeFollows(ctx, id, src, hooks, force)
 	}
@@ -626,7 +629,7 @@ func (m *Manager) takeFavorites(ctx context.Context, id string, src source.Sourc
 		}
 		return nil
 	}
-	m.marked(ctx, id, m.applyFavorites(ctx, id, src, account, listed, since, waiting, force), hooks)
+	m.marked(ctx, id, m.applyFavorites(ctx, id, src, account, listed, since, cmp.Or(dated, since), waiting, force), hooks)
 	return nil
 }
 
@@ -672,7 +675,7 @@ func (m *Manager) current(id string, src source.Source, account int) bool {
 // or the account changed while they were read; neither can happen in between.
 // An item that was waiting when the read began keeps its mark. Only a forced
 // one takes a list too short to believe.
-func (m *Manager) applyFavorites(ctx context.Context, id string, src source.Source, account int, listed source.SearchResult, since int64, waiting map[MarkRef]bool, force bool) []MarkChange {
+func (m *Manager) applyFavorites(ctx context.Context, id string, src source.Source, account int, listed source.SearchResult, since, dated int64, waiting map[MarkRef]bool, force bool) []MarkChange {
 	if !m.optMu.LockLive(ctx) {
 		return nil
 	}
@@ -682,7 +685,7 @@ func (m *Manager) applyFavorites(ctx context.Context, id string, src source.Sour
 	}
 	changes, err := m.store.ApplyFavorites(ctx, id, listed, since, m.keptMarks(id, waiting), force)
 	if err == nil {
-		err = m.store.OrderFavorites(ctx, id, listed, since)
+		err = m.store.OrderFavorites(ctx, id, listed, dated)
 	}
 	if err != nil {
 		log.Warnf("library %s: store favorites: %v", id, err)

@@ -9,24 +9,26 @@ const R = new Function(source + "; return { sample, vary, runs: newRuns, begin, 
 const song = (n, favoritedAt) => ({ library: "l", id: "l:" + n, favoritedAt: favoritedAt ?? 0 });
 const songs = count => Array.from({ length: count }, (_, i) => song(i));
 const ids = list => list.map(t => t.id);
+// when each was hearted here, which the tests give as favoritedAt
+const here = t => t.favoritedAt;
 const draw = { seed: 7, at: 1000000 };
 
 // a sample holds every favorite once, in an order of its own that another draw changes
 {
-    const out = R.sample(songs(100), draw);
+    const out = R.sample(songs(100), draw, here);
     assert.deepStrictEqual(ids(out).slice().sort(), ids(songs(100)).sort());
     assert.notDeepStrictEqual(ids(out).slice(0, 12), ids(songs(12)));
-    assert.notDeepStrictEqual(ids(R.sample(songs(100), { seed: 8, at: draw.at })).slice(0, 12), ids(out).slice(0, 12));
+    assert.notDeepStrictEqual(ids(R.sample(songs(100), { seed: 8, at: draw.at }, here)).slice(0, 12), ids(out).slice(0, 12));
 }
 
 // whatever else changes, the order stays: a removed favorite goes, a new heart comes last, and the order the list
 // arrives in says nothing
 {
-    const before = ids(R.sample(songs(40), draw));
+    const before = ids(R.sample(songs(40), draw, here));
     const gone = before[3];
-    assert.deepStrictEqual(ids(R.sample(songs(40).filter(t => t.id !== gone), draw)), before.filter(id => id !== gone));
-    assert.deepStrictEqual(ids(R.sample(songs(40).reverse(), draw)), before);
-    assert.deepStrictEqual(ids(R.sample([song("new", 2000)].concat(songs(40)), draw)), before.concat(["l:new"]));
+    assert.deepStrictEqual(ids(R.sample(songs(40).filter(t => t.id !== gone), draw, here)), before.filter(id => id !== gone));
+    assert.deepStrictEqual(ids(R.sample(songs(40).reverse(), draw, here)), before);
+    assert.deepStrictEqual(ids(R.sample([song("new", 2000)].concat(songs(40)), draw, here)), before.concat(["l:new"]));
 }
 
 const entries = count => Array.from({ length: count }, (_, i) => ({ type: "track", item: { id: "e" + i } }));
@@ -50,10 +52,16 @@ const order = list => list.map(e => e.item.id);
     assert.deepStrictEqual(order(R.vary(entries(12), "new-releases", 5)), order(entries(12)));
 }
 
-// an album has no date of its own: one hearted after the draw comes last through the date given for it
+// likes a sync brings or dates after the draw take part in the sample like any other
+{
+    const dated = songs(40).map((t, i) => i % 2 ? Object.assign({}, t, { favoritedAt: 2000 }) : t);
+    assert.deepStrictEqual(ids(R.sample(dated, draw, () => 0)), ids(R.sample(songs(40), draw, () => 0)));
+}
+
+// an album is sampled the same way
 {
     const albums = songs(40).map(a => ({ library: a.library, id: a.id }));
-    const before = ids(R.sample(albums, draw));
+    const before = ids(R.sample(albums, draw, () => 0));
     const out = R.sample([{ library: "l", id: "l:new" }].concat(albums), draw, a => a.id === "l:new" ? 2000 : 0);
     assert.deepStrictEqual(ids(out), before.concat(["l:new"]));
 }

@@ -20,9 +20,10 @@ function shuffled(list, seed, keyOf) {
 }
 
 // The favorites in the order of a draw {seed, at}. Each keeps its place whatever else comes or goes; one hearted
-// after the draw comes last.
-function sample(items, draw, dateOf) {
-    const late = t => (dateOf ? dateOf(t) : t.favoritedAt ?? 0) * 1000 > draw.at;
+// here after the draw comes last. hereAt(item) is when that was in unix seconds, 0 if not: a sync's likes take
+// part whatever their date.
+function sample(items, draw, hereAt) {
+    const late = t => hereAt(t) * 1000 > draw.at;
     return shuffled(items.filter(t => !late(t)), draw.seed, t => t.library + "\n" + t.id).concat(items.filter(late));
 }
 

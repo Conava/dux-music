@@ -265,13 +265,12 @@ Item {
         return grouped ? list.map(i => String(i.location ?? "")) : [];
     }
     readonly property var locationOrder: (options.sections ?? []).filter(s => !s.hidden).map(s => s.type)
-    // favorite tracks carry a number: their place by date added, which holds under any other sort
+    // favorite tracks carry a number, the newest heart's the highest, which holds under any other sort
     readonly property bool numbered: context.kind === "favorites-tracks"
     readonly property var _numbered: ({})
     function numberedTracks() {
         const inOrder = Catalog.numberedRows(_numbered, PlayerService.query(type, Object.assign({}, queryOptions, {
-            "sort": "added",
-            "descending": false
+            "sort": ""
         })));
         if (options.sort !== "order")
             return CatalogService.refine(inOrder, type, {
