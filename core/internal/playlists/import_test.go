@@ -130,6 +130,8 @@ func TestImportOfLinks(t *testing.T) {
 	assert.Equal(s, []string{"b:indexed", "b:two", "b:gone"}, ids(got.Tracks), "the disabled library takes nothing")
 	assert.Equal(s, "From the index", got.Tracks[0].Title)
 	assert.Equal(s, [][]string{{"two", "gone"}}, src["b"].batches)
+	assert.NotZero(s, got.Tracks[1].PlaylistAddedAt)
+	got.Tracks[1].PlaylistAddedAt, got.Tracks[2].PlaylistAddedAt = 0, 0
 	assert.Equal(s, source.Track{Library: "b", ID: "two", Title: "Full two", Artist: "Ann", ArtistID: "UCann", Album: "Record", Duration: 200, CoverID: "art-two"}, got.Tracks[1])
 	assert.Equal(s, source.Track{Library: "b", ID: "gone", Title: "gone", CoverID: "still-gone"}, got.Tracks[2], "what the service no longer has keeps the file's facts")
 

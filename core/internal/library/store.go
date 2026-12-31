@@ -260,6 +260,22 @@ var migrations = []string{
 		PRIMARY KEY (library_id, id)
 	);
 	CREATE INDEX artist_pictures_at ON artist_pictures (at);`,
+
+	// When the app first saw a track in its library, shown where its source
+	// gives no date, and a song in a server playlist. Both are apart from the
+	// added columns, which feed Recently added. Rows from before get the
+	// earliest date held for them, else now.
+	`ALTER TABLE tracks ADD COLUMN first_seen INTEGER NOT NULL DEFAULT 0;
+	CREATE INDEX playlist_added_track ON playlist_added (library_id, track_id);
+	UPDATE tracks SET first_seen = coalesce((SELECT min(d) FROM (
+		SELECT m.hearted_at AS d FROM marks m WHERE m.library_id = tracks.library_id AND m.kind = 'track'
+			AND m.id = tracks.id AND m.favorite = 1 AND m.hearted_at > 0
+		UNION ALL SELECT p.added FROM playlist_added p WHERE p.library_id = tracks.library_id AND p.track_id = tracks.id AND p.added > 0
+		UNION ALL SELECT a.added FROM albums a WHERE a.library_id = tracks.library_id AND a.id = tracks.album_id AND a.added > 0
+	)), unixepoch()) WHERE added = 0;
+	DROP INDEX playlist_added_track;
+	ALTER TABLE playlist_added ADD COLUMN seen INTEGER NOT NULL DEFAULT 0;
+	UPDATE playlist_added SET seen = coalesce(nullif(added, 0), unixepoch()) WHERE track_id <> '';`,
 }
 
 // natural_order is a collation for file names: digit runs compare as numbers, so
@@ -322,6 +338,10 @@ type Store struct {
 	playable atomic.Pointer[[]string]
 	cursors  cursors
 	index    searchIndex
+	// gone remembers the rows of songs the app removed from server playlists,
+	// so that an undo keeps their dates. goneMu is never held over the database.
+	goneMu sync.Mutex
+	gone   map[goneSong]goneRow
 }
 
 // SetPlayable limits the file extensions that can play; nil allows all.

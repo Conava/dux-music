@@ -227,7 +227,7 @@ func (s *Store) hydrate(ctx context.Context, entries []recent) ([]RecentEntry, e
 				t, ok = *e.noted, true
 			}
 			if ok {
-				t.Added = e.at
+				t.Added, t.AddedSeen = e.at, false
 				out = append(out, RecentEntry{Track: &t})
 			}
 			continue

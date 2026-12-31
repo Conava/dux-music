@@ -142,6 +142,80 @@ function newestFirst(tracks) {
     return mergeSort(tracks, (a, b) => at(b) - at(a) || position(a) - position(b));
 }
 
+// A value made once per object and kept on it, unseen by Object.assign, so asking again gives the same objects and
+// nothing is copied or sorted anew. Not a WeakMap: Qt's crashes under garbage collection.
+function keptOn(object, name, make) {
+    if (!object[name])
+        Object.defineProperty(object, name, {
+            "value": make()
+        });
+    return object[name];
+}
+
+// The track for a list that dates it by when it joined (a heart, a playlist). The library's own date stays
+// in libraryAdded.
+function listDated(t, at) {
+    if (!(at > 0) || at === t.added)
+        return t;
+    const dated = keptOn(t, "datedCopies", () => ({}));
+    return dated[at] ?? (dated[at] = Object.assign({}, t, {
+        "added": at,
+        "libraryAdded": t.added
+    }));
+}
+
+// back to the library's date, for whatever isn't that list
+function libraryDated(t) {
+    if (t?.libraryAdded === undefined)
+        return t;
+    return keptOn(t, "libraryCopy", () => {
+        const copy = Object.assign({}, t, {
+            "added": t.libraryAdded
+        });
+        delete copy.libraryAdded;
+        return copy;
+    });
+}
+
+// The track with the marks set since it was loaded. `marks` is replaced on each change, so until then this is one copy.
+function marked(t, marks) {
+    const held = keptOn(t, "marked", () => ({}));
+    if (held.marks !== marks) {
+        held.marks = marks;
+        held.copy = Object.assign({}, t, marks);
+    }
+    return held.copy;
+}
+
+// a track as put into a playlist at `now`, to show until the daemon's own entry replaces it
+function putIn(t, now) {
+    return Object.assign({}, libraryDated(t), {
+        "playlistAddedAt": now
+    });
+}
+
+// The rows of a playlist: each with its place in it (items that don't resolve count) and dated by when it was put in.
+// A row is kept on its item by place, so every view of the playlist hands out the same ones until something changes.
+function playlistRows(items, resolve) {
+    const rows = [];
+    items.forEach((item, i) => {
+        const t = resolve(item);
+        if (!t)
+            return;
+        const dated = listDated(t, item.playlistAddedAt);
+        const kept = keptOn(item, "rows", () => ({}));
+        if (kept[i]?.of !== dated)
+            kept[i] = {
+                "of": dated,
+                "row": Object.assign({}, dated, {
+                    "position": i
+                })
+            };
+        rows.push(kept[i].row);
+    });
+    return rows;
+}
+
 // Stable. Qt's Array.sort needs n² comparisons for a sorted list with an item added at its end.
 function mergeSort(list, compare) {
     return merging(list, compare)(Infinity);
@@ -641,6 +715,7 @@ function track(t) {
         "added": t.added ?? 0,
         "favoritedAt": t.favoritedAt ?? 0,
         "favoritePosition": t.favoritePosition ?? 0,
+        "playlistAddedAt": t.playlistAddedAt ?? 0,
         "unavailable": t.unavailable ?? "",
         "unavailableCode": t.unavailableCode ?? ""
     };

@@ -923,12 +923,15 @@ func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 		}
 		if req.Method == "playlists.list" {
 			list, err := pls.Playlists(ctx)
-			if err == nil && deps.PlaylistsListed != nil {
+			if err == nil {
 				ids := make([]string, len(list))
 				for i, p := range list {
 					ids[i] = p.ID
 				}
-				deps.PlaylistsListed(ctx, lib, ids)
+				deps.Libraries.PlaylistsListed(ctx, lib, ids)
+				if deps.PlaylistsListed != nil {
+					deps.PlaylistsListed(ctx, lib, ids)
+				}
 			}
 			if errors.Is(err, source.ErrNoMusic) {
 				deps.Libraries.PublishChanges(ctx) // the source's page says it
@@ -938,13 +941,14 @@ func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 		}
 		id := Str(p, "id")
 		pl, err := readPlaylist(ctx, deps, pls, lib, id, false, first(p), func() (source.Playlist, error) { return pls.Playlist(ctx, id) })
+		reply := playlistReply(deps, pl)
 		if err == nil {
-			deps.Libraries.NotePlaylistRead(ctx, lib, pl)
+			deps.Libraries.DatePlaylist(ctx, lib, &reply)
 		}
 		if errors.Is(err, source.ErrNoMusic) {
 			deps.Libraries.PublishChanges(ctx)
 		}
-		replyServer(w, req.ID)(playlistReply(deps, pl), err)
+		replyServer(w, req.ID)(reply, err)
 	case "playlists.create", "playlists.update":
 		ed, err := Capability[source.PlaylistEditor](deps.Libraries, lib, "editing playlists")
 		if err != nil {
@@ -989,8 +993,19 @@ func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 			return
 		}
 		gone := removedRows(ctx, deps, lib, Str(p, "id"), edit)
+		undo := Str(p, "reason") == EditUndo
+		if len(gone) > 0 {
+			deps.Libraries.RememberRemoval(ctx, lib, Str(p, "id"), gone)
+		}
+		if !undo && len(edit.Add) > 0 {
+			deps.Libraries.ForgetRemoval(lib, Str(p, "id"), edit.Add)
+		}
 		err = ed.UpdatePlaylist(ctx, Str(p, "id"), edit)
 		if err == nil {
+			if undo {
+				// before the change is announced and the playlist read again
+				deps.Libraries.UndoRemoval(ctx, lib, Str(p, "id"), edit.Add)
+			}
 			playlistEdited(deps.Bus, lib, false, gone, "")
 			playlistEdited(deps.Bus, lib, true, edit.Add, Str(p, "reason"))
 		}
@@ -1015,7 +1030,11 @@ func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 			w.RespondError(req.ID, err.Error())
 			return
 		}
-		done(del.DeletePlaylist(ctx, Str(p, "id")))
+		err = del.DeletePlaylist(ctx, Str(p, "id"))
+		if err == nil {
+			deps.Libraries.ForgetRemoval(lib, Str(p, "id"), nil)
+		}
+		done(err)
 	case "playlists.sharing", "playlists.setVisibility":
 		vis, err := Capability[source.PlaylistVisibility](deps.Libraries, lib, "sharing playlists")
 		if err != nil {
@@ -1119,7 +1138,7 @@ func removedRows(ctx context.Context, deps Deps, lib, id string, edit source.Pla
 // items in place: pass a copy of anything a source may cache.
 func annotate(deps Deps, v any) {
 	annotateStats(deps, v)
-	deps.Libraries.OverlayFavorites(deps.Ctx, v)
+	deps.Libraries.Overlay(deps.Ctx, v)
 }
 
 func annotateStats(deps Deps, v any) {

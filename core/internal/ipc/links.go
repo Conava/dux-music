@@ -185,6 +185,7 @@ func readTarget(ctx context.Context, deps Deps, src source.Source, target source
 			return readTarget(ctx, deps, src, source.LinkTarget{Kind: source.ItemAlbum, ID: album})
 		}
 		pl = playlistsReply(deps, []source.Playlist{pl})[0]
+		deps.Libraries.DatePlaylist(ctx, src.Library().ID, &pl)
 		out.Title, out.Item, out.tracks = pl.Name, pl, pl.Tracks
 	default:
 		return nil, errLinkUnsupported

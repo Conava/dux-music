@@ -7,6 +7,7 @@ import qs.Services
 import qs.Modules.Settings
 import qs.DCommon.Widgets
 import "../Common/Format.js" as Format
+import "../Services/Catalog.js" as Catalog
 
 // Everything known about a track or album (Router.showDetails): what the list already has, then what
 // browse.details adds (tags, file, audio format, ReplayGain, MusicBrainz ids…). One contained row per fact.
@@ -15,7 +16,8 @@ WindowDialog {
 
     readonly property var request: Router.details
     readonly property string kind: request?.kind ?? "track"
-    readonly property var item: request ? CatalogService.withMarks(request.item) : null
+    // the library's date, whichever list the dialog was opened from
+    readonly property var item: request ? CatalogService.withMarks(Catalog.libraryDated(request.item)) : null
     property var fetched: ({})
     // the dialog opens once the reply is in, so it doesn't grow after its first frame
     property bool loaded: false

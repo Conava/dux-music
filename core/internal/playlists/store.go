@@ -13,6 +13,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/duxlabs-dev/dux-music/core/internal/library"
 	"github.com/duxlabs-dev/dux-music/core/internal/source"
@@ -65,6 +67,9 @@ var migrations = []string{
 	);`,
 	// gone: its library last listed its playlists without this one
 	`ALTER TABLE folder_items ADD COLUMN gone INTEGER NOT NULL DEFAULT 0;`,
+	// When an item was added; those from before are as old as their playlist.
+	`ALTER TABLE items ADD COLUMN added INTEGER NOT NULL DEFAULT 0;
+	UPDATE items SET added = coalesce((SELECT created FROM playlists p WHERE p.id = items.playlist_id), 0);`,
 }
 
 const (
@@ -135,7 +140,19 @@ type Playlist struct {
 	Tracks     []source.Track `json:"tracks,omitempty"`
 }
 
-type Store struct{ db *library.DB }
+type Store struct {
+	db *library.DB
+	// removed remembers the dates of removed items, so that taking a removal
+	// back keeps them.
+	mu      sync.Mutex
+	removed map[string][]removedItem
+}
+
+type removedItem struct {
+	ref source.Ref
+	pos int
+	at  int64
+}
 
 func Open(ctx context.Context, path string) (*Store, error) {
 	db, err := library.OpenDB(ctx, path, migrations)
@@ -195,12 +212,14 @@ func (s *Store) indexArtists(ctx context.Context) error {
 
 func insertItem(ctx context.Context, tx *sql.Tx, playlist string, pos int, t source.Track) error {
 	t.Unavailable, t.UnavailableCode = "", ""
+	added := t.PlaylistAddedAt
+	t.PlaylistAddedAt = 0 // the column holds it
 	data, err := json.Marshal(t)
 	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO items (playlist_id, pos, library_id, track_id, duration, cover_id, track)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`, playlist, pos, t.Library, t.ID, t.Duration, t.CoverID, string(data)); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO items (playlist_id, pos, library_id, track_id, duration, cover_id, track, added)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, playlist, pos, t.Library, t.ID, t.Duration, t.CoverID, string(data), added); err != nil {
 		return err
 	}
 	return insertArtists(ctx, tx, playlist, pos, t)
@@ -353,7 +372,7 @@ type querier interface {
 }
 
 func (s *Store) tracks(ctx context.Context, q querier, id string) ([]source.Track, error) {
-	rows, err := q.QueryContext(ctx, "SELECT library_id, track_id, track FROM items WHERE playlist_id = ? ORDER BY pos", id)
+	rows, err := q.QueryContext(ctx, "SELECT library_id, track_id, track, added FROM items WHERE playlist_id = ? ORDER BY pos", id)
 	if err != nil {
 		return nil, err
 	}
@@ -361,13 +380,14 @@ func (s *Store) tracks(ctx context.Context, q querier, id string) ([]source.Trac
 	out := []source.Track{}
 	for rows.Next() {
 		var lib, tid, data string
-		if err := rows.Scan(&lib, &tid, &data); err != nil {
+		var added int64
+		if err := rows.Scan(&lib, &tid, &data, &added); err != nil {
 			return nil, err
 		}
 		var t source.Track
 		_ = json.Unmarshal([]byte(data), &t)
 		// The ref columns are the truth; the copy is only for display.
-		t.Library, t.ID = lib, tid
+		t.Library, t.ID, t.PlaylistAddedAt = lib, tid, added
 		out = append(out, t)
 	}
 	return out, rows.Err()
@@ -387,12 +407,22 @@ func (s *Store) CreateWithID(ctx context.Context, id, name string, tracks []sour
 	}
 	err = s.edit(ctx, id, func(tx *sql.Tx, _ []source.Track) ([]source.Track, error) {
 		_, err := tx.ExecContext(ctx, "INSERT INTO playlists (id, name, created, updated) VALUES (?, ?, unixepoch(), unixepoch())", id, name)
-		return tracks, err
+		return addedNow(tracks), err
 	})
 	if err != nil {
 		return Playlist{}, err
 	}
 	return s.Get(ctx, id)
+}
+
+// addedNow is a copy of tracks that come into a playlist now.
+func addedNow(tracks []source.Track) []source.Track {
+	out := slices.Clone(tracks)
+	now := time.Now().Unix()
+	for i := range out {
+		out[i].PlaylistAddedAt = now
+	}
+	return out
 }
 
 func (s *Store) Rename(ctx context.Context, id, name string) error {
@@ -426,6 +456,9 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 	if err := s.MovePlaylist(ctx, "", id, ""); err != nil {
 		return err
 	}
+	s.mu.Lock()
+	delete(s.removed, id)
+	s.mu.Unlock()
 	res, err := s.db.ExecContext(ctx, "DELETE FROM playlists WHERE id = ?", id)
 	if err != nil {
 		return err
@@ -439,6 +472,33 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 // Add inserts tracks at position at, or appends them when at is negative
 // or past the end.
 func (s *Store) Add(ctx context.Context, id string, tracks []source.Track, at int) error {
+	return s.insert(ctx, id, addedNow(tracks), at)
+}
+
+// Restore is Add for tracks of a removal taken back: they keep the dates they
+// had, as far as the removal is still remembered.
+func (s *Store) Restore(ctx context.Context, id string, tracks []source.Track, at int) error {
+	tracks = addedNow(tracks)
+	s.mu.Lock()
+	for i := range tracks {
+		ref, gone := tracks[i].Ref(), s.removed[id]
+		// The item from this place, else the one removed last.
+		found := -1
+		for n, r := range gone {
+			if r.ref == ref && (found < 0 || r.pos == at+i || gone[found].pos != at+i) {
+				found = n
+			}
+		}
+		if found >= 0 {
+			tracks[i].PlaylistAddedAt = gone[found].at
+			s.removed[id] = slices.Delete(gone, found, found+1)
+		}
+	}
+	s.mu.Unlock()
+	return s.insert(ctx, id, tracks, at)
+}
+
+func (s *Store) insert(ctx context.Context, id string, tracks []source.Track, at int) error {
 	return s.edit(ctx, id, func(_ *sql.Tx, cur []source.Track) ([]source.Track, error) {
 		if at < 0 || at > len(cur) {
 			at = len(cur)
@@ -450,6 +510,7 @@ func (s *Store) Add(ctx context.Context, id string, tracks []source.Track, at in
 // Remove drops the items at the given positions (before the edit) and returns
 // the tracks they held.
 func (s *Store) Remove(ctx context.Context, id string, positions []int) (gone []source.Track, err error) {
+	var removed []removedItem
 	err = s.edit(ctx, id, func(_ *sql.Tx, cur []source.Track) ([]source.Track, error) {
 		drop := map[int]bool{}
 		for _, p := range positions {
@@ -458,11 +519,12 @@ func (s *Store) Remove(ctx context.Context, id string, positions []int) (gone []
 			}
 			drop[p] = true
 		}
-		gone = nil
+		gone, removed = nil, nil
 		out := make([]source.Track, 0, len(cur))
 		for i, t := range cur {
 			if drop[i] {
 				gone = append(gone, t)
+				removed = append(removed, removedItem{t.Ref(), i, t.PlaylistAddedAt})
 			} else {
 				out = append(out, t)
 			}
@@ -472,6 +534,13 @@ func (s *Store) Remove(ctx context.Context, id string, positions []int) (gone []
 	if err != nil {
 		return nil, err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.removed == nil {
+		s.removed = map[string][]removedItem{}
+	}
+	all := append(s.removed[id], removed...)
+	s.removed[id] = all[max(0, len(all)-MaxItems):]
 	return gone, nil
 }
 
@@ -501,6 +570,7 @@ func (s *Store) Fill(ctx context.Context, id string, fill func(source.Track) (so
 	changed := false
 	for i, t := range cur {
 		next, ok := fill(t)
+		next.PlaylistAddedAt = t.PlaylistAddedAt
 		if !ok || sameItem(t, next) {
 			continue
 		}
@@ -540,7 +610,18 @@ func (s *Store) Replace(ctx context.Context, id string, had []string, tracks []s
 		if !slices.EqualFunc(cur, had, func(t source.Track, id string) bool { return t.ID == id }) {
 			return nil, errEdited
 		}
-		return tracks, nil
+		// What stays keeps its date, each occurrence its own.
+		dates := map[source.Ref][]int64{}
+		for _, t := range cur {
+			dates[t.Ref()] = append(dates[t.Ref()], t.PlaylistAddedAt)
+		}
+		next := addedNow(tracks)
+		for i := range next {
+			if d := dates[next[i].Ref()]; len(d) > 0 {
+				next[i].PlaylistAddedAt, dates[next[i].Ref()] = d[0], d[1:]
+			}
+		}
+		return next, nil
 	})
 	if errors.Is(err, errEdited) {
 		return false, nil

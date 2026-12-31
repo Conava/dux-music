@@ -196,6 +196,9 @@ func (b *Batch) PutServerTrack(ctx context.Context, t source.Track, keepMark boo
 	if !validID(t.ID) {
 		return nil
 	}
+	if t.AddedSeen {
+		t.Added = 0 // read from the index, not the source's date
+	}
 	t.Added = source.Date(t.Added)
 	var rgTrack, rgAlbum *float64
 	if t.ReplayGain != nil {
@@ -210,8 +213,8 @@ func (b *Batch) PutServerTrack(ctx context.Context, t source.Track, keepMark boo
 	keepTitle := !known && t.DiscTitle == ""
 	if _, err := b.exec(ctx, `INSERT INTO tracks (library_id, id, path, title, artist, artist_id, album, album_id, album_artist,
 			track_no, disc_no, year, genre, duration, size, mtime, scan_gen, rg_track_gain, rg_album_gain,
-			composer, format, bitrate, cover_id, play_count, last_played, video, disc_title, match_key, added)
-		VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			composer, format, bitrate, cover_id, play_count, last_played, video, disc_title, match_key, added, first_seen)
+		VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, unixepoch())
 		ON CONFLICT (library_id, id) DO UPDATE SET title = excluded.title, artist = excluded.artist, artist_id = excluded.artist_id,
 			album = excluded.album, album_id = excluded.album_id, album_artist = excluded.album_artist,
 			track_no = excluded.track_no, disc_no = excluded.disc_no, year = excluded.year, genre = excluded.genre,
@@ -445,7 +448,11 @@ func (s *Store) ClearCatalog(ctx context.Context, libID string, keepHearts bool)
 	if _, err := tx.ExecContext(ctx, "UPDATE libraries SET last_scan = 0, catalog_stamp = '' WHERE id = ?", libID); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.forgetGone(func(k goneSong) bool { return k.lib == libID })
+	return nil
 }
 
 // MarkChange is one favorite that differs from what the index had.

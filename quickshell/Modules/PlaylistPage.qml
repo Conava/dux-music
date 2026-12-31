@@ -40,18 +40,7 @@ Item {
         })
     readonly property bool server: (playlist ?? seed)?.kind === "server"
     // in playlist order, each with its `position`, so a sorted view still edits the right entries
-    readonly property var tracks: {
-        const items = playlist?.items ?? [];
-        const out = [];
-        for (let i = 0; i < items.length; i++) {
-            const t = live ? items[i] : CatalogService.track(items[i]);
-            if (t)
-                out.push(Object.assign({}, t, {
-                    "position": i
-                }));
-        }
-        return out;
-    }
+    readonly property var tracks: Catalog.playlistRows(playlist?.items ?? [], item => live ? item : CatalogService.track(item))
     readonly property var shownTracks: PlaylistService.arrangeView(tracks, viewSpec)
     // the filter and sort as plain data
     readonly property var viewSpec: ({

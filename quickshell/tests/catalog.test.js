@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Catalog.js"), "utf8").replace(".pragma library", "");
-const C = new Function(source + "; return { library, otherServer, trackPositions, notHeld, sortBy, sortSteps, sortsAnew, queueSort, runSorts, numberedRows, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, applyDiff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, newestFirst, heartedHere, onlyFromService, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, releaseSections, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries, coverParams };")();
+const C = new Function(source + "; return { library, otherServer, trackPositions, notHeld, sortBy, sortSteps, sortsAnew, queueSort, runSorts, numberedRows, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, applyDiff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, newestFirst, heartedHere, onlyFromService, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, releaseSections, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries, coverParams, listDated, libraryDated, putIn, marked, playlistRows };")();
 
 // the Discord preview asks with the album's id inside its library, as the card does
 assert.strictEqual(C.coverParams(C.track({ "library": "a", "id": "1", "albumId": "al:1" }), true).albumId, "al:1");
@@ -878,6 +878,94 @@ assert.strictEqual(C.holdsWhole(null), false, "no copy is not whole");
 // a remaster's tracks sort and filter under the year the music came out, as its album does
 assert.strictEqual(C.track({ "id": "t", "year": 2019, "originalYear": 1971 }).year, 1971);
 assert.strictEqual(C.track({ "id": "t", "year": 2019 }).year, 2019);
+
+// in a list, "date added" is when the track joined it; the library's own date comes back everywhere else
+{
+    const song = C.track({ "library": "a", "id": "1", "title": "One", "added": 100 });
+    const hearted = C.listDated(song, 300);
+    assert.deepStrictEqual([hearted.added, hearted.title, song.added], [300, "One", 100]);
+    assert.strictEqual(C.listDated(song, 300), hearted, "asked again, the same copy, so nothing is sorted anew");
+    assert.notStrictEqual(C.listDated(song, 400), hearted);
+    assert.strictEqual(C.listDated(song, 400).added, 400);
+    for (const none of [0, undefined, 100])
+        assert.strictEqual(C.listDated(song, none), song, "no date of its own: " + none);
+
+    const plain = C.libraryDated(hearted);
+    assert.deepStrictEqual(plain, song);
+    assert.strictEqual(C.libraryDated(hearted), plain);
+    assert.strictEqual(C.libraryDated(song), song);
+    assert.strictEqual(C.libraryDated(null), null);
+    // a row copy (place, marks) of a dated track still knows the library's date
+    assert.strictEqual(C.libraryDated(Object.assign({}, hearted, { "position": 2 })).added, 100);
+}
+
+// a playlist's rows carry their place in it and the date they were put in, unresolved items counted
+{
+    const catalog = { "1": C.track({ "library": "a", "id": "1", "added": 100 }), "2": C.track({ "library": "a", "id": "2", "added": 200 }) };
+    const items = [
+        C.track({ "library": "a", "id": "2", "added": 1, "playlistAddedAt": 500 }),
+        C.track({ "library": "a", "id": "gone" }),
+        C.track({ "library": "a", "id": "1", "added": 1 }),
+        C.track({ "library": "a", "id": "2", "added": 1, "playlistAddedAt": 600 })
+    ];
+    const rows = () => C.playlistRows(items, item => catalog[item.id] ?? null);
+    assert.deepStrictEqual(rows().map(t => [t.id, t.position, t.added]), [["2", 0, 500], ["1", 2, 100], ["2", 3, 600]]);
+    const byAdded = list => C.sortBy(list, t => t.added, t => t.id, true).map(t => t.position);
+    assert.deepStrictEqual(byAdded(rows()), [3, 0, 2]);
+    assert.strictEqual(catalog["2"].added, 200, "the catalog keeps its date");
+
+    // shown at once when added to another playlist: dated now, not by the list it was picked from
+    for (const from of [items[0], rows()[0], catalog["1"]]) {
+        const put = C.putIn(from, 700);
+        assert.deepStrictEqual([put.playlistAddedAt, put.added], [700, C.libraryDated(from).added]);
+        assert.strictEqual(C.playlistRows([put], t => catalog[t.id])[0].added, 700);
+    }
+}
+
+// an unchanged playlist hands out the same rows, so its order is kept
+{
+    const catalog = {};
+    const items = [];
+    for (let i = 0; i < 200; i++) {
+        catalog["i" + i] = C.track({ "library": "a", "id": "i" + i, "title": "Track " + i, "added": i + 1 });
+        items.push(C.track({ "library": "a", "id": "i" + i, "playlistAddedAt": i % 2 ? 1000 - i : 0 }));
+    }
+    items.push(items[1]);
+    const marks = { "i2": { "favorite": true } };
+    const resolve = item => marks[item.id] ? C.marked(catalog[item.id], marks[item.id]) : catalog[item.id];
+    const rows = list => C.playlistRows(list, resolve);
+    const same = (a, b) => a.length === b.length && a.every((t, i) => t === b[i]);
+    const order = {};
+    const sort = list => C.resort(order, list, t => t.added, t => t.title, false);
+    const first = rows(items);
+    const sorted = sort(first);
+    assert.ok(same(rows(items), first));
+    assert.strictEqual(sort(rows(items)), sorted);
+    assert.deepStrictEqual([first[1].position, first[200].position, first[1] === first[200]], [1, 200, false], "a song standing twice");
+    // the other rows stay when one is added, and when another song's heart changes
+    assert.ok(same(rows(items.concat([C.track({ "library": "a", "id": "i0" })])).slice(0, 201), first));
+    marks["i2"] = { "favorite": false };
+    const unhearted = rows(items);
+    assert.deepStrictEqual([unhearted[2] === first[2], unhearted[2].favorite, unhearted[3] === first[3]], [false, false, true]);
+    assert.ok(same(rows(items), unhearted));
+}
+
+// favorites are dated by their heart: the same rows while nothing changed, so their order is kept
+{
+    const catalog = [];
+    const hearts = [];
+    for (let i = 0; i < 200; i++) {
+        catalog.push(C.track({ "library": "a", "id": "i" + i, "title": "Track " + i, "added": i + 1 }));
+        hearts.push(i % 2 ? 1000 - i : 0);
+    }
+    const favorites = () => catalog.map((t, i) => C.listDated(t, hearts[i]));
+    const memo = {}, order = {};
+    const sort = list => C.resort(order, list, t => t.added, t => t.title, false);
+    const rows = C.numberedRows(memo, favorites());
+    const sorted = sort(rows);
+    assert.strictEqual(C.numberedRows(memo, favorites()), rows);
+    assert.strictEqual(sort(C.numberedRows(memo, favorites())), sorted);
+}
 
 // favorites of all sources are one list by date, newest first; a shared date keeps the service's order
 {

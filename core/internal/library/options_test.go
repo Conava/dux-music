@@ -307,7 +307,7 @@ func TestWithSyncOffHeartsStayTheApps(t *testing.T) {
 			} {
 				t.Run(tt.name, func(t *testing.T) {
 					v, favorites := tt.v()
-					m.OverlayFavorites(ctx, v)
+					m.Overlay(ctx, v)
 					for i, f := range favorites() {
 						assert.True(t, f, "item %d", i)
 					}
@@ -339,7 +339,7 @@ func TestWithSyncOffHeartsStayTheApps(t *testing.T) {
 			assert.Equal(t, []string{"two/t1"}, libs)
 
 			live := []source.Track{{Library: "srv", ID: "t1", Favorite: true}, {Library: "two", ID: "t1", Favorite: true}}
-			m.OverlayFavorites(ctx, live)
+			m.Overlay(ctx, live)
 			assert.False(t, live[0].Favorite)
 			assert.True(t, live[1].Favorite)
 		}},
@@ -402,10 +402,12 @@ func TestWithSyncOffHeartsStayTheApps(t *testing.T) {
 				}
 			}
 
-			s.Step("with sync on live results are untouched")
-			on := live()
-			m.OverlayFavorites(ctx, &on)
-			assert.Equal(s, live(), on)
+			s.Step("with sync on live results keep their likes, and the library's songs get its date")
+			on, want := live(), live()
+			m.Overlay(ctx, &on)
+			assert.NotZero(s, on.Tracks[0].Added)
+			want.Tracks[0].Added, want.Tracks[0].AddedSeen = on.Tracks[0].Added, true
+			assert.Equal(s, want, on)
 
 			s.Step("with sync off they show the app's hearts only")
 			syncOff(s.T, m, "srv")
@@ -413,7 +415,7 @@ func TestWithSyncOffHeartsStayTheApps(t *testing.T) {
 			require.NoError(s, err)
 			require.NoError(s, f.SetFavorite(ctx, source.ItemTrack, "x", true))
 			off := live()
-			m.OverlayFavorites(ctx, &off)
+			m.Overlay(ctx, &off)
 			assert.False(s, off.Tracks[0].Favorite)
 			assert.True(s, off.Tracks[1].Favorite)
 			assert.False(s, off.Albums[0].Favorite)
@@ -441,7 +443,7 @@ func TestWithSyncOffHeartsStayTheApps(t *testing.T) {
 			gone, cancel := context.WithCancel(ctx)
 			cancel()
 			tracks := []source.Track{{Library: "srv", ID: "t0", Favorite: true}}
-			m.OverlayFavorites(gone, tracks)
+			m.Overlay(gone, tracks)
 			assert.False(s, tracks[0].Favorite, "the service's like never shows through")
 		}},
 		// With sync off, a heart on an item the service doesn't hold is the app's

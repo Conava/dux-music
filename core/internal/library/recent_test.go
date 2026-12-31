@@ -77,8 +77,8 @@ func recentOf(t *testing.T, albums []recentAlbum, notes []recentNote, off ...str
 			tracks = append(tracks, source.Track{ID: id, Title: id, Album: n.album, AlbumID: n.album})
 		}
 		// The first note of a playlist dates nothing.
-		require.NoError(t, s.NotePlaylist(ctx, n.lib, playlist, []source.Track{{ID: "there-before"}}, 1))
-		require.NoError(t, s.NotePlaylist(ctx, n.lib, playlist, append(tracks, source.Track{ID: "there-before"}), n.at))
+		require.NoError(t, s.NotePlaylist(ctx, n.lib, source.Playlist{ID: playlist, Tracks: []source.Track{{ID: "there-before"}}}, 1, true))
+		require.NoError(t, s.NotePlaylist(ctx, n.lib, source.Playlist{ID: playlist, Tracks: append(tracks, source.Track{ID: "there-before"})}, n.at, true))
 	}
 	for _, lib := range off {
 		require.NoError(t, s.SetEnabled(ctx, lib, false))

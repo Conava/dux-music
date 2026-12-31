@@ -338,8 +338,8 @@ func (b *Batch) PutTrack(ctx context.Context, t IndexedTrack, cover string) erro
 	b.artists.add(t.ArtistID)
 	_, err = b.exec(ctx, `INSERT INTO tracks (library_id, id, path, title, artist, artist_id, album, album_id,
 			album_artist, track_no, disc_no, year, genre, duration, size, mtime, scan_gen, rg_track_gain, rg_album_gain,
-			composer, format, bitrate, album_artist_tagged, album_tagged, compilation, disc_title, release_type, original_year, match_key, added, cover, cover_id, regroup_from)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')
+			composer, format, bitrate, album_artist_tagged, album_tagged, compilation, disc_title, release_type, original_year, match_key, added, cover, cover_id, regroup_from, first_seen)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', unixepoch())
 		ON CONFLICT (library_id, id) DO UPDATE SET path = excluded.path, title = excluded.title,
 			artist = excluded.artist, artist_id = excluded.artist_id, album = excluded.album,
 			album_id = excluded.album_id, album_artist = excluded.album_artist, track_no = excluded.track_no,

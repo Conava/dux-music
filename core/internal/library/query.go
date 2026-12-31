@@ -31,7 +31,7 @@ func artistRefs(data []byte, name, id string) []source.ArtistRef {
 
 var trackCols = `t.library_id, t.id, t.path, t.title, t.artist, t.artist_id, t.album, t.album_id, t.album_artist,
 	t.track_no, t.disc_no, t.year, t.genre, t.duration, a.cover, a.cover_id, t.cover, t.missing, ` + markCols(source.ItemTrack, "t") + `, ` +
-	artistsCol(source.ItemTrack, "t") + `, t.composer, t.format, t.bitrate, t.added, t.cover_id,
+	artistsCol(source.ItemTrack, "t") + `, t.composer, t.format, t.bitrate, t.added, t.first_seen, t.cover_id,
 	t.play_count, t.last_played, t.rg_track_gain, t.rg_album_gain, t.video, t.disc_title,
 	coalesce(nullif(a.original_year, 0), t.original_year)`
 
@@ -46,15 +46,19 @@ func (s *Store) scanTrack(rows interface{ Scan(...any) error }) (IndexedTrack, e
 	var missing bool
 	var artists []byte
 	var coverID string
+	var seen int64
 	err := rows.Scan(&t.Library, &t.ID, &t.Path, &t.Title, &t.Artist, &t.ArtistID, &t.Album, &t.AlbumID,
 		&t.AlbumArtist, &t.TrackNo, &t.DiscNo, &t.Year, &t.Genre, &t.Duration, &cover, &albumPicture, &picture, &missing, &t.Favorite, &t.Rating, &artists,
-		&t.Composer, &t.Format, &t.Bitrate, &t.Added, &coverID, &t.PlayCount, &t.LastPlayed, &t.RGTrack, &t.RGAlbum, &t.Video, &t.DiscTitle, &t.OriginalYear)
+		&t.Composer, &t.Format, &t.Bitrate, &t.Added, &seen, &coverID, &t.PlayCount, &t.LastPlayed, &t.RGTrack, &t.RGAlbum, &t.Video, &t.DiscTitle, &t.OriginalYear)
 	mainID := ""
 	if t.Artist == t.AlbumArtist {
 		mainID = t.ArtistID
 	}
 	t.Artists = artistRefs(artists, t.Artist, mainID)
 	t.CoverID = coverID
+	if t.Added == 0 && seen > 0 {
+		t.Added, t.AddedSeen = seen, true
+	}
 	// A file's own picture goes before the album's cover, under the album's id when they are equal.
 	if cover.String != "" && (picture == "" || coverID == albumPicture.String) {
 		t.CoverID = t.AlbumID
@@ -85,6 +89,31 @@ func (s *Store) queryTracks(ctx context.Context, where string, args ...any) ([]s
 			return nil, err
 		}
 		out = append(out, t.Track)
+	}
+	return out, rows.Err()
+}
+
+type addedDate struct {
+	at   int64
+	seen bool
+}
+
+// addedDates is Added and AddedSeen of the indexed tracks among ids.
+func (s *Store) addedDates(ctx context.Context, libID string, ids []string) (map[string]addedDate, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, coalesce(nullif(added, 0), first_seen), added = 0 AND first_seen > 0 FROM tracks
+		WHERE library_id = ? AND id IN (SELECT value FROM json_each(?))`, libID, jsonIDs(ids))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]addedDate{}
+	for rows.Next() {
+		var id string
+		var d addedDate
+		if err := rows.Scan(&id, &d.at, &d.seen); err != nil {
+			return nil, err
+		}
+		out[id] = d
 	}
 	return out, rows.Err()
 }

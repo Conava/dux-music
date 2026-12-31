@@ -150,24 +150,18 @@ Singleton {
     // {tracks, at}: the whole list as the view shows it, and the row to start from (view.position and view.id name the
     // clicked row; the first row without them)
     function viewPlan(list, view) {
-        const shown = arrangeView(list, view, true);
+        // a live playlist's tracks come without places; these are the rows its page shows
+        const rows = list.every(t => t.position !== undefined) ? list : Catalog.playlistRows(list, t => t);
+        const shown = arrangeView(rows, view, true);
         return {
             "tracks": shown,
             "at": Catalog.viewStart(shown, view)
         };
     }
 
-    // playlistTracks, each with its item position (unresolved items count)
+    // playlistTracks as the playlist's page shows them, see Catalog.playlistRows
     function positionedTracks(id) {
-        const out = [];
-        (playlist(id)?.items ?? []).forEach((ref, i) => {
-            const t = CatalogService.track(ref);
-            if (t !== null)
-                out.push(Object.assign({}, t, {
-                    "position": i
-                }));
-        });
-        return out;
+        return Catalog.playlistRows(playlist(id)?.items ?? [], ref => CatalogService.track(ref));
     }
 
     // the index in playlistTracks(id) of the item at position, which skips items that don't resolve
@@ -397,7 +391,8 @@ Singleton {
 
     // The daemon would refuse tracks the playlist has; by now the question is settled, hence duplicates: "add".
     function _add(p, tracks, failed, reason, done) {
-        const undo = _show(p.id, (p.items ?? []).concat(tracks));
+        const now = Math.floor(Date.now() / 1000);
+        const undo = _show(p.id, (p.items ?? []).concat(tracks.map(t => Catalog.putIn(t, now))));
         const revert = () => {
             root._adds.failed(p.id);
             undo();

@@ -94,7 +94,9 @@ func (m *Manager) Refresh(ctx context.Context, tracks []source.Track) {
 		st := libs[t.Library]
 		row, indexed := st.rows[t.ID]
 		if indexed {
+			at := t.PlaylistAddedAt
 			*t = row
+			t.PlaylistAddedAt = at
 		}
 		if t.Unavailable != "" {
 			continue

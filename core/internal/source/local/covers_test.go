@@ -197,7 +197,8 @@ func TestAnExistingIndexGetsTheSongsPictures(t *testing.T) {
 	var version int
 	require.NoError(t, db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version))
 	for _, q := range []string{"DROP INDEX tracks_picture", "ALTER TABLE tracks DROP COLUMN cover", "DROP TABLE old_pictures", "DROP TABLE artist_pictures",
-		"UPDATE tracks SET cover_id = ''", "UPDATE albums SET cover_id = ''", fmt.Sprintf("PRAGMA user_version = %d", version-3)} {
+		"ALTER TABLE tracks DROP COLUMN first_seen", "ALTER TABLE playlist_added DROP COLUMN seen",
+		"UPDATE tracks SET cover_id = ''", "UPDATE albums SET cover_id = ''", fmt.Sprintf("PRAGMA user_version = %d", version-4)} {
 		_, err := db.ExecContext(ctx, q)
 		require.NoError(t, err, q)
 	}

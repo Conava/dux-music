@@ -316,7 +316,9 @@ func keepKnown(t *source.Track, old source.Track) {
 	fill(&t.Format, old.Format)
 	t.Duration = cmp.Or(t.Duration, old.Duration)
 	t.Bitrate = cmp.Or(t.Bitrate, old.Bitrate)
-	t.Added = cmp.Or(t.Added, old.Added)
+	if t.Added == 0 || t.AddedSeen && old.Added > 0 && !old.AddedSeen {
+		t.Added, t.AddedSeen = old.Added, old.AddedSeen
+	}
 	t.Plays = cmp.Or(t.Plays, old.Plays)
 	t.ReplayGain = cmp.Or(t.ReplayGain, old.ReplayGain)
 }

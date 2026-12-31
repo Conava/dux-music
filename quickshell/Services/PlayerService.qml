@@ -201,6 +201,8 @@ Singleton {
             return id;
         }
         _placeholder = null;
+        // a picked row can carry its list's date, which the queue must not
+        track = Catalog.libraryDated(track);
         _statusTrack = track;
         duration = track.duration ?? 0;
         const around = list ? _windowAround(list, at) : null;

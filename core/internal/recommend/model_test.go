@@ -110,6 +110,17 @@ func TestServerCountsGiveAStart(t *testing.T) {
 	assert.InDelta(t, 1.0/3, often.ArtistTaste("l", "", "a"), 0.001, "one song's plays are cut for its artist")
 }
 
+// The day the app first saw a track is not when it was added: it counts as
+// undated.
+func TestAFirstSightIsNoAddedDate(t *testing.T) {
+	taste := func(added int64, seen bool) float64 {
+		s := song("a", 1)
+		s.Added, s.AddedSeen = added, seen
+		return NewModel(Records{Server: []history.ServerPlays{{Track: s, Count: 40, Last: ago(30).Unix(), Read: noon.Unix()}}}, noon).Taste(s)
+	}
+	assert.Equal(t, taste(0, false), taste(ago(31).Unix(), true))
+}
+
 // passed and the others are what happened to a suggestion on a day.
 var (
 	passed = history.SuggestionDay{Shown: true, Passed: true}

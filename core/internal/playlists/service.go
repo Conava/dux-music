@@ -206,7 +206,11 @@ func (s *Service) Add(ctx context.Context, id string, refs []source.Ref, at int,
 			return err
 		}
 	}
-	err = s.done(id, s.Store.Add(ctx, id, tracks, at))
+	add := s.Store.Add
+	if reason == ipc.EditUndo {
+		add = s.Store.Restore
+	}
+	err = s.done(id, add(ctx, id, tracks, at))
 	if err == nil {
 		s.edited(true, tracks, reason)
 	}

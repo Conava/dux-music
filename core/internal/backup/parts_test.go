@@ -133,7 +133,7 @@ func TestDataOfEarlierVersions(t *testing.T) {
 	// The playlist schema before covers were rewritten and folders came, and
 	// plays that don't say how much was heard.
 	file := rewrite(t, create(t, a), true, func(f map[string][]byte, _ *Manifest) {
-		f["playlists/playlists.db"] = alter(t, f["playlists/playlists.db"], "DROP TABLE folder_items; DROP TABLE folders; PRAGMA user_version = 2")
+		f["playlists/playlists.db"] = alter(t, f["playlists/playlists.db"], "ALTER TABLE items DROP COLUMN added; DROP TABLE folder_items; DROP TABLE folders; PRAGMA user_version = 2")
 		f["history/history.db"] = alter(t, f["history/history.db"], "UPDATE listens SET heard = NULL, duration = NULL")
 	})
 
@@ -142,6 +142,22 @@ func TestDataOfEarlierVersions(t *testing.T) {
 	addPlays(st.T, b, "c")
 	restore(st.T, b, file, map[string]string{"playlists": Replace, "history": Add})
 	assert.Equal(st, []string{"Old"}, playlistNames(st.T, b))
+	undated, err := queryCount(ctx, b.playlistsDB(), "SELECT count(*) FROM items i JOIN playlists p ON p.id = i.playlist_id WHERE i.added <> p.created")
+	require.NoError(st, err)
+	assert.Zero(st, undated, "items from before are as old as their playlist")
+
+	st.Step("added to what is there, an older playlist and a current one keep their items' dates")
+	current := newDirs(st.T)
+	addPlaylist(st.T, current, "Now")
+	exec(st.T, current.playlistsDB(), "UPDATE items SET added = 42")
+	merged := newDirs(st.T)
+	addPlaylist(st.T, merged, "Here")
+	restore(st.T, merged, file, map[string]string{"playlists": Add})
+	restore(st.T, merged, create(st.T, current), map[string]string{"playlists": Add})
+	kept, err := queryCount(ctx, merged.playlistsDB(), `SELECT count(*) FROM items i JOIN playlists p ON p.id = i.playlist_id
+		WHERE p.name = 'Now' AND i.added = 42 OR p.name = 'Old' AND i.added = p.created`)
+	require.NoError(st, err)
+	assert.Equal(st, 2, kept)
 	assert.Equal(st, 2, inspect(st.T, b, file)["history"].Current)
 
 	st.Step("adding keeps a play's clock and passes over one that can't be read")

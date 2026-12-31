@@ -59,7 +59,7 @@ func (m *Manager) Resolve(ctx context.Context, refs []source.Ref) ([]source.Trac
 			out[i].Library = refs[i].Library
 		}
 	}
-	m.OverlayFavorites(ctx, out)
+	m.Overlay(ctx, out)
 	return out, errs
 }
 

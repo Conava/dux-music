@@ -169,7 +169,7 @@ Singleton {
     function track(ref) {
         if (!ref || revision < 0)
             return null;
-        return withMarks(_trackIndex[key(ref)] ?? (ref.title !== undefined ? ref : null));
+        return withMarks(_trackIndex[key(ref)] ?? (ref.title !== undefined ? Catalog.libraryDated(ref) : null));
     }
 
     // The item with the favorite and rating set since it was loaded; the same object when nothing changed.
@@ -177,7 +177,7 @@ Singleton {
         if (!t || revision < 0)
             return t;
         const m = _marks[key(t)];
-        return m ? Object.assign({}, t, m) : t;
+        return m ? Catalog.marked(t, m) : t;
     }
 
     // an artist with the marks set since it was loaded (an artist page's copy isn't in `artists`)
@@ -418,7 +418,7 @@ Singleton {
 
     function favoriteTracks() {
         const on = _enabledSet();
-        return datedFavorites.map(t => track(t) ?? t).filter(t => t.favorite && on[t.library]);
+        return datedFavorites.map(t => Catalog.listDated(track(t) ?? t, t.favoritedAt)).filter(t => t.favorite && on[t.library]);
     }
 
     // newest heart first

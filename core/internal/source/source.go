@@ -93,6 +93,12 @@ type Track struct {
 	Format  string `json:"format,omitempty"`
 	Bitrate int    `json:"bitrate,omitempty"`
 	Added   int64  `json:"added,omitempty"`
+	// AddedSeen says Added is when the app first saw the track in its library,
+	// as its source gives no date. It must never be kept as the source's.
+	AddedSeen bool `json:"addedSeen,omitempty"`
+	// PlaylistAddedAt, on a track in a playlist, is when it was added to that
+	// playlist, else when the app first saw it there (unix seconds, 0 unknown).
+	PlaylistAddedAt int64 `json:"playlistAddedAt,omitempty"`
 	// FavoritedAt is when the track became a favorite, or for a service that
 	// gives no date, when a sync first showed it. FavoritePosition is its place
 	// in the service's list of them, 1 first. 0 is unknown.

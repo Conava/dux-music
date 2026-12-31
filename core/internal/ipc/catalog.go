@@ -152,7 +152,11 @@ func handleCatalog(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 			return
 		}
 		pl, err := readPlaylist(ctx, deps, c, lib, id, true, first(p), func() (source.Playlist, error) { return c.CatalogPlaylist(ctx, id) })
-		replyServer(w, req.ID)(playlistReply(deps, pl), err)
+		reply := playlistReply(deps, pl)
+		if err == nil {
+			deps.Libraries.DatePlaylist(ctx, lib, &reply)
+		}
+		replyServer(w, req.ID)(reply, err)
 	case "catalog.recommendations":
 		rec, err := Capability[source.Recommendations](deps.Libraries, lib, "recommendations")
 		if err != nil {
@@ -585,7 +589,7 @@ func shelvesReply(deps Deps, shelves []source.Shelf) []source.Shelf {
 		}
 		shelves[i].Items = items
 	}
-	deps.Libraries.OverlayFavorites(deps.Ctx, &shelves)
+	deps.Libraries.Overlay(deps.Ctx, &shelves)
 	return shelves
 }
 

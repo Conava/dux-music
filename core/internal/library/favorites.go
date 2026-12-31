@@ -3,6 +3,8 @@ package library
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 
 	"github.com/duxlabs-dev/dux-go/log"
 
@@ -50,20 +52,18 @@ func (l localFavorites) Favorites(ctx context.Context) (source.SearchResult, err
 	return l.store.Favorites(ctx, l.lib)
 }
 
-// OverlayFavorites replaces the service's likes on live items of libraries
-// with Sync favorites off by the app's hearts. It changes the items in place,
-// so a cached value must be copied first. Unknown types are left alone.
-func (m *Manager) OverlayFavorites(ctx context.Context, v any) {
+// Overlay fills live items with what the index holds: the app's hearts in
+// place of the service's likes for libraries with Sync favorites off, and the
+// library's date of a track that came without one. It changes the items in
+// place, so a cached value must be copied first. Unknown types are left alone.
+func (m *Manager) Overlay(ctx context.Context, v any) {
 	m.mu.RLock()
 	off := make(map[string]bool, len(m.syncOff))
 	for id := range m.syncOff {
 		off[id] = true
 	}
 	m.mu.RUnlock()
-	if len(off) == 0 {
-		return
-	}
-	o := favoriteOverlay{off: off, items: map[overlayKey]map[string][]*bool{}}
+	o := favoriteOverlay{off: off, items: map[overlayKey]map[string][]*bool{}, undated: map[string]map[string][]*source.Track{}}
 	o.add(v)
 	o.apply(ctx, m.store)
 }
@@ -75,6 +75,8 @@ type overlayKey struct{ lib, kind string }
 type favoriteOverlay struct {
 	off   map[string]bool
 	items map[overlayKey]map[string][]*bool
+	// undated are the tracks without a date, by library and id.
+	undated map[string]map[string][]*source.Track
 }
 
 func (o *favoriteOverlay) add(v any) {
@@ -152,7 +154,14 @@ func orLibrary(lib, holder string) string {
 }
 
 func (o *favoriteOverlay) track(t *source.Track, holder string) {
-	o.mark(orLibrary(t.Library, holder), source.ItemTrack, t.ID, &t.Favorite)
+	lib := orLibrary(t.Library, holder)
+	o.mark(lib, source.ItemTrack, t.ID, &t.Favorite)
+	if t.Added == 0 && lib != "" && t.ID != "" {
+		if o.undated[lib] == nil {
+			o.undated[lib] = map[string][]*source.Track{}
+		}
+		o.undated[lib][t.ID] = append(o.undated[lib][t.ID], t)
+	}
 }
 
 func (o *favoriteOverlay) tracks(ts []source.Track, holder string) {
@@ -208,6 +217,17 @@ func (o *favoriteOverlay) shelfItem(it source.ShelfItem) {
 // apply sets every noted field from the index. Marks that can't be read show
 // as no heart, never as the service's like.
 func (o *favoriteOverlay) apply(ctx context.Context, store *Store) {
+	for lib, byID := range o.undated {
+		dates, err := store.addedDates(ctx, lib, slices.Collect(maps.Keys(byID)))
+		if err != nil {
+			log.Warnf("library %s: read dates: %v", lib, err)
+		}
+		for id, tracks := range byID {
+			for _, t := range tracks {
+				t.Added, t.AddedSeen = dates[id].at, dates[id].seen
+			}
+		}
+	}
 	for k, byID := range o.items {
 		ids := make([]string, 0, len(byID))
 		for id := range byID {

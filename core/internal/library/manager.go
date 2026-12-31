@@ -189,6 +189,9 @@ type Manager struct {
 	// expected are the items a job is about to heart, see Expect.
 	expectedMu sync.Mutex
 	expected   map[expectedItem]source.SearchResult
+	// listed are the playlists each account's own list had, see DatePlaylist.
+	listedMu sync.Mutex
+	listed   map[string]map[string]bool
 	// forgetting holds the libraries whose old account's rows are still to
 	// clear, with whether the app's own hearts stay; no walk starts meanwhile.
 	forgetting map[string]bool

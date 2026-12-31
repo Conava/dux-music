@@ -560,7 +560,7 @@ func (m *Model) readServer(plays []history.ServerPlays) {
 		}
 		last := cmp.Or(p.Last, p.Read)
 		from := p.Track.Added
-		if from <= 0 || from > last {
+		if from <= 0 || from > last || p.Track.AddedSeen {
 			from = last - int64(365*day/time.Second)
 		}
 		const steps = 8

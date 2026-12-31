@@ -471,7 +471,7 @@ func TestUpgradingAnOldDatabase(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, "T", got.Title)
 			require.Empty(t, got.Format)
-			require.Zero(t, got.Added, "mtime 0 sends the file to a reread")
+			require.True(t, got.AddedSeen, "no date from the file: mtime 0 sends it to a reread")
 
 			b, err := s.Begin(ctx, "l", 2)
 			require.NoError(t, err)

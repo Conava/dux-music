@@ -159,6 +159,7 @@ func (s *Store) RemoveLibrary(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
+	s.forgetGone(func(k goneSong) bool { return k.lib == id })
 	if n, _ := res.RowsAffected(); n == 0 {
 		return fmt.Errorf("source %s: %w", id, source.ErrNotFound)
 	}
