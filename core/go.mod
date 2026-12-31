@@ -3,7 +3,7 @@ module github.com/duxlabs-dev/dux-music/core
 go 1.27.5
 
 require (
-	github.com/duxlabs-dev/dux-go v1.6.3-0.20261216025238-4c34faf8f642
+	github.com/duxlabs-dev/dux-go v1.6.3-0.20261229174047-1ac9346dc5ef
 	github.com/ebitengine/purego v0.11.3
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/gen2brain/aac v0.2.1
