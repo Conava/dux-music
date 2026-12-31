@@ -6,8 +6,8 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/Conava/dux-music/core/internal/ipc"
-	"github.com/Conava/dux-music/core/internal/transfer/request"
+	"github.com/duxlabs-dev/dux-music/core/internal/ipc"
+	"github.com/duxlabs-dev/dux-music/core/internal/transfer/request"
 )
 
 // Register adds the cache methods; c is nil outside the daemon and when the

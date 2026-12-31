@@ -15,9 +15,9 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 	"github.com/spf13/cobra"
 
-	"github.com/Conava/dux-music/core/internal/backup"
-	"github.com/Conava/dux-music/core/internal/history"
-	"github.com/Conava/dux-music/core/internal/ipc"
+	"github.com/duxlabs-dev/dux-music/core/internal/backup"
+	"github.com/duxlabs-dev/dux-music/core/internal/history"
+	"github.com/duxlabs-dev/dux-music/core/internal/ipc"
 )
 
 const (

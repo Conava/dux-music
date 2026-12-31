@@ -3,7 +3,7 @@ package player
 import (
 	"time"
 
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // TopicListen carries a Listen when it counts as a play, and again when it

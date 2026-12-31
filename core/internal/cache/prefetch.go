@@ -13,9 +13,9 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/loudness"
-	"github.com/Conava/dux-music/core/internal/player"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/loudness"
+	"github.com/duxlabs-dev/dux-music/core/internal/player"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 const (

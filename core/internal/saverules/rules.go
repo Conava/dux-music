@@ -16,8 +16,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Conava/dux-music/core/internal/atomicfile"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/atomicfile"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // Rule kinds.

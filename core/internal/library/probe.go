@@ -10,9 +10,9 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/atomicfile"
-	"github.com/Conava/dux-music/core/internal/reach"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/atomicfile"
+	"github.com/duxlabs-dev/dux-music/core/internal/reach"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // Test builds a library that isn't stored and pings its server, for

@@ -27,9 +27,9 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/lifecycle"
-	"github.com/Conava/dux-music/core/internal/link"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/lifecycle"
+	"github.com/duxlabs-dev/dux-music/core/internal/link"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // Prefer is the codec a caller would like; the other one is used when the

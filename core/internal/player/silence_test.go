@@ -10,9 +10,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-music/core/internal/loudness"
-	"github.com/Conava/dux-music/core/internal/source"
-	"github.com/Conava/dux-music/core/internal/testenv"
+	"github.com/duxlabs-dev/dux-music/core/internal/loudness"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/testenv"
 )
 
 // Where the current track ends and the next one starts when skipping

@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/Conava/dux-music/core/internal/source/ytmusic/stream"
+	"github.com/duxlabs-dev/dux-music/core/internal/source/ytmusic/stream"
 )
 
 func TestStreamReportSaysWhichWayWorked(t *testing.T) {

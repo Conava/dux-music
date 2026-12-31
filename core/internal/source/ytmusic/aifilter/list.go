@@ -24,8 +24,8 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/atomicfile"
-	"github.com/Conava/dux-music/core/internal/lifecycle"
+	"github.com/duxlabs-dev/dux-music/core/internal/atomicfile"
+	"github.com/duxlabs-dev/dux-music/core/internal/lifecycle"
 )
 
 const (

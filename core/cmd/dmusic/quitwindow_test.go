@@ -13,8 +13,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-music/core/internal/ipc"
-	"github.com/Conava/dux-music/core/internal/testenv"
+	"github.com/duxlabs-dev/dux-music/core/internal/ipc"
+	"github.com/duxlabs-dev/dux-music/core/internal/testenv"
 )
 
 // An open window holds things the daemon should have before it stops, for a

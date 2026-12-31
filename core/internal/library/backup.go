@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // Mark is a favorite or rating the app keeps itself.

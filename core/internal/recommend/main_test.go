@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Conava/dux-music/core/internal/history"
-	"github.com/Conava/dux-music/core/internal/player"
-	"github.com/Conava/dux-music/core/internal/source"
-	"github.com/Conava/dux-music/core/internal/testenv"
+	"github.com/duxlabs-dev/dux-music/core/internal/history"
+	"github.com/duxlabs-dev/dux-music/core/internal/player"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/testenv"
 )
 
 func TestMain(m *testing.M) { testenv.Main(m) }

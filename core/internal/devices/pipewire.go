@@ -17,9 +17,9 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/atomicfile"
-	"github.com/Conava/dux-music/core/internal/capture"
-	"github.com/Conava/dux-music/core/internal/player"
+	"github.com/duxlabs-dev/dux-music/core/internal/atomicfile"
+	"github.com/duxlabs-dev/dux-music/core/internal/capture"
+	"github.com/duxlabs-dev/dux-music/core/internal/player"
 )
 
 // Several outputs: a combine-stream sink (dmusic_multi) fans out to one

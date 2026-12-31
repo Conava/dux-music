@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping with Dux Music. It is in beta (0.1.1), so expect things to move fast.
+Thanks for helping with Dux Music. It is in beta (0.2.0), so expect things to move fast.
 
 ## Before you start
 
@@ -17,7 +17,7 @@ AIDR is like TL;DR, but for context gathered with an AI tool. Put it in a sectio
 ## Development
 
 ```sh
-git clone --recursive https://github.com/Conava/dux-music
+git clone --recursive https://github.com/duxlabs-dev/dux-music
 cd dux-music
 make run
 ```

@@ -7,10 +7,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-music/core/internal/history"
-	"github.com/Conava/dux-music/core/internal/ipc"
-	"github.com/Conava/dux-music/core/internal/searches"
-	"github.com/Conava/dux-music/core/internal/settings"
+	"github.com/duxlabs-dev/dux-music/core/internal/history"
+	"github.com/duxlabs-dev/dux-music/core/internal/ipc"
+	"github.com/duxlabs-dev/dux-music/core/internal/searches"
+	"github.com/duxlabs-dev/dux-music/core/internal/settings"
 )
 
 func TestSearchFollowsThePrivacySwitchesAndDeleteLocalData(t *testing.T) {

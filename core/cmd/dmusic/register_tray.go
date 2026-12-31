@@ -4,9 +4,9 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 	"github.com/godbus/dbus/v5"
 
-	"github.com/Conava/dux-music/core/internal/ipc"
-	"github.com/Conava/dux-music/core/internal/player"
-	"github.com/Conava/dux-music/core/internal/tray"
+	"github.com/duxlabs-dev/dux-music/core/internal/ipc"
+	"github.com/duxlabs-dev/dux-music/core/internal/player"
+	"github.com/duxlabs-dev/dux-music/core/internal/tray"
 )
 
 func init() {

@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/Conava/dux-music/core/internal/ipc"
-	"github.com/Conava/dux-music/core/internal/player"
+	"github.com/duxlabs-dev/dux-music/core/internal/ipc"
+	"github.com/duxlabs-dev/dux-music/core/internal/player"
 )
 
 // Register adds the localPlaylists methods (server playlists stay in the

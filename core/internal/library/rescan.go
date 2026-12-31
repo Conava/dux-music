@@ -3,7 +3,7 @@ package library
 import (
 	"context"
 
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // SetRescan sets what runs a scan the manager asks for itself; the default

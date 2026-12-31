@@ -16,7 +16,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MANIFEST = os.path.join(HERE, "io.github.conava.DuxMusic.json")
+MANIFEST = os.path.join(HERE, "dev.duxlabs.music.json")
 LOCAL_MODULES = ("dux-qt-runtime", "dux-music")
 
 

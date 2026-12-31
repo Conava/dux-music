@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-music/core/internal/testenv"
+	"github.com/duxlabs-dev/dux-music/core/internal/testenv"
 )
 
 // endCurrent has playingMPV's current file end, and moves on to the one lined

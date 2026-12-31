@@ -13,7 +13,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sys/unix"
 
-	"github.com/Conava/dux-music/core/internal/ipc"
+	"github.com/duxlabs-dev/dux-music/core/internal/ipc"
 )
 
 var ipcCmd = &cobra.Command{

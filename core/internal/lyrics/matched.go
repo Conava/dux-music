@@ -11,7 +11,7 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 	duxlyrics "github.com/duxlabs-dev/dux-go/lyrics"
 
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // matched is what was picked for a track by its audio. It is kept, so the

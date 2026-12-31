@@ -5,9 +5,9 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/ipc"
-	"github.com/Conava/dux-music/core/internal/library"
-	"github.com/Conava/dux-music/core/internal/saverules"
+	"github.com/duxlabs-dev/dux-music/core/internal/ipc"
+	"github.com/duxlabs-dev/dux-music/core/internal/library"
+	"github.com/duxlabs-dev/dux-music/core/internal/saverules"
 )
 
 // Save rules: tracks of a library written as tagged files into folders.

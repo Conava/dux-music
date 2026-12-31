@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-music/core/internal/testenv"
+	"github.com/duxlabs-dev/dux-music/core/internal/testenv"
 )
 
 func stops(commands []map[string]any) (n int) {

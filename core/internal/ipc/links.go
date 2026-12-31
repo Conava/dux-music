@@ -6,8 +6,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Conava/dux-music/core/internal/player"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/player"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // LinkPlayer is what opening a link needs of the player.

@@ -6,8 +6,8 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/logtext"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/logtext"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // expectedItem names an item Expect holds the facts of.

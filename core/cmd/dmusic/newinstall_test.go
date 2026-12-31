@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-music/core/internal/legacy"
+	"github.com/duxlabs-dev/dux-music/core/internal/legacy"
 )
 
 // Only a first start gets the default rule: nothing of an earlier one is in

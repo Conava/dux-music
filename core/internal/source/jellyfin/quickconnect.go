@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/Conava/dux-music/core/internal/reach"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/reach"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 var _ source.QuickConnect = (*Source)(nil)

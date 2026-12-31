@@ -16,8 +16,8 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/Conava/dux-music/core/internal/reach"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/reach"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 const clientName = "Dux Music"

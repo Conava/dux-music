@@ -10,8 +10,8 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/player"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/player"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // Loaded follows the player's loading of the playing track. A stream it holds

@@ -20,8 +20,8 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 	"golang.org/x/sync/singleflight"
 
-	"github.com/Conava/dux-music/core/internal/atomicfile"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/atomicfile"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // Service is the public server.

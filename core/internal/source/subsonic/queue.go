@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // indexBasedQueue is the OpenSubsonic extension that names the current entry

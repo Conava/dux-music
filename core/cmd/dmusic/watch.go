@@ -15,9 +15,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Conava/dux-music/core/internal/player"
-	"github.com/Conava/dux-music/core/internal/source"
-	"github.com/Conava/dux-music/core/internal/template"
+	"github.com/duxlabs-dev/dux-music/core/internal/player"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/template"
 )
 
 const maxEventLine = 16 << 20

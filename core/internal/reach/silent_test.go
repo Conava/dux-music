@@ -12,9 +12,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-music/core/internal/link"
-	"github.com/Conava/dux-music/core/internal/source"
-	"github.com/Conava/dux-music/core/internal/testenv"
+	"github.com/duxlabs-dev/dux-music/core/internal/link"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/testenv"
 )
 
 // A muted server still confirms what it is sent, unlike a dead path.

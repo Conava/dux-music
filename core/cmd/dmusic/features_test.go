@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/Conava/dux-music/core/internal/ipc"
+	"github.com/duxlabs-dev/dux-music/core/internal/ipc"
 )
 
 // The CLI builds the catalog without a daemon; a feature that reads its

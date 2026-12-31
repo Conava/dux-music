@@ -19,8 +19,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-music/core/internal/settings"
-	"github.com/Conava/dux-music/core/internal/testenv"
+	"github.com/duxlabs-dev/dux-music/core/internal/settings"
+	"github.com/duxlabs-dev/dux-music/core/internal/testenv"
 )
 
 // The combine must create streams only for our output filters. A rule that

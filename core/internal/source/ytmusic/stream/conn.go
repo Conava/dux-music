@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Conava/dux-music/core/internal/link"
+	"github.com/duxlabs-dev/dux-music/core/internal/link"
 )
 
 // Conn is this machine's connection to the service and how the service treats

@@ -1,9 +1,9 @@
 package main
 
 import (
-	"github.com/Conava/dux-music/core/internal/qtruntimeembed"
 	"github.com/duxlabs-dev/dux-go/log"
 	"github.com/duxlabs-dev/dux-go/qtruntime"
+	"github.com/duxlabs-dev/dux-music/core/internal/qtruntimeembed"
 	"github.com/ebitengine/purego"
 )
 

@@ -13,15 +13,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-music/core/internal/library"
-	"github.com/Conava/dux-music/core/internal/loudness"
-	"github.com/Conava/dux-music/core/internal/pendingmarks"
-	"github.com/Conava/dux-music/core/internal/player"
-	"github.com/Conava/dux-music/core/internal/settings"
-	"github.com/Conava/dux-music/core/internal/source"
-	"github.com/Conava/dux-music/core/internal/source/local"
-	"github.com/Conava/dux-music/core/internal/testenv"
-	"github.com/Conava/dux-music/core/internal/window"
+	"github.com/duxlabs-dev/dux-music/core/internal/library"
+	"github.com/duxlabs-dev/dux-music/core/internal/loudness"
+	"github.com/duxlabs-dev/dux-music/core/internal/pendingmarks"
+	"github.com/duxlabs-dev/dux-music/core/internal/player"
+	"github.com/duxlabs-dev/dux-music/core/internal/settings"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source/local"
+	"github.com/duxlabs-dev/dux-music/core/internal/testenv"
+	"github.com/duxlabs-dev/dux-music/core/internal/window"
 )
 
 // apiRig serves every group of requests over a folder library, a server with

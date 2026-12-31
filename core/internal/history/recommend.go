@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Conava/dux-music/core/internal/player"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/player"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // recommendTables are what the app's own recommendations keep. Days are

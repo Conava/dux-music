@@ -707,6 +707,13 @@
     "comment": ""
   },
   {
+    "term": "API",
+    "translation": "",
+    "context": "about page daemon api version column label",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "API key",
     "translation": "",
     "context": "API key field",
@@ -1582,6 +1589,13 @@
     "comment": ""
   },
   {
+    "term": "Backend",
+    "translation": "",
+    "context": "about page daemon section header",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Background",
     "translation": "",
     "context": "general settings section label | opacity slider",
@@ -1816,13 +1830,6 @@
     "term": "Buttons share the title row",
     "translation": "",
     "context": "window layout description",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "By Marlon Kranz",
-    "translation": "",
-    "context": "about page author row",
     "reference": "",
     "comment": ""
   },
@@ -2485,9 +2492,9 @@
     "comment": ""
   },
   {
-    "term": "Commit",
+    "term": "Community",
     "translation": "",
-    "context": "about page row: the git commit of a development build",
+    "context": "about page card title, chat and community links",
     "reference": "",
     "comment": ""
   },
@@ -2522,7 +2529,7 @@
   {
     "term": "Connected",
     "translation": "",
-    "context": "add server dialog, connection test passed",
+    "context": "about page daemon status value | add server dialog, connection test passed",
     "reference": "",
     "comment": ""
   },
@@ -2614,13 +2621,6 @@
     "term": "Copy the Cookie request header and paste it here.",
     "translation": "",
     "context": "cookie guide step, Cookie is the header's name",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Copyright © 2026 Marlon Kranz",
-    "translation": "",
-    "context": "about page license row",
     "reference": "",
     "comment": ""
   },
@@ -3633,6 +3633,13 @@
     "comment": ""
   },
   {
+    "term": "Creator",
+    "translation": "",
+    "context": "about page credit: the person who made the player",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Credits",
     "translation": "",
     "context": "about page section: the projects the player is made from",
@@ -3976,6 +3983,13 @@
     "comment": ""
   },
   {
+    "term": "Docs",
+    "translation": "",
+    "context": "about page resource button",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Don't stop",
     "translation": "",
     "context": "queue row action that clears stop after this track",
@@ -4139,7 +4153,7 @@
   {
     "term": "Dux Music",
     "translation": "",
-    "context": "app name",
+    "context": "about page hero, app name | app name",
     "reference": "",
     "comment": ""
   },
@@ -5462,7 +5476,7 @@
   {
     "term": "Library",
     "translation": "",
-    "context": "navigation destination: tracks, albums, artists and playlists in tabs",
+    "context": "about page runtime library path | navigation destination: tracks, albums, artists and playlists in tabs",
     "reference": "",
     "comment": ""
   },
@@ -6737,6 +6751,13 @@
     "term": "Off",
     "translation": "",
     "context": "auto-continue option | automatic backups option | option that turns something off",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Offline",
+    "translation": "",
+    "context": "about page daemon status value",
     "reference": "",
     "comment": ""
   },
@@ -8176,13 +8197,6 @@
     "comment": ""
   },
   {
-    "term": "Report an issue",
-    "translation": "",
-    "context": "about page link to the issue tracker",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Report plays to %1",
     "translation": "",
     "context": "library setting, %1 is the server library",
@@ -8393,6 +8407,13 @@
     "comment": ""
   },
   {
+    "term": "Revision",
+    "translation": "",
+    "context": "about page runtime build revision",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Rock",
     "translation": "",
     "context": "equalizer preset",
@@ -8403,6 +8424,13 @@
     "term": "Run this in a terminal",
     "translation": "",
     "context": "browser sign-in guide step",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Runtime",
+    "translation": "",
+    "context": "about page runtime section header",
     "reference": "",
     "comment": ""
   },
@@ -9492,6 +9520,13 @@
     "comment": ""
   },
   {
+    "term": "Socket",
+    "translation": "",
+    "context": "about page daemon socket row label",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Some tracks couldn't be loaded",
     "translation": "",
     "context": "toast when a playlist of an online library loaded only in part",
@@ -9558,13 +9593,6 @@
     "term": "Source",
     "translation": "",
     "context": "download rule dialog: which source the rule covers | track list column",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Source code",
-    "translation": "",
-    "context": "about page link to the repository",
     "reference": "",
     "comment": ""
   },
@@ -9677,6 +9705,13 @@
     "term": "Statistics",
     "translation": "",
     "context": "navigation destination: plays per day, top artists and genres",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Status",
+    "translation": "",
+    "context": "about page daemon status column label",
     "reference": "",
     "comment": ""
   },
@@ -9831,6 +9866,13 @@
     "term": "Suggestion activity",
     "translation": "",
     "context": "setting: record what became of suggestions",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Support %1",
+    "translation": "",
+    "context": "about page hero button, opens the Ko-fi donation page, %1 is Dux Labs",
     "reference": "",
     "comment": ""
   },
@@ -10349,13 +10391,6 @@
     "term": "Third line",
     "translation": "",
     "context": "discord presence template",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "This build",
-    "translation": "",
-    "context": "about page section",
     "reference": "",
     "comment": ""
   },

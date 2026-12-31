@@ -16,9 +16,9 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 	"modernc.org/sqlite"
 
-	"github.com/Conava/dux-music/core/internal/match"
-	"github.com/Conava/dux-music/core/internal/player"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/match"
+	"github.com/duxlabs-dev/dux-music/core/internal/player"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // The same song can be in several libraries. A queue entry keeps the song that

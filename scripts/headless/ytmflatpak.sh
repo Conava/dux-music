@@ -4,7 +4,7 @@
 # here, with the fake browser (fakebrowser.py) as "firefox". A window closed without a sign-in leaves the step waiting.
 # Chromium is then chosen instead, and its command signs in although Firefox left cookies in the same profile folder;
 # the step asks to close the window, and Add makes the library. No log holds the cookie.
-# Needs YTM=1 FLATPAK_ID=io.github.conava.DuxMusic.
+# Needs YTM=1 FLATPAK_ID=dev.duxlabs.music.
 failed=0
 fact() { # fact NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then
@@ -18,7 +18,7 @@ jsonq() { python3 -I -c 'import json,sys
 d = json.load(sys.stdin).get("result")
 print(eval(sys.argv[1]))' "$1"; }
 if [ -z "${YTM:-}" ] || [ -z "${FLATPAK_ID:-}" ]; then
-    echo "FAIL needs YTM=1 FLATPAK_ID=io.github.conava.DuxMusic" | tee -a "$W/out/facts.txt"
+    echo "FAIL needs YTM=1 FLATPAK_ID=dev.duxlabs.music" | tee -a "$W/out/facts.txt"
     exit 1
 fi
 sid="sidcanary$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"

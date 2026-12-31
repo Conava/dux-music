@@ -5,9 +5,9 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/Conava/dux-music/core/internal/history"
-	"github.com/Conava/dux-music/core/internal/ipc"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/history"
+	"github.com/duxlabs-dev/dux-music/core/internal/ipc"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // TopicBlocked says that what is blocked changed.

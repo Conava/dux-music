@@ -5,7 +5,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // Home's own shelves.

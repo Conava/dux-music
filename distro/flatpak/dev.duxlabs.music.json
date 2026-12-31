@@ -1,5 +1,5 @@
 {
-  "id": "io.github.conava.DuxMusic",
+  "id": "dev.duxlabs.music",
   "runtime": "org.kde.Platform",
   "runtime-version": "6.11",
   "sdk": "org.kde.Sdk",
@@ -92,7 +92,7 @@
       "config-opts": [
         "-DCMAKE_BUILD_TYPE=Release",
         "-DCMAKE_INSTALL_LIBDIR=lib",
-        "-DDISTRIBUTOR=Flathub (io.github.conava.DuxMusic)",
+        "-DDISTRIBUTOR=Flathub (dev.duxlabs.music)",
         "-C/run/build/dux-qt-runtime/dux-qt-runtime-revision.cmake",
         "-DCRASH_HANDLER=OFF",
         "-DDUX_QT_BASE_COMPAT=OFF",
@@ -123,11 +123,11 @@
       "sources": [
         {
           "type": "archive",
-          "url": "https://github.com/Conava/dux-music/releases/download/v0.1.1/dux-music-0.1.1.tar.gz",
+          "url": "https://github.com/duxlabs-dev/dux-music/releases/download/v0.2.0/dux-music-0.2.0.tar.gz",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "x-checker-data": {
             "type": "json",
-            "url": "https://api.github.com/repos/Conava/dux-music/releases",
+            "url": "https://api.github.com/repos/duxlabs-dev/dux-music/releases",
             "version-query": ".[0].tag_name | sub(\"^v\"; \"\")",
             "url-query": ".[0].assets[] | select(.name == \"dux-music-\" + $version + \".tar.gz\") | .browser_download_url",
             "timestamp-query": ".[0].published_at"
@@ -434,12 +434,12 @@
       "sources": [
         {
           "type": "archive",
-          "url": "https://github.com/Conava/dux-music/releases/download/v0.1.1/dux-music-0.1.1.tar.gz",
+          "url": "https://github.com/duxlabs-dev/dux-music/releases/download/v0.2.0/dux-music-0.2.0.tar.gz",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "x-checker-data": {
             "is-main-source": true,
             "type": "json",
-            "url": "https://api.github.com/repos/Conava/dux-music/releases",
+            "url": "https://api.github.com/repos/duxlabs-dev/dux-music/releases",
             "version-query": ".[0].tag_name | sub(\"^v\"; \"\")",
             "url-query": ".[0].assets[] | select(.name == \"dux-music-\" + $version + \".tar.gz\") | .browser_download_url",
             "timestamp-query": ".[0].published_at"

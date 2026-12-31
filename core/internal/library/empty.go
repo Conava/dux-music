@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // emptyEvery is how often a server without its music is asked again, so that it

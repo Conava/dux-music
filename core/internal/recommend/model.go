@@ -11,10 +11,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Conava/dux-music/core/internal/history"
-	"github.com/Conava/dux-music/core/internal/match"
-	"github.com/Conava/dux-music/core/internal/player"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/history"
+	"github.com/duxlabs-dev/dux-music/core/internal/match"
+	"github.com/duxlabs-dev/dux-music/core/internal/player"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // Records is what the model is made of.

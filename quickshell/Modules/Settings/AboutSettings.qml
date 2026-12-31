@@ -4,17 +4,21 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
+import qs.Modules
 
-// After the sibling apps' about page: the hero, the project's links, the build, then what the player is built
-// on and the online services it talks to.
+// The sibling apps' about page, plus what the player is built on and the online services it talks to.
 SettingsPage {
     id: root
 
-    readonly property string repoUrl: "https://github.com/Conava/dux-music"
+    readonly property string githubUrl: "https://github.com/duxlabs-dev/dux-music"
+    readonly property string docsUrl: "https://duxlabs.dev/docs/dmusic/"
+    readonly property string kofiUrl: "https://ko-fi.com/duxlabs"
+    readonly property string discordUrl: "https://discord.gg/ppWTpKmPgT"
+    readonly property string redditUrl: "https://reddit.com/r/duxlabs"
+    readonly property string licenseUrl: githubUrl + "/blob/master/LICENSE"
     readonly property string version: SettingsService.daemonBuild.version ?? ""
-    readonly property string commit: SettingsService.daemonBuild.commit ?? ""
-    // a release has a plain version; anything else is a development build
-    readonly property bool devBuild: version === "" || version === "dev" || version.indexOf("+") >= 0
+    readonly property int apiVersion: SettingsService.daemonBuild.apiVersion ?? 0
+    readonly property string shortVersion: version.match(/^v?(\d+\.\d+)/)?.[1] ?? ""
 
     function host(url) {
         return url.replace(/^https?:\/\//, "").replace(/\/$/, "");
@@ -22,54 +26,129 @@ SettingsPage {
 
     Component.onCompleted: SettingsService.checkComponents()
 
+    component LogoImage: Image {
+        width: Theme.iconSize
+        height: Theme.iconSize
+        sourceSize: Qt.size(Theme.iconSize, Theme.iconSize)
+        smooth: true
+        fillMode: Image.PreserveAspectFit
+    }
+
     DHeroCard {
-        brand: I18n.tr("Dux Music", "app name")
-        caption: root.version !== "" ? "dmusic " + root.version : "dmusic"
+        brand: I18n.tr("Music", "about page hero, app name")
+        caption: root.shortVersion !== "" ? "dmusic " + root.shortVersion : "dmusic"
+
+        DButton {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: I18n.tr("Support %1", "about page hero button, opens the Ko-fi donation page, %1 is Dux Labs").arg("Dux Labs")
+            iconName: "favorite"
+            onClicked: Qt.openUrlExternally(root.kofiUrl)
+        }
     }
 
     SettingsGroup {
         SettingsLinkRow {
-            iconName: "person"
-            title: I18n.tr("By Marlon Kranz", "about page author row")
-            subtitle: "github.com/Conava"
-            url: "https://github.com/Conava"
+            iconName: "menu_book"
+            title: I18n.tr("Docs", "about page resource button")
+            keywords: "documentation help manual"
+            subtitle: root.host(root.docsUrl)
+            url: root.docsUrl
         }
 
         SettingsLinkRow {
             iconName: "code"
-            title: I18n.tr("Source code", "about page link to the repository")
-            keywords: "github repository"
-            subtitle: root.host(root.repoUrl)
-            url: root.repoUrl
-        }
-
-        SettingsLinkRow {
-            iconName: "bug_report"
-            title: I18n.tr("Report an issue", "about page link to the issue tracker")
-            keywords: "bug github"
-            subtitle: root.host(root.repoUrl + "/issues")
-            url: root.repoUrl + "/issues"
+            title: "GitHub"
+            keywords: "source code repository issues bug report"
+            subtitle: root.host(root.githubUrl)
+            url: root.githubUrl
         }
     }
 
     SettingsCard {
-        title: I18n.tr("This build", "about page section")
+        title: I18n.tr("Community", "about page card title, chat and community links")
 
-        SettingsRow {
-            title: I18n.tr("Version", "about page daemon version column label")
-            trailingBadge: root.version !== "" ? root.version : "—"
-        }
-
-        SettingsRow {
-            visible: root.devBuild && root.commit !== "" && root.commit !== "unknown"
-            title: I18n.tr("Commit", "about page row: the git commit of a development build")
-            trailingBadge: root.commit
+        SettingsLinkRow {
+            title: "Discord"
+            keywords: "chat server community"
+            subtitle: root.host(root.discordUrl)
+            url: root.discordUrl
+            leading: LogoImage {
+                source: Qt.resolvedUrl("../../assets/discord.svg")
+            }
         }
 
         SettingsLinkRow {
-            title: I18n.tr("MIT License", "about page license footer link")
-            subtitle: I18n.tr("Copyright © 2026 Marlon Kranz", "about page license row")
-            url: root.repoUrl + "/blob/master/LICENSE"
+            title: "r/duxlabs"
+            keywords: "reddit subreddit forum"
+            subtitle: root.host(root.redditUrl)
+            url: root.redditUrl
+            leading: LogoImage {
+                source: Qt.resolvedUrl("../../assets/reddit.svg")
+            }
+        }
+    }
+
+    SettingsCard {
+        title: I18n.tr("Runtime", "about page runtime section header")
+        keywords: "dux-qt-runtime quickshell"
+
+        SettingsRow {
+            title: RuntimeInfo.name
+            trailingBadge: RuntimeInfo.version
+        }
+
+        SettingsRow {
+            visible: RuntimeInfo.revision !== ""
+            title: I18n.tr("Revision", "about page runtime build revision")
+            subtitle: RuntimeInfo.revision
+            searchable: false
+        }
+
+        SettingsRow {
+            visible: RuntimeInfo.library !== ""
+            title: I18n.tr("Library", "about page runtime library path")
+            searchable: false
+            body: StyledText {
+                width: parent.width
+                text: RuntimeInfo.library
+                textFormat: Text.PlainText
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.surfaceVariantText
+                wrapMode: Text.WrapAnywhere
+            }
+        }
+    }
+
+    SettingsCard {
+        title: I18n.tr("Backend", "about page daemon section header")
+
+        SettingsRow {
+            title: I18n.tr("Version", "about page daemon version column label")
+            keywords: "daemon release build commit"
+            trailingBadge: root.version || "—"
+        }
+
+        SettingsRow {
+            title: I18n.tr("API", "about page daemon api version column label")
+            keywords: "daemon protocol"
+            trailingBadge: root.apiVersion > 0 ? "v" + root.apiVersion : "—"
+        }
+
+        SettingsRow {
+            title: I18n.tr("Status", "about page daemon status column label")
+            keywords: "daemon connected offline socket"
+            trailingBadge: DaemonBridge.connected ? I18n.tr("Connected", "about page daemon status value") : I18n.tr("Offline", "about page daemon status value")
+
+            DBadge {
+                anchors.verticalCenter: parent.verticalCenter
+                color: DaemonBridge.connected ? Theme.success : Theme.error
+            }
+        }
+
+        SettingsRow {
+            title: I18n.tr("Socket", "about page daemon socket row label")
+            keywords: "daemon path unix"
+            subtitle: DaemonBridge.socketPath || "—"
         }
     }
 
@@ -101,6 +180,13 @@ SettingsPage {
         title: I18n.tr("Credits", "about page section: the projects the player is made from")
 
         SettingsLinkRow {
+            title: "Marlon Kranz"
+            keywords: "Conava author developer"
+            subtitle: I18n.tr("Creator", "about page credit: the person who made the player")
+            url: "https://github.com/Conava"
+        }
+
+        SettingsLinkRow {
             title: "Dux Shell"
             subtitle: I18n.tr("Design system", "about page credit")
             url: "https://github.com/duxlabs-dev/dux-shell"
@@ -127,7 +213,7 @@ SettingsPage {
         SettingsLinkRow {
             title: I18n.tr("Built-in player", "about page credit: the playback used when mpv is missing")
             subtitle: "flac, go-mp3, oggvorbis, gopus, pulse"
-            url: root.repoUrl + "#license"
+            url: root.githubUrl + "#license"
         }
 
         SettingsLinkRow {
@@ -179,5 +265,13 @@ SettingsPage {
             title: "ListenBrainz / Last.fm"
             subtitle: I18n.tr("Scrobbling (requires sign-in)", "about page credit")
         }
+    }
+
+    LinkText {
+        anchors.horizontalCenter: parent.horizontalCenter
+        text: I18n.tr("MIT License", "about page license footer link")
+        font.pixelSize: Theme.fontSizeMedium
+        color: Theme.primary
+        onActivated: Qt.openUrlExternally(root.licenseUrl)
     }
 }

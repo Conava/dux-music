@@ -10,7 +10,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/atomicfile"
+	"github.com/duxlabs-dev/dux-music/core/internal/atomicfile"
 )
 
 // stateVersion is bumped with a migration in loadState whenever the saved

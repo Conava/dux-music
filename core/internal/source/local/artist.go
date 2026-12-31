@@ -10,7 +10,7 @@ import (
 
 	"go.senan.xyz/taglib"
 
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 var (

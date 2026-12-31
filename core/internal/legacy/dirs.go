@@ -18,7 +18,7 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 	dpaths "github.com/duxlabs-dev/dux-go/paths"
 
-	"github.com/Conava/dux-music/core/internal/atomicfile"
+	"github.com/duxlabs-dev/dux-music/core/internal/atomicfile"
 	sqlite "modernc.org/sqlite"
 )
 

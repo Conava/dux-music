@@ -3,11 +3,11 @@ package main
 import (
 	"sync/atomic"
 
-	"github.com/Conava/dux-music/core/internal/artists"
-	"github.com/Conava/dux-music/core/internal/ipc"
-	"github.com/Conava/dux-music/core/internal/playlists"
-	"github.com/Conava/dux-music/core/internal/settings"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/artists"
+	"github.com/duxlabs-dev/dux-music/core/internal/ipc"
+	"github.com/duxlabs-dev/dux-music/core/internal/playlists"
+	"github.com/duxlabs-dev/dux-music/core/internal/settings"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // artistService is set once the artists feature started.

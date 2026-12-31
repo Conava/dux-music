@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-music/core/internal/reach"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/reach"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // server is a Jellyfin with an id of its own that notes what carried a sign-in.

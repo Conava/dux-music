@@ -1,4 +1,4 @@
-Dux Music is in public beta. Expect rough edges, and please [report them](https://github.com/Conava/dux-music/issues).
+Dux Music is in public beta. Expect rough edges, and please [report them](https://github.com/duxlabs-dev/dux-music/issues).
 
 ## Good to know
 

@@ -27,10 +27,10 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/atomicfile"
-	"github.com/Conava/dux-music/core/internal/link"
-	"github.com/Conava/dux-music/core/internal/logtext"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/atomicfile"
+	"github.com/duxlabs-dev/dux-music/core/internal/link"
+	"github.com/duxlabs-dev/dux-music/core/internal/logtext"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 var (

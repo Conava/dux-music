@@ -11,7 +11,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/logtext"
+	"github.com/duxlabs-dev/dux-music/core/internal/logtext"
 )
 
 const (

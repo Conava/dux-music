@@ -7,7 +7,7 @@ import (
 	"os"
 	"slices"
 
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // evict deletes copies until the cache fits its limit: only copies no

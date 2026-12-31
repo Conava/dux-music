@@ -14,9 +14,9 @@ import (
 
 	dpaths "github.com/duxlabs-dev/dux-go/paths"
 
-	"github.com/Conava/dux-music/core/internal/ipc"
-	"github.com/Conava/dux-music/core/internal/legacy"
-	"github.com/Conava/dux-music/core/internal/window"
+	"github.com/duxlabs-dev/dux-music/core/internal/ipc"
+	"github.com/duxlabs-dev/dux-music/core/internal/legacy"
+	"github.com/duxlabs-dev/dux-music/core/internal/window"
 )
 
 const daemonStartTimeout = 10 * time.Second

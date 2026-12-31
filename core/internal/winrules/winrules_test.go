@@ -39,7 +39,7 @@ func TestArgv(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(add[5]), &r))
 	assert.Equal(t, map[string]any{
 		"id": RuleID, "enabled": true, "name": "Dux Music Floating Windows",
-		"matchCriteria": map[string]any{"appId": `^(io\.github\.conava\.DuxMusic)$`},
+		"matchCriteria": map[string]any{"appId": `^(dev\.duxlabs\.music)$`},
 		"actions":       map[string]any{"openFloating": true},
 	}, r)
 	assert.Equal(t, []string{"dms", "config", "windowrules", "remove", "hyprland", RuleID}, removeArgv("hyprland", RuleID))
@@ -206,7 +206,7 @@ func TestMiniPlayerRule(t *testing.T) {
 	}
 	var r map[string]any
 	require.NoError(t, json.Unmarshal([]byte(miniAddArgv("hyprland")[5]), &r))
-	assert.Equal(t, map[string]any{"appId": `^(io\.github\.conava\.DuxMusic)$`, "title": `^(Mini player)$`}, r["matchCriteria"])
+	assert.Equal(t, map[string]any{"appId": `^(dev\.duxlabs\.music)$`, "title": `^(Mini player)$`}, r["matchCriteria"])
 	assert.Equal(t, map[string]any{"openFloating": true, "pin": true}, r["actions"])
 }
 
@@ -236,9 +236,9 @@ func TestUpgradeAddsTheMiniPlayerRuleOnce(t *testing.T) {
 // Without the shell the rules are added by hand.
 func TestSnippets(t *testing.T) {
 	for comp, want := range map[string][]string{
-		"hyprland": {"float = true", "pin = true", "windowrule = pin, class:^(io\\.github\\.conava\\.DuxMusic)$, title:^(Mini player)$"},
+		"hyprland": {"float = true", "pin = true", "windowrule = pin, class:^(dev\\.duxlabs\\.music)$, title:^(Mini player)$"},
 		"niri":     {"open-floating true"},
-		"mango":    {"isfloating:1", "isoverlay:1,appid:^io\\.github\\.conava\\.DuxMusic$,title:^Mini player$"},
+		"mango":    {"isfloating:1", "isoverlay:1,appid:^dev\\.duxlabs\\.music$,title:^Mini player$"},
 	} {
 		for _, part := range want {
 			assert.Contains(t, Snippet(comp), part, comp)

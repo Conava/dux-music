@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-music/core/internal/reach"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/reach"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // cabin is a library with a plain http server at home and https addresses

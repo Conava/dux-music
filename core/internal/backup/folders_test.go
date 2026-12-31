@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-music/core/internal/playlists"
+	"github.com/duxlabs-dev/dux-music/core/internal/playlists"
 )
 
 // inFolders creates each folder and puts the server playlists into it.

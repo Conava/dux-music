@@ -13,7 +13,7 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 	"github.com/godbus/dbus/v5"
 
-	"github.com/Conava/dux-music/core/internal/sandbox"
+	"github.com/duxlabs-dev/dux-music/core/internal/sandbox"
 )
 
 // openWait is how long xdg-open gets to fail. On a desktop it doesn't know it

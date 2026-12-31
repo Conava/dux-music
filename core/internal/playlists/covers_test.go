@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-music/core/internal/library"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/library"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // A rescan can give an indexed song a picture of its own after it was added to a playlist.

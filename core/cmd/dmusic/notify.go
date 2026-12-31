@@ -7,9 +7,9 @@ import (
 	"github.com/duxlabs-dev/dux-go/portal"
 	"github.com/godbus/dbus/v5"
 
-	"github.com/Conava/dux-music/core/internal/ipc"
-	"github.com/Conava/dux-music/core/internal/sandbox"
-	"github.com/Conava/dux-music/core/internal/window"
+	"github.com/duxlabs-dev/dux-music/core/internal/ipc"
+	"github.com/duxlabs-dev/dux-music/core/internal/sandbox"
+	"github.com/duxlabs-dev/dux-music/core/internal/window"
 )
 
 const notifyTimeout = 3 * time.Second

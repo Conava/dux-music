@@ -11,17 +11,13 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
-const (
-	appID  = "io.github.conava.DuxMusic"
-	schema = appID + ".Credential"
+const appID = "dev.duxlabs.music"
 
-	// Entries stored before the rename carry the old application attribute.
-	legacyAppID  = "io.github.conava.DuxPlayer" // legacy name
-	legacySchema = legacyAppID + ".Credential"
-)
+// Entries stored before a rename carry the application attribute of their time, newest first.
+var legacyAppIDs = []string{"io.github.conava.DuxMusic", "io.github.conava.DuxPlayer"} // legacy names
 
 var (
 	ErrLocked = errors.New("the keyring is locked; unlock it and try again")
@@ -86,15 +82,11 @@ func (s *Store) backend() (backend, error) {
 }
 
 func attrs(libraryID, key string) map[string]string {
-	return attrsFor(schema, appID, libraryID, key)
+	return attrsFor(appID, libraryID, key)
 }
 
-func legacyAttrs(libraryID, key string) map[string]string {
-	return attrsFor(legacySchema, legacyAppID, libraryID, key)
-}
-
-func attrsFor(schema, app, libraryID, key string) map[string]string {
-	a := map[string]string{"xdg:schema": schema, "application": app, "library": libraryID}
+func attrsFor(app, libraryID, key string) map[string]string {
+	a := map[string]string{"xdg:schema": app + ".Credential", "application": app, "library": libraryID}
 	if key != "" {
 		a["key"] = key
 	}
@@ -119,22 +111,32 @@ func (s *Store) Get(libraryID, key string) (string, error) {
 	return v, nil
 }
 
-// adopt moves an entry stored under the old application attribute to the
+// adopt moves an entry stored under an old application attribute to the
 // current one. The old entry goes only after the new one is stored, and a
 // failed write still returns the value.
 func (s *Store) adopt(b backend, libraryID, key string) (string, bool, error) {
-	v, ok, err := b.get(legacyAttrs(libraryID, key))
-	if err != nil || !ok {
-		return "", false, err
+	for _, app := range legacyAppIDs {
+		old := attrsFor(app, libraryID, key)
+		v, ok, err := b.get(old)
+		if err != nil {
+			return "", false, err
+		}
+		if ok {
+			moveEntry(b, old, libraryID, key, v)
+			return v, true, nil
+		}
 	}
+	return "", false, nil
+}
+
+func moveEntry(b backend, old map[string]string, libraryID, key, v string) {
 	if err := b.set(entryLabel(libraryID, key), attrs(libraryID, key), v); err != nil {
 		log.Warnf("keyring: move %s of library %s to the new name: %v", key, libraryID, err)
-		return v, true, nil
+		return
 	}
-	if err := b.delete(legacyAttrs(libraryID, key)); err != nil {
+	if err := b.delete(old); err != nil {
 		log.Warnf("keyring: remove the old %s of library %s: %v", key, libraryID, err)
 	}
-	return v, true, nil
 }
 
 func entryLabel(libraryID, key string) string {
@@ -194,13 +196,16 @@ func (s *Store) Delete(libraryID string) error {
 	if err != nil {
 		return err
 	}
-	return deleteBoth(b, libraryID, "")
+	return deleteAll(b, libraryID, "")
 }
 
-// deleteBoth removes the entries under the current and the old attributes.
-func deleteBoth(b backend, libraryID, key string) error {
+// deleteAll removes the entries under the current and the old attributes.
+func deleteAll(b backend, libraryID, key string) error {
 	err := b.delete(attrs(libraryID, key))
-	return errors.Join(err, b.delete(legacyAttrs(libraryID, key)))
+	for _, app := range legacyAppIDs {
+		err = errors.Join(err, b.delete(attrsFor(app, libraryID, key)))
+	}
+	return err
 }
 
 // DeleteKey removes one secret of a library.
@@ -212,5 +217,5 @@ func (s *Store) DeleteKey(libraryID, key string) error {
 	if err != nil {
 		return err
 	}
-	return deleteBoth(b, libraryID, key)
+	return deleteAll(b, libraryID, key)
 }

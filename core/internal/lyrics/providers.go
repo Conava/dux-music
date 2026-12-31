@@ -9,7 +9,7 @@ import (
 
 	duxlyrics "github.com/duxlabs-dev/dux-go/lyrics"
 
-	"github.com/Conava/dux-music/core/internal/atomicfile"
+	"github.com/duxlabs-dev/dux-music/core/internal/atomicfile"
 )
 
 const providersFile = "lyrics.json"

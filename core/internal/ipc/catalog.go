@@ -11,9 +11,9 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/logtext"
-	"github.com/Conava/dux-music/core/internal/settings"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/logtext"
+	"github.com/duxlabs-dev/dux-music/core/internal/settings"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // catalogTimeout bounds one source's answer; a search gives each library its own.

@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-music/core/internal/backup"
-	"github.com/Conava/dux-music/core/internal/cache"
-	"github.com/Conava/dux-music/core/internal/ipc"
+	"github.com/duxlabs-dev/dux-music/core/internal/backup"
+	"github.com/duxlabs-dev/dux-music/core/internal/cache"
+	"github.com/duxlabs-dev/dux-music/core/internal/ipc"
 )
 
 func TestTheCopiesOfARestoredAwayLibraryAreCleared(t *testing.T) {

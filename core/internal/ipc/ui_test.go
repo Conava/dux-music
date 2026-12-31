@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-music/core/internal/testenv"
-	"github.com/Conava/dux-music/core/internal/window"
+	"github.com/duxlabs-dev/dux-music/core/internal/testenv"
+	"github.com/duxlabs-dev/dux-music/core/internal/window"
 )
 
 // ui.show opens or raises the window it names, the main one when it names none.

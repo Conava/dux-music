@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Conava/dux-music/core/internal/library"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/library"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // Param readers for every handler. The CLI sends every value as a string

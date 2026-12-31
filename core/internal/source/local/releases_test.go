@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.senan.xyz/taglib"
 
-	"github.com/Conava/dux-music/core/internal/library"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/library"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 func TestReleaseTags(t *testing.T) {

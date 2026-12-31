@@ -12,8 +12,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Conava/dux-music/core/internal/playlists"
-	"github.com/Conava/dux-music/core/internal/source/local"
+	"github.com/duxlabs-dev/dux-music/core/internal/playlists"
+	"github.com/duxlabs-dev/dux-music/core/internal/source/local"
 )
 
 // open is what the desktop entry runs, also for "Open with": files,

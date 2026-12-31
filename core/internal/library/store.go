@@ -19,7 +19,7 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 	"modernc.org/sqlite"
 
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // Each entry upgrades the schema by one version; never edit a shipped entry.

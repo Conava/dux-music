@@ -39,7 +39,7 @@ checked() { [ -n "$(signin)" ]; }
 check() { rpc libraries.retry "{\"library\":\"$lib\"}" | jsonq 'd.get("errorCode") or ("signed" if d.get("server") else "")'; }
 yes_no() { "$@" && echo yes || echo no; }
 # stored VALUE: the library's session in the keyring holds VALUE
-stored() { case "$(secret-tool lookup application io.github.conava.DuxMusic library "$lib" key cookies 2>/dev/null)" in *"$1"*) return 0 ;; esac; return 1; }
+stored() { case "$(secret-tool lookup application dev.duxlabs.music library "$lib" key cookies 2>/dev/null)" in *"$1"*) return 0 ;; esac; return 1; }
 # seen VALUE: how many signed-in requests carried VALUE as __Secure-3PSIDTS
 seen() { ytstate "d['session']['seen'].get('$1', 0)"; }
 # asked SID: a signed-in request carried SID

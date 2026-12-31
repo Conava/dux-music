@@ -8,8 +8,8 @@ import (
 	"io"
 	"os"
 
-	"github.com/Conava/dux-music/core/internal/source"
-	"github.com/Conava/dux-music/core/internal/transfer"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/transfer"
 )
 
 // store adds a downloaded copy to the index, unless it was excluded while

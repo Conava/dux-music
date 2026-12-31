@@ -7,10 +7,10 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 	"github.com/spf13/cobra"
 
-	"github.com/Conava/dux-music/core/internal/history"
-	"github.com/Conava/dux-music/core/internal/ipc"
-	"github.com/Conava/dux-music/core/internal/searches"
-	"github.com/Conava/dux-music/core/internal/settings"
+	"github.com/duxlabs-dev/dux-music/core/internal/history"
+	"github.com/duxlabs-dev/dux-music/core/internal/ipc"
+	"github.com/duxlabs-dev/dux-music/core/internal/searches"
+	"github.com/duxlabs-dev/dux-music/core/internal/settings"
 )
 
 // Web links of a library's items, and the search field's suggestions and recent searches.

@@ -5,9 +5,9 @@
 
 **Local files, your own server and YouTube Music, in one player.**
 
-<a href="https://github.com/Conava/dux-music/releases"><img alt="Release 0.1.1" src="https://img.shields.io/badge/release-0.1.1-e0a030"></a>
+<a href="https://github.com/duxlabs-dev/dux-music/releases"><img alt="Release 0.2.0" src="https://img.shields.io/badge/release-0.2.0-e0a030"></a>
 <a href="https://aur.archlinux.org/packages/dux-music"><img alt="AUR version" src="https://img.shields.io/aur/version/dux-music?label=AUR&color=1793d1"></a>
-<a href="https://github.com/Conava/dux-music/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Conava/dux-music/ci.yml?branch=master&label=CI"></a>
+<a href="https://github.com/duxlabs-dev/dux-music/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/duxlabs-dev/dux-music/ci.yml?branch=master&label=CI"></a>
 <a href="https://github.com/duxlabs-dev/dux-shell"><img alt="Made for Dux Shell" src="https://img.shields.io/badge/made%20for-Dux%20Shell-8b5cf6"></a>
 <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-3da639"></a>
 
@@ -20,7 +20,7 @@
 Dux Music is a music player for Linux in the look and feel of [Dux Shell](https://github.com/duxlabs-dev/dux-shell). It takes the shell's colors, corners and motion when the shell runs, and looks just as good on Hyprland, Niri, KDE Plasma or GNOME without it.
 
 > [!NOTE]
-> **Public beta.** 0.1.0 is the first public release. Expect rough edges, and please [report them](https://github.com/Conava/dux-music/issues).
+> **Public beta.** 0.1.0 is the first public release. Expect rough edges, and please [report them](https://github.com/duxlabs-dev/dux-music/issues).
 
 ## Why Dux Music
 
@@ -72,7 +72,7 @@ Dux Music is a music player for Linux in the look and feel of [Dux Shell](https:
 - **Yours to arrange.** Home shelves, page columns, custom pages and the navigation all change to fit how you listen.
 - **Bring playlists along.** Import a Spotify account export or a CSV list, check the uncertain matches, and sort playlists into folders.
 - **Backup.** Settings, sources, playlists, favorites and history go into one file, by hand or on a schedule, and come back whole or in parts, with undo. Logins stay out.
-- **Connected.** Casting to Chromecast, DLNA and Sonos, ListenBrainz and Last.fm scrobbling, hearts to ListenBrainz, Discord Rich Presence, MPRIS, an HTTP or SOCKS5 proxy and a `dmusic` command for every action.
+- **Connected.** Casting to Chromecast, DLNA and Sonos, ListenBrainz and Last.fm scrobbling, hearts to ListenBrainz, Discord Rich Presence, MPRIS, an HTTP or SOCKS5 proxy and `dmusic` commands for keybinds and scripts, with `dmusic ipc` for everything else.
 - **English and German,** following the system language or chosen in Settings > General.
 
 The [full feature list](docs/FEATURES.md) has the details, the keyboard shortcuts and the text template syntax.
@@ -90,14 +90,14 @@ On Arch Linux, install one of the AUR packages with an AUR helper, for example `
 On Nix, try it without installing:
 
 ```sh
-nix run github:Conava/dux-music
+nix run github:duxlabs-dev/dux-music
 ```
 
 For NixOS, add the flake as an input:
 
 ```nix
 {
-  inputs.dux-music.url = "github:Conava/dux-music";
+  inputs.dux-music.url = "github:duxlabs-dev/dux-music";
 }
 ```
 
@@ -114,7 +114,7 @@ Then add the package in your configuration:
 
 The flake's `nixConfig` offers the duxlabs binary cache, which skips building dux-qt-runtime. The package embeds it and includes mpv, ffmpeg, yt-dlp, Deno and the PipeWire tools. `dux-music.override { withMpv = false; }` drops one, and `withFfmpeg`, `withYtDlp`, `withDeno` and `withPipewireTools` do the same for the others.
 
-Prebuilt, without a package: the [releases page](https://github.com/Conava/dux-music/releases) has `dmusic-<version>-x86_64.tar.gz` and `-aarch64.tar.gz`. It needs [dux-qt-runtime](https://github.com/duxlabs-dev/dux-qt-runtime) installed (on Debian, `libdux-qt-runtime0` from the Dux repository), and [mpv](https://mpv.io) is recommended. Unpack it for your user:
+Prebuilt, without a package: the [releases page](https://github.com/duxlabs-dev/dux-music/releases) has `dmusic-<version>-x86_64.tar.gz` and `-aarch64.tar.gz`. It needs [dux-qt-runtime](https://github.com/duxlabs-dev/dux-qt-runtime) installed (on Debian, `libdux-qt-runtime0` from the Dux repository), and [mpv](https://mpv.io) is recommended. Unpack it for your user:
 
 ```sh
 mkdir -p ~/.local
@@ -124,13 +124,13 @@ tar -xzf dmusic-<version>-x86_64.tar.gz -C ~/.local --strip-components=1 --no-ov
 `~/.local/bin` has to be in `PATH`. For all users, unpack into `/usr/local` instead, with `sudo tar` and also `--no-same-owner`. To remove it again, run this in the folder it was unpacked into (with `sudo` for `/usr/local`):
 
 ```sh
-rm -r bin/dmusic share/applications/io.github.conava.DuxMusic.desktop share/icons/hicolor/scalable/apps/dev.duxlabs.music.svg share/metainfo/io.github.conava.DuxMusic.metainfo.xml share/licenses/dux-music
+rm -r bin/dmusic share/applications/dev.duxlabs.music.desktop share/icons/hicolor/scalable/apps/dev.duxlabs.music.svg share/metainfo/dev.duxlabs.music.metainfo.xml share/licenses/dux-music
 ```
 
 From source:
 
 ```sh
-git clone --recursive https://github.com/Conava/dux-music
+git clone --recursive https://github.com/duxlabs-dev/dux-music
 cd dux-music
 make && sudo make install
 ```
@@ -144,7 +144,7 @@ Dux Music isn't on Flathub yet. `make flatpak` builds the Flatpak from your work
 ```sh
 flatpak install --user flathub org.flatpak.Builder
 make flatpak
-flatpak run io.github.conava.DuxMusic
+flatpak run dev.duxlabs.music
 ```
 
 The first build also installs the KDE 6.11 runtime and SDK. The package bundles dux-qt-runtime, an audio-only mpv, yt-dlp and Deno. Folders are picked through the desktop's file chooser, and [FEATURES.md](docs/FEATURES.md#flatpak) lists what differs inside the sandbox.
@@ -159,6 +159,7 @@ dmusic mini               # the mini player
 dmusic next
 dmusic volume +5
 dmusic shuffle favorites
+dmusic favorite           # like the playing song, or take it back
 dmusic sleep 30           # stop in 30 minutes
 dmusic open --queue URL   # queue what a YouTube Music link names
 dmusic quit               # stop playback and the player

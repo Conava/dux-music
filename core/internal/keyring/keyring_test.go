@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-music/core/internal/source"
-	"github.com/Conava/dux-music/core/internal/testenv"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/testenv"
 )
 
 func TestMain(m *testing.M) { testenv.Main(m) }
@@ -167,55 +167,59 @@ func (f *attrStore) delete(q map[string]string) error {
 
 func storeWith(f *attrStore) *Store { return &Store{b: f} }
 
-func TestEntriesUnderTheOldName(t *testing.T) {
-	s := testenv.NewSteps(t)
-	entry := func(f *attrStore, attrs map[string]string, value string) {
-		require.NoError(s, f.set("", attrs, value))
+func TestEntriesUnderAnOldName(t *testing.T) {
+	for _, app := range []string{"io.github.conava.DuxMusic", "io.github.conava.DuxPlayer"} { // legacy names
+		t.Run(app, func(t *testing.T) {
+			s := testenv.NewSteps(t)
+			old := func(library, key string) map[string]string { return attrsFor(app, library, key) }
+			entry := func(f *attrStore, attrs map[string]string, value string) {
+				require.NoError(s, f.set("", attrs, value))
+			}
+
+			s.Step("an old entry moves to the new name")
+			f := &attrStore{}
+			entry(f, old("lib", "password"), "pw")
+			got, err := storeWith(f).Get("lib", "password")
+			require.NoError(s, err)
+			assert.Equal(s, "pw", got)
+			require.Len(s, f.items, 1)
+			assert.Equal(s, attrs("lib", "password"), f.items[0])
+
+			s.Step("it stays when the new one can't be stored")
+			f = &attrStore{}
+			entry(f, old("lib", "password"), "pw")
+			f.failSet = true
+			got, err = storeWith(f).Get("lib", "password")
+			require.NoError(s, err)
+			assert.Equal(s, "pw", got)
+			require.Len(s, f.items, 1)
+			assert.Equal(s, app, f.items[0]["application"])
+
+			s.Step("the new entry wins")
+			f = &attrStore{}
+			entry(f, old("lib", "password"), "old")
+			entry(f, attrs("lib", "password"), "new")
+			got, err = storeWith(f).Get("lib", "password")
+			require.NoError(s, err)
+			assert.Equal(s, "new", got)
+			assert.Len(s, f.items, 2)
+
+			s.Step("no entry at all is named as such")
+			_, err = storeWith(&attrStore{}).Get("lib", "password")
+			require.ErrorIs(s, err, source.ErrNoSecret)
+
+			s.Step("removing takes the old entries too")
+			f = &attrStore{}
+			for _, a := range []map[string]string{old("lib", "password"), old("lib", "token"), attrs("lib", "token"), old("other", "password")} {
+				entry(f, a, "v")
+			}
+			require.NoError(s, storeWith(f).DeleteKey("lib", "token"))
+			require.Len(s, f.items, 2)
+			require.NoError(s, storeWith(f).Delete("lib"))
+			require.Len(s, f.items, 1)
+			assert.Equal(s, "other", f.items[0]["library"])
+		})
 	}
-
-	s.Step("an old entry moves to the new name")
-	f := &attrStore{}
-	entry(f, legacyAttrs("lib", "password"), "pw")
-	got, err := storeWith(f).Get("lib", "password")
-	require.NoError(s, err)
-	assert.Equal(s, "pw", got)
-	require.Len(s, f.items, 1)
-	assert.Equal(s, appID, f.items[0]["application"])
-	assert.Equal(s, schema, f.items[0]["xdg:schema"])
-
-	s.Step("it stays when the new one can't be stored")
-	f = &attrStore{}
-	entry(f, legacyAttrs("lib", "password"), "pw")
-	f.failSet = true
-	got, err = storeWith(f).Get("lib", "password")
-	require.NoError(s, err)
-	assert.Equal(s, "pw", got)
-	require.Len(s, f.items, 1)
-	assert.Equal(s, legacyAppID, f.items[0]["application"])
-
-	s.Step("the new entry wins")
-	f = &attrStore{}
-	entry(f, legacyAttrs("lib", "password"), "old")
-	entry(f, attrs("lib", "password"), "new")
-	got, err = storeWith(f).Get("lib", "password")
-	require.NoError(s, err)
-	assert.Equal(s, "new", got)
-	assert.Len(s, f.items, 2)
-
-	s.Step("no entry at all is named as such")
-	_, err = storeWith(&attrStore{}).Get("lib", "password")
-	require.ErrorIs(s, err, source.ErrNoSecret)
-
-	s.Step("removing takes the old entries too")
-	f = &attrStore{}
-	for _, a := range []map[string]string{legacyAttrs("lib", "password"), legacyAttrs("lib", "token"), attrs("lib", "token"), legacyAttrs("other", "password")} {
-		entry(f, a, "v")
-	}
-	require.NoError(s, storeWith(f).DeleteKey("lib", "token"))
-	require.Len(s, f.items, 2)
-	require.NoError(s, storeWith(f).Delete("lib"))
-	require.Len(s, f.items, 1)
-	assert.Equal(s, "other", f.items[0]["library"])
 }
 
 func TestCheckSaysWhetherLoginsCanBeRemoved(t *testing.T) {

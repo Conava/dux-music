@@ -3,7 +3,7 @@ package history
 import (
 	"context"
 
-	"github.com/Conava/dux-music/core/internal/ipc"
+	"github.com/duxlabs-dev/dux-music/core/internal/ipc"
 )
 
 // maxPlaylistEdits bounds the rows of one edit.

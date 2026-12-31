@@ -15,8 +15,8 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 	duxlyrics "github.com/duxlabs-dev/dux-go/lyrics"
 
-	"github.com/Conava/dux-music/core/internal/atomicfile"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/atomicfile"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // Choice is one source's lyrics for a track, for the user to pick from. Picked,

@@ -12,9 +12,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Conava/dux-music/core/internal/library"
-	"github.com/Conava/dux-music/core/internal/pendingmarks"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/library"
+	"github.com/duxlabs-dev/dux-music/core/internal/pendingmarks"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // A source of the backup that is already here under another id takes this

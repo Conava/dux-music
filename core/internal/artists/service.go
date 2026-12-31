@@ -14,8 +14,8 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/playlists"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/playlists"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // ProviderFanartTV needs the user's API key.

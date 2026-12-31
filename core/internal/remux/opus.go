@@ -13,7 +13,7 @@ import (
 
 	"github.com/thesyncim/gopus/container/ogg"
 
-	"github.com/Conava/dux-music/core/internal/container/webm"
+	"github.com/duxlabs-dev/dux-music/core/internal/container/webm"
 )
 
 const (

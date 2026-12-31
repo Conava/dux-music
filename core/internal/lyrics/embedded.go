@@ -6,7 +6,7 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 	duxlyrics "github.com/duxlabs-dev/dux-go/lyrics"
 
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // EmbeddedSource is Result.source for lyrics stored in the track's file.

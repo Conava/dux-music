@@ -10,7 +10,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/atomicfile"
+	"github.com/duxlabs-dev/dux-music/core/internal/atomicfile"
 )
 
 // maxQueued bounds the offline queue; the oldest plays go first.

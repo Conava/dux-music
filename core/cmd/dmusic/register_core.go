@@ -1,6 +1,6 @@
 package main
 
-import "github.com/Conava/dux-music/core/internal/ipc"
+import "github.com/duxlabs-dev/dux-music/core/internal/ipc"
 
 func init() {
 	addFeature(feature{register: func(r *ipc.Registry, d *daemon) {

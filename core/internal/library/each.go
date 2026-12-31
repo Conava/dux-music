@@ -3,7 +3,7 @@ package library
 import (
 	"context"
 
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // EachTrack calls fn for every indexed track of a library, one row at a time.

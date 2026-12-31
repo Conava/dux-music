@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/Conava/dux-music/core/internal/source/sourcetest"
+	"github.com/duxlabs-dev/dux-music/core/internal/source/sourcetest"
 )
 
 func TestServerLibraryContract(t *testing.T) {

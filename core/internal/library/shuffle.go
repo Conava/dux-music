@@ -9,9 +9,9 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/player"
-	"github.com/Conava/dux-music/core/internal/shuffle"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/player"
+	"github.com/duxlabs-dev/dux-music/core/internal/shuffle"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // Shuffle is what `dmusic shuffle` plays: either a fixed list (favorites,

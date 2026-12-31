@@ -6,7 +6,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/transfer"
+	"github.com/duxlabs-dev/dux-music/core/internal/transfer"
 )
 
 // Status is what save.status reports.

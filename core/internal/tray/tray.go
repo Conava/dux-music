@@ -24,13 +24,13 @@ import (
 	"github.com/godbus/dbus/v5/prop"
 	"golang.org/x/sys/unix"
 
-	"github.com/Conava/dux-music/core/internal/busprop"
-	"github.com/Conava/dux-music/core/internal/player"
-	"github.com/Conava/dux-music/core/internal/sandbox"
+	"github.com/duxlabs-dev/dux-music/core/internal/busprop"
+	"github.com/duxlabs-dev/dux-music/core/internal/player"
+	"github.com/duxlabs-dev/dux-music/core/internal/sandbox"
 )
 
 const (
-	AppID       = "io.github.conava.DuxMusic"
+	AppID       = "dev.duxlabs.music"
 	iconName    = "dev.duxlabs.music"
 	watcherName = "org.kde.StatusNotifierWatcher"
 	itemPath    = dbus.ObjectPath("/StatusNotifierItem")

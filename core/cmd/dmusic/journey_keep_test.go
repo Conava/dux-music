@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-music/core/internal/backup"
-	"github.com/Conava/dux-music/core/internal/player"
+	"github.com/duxlabs-dev/dux-music/core/internal/backup"
+	"github.com/duxlabs-dev/dux-music/core/internal/player"
 )
 
 func TestJourneyABackupSurvivesAWipeAndIsRestored(t *testing.T) {

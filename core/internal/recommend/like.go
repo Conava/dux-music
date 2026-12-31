@@ -7,7 +7,7 @@ import (
 	"math"
 	"slices"
 
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // How well a track fits the one its shelf is named after, by what links them.

@@ -15,8 +15,8 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/logtext"
-	"github.com/Conava/dux-music/core/internal/player"
+	"github.com/duxlabs-dev/dux-music/core/internal/logtext"
+	"github.com/duxlabs-dev/dux-music/core/internal/player"
 )
 
 // FindHelper returns dux-cast's cast-helper: on PATH, else where the shell's

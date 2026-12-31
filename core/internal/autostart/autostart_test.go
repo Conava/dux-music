@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-music/core/internal/testenv"
+	"github.com/duxlabs-dev/dux-music/core/internal/testenv"
 )
 
 func TestMain(m *testing.M) { testenv.Main(m) }
@@ -90,4 +90,44 @@ func TestAnEntryAtStart(t *testing.T) {
 			assert.Contains(t, string(after), tc.extra, "edits stay")
 		})
 	}
+}
+
+func TestAnEntryUnderTheOldName(t *testing.T) {
+	s := testenv.NewSteps(t)
+	dir := t.TempDir()
+	e := Entry{Dir: dir, Exec: "/bin/sh"}
+	path, old := filepath.Join(dir, FileName), filepath.Join(dir, legacyFileName)
+	plant := func() {
+		require.NoError(s, e.Set(true))
+		require.NoError(s, os.Rename(path, old))
+	}
+
+	s.Step("start at login stays on under the new name")
+	plant()
+	on, err := e.Refresh()
+	require.NoError(s, err)
+	assert.True(s, on)
+	assert.FileExists(s, path)
+	assert.NoFileExists(s, old)
+
+	s.Step("turning it off removes the old entry")
+	plant()
+	require.NoError(s, e.Set(false))
+	assert.NoFileExists(s, path)
+	assert.NoFileExists(s, old)
+
+	s.Step("two entries become one")
+	plant()
+	data, err := os.ReadFile(old)
+	require.NoError(s, err)
+	require.NoError(s, os.WriteFile(path, data, 0o600))
+	on, err = e.Refresh()
+	require.NoError(s, err)
+	assert.True(s, on)
+	assert.NoFileExists(s, old)
+
+	s.Step("someone else's entry stays")
+	require.NoError(s, os.WriteFile(old, []byte("[Desktop Entry]\nExec=dmusic show\n"), 0o600))
+	require.NoError(s, e.Set(false))
+	assert.FileExists(s, old)
 }

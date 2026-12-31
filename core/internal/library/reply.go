@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/Conava/dux-music/core/internal/source"
-	"github.com/Conava/dux-music/core/internal/transfer"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/transfer"
 )
 
 // askTimeout bounds asking a server why it sent no stream: the queue waits.

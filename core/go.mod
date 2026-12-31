@@ -1,4 +1,4 @@
-module github.com/Conava/dux-music/core
+module github.com/duxlabs-dev/dux-music/core
 
 go 1.27.5
 

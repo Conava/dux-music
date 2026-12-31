@@ -16,7 +16,7 @@ import (
 
 	"golang.org/x/net/proxy"
 
-	"github.com/Conava/dux-music/core/internal/link"
+	"github.com/duxlabs-dev/dux-music/core/internal/link"
 )
 
 const (

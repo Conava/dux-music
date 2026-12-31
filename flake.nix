@@ -91,7 +91,7 @@
               (builtins.substring 4 2 longDate)
               (builtins.substring 6 2 longDate)
             ];
-          baseVersion = "0.1.1";
+          baseVersion = "0.2.0";
           version =
             let
               dateSuffix = "+date=" + mkDate (self.lastModifiedDate or "19700101");
@@ -169,14 +169,14 @@
               '';
 
               postInstall = ''
-                install -Dm644 ${./assets/io.github.conava.DuxMusic.desktop} \
-                  $out/share/applications/io.github.conava.DuxMusic.desktop
-                substituteInPlace $out/share/applications/io.github.conava.DuxMusic.desktop \
+                install -Dm644 ${./assets/dev.duxlabs.music.desktop} \
+                  $out/share/applications/dev.duxlabs.music.desktop
+                substituteInPlace $out/share/applications/dev.duxlabs.music.desktop \
                   --replace-fail 'Exec=dmusic ' 'Exec='$out'/bin/dmusic '
                 install -Dm644 ${./assets/dev.duxlabs.music.svg} \
                   $out/share/icons/hicolor/scalable/apps/dev.duxlabs.music.svg
-                install -Dm644 ${./assets/io.github.conava.DuxMusic.metainfo.xml} \
-                  $out/share/metainfo/io.github.conava.DuxMusic.metainfo.xml
+                install -Dm644 ${./assets/dev.duxlabs.music.metainfo.xml} \
+                  $out/share/metainfo/dev.duxlabs.music.metainfo.xml
                 install -Dm644 ${./LICENSE} $out/share/licenses/dux-music/LICENSE
                 install -Dm644 $NIX_BUILD_TOP/THIRD_PARTY_LICENSES $out/share/licenses/dux-music/THIRD_PARTY_LICENSES
 
@@ -193,7 +193,7 @@
 
               meta = {
                 description = "Music player for Linux that plays local libraries and streams from Subsonic, Jellyfin and YouTube Music";
-                homepage = "https://github.com/Conava/dux-music";
+                homepage = "https://github.com/duxlabs-dev/dux-music";
                 license = pkgs.lib.licenses.mit;
                 mainProgram = "dmusic";
                 platforms = pkgs.lib.platforms.linux;

@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-music/core/internal/source/sourcetest"
+	"github.com/duxlabs-dev/dux-music/core/internal/source/sourcetest"
 )
 
 func TestServerLibraryContract(t *testing.T) {

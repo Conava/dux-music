@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -12,14 +14,14 @@ import (
 	"github.com/godbus/dbus/v5"
 	"github.com/spf13/cobra"
 
-	"github.com/Conava/dux-music/core/internal/cast"
-	"github.com/Conava/dux-music/core/internal/devices"
-	"github.com/Conava/dux-music/core/internal/ipc"
-	"github.com/Conava/dux-music/core/internal/mpris"
-	"github.com/Conava/dux-music/core/internal/player"
-	"github.com/Conava/dux-music/core/internal/settings"
-	"github.com/Conava/dux-music/core/internal/source"
-	"github.com/Conava/dux-music/core/internal/winrules"
+	"github.com/duxlabs-dev/dux-music/core/internal/cast"
+	"github.com/duxlabs-dev/dux-music/core/internal/devices"
+	"github.com/duxlabs-dev/dux-music/core/internal/ipc"
+	"github.com/duxlabs-dev/dux-music/core/internal/mpris"
+	"github.com/duxlabs-dev/dux-music/core/internal/player"
+	"github.com/duxlabs-dev/dux-music/core/internal/settings"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/winrules"
 )
 
 var equalizerCmd = &cobra.Command{
@@ -49,9 +51,58 @@ var equalizerImportCmd = &cobra.Command{
 	},
 }
 
+var outputCmd = &cobra.Command{
+	Use:   "output [name]",
+	Short: "Play on the output of that name or id; without an argument, list the outputs",
+	RunE: func(_ *cobra.Command, args []string) error {
+		var st devices.State
+		if err := call(true, "devices.list", nil, &st); err != nil {
+			return err
+		}
+		if len(args) > 0 {
+			d, err := findOutput(st.Devices, strings.Join(args, " "))
+			if err != nil {
+				return err
+			}
+			return report("devices.select", map[string]any{"outputs": []string{d.ID}}, "Playing on %s\n", d.Name)
+		}
+		if jsonOutput {
+			return printJSON(st)
+		}
+		for _, d := range st.Devices {
+			mark := " "
+			if slices.Contains(st.Selected, d.ID) {
+				mark = ">"
+			}
+			fmt.Printf("%s %s\t%s\n", mark, d.Name, d.ID)
+		}
+		return nil
+	},
+}
+
+func findOutput(outputs []devices.Device, name string) (devices.Device, error) {
+	found := outputsWhere(outputs, func(d devices.Device) bool { return d.ID == name })
+	if len(found) == 0 {
+		found = outputsWhere(outputs, func(d devices.Device) bool { return strings.EqualFold(d.Name, name) })
+	}
+	switch {
+	case len(found) == 0:
+		return devices.Device{}, fmt.Errorf("no output is called %q; `dmusic output` lists them", name)
+	case len(found) > 1:
+		return devices.Device{}, fmt.Errorf("several outputs are called %q; use the id that `dmusic output` shows", name)
+	case !found[0].Available:
+		return devices.Device{}, fmt.Errorf("%s is not connected", found[0].Name)
+	}
+	return found[0], nil
+}
+
+func outputsWhere(outputs []devices.Device, is func(devices.Device) bool) []devices.Device {
+	return slices.DeleteFunc(slices.Clone(outputs), func(d devices.Device) bool { return !is(d) })
+}
+
 func init() {
 	equalizerCmd.AddCommand(equalizerImportCmd)
-	rootCmd.AddCommand(equalizerCmd)
+	rootCmd.AddCommand(equalizerCmd, outputCmd)
 	addFeature(feature{register: func(*ipc.Registry, *daemon) {}, start: startMpris})
 
 	addFeatureFunc(func() feature {

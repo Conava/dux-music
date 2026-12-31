@@ -15,7 +15,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/cache"
+	"github.com/duxlabs-dev/dux-music/core/internal/cache"
 )
 
 // Restoring takes two steps, since nothing is swapped under a running daemon.

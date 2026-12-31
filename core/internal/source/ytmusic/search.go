@@ -10,9 +10,9 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/source"
-	"github.com/Conava/dux-music/core/internal/source/ytmusic/aifilter"
-	"github.com/Conava/dux-music/core/internal/source/ytmusic/innertube"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source/ytmusic/aifilter"
+	"github.com/duxlabs-dev/dux-music/core/internal/source/ytmusic/innertube"
 )
 
 const (

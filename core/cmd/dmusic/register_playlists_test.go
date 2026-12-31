@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/Conava/dux-music/core/internal/playlists"
+	"github.com/duxlabs-dev/dux-music/core/internal/playlists"
 )
 
 // A second run with --yes finishes what the first one left, and nothing else.

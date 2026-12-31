@@ -13,8 +13,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Conava/dux-music/core/internal/link"
-	"github.com/Conava/dux-music/core/internal/netproxy"
+	"github.com/duxlabs-dev/dux-music/core/internal/link"
+	"github.com/duxlabs-dev/dux-music/core/internal/netproxy"
 )
 
 const (

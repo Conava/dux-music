@@ -14,7 +14,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/reach"
+	"github.com/duxlabs-dev/dux-music/core/internal/reach"
 )
 
 // slotNames are the copies for Undo, the newest first.

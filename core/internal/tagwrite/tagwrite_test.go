@@ -13,7 +13,7 @@ import (
 	"go.senan.xyz/taglib"
 	"golang.org/x/sys/unix"
 
-	"github.com/Conava/dux-music/core/internal/testenv"
+	"github.com/duxlabs-dev/dux-music/core/internal/testenv"
 )
 
 // fixture copies a test file into a temp dir with an extra tag and a cover.

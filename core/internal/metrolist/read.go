@@ -23,8 +23,8 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"github.com/Conava/dux-music/core/internal/playlists"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/playlists"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // Caps on what a backup may hold; variables so tests can lower them.

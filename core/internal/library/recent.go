@@ -7,7 +7,7 @@ import (
 	"math"
 	"slices"
 
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // Songs of one album added this close after each other came in together, and

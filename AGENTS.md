@@ -2,7 +2,7 @@
 
 A standalone music player for Linux in the look and feel of [Dux Shell](https://github.com/duxlabs-dev/dux-shell). It plays local libraries and streams from (Open-)Subsonic, Jellyfin and YouTube Music. Go daemon and CLI plus a QML UI that runs on dux-qt-runtime (`libdux-qt-runtime.so.0`, loaded by `dmusic qs`), built on [dux-qml-common](https://github.com/duxlabs-dev/dux-qml-common) and [dux-go](https://github.com/duxlabs-dev/dux-go).
 
-Names: binary and XDG dirs `dmusic`, app id `io.github.conava.DuxMusic`, icon `dev.duxlabs.music` (Dux Icons themes only `dev.duxlabs.*` icons; the launcher name is just "Music"), MPRIS `org.mpris.MediaPlayer2.dmusic`.
+Names: binary and XDG dirs `dmusic`, app id and icon `dev.duxlabs.music` (the launcher name is just "Music"), MPRIS `org.mpris.MediaPlayer2.dmusic`.
 
 ## Repo structure
 
@@ -16,6 +16,7 @@ Names: binary and XDG dirs `dmusic`, app id `io.github.conava.DuxMusic`, icon `d
 ## Working on this project
 
 - **Build what was asked.** No unrequested features, settings or UI. If a request needs something extra or has a glaring problem, say so first.
+- **Don't edit code in response to a question,** and never commit, push or open a PR unless asked.
 - **Never use `sudo`;** hand root commands to the developer.
 - **Never create or post an issue, discussion, PR or comment.** Those are written by the human (see CONTRIBUTING.md). Leave the posting to them; AI-gathered context they want to add goes in the AIDR section at the very bottom.
 
@@ -54,6 +55,7 @@ The developer's desktop session keeps running while you work. Never restart sess
 ## Architecture rules
 
 - **The daemon owns playback,** the queue, library index, sources and MPRIS. The UI sends commands and renders events. Closing the window must not stop playback when "keep running" is on.
+- **Event driven, never polled.** State changes are pushed as events. The daemon runs all day, so check every change for idle CPU, timers, extra processes and retained memory. A timer needs a reason no event or watch can cover.
 - **mpv plays the audio** when installed, as a child process over its JSON IPC socket; otherwise the built-in engine (`internal/player/engine`) answers the same IPC in-process, with fewer formats and no crossfade or speed. Only `internal/player` talks to either. A crashed backend is restarted and the position restored. A feature that needs mpv checks the capability fields in the player status, never the binary.
 - **Sources are plugins.** A library is an instance of a source kind; a new kind is one package under `internal/source/` plus one registry line. Required behavior is a small interface, optional features are separate interfaces checked with a type assertion. Player, IPC and UI never switch on the kind, they ask for capabilities. A source with `CatalogSync` is read into the same `library.Store` tables as rows with an empty path; until its first sync completes, browsing is live.
 - **Tracks are addressed by library and id,** never by path or URL alone. Local playlists can hold tracks from any library; server playlists are edited through their server.
@@ -162,13 +164,13 @@ Write like a shipped desktop app: correct, concise, neutral. Agent-written text 
 
 ## Comments and Markdown
 
-- Comment only what the code can't say: a non-obvious why, a trap, a workaround. A line or two. Never narrate code or explain a rejected alternative, and never reference anything a reader of the public repo can't open (local notes, plan numbers, agent names). Delete paragraph comments you come across.
+- Comments stay high level and say only what the code can't: a non-obvious why, a trap, a workaround. A line or two. Never narrate code or explain a rejected alternative, and never reference anything a reader of the public repo can't open (local notes, plan numbers, agent names). Delete paragraph comments you come across.
 - Markdown has one line per paragraph, list item or table row, never hard-wrapped.
 
 ## Tests
 
 - A test must fail on the broken code; prove it by breaking the guard once.
-- Test what loses data or breaks a user flow: parsers, the IPC protocol, queue and playlist logic, migrations, source adapters against recorded responses. Outcomes only. Small fixes don't add tests.
+- Test what loses data or breaks a user flow: parsers, the IPC protocol, queue and playlist logic, migrations, source adapters against recorded responses. Outcomes only. Small fixes don't add tests, and neither do defaults, "it instantiates" or behavior the change didn't touch.
 - Independent cases are one table with `t.Run`.
 - One feature step by step is one test: `s := testenv.NewSteps(t)`, `s.Step("what should happen")`, and `s` passed to `assert` and `require`, so a failure names its step. Under `synctest`, make `s` inside the bubble.
 - Merge tests of one feature into steps, up to about 80 lines and 6 steps, with `require` where later steps need the result. Keep tests with different fakes or start states apart.
@@ -177,7 +179,7 @@ Write like a shipped desktop app: correct, concise, neutral. Agent-written text 
 - A test package's `TestMain` calls `testenv.Main(m)`: own `TMPDIR` (removed afterwards) and runtime dir, no session or system bus, display or sound server, C.UTF-8 and UTC.
 - `testenv.NotUnderRace(t, reason)` only where the code starts no goroutine and shares nothing, or another named test runs the same goroutines under race; the reason says which.
 - Wait for what should happen with `testenv.Wait` as the limit, as in `assert.Eventually`.
-- QML tests call `.js` modules and `Services/`/`Common/` logic directly; never load `Modules/` or spawn a compositor.
+- QML tests call `.js` modules and `Services/`/`Common/` logic directly; never load `Modules/` or spawn a compositor. No fixed delays or animation waits.
 
 ## Commits and pull requests
 

@@ -13,11 +13,11 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/holdoff"
-	"github.com/Conava/dux-music/core/internal/lifecycle"
-	"github.com/Conava/dux-music/core/internal/loudness"
-	"github.com/Conava/dux-music/core/internal/player"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/holdoff"
+	"github.com/duxlabs-dev/dux-music/core/internal/lifecycle"
+	"github.com/duxlabs-dev/dux-music/core/internal/loudness"
+	"github.com/duxlabs-dev/dux-music/core/internal/player"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // Info is a library as the UI sees it: what it is, what it can do, and why

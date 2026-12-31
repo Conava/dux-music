@@ -3,7 +3,7 @@ package player
 import (
 	"context"
 
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // Mark follows a favorite or rating set on a track, so the playing track and

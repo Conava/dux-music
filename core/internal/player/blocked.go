@@ -3,7 +3,7 @@ package player
 import (
 	"context"
 
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // FromTop as a start index plays a list from its first track that may play,

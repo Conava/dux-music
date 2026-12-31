@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/Conava/dux-music/core/internal/keyring"
-	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/duxlabs-dev/dux-go/log"
+	"github.com/duxlabs-dev/dux-music/core/internal/keyring"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // keptKey covers single tracks kept by hand. It sits with the rules' coverage,

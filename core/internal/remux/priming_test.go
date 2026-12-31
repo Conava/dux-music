@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-music/core/internal/container/mp4"
+	"github.com/duxlabs-dev/dux-music/core/internal/container/mp4"
 )
 
 // A copy with its timestamps moved to 0 gets the original's edit back.

@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // inFolder matches the files directly in a folder (?1, from folderKey) of a

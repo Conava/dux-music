@@ -12,9 +12,9 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/player/engine"
-	"github.com/Conava/dux-music/core/internal/remux"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/player/engine"
+	"github.com/duxlabs-dev/dux-music/core/internal/remux"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // Loaded is a TopicLoaded event about the playing track's stream. Whole says

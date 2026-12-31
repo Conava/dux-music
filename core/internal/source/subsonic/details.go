@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 var _ source.Detailer = (*Source)(nil)

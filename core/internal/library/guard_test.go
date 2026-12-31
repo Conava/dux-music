@@ -16,10 +16,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"software.sslmate.com/src/go-pkcs12"
 
-	"github.com/Conava/dux-music/core/internal/reach"
-	"github.com/Conava/dux-music/core/internal/source"
-	"github.com/Conava/dux-music/core/internal/source/jellyfin"
-	"github.com/Conava/dux-music/core/internal/source/subsonic"
+	"github.com/duxlabs-dev/dux-music/core/internal/reach"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source/jellyfin"
+	"github.com/duxlabs-dev/dux-music/core/internal/source/subsonic"
 )
 
 // abroad is a plain server's URL under a name that isn't recognized as

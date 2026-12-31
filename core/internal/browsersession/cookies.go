@@ -19,8 +19,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Conava/dux-music/core/internal/keyring"
-	"github.com/Conava/dux-music/core/internal/sandbox"
+	"github.com/duxlabs-dev/dux-music/core/internal/keyring"
+	"github.com/duxlabs-dev/dux-music/core/internal/sandbox"
 	_ "modernc.org/sqlite"
 )
 

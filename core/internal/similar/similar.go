@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/duxlabs-dev/dux-go/log"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // Collaborator is an artist that shares tracks or albums with the asked

@@ -7,8 +7,8 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/holdoff"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/holdoff"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // recheckLoop does for libraries that never sync what LibraryScanned does for

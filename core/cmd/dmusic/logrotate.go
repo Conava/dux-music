@@ -9,7 +9,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/window"
+	"github.com/duxlabs-dev/dux-music/core/internal/window"
 )
 
 const (

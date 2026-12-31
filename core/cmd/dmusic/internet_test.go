@@ -12,9 +12,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Conava/dux-music/core/internal/lyrics"
-	"github.com/Conava/dux-music/core/internal/netproxy"
-	"github.com/Conava/dux-music/core/internal/testenv"
+	"github.com/duxlabs-dev/dux-music/core/internal/lyrics"
+	"github.com/duxlabs-dev/dux-music/core/internal/netproxy"
+	"github.com/duxlabs-dev/dux-music/core/internal/testenv"
 )
 
 // The journeys' internet is a proxy in the test process: every name a test

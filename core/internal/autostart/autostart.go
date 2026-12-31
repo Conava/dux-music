@@ -11,11 +11,12 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/Conava/dux-music/core/internal/atomicfile"
+	"github.com/duxlabs-dev/dux-music/core/internal/atomicfile"
 )
 
 const (
-	FileName = "io.github.conava.DuxMusic.desktop"
+	FileName       = "dev.duxlabs.music.desktop"
+	legacyFileName = "io.github.conava.DuxMusic.desktop" // legacy name
 	// marker tells the entry written here from one the user made.
 	marker = "X-DuxMusic-Autostart=true"
 )
@@ -30,9 +31,26 @@ type Entry struct{ Dir, Exec string }
 
 func (e Entry) path() string { return filepath.Join(e.Dir, FileName) }
 
+// adoptLegacy gives an entry written here under the old name the current one.
+func (e Entry) adoptLegacy() error {
+	old := filepath.Join(e.Dir, legacyFileName)
+	_, ours, err := read(old)
+	if err != nil || !ours {
+		return err
+	}
+	there, _, err := read(e.path())
+	switch {
+	case err != nil:
+		return err
+	case there:
+		return os.Remove(old)
+	}
+	return os.Rename(old, e.path())
+}
+
 // read says whether a file is there and whether it was written here.
-func (e Entry) read() (there, ours bool, err error) {
-	data, err := os.ReadFile(e.path())
+func read(path string) (there, ours bool, err error) {
+	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, false, nil
 	}
@@ -46,7 +64,10 @@ func (e Entry) read() (there, ours bool, err error) {
 // turned off stays as it is. A program that is gone is replaced in the Exec
 // line; a present one stays, so a second build doesn't take the entry over.
 func (e Entry) Refresh() (bool, error) {
-	_, ours, err := e.read()
+	if err := e.adoptLegacy(); err != nil {
+		return false, err
+	}
+	_, ours, err := read(e.path())
 	if err != nil || !ours {
 		return false, err
 	}
@@ -97,7 +118,10 @@ func program(line string) string {
 
 // Set writes or removes the entry. A file someone else put there is left alone.
 func (e Entry) Set(on bool) error {
-	there, ours, err := e.read()
+	if err := e.adoptLegacy(); err != nil {
+		return err
+	}
+	there, ours, err := read(e.path())
 	if err != nil {
 		return err
 	}

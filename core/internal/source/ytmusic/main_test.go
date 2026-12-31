@@ -3,7 +3,7 @@ package ytmusic
 import (
 	"testing"
 
-	"github.com/Conava/dux-music/core/internal/testenv"
+	"github.com/duxlabs-dev/dux-music/core/internal/testenv"
 )
 
 // testRate takes the pauses between requests out of the tests; the limiter

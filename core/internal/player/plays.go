@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 func (p *Player) resetPlay(pos float64) {

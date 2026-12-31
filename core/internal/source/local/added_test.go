@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.senan.xyz/taglib"
 
-	"github.com/Conava/dux-music/core/internal/tagwrite"
+	"github.com/duxlabs-dev/dux-music/core/internal/tagwrite"
 )
 
 // A song was added when it was first stored: rewriting its file later, by a

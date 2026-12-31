@@ -12,7 +12,7 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 	"github.com/godbus/dbus/v5"
 
-	"github.com/Conava/dux-music/core/internal/player"
+	"github.com/duxlabs-dev/dux-music/core/internal/player"
 )
 
 const (

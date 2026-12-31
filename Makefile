@@ -2,7 +2,9 @@
 
 BINARY_NAME=dmusic
 DEV_BINARY=dmusic-dev
-APP_ID=io.github.conava.DuxMusic
+APP_ID=dev.duxlabs.music
+# An install from before the rename left files under this id; both would show in the launcher.
+LEGACY_APP_ID=io.github.conava.DuxMusic
 ICON_ID=dev.duxlabs.music
 CORE_DIR=core
 BUILD_DIR=$(CORE_DIR)/bin
@@ -153,6 +155,7 @@ install:
 	install -Dm644 $(ASSETS_DIR)/$(APP_ID).desktop $(DESTDIR)$(DATA_DIR)/applications/$(APP_ID).desktop
 	install -Dm644 $(ASSETS_DIR)/$(ICON_ID).svg $(DESTDIR)$(DATA_DIR)/icons/hicolor/scalable/apps/$(ICON_ID).svg
 	install -Dm644 $(ASSETS_DIR)/$(APP_ID).metainfo.xml $(DESTDIR)$(DATA_DIR)/metainfo/$(APP_ID).metainfo.xml
+	@rm -f $(DESTDIR)$(DATA_DIR)/applications/$(LEGACY_APP_ID).desktop $(DESTDIR)$(DATA_DIR)/metainfo/$(LEGACY_APP_ID).metainfo.xml
 	install -Dm644 LICENSE $(DESTDIR)$(LICENSE_DIR)/LICENSE
 	install -Dm644 $(LICENSES) $(DESTDIR)$(LICENSE_DIR)/THIRD_PARTY_LICENSES
 	@test -n "$(DESTDIR)" || $(HAS_RUNTIME_BUILT) || echo "warning: $(RUNTIME_MISSING); dmusic needs it to run"
@@ -163,6 +166,8 @@ uninstall:
 		$(DESTDIR)$(DATA_DIR)/applications/$(APP_ID).desktop \
 		$(DESTDIR)$(DATA_DIR)/icons/hicolor/scalable/apps/$(ICON_ID).svg \
 		$(DESTDIR)$(DATA_DIR)/metainfo/$(APP_ID).metainfo.xml \
+		$(DESTDIR)$(DATA_DIR)/applications/$(LEGACY_APP_ID).desktop \
+		$(DESTDIR)$(DATA_DIR)/metainfo/$(LEGACY_APP_ID).metainfo.xml \
 		$(DESTDIR)$(LICENSE_DIR)/LICENSE $(DESTDIR)$(LICENSE_DIR)/THIRD_PARTY_LICENSES
 	-rmdir $(DESTDIR)$(LICENSE_DIR) 2>/dev/null
 	@test -n "$(DESTDIR)" || { gtk-update-icon-cache -q $(DATA_DIR)/icons/hicolor; update-desktop-database -q $(DATA_DIR)/applications; } 2>/dev/null || true

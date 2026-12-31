@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // Folders group playlists of any library on this device, one level deep.

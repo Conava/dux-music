@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>io.github.conava.DuxMusic</id>
-  <launchable type="desktop-id">io.github.conava.DuxMusic.desktop</launchable>
+  <id>dev.duxlabs.music</id>
+  <launchable type="desktop-id">dev.duxlabs.music.desktop</launchable>
   <name>Music</name>
   <summary>Music player for the Dux desktop</summary>
 
@@ -9,22 +9,27 @@
     <p>Dux Music plays local music and playlists and streams from YouTube Music and from Navidrome, Subsonic and Jellyfin servers. It is built with QML, Qt 6 and Go, plays through mpv when it is installed, and follows the look of Dux Shell.</p>
   </description>
 
-  <developer id="io.github.conava">
-    <name>Marlon Kranz</name>
+  <developer id="dev.duxlabs">
+    <name>Dux Labs</name>
   </developer>
 
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
 
-  <url type="homepage">https://github.com/Conava/dux-music</url>
-  <url type="bugtracker">https://github.com/Conava/dux-music/issues</url>
-  <url type="vcs-browser">https://github.com/Conava/dux-music</url>
+  <url type="homepage">https://duxlabs.dev</url>
+  <url type="bugtracker">https://github.com/duxlabs-dev/dux-music/issues</url>
+  <url type="vcs-browser">https://github.com/duxlabs-dev/dux-music</url>
 
   <content_rating type="oars-1.1" />
 
   <provides>
+    <id>io.github.conava.DuxMusic</id>
     <binary>dmusic</binary>
   </provides>
+
+  <replaces>
+    <id>io.github.conava.DuxMusic</id>
+  </replaces>
 
   <recommends>
     <control>pointing</control>
@@ -42,20 +47,21 @@
 
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/Conava/dux-music/master/docs/screenshots/home.png</image>
+      <image>https://raw.githubusercontent.com/duxlabs-dev/dux-music/master/docs/screenshots/home.png</image>
       <caption>Home with recently added albums and favorites</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/Conava/dux-music/master/docs/screenshots/now-playing.png</image>
+      <image>https://raw.githubusercontent.com/duxlabs-dev/dux-music/master/docs/screenshots/now-playing.png</image>
       <caption>Now playing</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/Conava/dux-music/master/docs/screenshots/playlist.png</image>
+      <image>https://raw.githubusercontent.com/duxlabs-dev/dux-music/master/docs/screenshots/playlist.png</image>
       <caption>A playlist</caption>
     </screenshot>
   </screenshots>
 
   <releases>
+    <release version="0.2.0" date="2026-12-30" />
     <release version="0.1.1" date="2026-12-30" />
     <release version="0.1.0" date="2026-12-29" />
     <release version="0.0.1-alpha" date="2026-10-25" type="development" />

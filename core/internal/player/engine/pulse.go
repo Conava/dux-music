@@ -99,7 +99,7 @@ func (o *pulseOut) handshake() error {
 	o.c.SetVersion(auth.Version)
 	props := proto.PropList{
 		"application.name":      proto.PropListString("dmusic"),
-		"application.id":        proto.PropListString("io.github.conava.DuxMusic"),
+		"application.id":        proto.PropListString("dev.duxlabs.music"),
 		"application.icon_name": proto.PropListString("dev.duxlabs.music"),
 	}
 	if err := o.c.Request(&proto.SetClientName{Props: props}, &proto.SetClientNameReply{}); err != nil {

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // waiting says that nothing plays and the next track to arrive will. Clients

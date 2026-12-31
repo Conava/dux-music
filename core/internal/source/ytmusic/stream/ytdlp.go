@@ -17,10 +17,10 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/Conava/dux-music/core/internal/capture"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/capture"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 
-	"github.com/Conava/dux-music/core/internal/netproxy"
+	"github.com/duxlabs-dev/dux-music/core/internal/netproxy"
 )
 
 const (

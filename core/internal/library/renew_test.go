@@ -3,7 +3,7 @@ package library
 import (
 	"context"
 
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // renewSource accepts SID=me and SID=me2 (account @me) and SID=other (another account); the rest is refused.

@@ -10,13 +10,13 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/Conava/dux-music/core/internal/capture"
-	"github.com/Conava/dux-music/core/internal/cast"
-	"github.com/Conava/dux-music/core/internal/devices"
-	"github.com/Conava/dux-music/core/internal/ipc"
-	"github.com/Conava/dux-music/core/internal/loudness"
-	"github.com/Conava/dux-music/core/internal/player"
-	"github.com/Conava/dux-music/core/internal/sysvol"
+	"github.com/duxlabs-dev/dux-music/core/internal/capture"
+	"github.com/duxlabs-dev/dux-music/core/internal/cast"
+	"github.com/duxlabs-dev/dux-music/core/internal/devices"
+	"github.com/duxlabs-dev/dux-music/core/internal/ipc"
+	"github.com/duxlabs-dev/dux-music/core/internal/loudness"
+	"github.com/duxlabs-dev/dux-music/core/internal/player"
+	"github.com/duxlabs-dev/dux-music/core/internal/sysvol"
 )
 
 // The external programs and services the player uses, checked on request

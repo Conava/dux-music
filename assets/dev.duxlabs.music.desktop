@@ -9,7 +9,7 @@ Terminal=false
 Categories=AudioVideo;Audio;Player;Qt;
 Keywords=audio;player;playlist;navidrome;subsonic;jellyfin;
 StartupNotify=true
-StartupWMClass=io.github.conava.DuxMusic
+StartupWMClass=dev.duxlabs.music
 MimeType=audio/flac;audio/x-flac;audio/mpeg;audio/mp3;audio/ogg;audio/x-vorbis+ogg;audio/vorbis;audio/opus;audio/x-opus+ogg;audio/wav;audio/x-wav;audio/vnd.wave;audio/mp4;audio/x-m4a;audio/aac;audio/x-aac;audio/x-aiff;audio/aiff;audio/x-ape;audio/x-wavpack;audio/x-musepack;audio/x-mpegurl;audio/mpegurl;application/vnd.apple.mpegurl;audio/x-scpls;
 Actions=play-pause;next;previous;
 

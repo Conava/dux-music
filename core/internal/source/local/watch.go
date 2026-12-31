@@ -15,9 +15,9 @@ import (
 	"github.com/fsnotify/fsnotify"
 	"golang.org/x/sys/unix"
 
-	"github.com/Conava/dux-music/core/internal/library"
-	"github.com/Conava/dux-music/core/internal/sandbox"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/library"
+	"github.com/duxlabs-dev/dux-music/core/internal/sandbox"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // Changes are applied once the folder has been quiet for debounce, or at

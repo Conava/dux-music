@@ -3,7 +3,7 @@ package recommend
 import (
 	"context"
 
-	"github.com/Conava/dux-music/core/internal/ipc"
+	"github.com/duxlabs-dev/dux-music/core/internal/ipc"
 )
 
 // Register adds the recs methods; svc is read per request because it exists

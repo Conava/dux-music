@@ -9,9 +9,9 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 	"github.com/godbus/dbus/v5"
 
-	"github.com/Conava/dux-music/core/internal/autostart"
-	"github.com/Conava/dux-music/core/internal/ipc"
-	"github.com/Conava/dux-music/core/internal/sandbox"
+	"github.com/duxlabs-dev/dux-music/core/internal/autostart"
+	"github.com/duxlabs-dev/dux-music/core/internal/ipc"
+	"github.com/duxlabs-dev/dux-music/core/internal/sandbox"
 )
 
 // portalAskTimeout bounds a permission question the desktop leaves open.

@@ -3,8 +3,8 @@ package main
 import (
 	"path/filepath"
 
-	"github.com/Conava/dux-music/core/internal/browsersession"
-	"github.com/Conava/dux-music/core/internal/ipc"
+	"github.com/duxlabs-dev/dux-music/core/internal/browsersession"
+	"github.com/duxlabs-dev/dux-music/core/internal/ipc"
 )
 
 // Online catalogs (search, recommendations, explore, radio) and the browser

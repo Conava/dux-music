@@ -17,12 +17,12 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 	"github.com/duxlabs-dev/dux-go/qtruntime"
 
-	"github.com/Conava/dux-music/core/internal/player"
-	"github.com/Conava/dux-music/core/internal/shellembed"
+	"github.com/duxlabs-dev/dux-music/core/internal/player"
+	"github.com/duxlabs-dev/dux-music/core/internal/shellembed"
 )
 
 const (
-	AppID = "io.github.conava.DuxMusic"
+	AppID = "dev.duxlabs.music"
 	// Bounds Wait after the UI exits; processes it forks can keep its output
 	// pipes open.
 	waitDelay = 2 * time.Second

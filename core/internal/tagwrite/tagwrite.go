@@ -23,7 +23,7 @@ import (
 	"go.senan.xyz/taglib"
 	"golang.org/x/sys/unix"
 
-	"github.com/Conava/dux-music/core/internal/atomicfile"
+	"github.com/duxlabs-dev/dux-music/core/internal/atomicfile"
 )
 
 const (

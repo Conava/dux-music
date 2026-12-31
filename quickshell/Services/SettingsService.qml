@@ -126,7 +126,7 @@ Singleton {
     // the daemon reports these settings (an older core doesn't)
     property bool artistInfoKnown: false
     property bool trayKnown: false
-    // the daemon's build: {version, commit}; empty until it answers
+    // the daemon's build: {version, commit, apiVersion}; empty until it answers
     property var daemonBuild: ({})
     // artistInfo.status: {online, providers: [{id, name, uses, needsKey, hasKey}]}
     property var artistInfo: ({

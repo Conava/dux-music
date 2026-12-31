@@ -23,10 +23,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.senan.xyz/taglib"
 
-	"github.com/Conava/dux-music/core/internal/library"
-	"github.com/Conava/dux-music/core/internal/source"
-	"github.com/Conava/dux-music/core/internal/testenv"
-	"github.com/Conava/dux-music/core/internal/transfer"
+	"github.com/duxlabs-dev/dux-music/core/internal/library"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/testenv"
+	"github.com/duxlabs-dev/dux-music/core/internal/transfer"
 )
 
 // fake is a library with FormatStream: opus as the WebM fixture, AAC as the

@@ -20,9 +20,9 @@ import (
 	"go.senan.xyz/taglib"
 	"golang.org/x/sys/unix"
 
-	"github.com/Conava/dux-music/core/internal/remux"
-	"github.com/Conava/dux-music/core/internal/source"
-	"github.com/Conava/dux-music/core/internal/transfer"
+	"github.com/duxlabs-dev/dux-music/core/internal/remux"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/transfer"
 )
 
 const (

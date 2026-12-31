@@ -3,7 +3,7 @@ package player
 import (
 	"context"
 
-	"github.com/Conava/dux-music/core/internal/player/engine"
+	"github.com/duxlabs-dev/dux-music/core/internal/player/engine"
 )
 
 // PlayToNothing makes the built-in player play into nothing, speed times as

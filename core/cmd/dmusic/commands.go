@@ -14,14 +14,15 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Conava/dux-music/core/internal/player"
-	"github.com/Conava/dux-music/core/internal/playlists"
+	"github.com/duxlabs-dev/dux-music/core/internal/player"
+	"github.com/duxlabs-dev/dux-music/core/internal/playlists"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 var rootCmd = &cobra.Command{
 	Use:           "dmusic",
 	Short:         "Dux Music",
-	Long:          "Dux Music plays local sources and streams from (Open)Subsonic and Jellyfin servers.",
+	Long:          "Dux Music plays local sources and streams from (Open)Subsonic, Jellyfin and YouTube Music.",
 	Args:          cobra.NoArgs,
 	SilenceErrors: true,
 	PersistentPreRun: func(cmd *cobra.Command, _ []string) {
@@ -81,12 +82,17 @@ var resumeCmd = &cobra.Command{
 }
 
 var shuffleCmd = &cobra.Command{
-	Use:   "shuffle <tracks|favorites|library NAME|playlist NAME>",
-	Short: "Shuffle all tracks, the favorites, a source or a playlist",
+	Use:   "shuffle <on|off|toggle|tracks|favorites|library NAME|playlist NAME>",
+	Short: "Shuffle the queue or restore its order, or play all tracks, the favorites, a source or a playlist shuffled",
 	Args:  cobra.RangeArgs(1, 2),
 	RunE: func(_ *cobra.Command, args []string) error {
 		params := map[string]any{"from": args[0]}
 		switch {
+		case args[0] == "on" || args[0] == "off" || args[0] == "toggle":
+			if len(args) == 2 {
+				return fmt.Errorf("unexpected argument %q", args[1])
+			}
+			return shuffleQueue(args[0])
 		case (args[0] == "library" || args[0] == "playlist") && len(args) != 2:
 			return fmt.Errorf("shuffle %s needs a name", args[0])
 		case len(args) == 2:
@@ -94,6 +100,18 @@ var shuffleCmd = &cobra.Command{
 		}
 		return statusCall("player.shuffleFrom", params)
 	},
+}
+
+func shuffleQueue(mode string) error {
+	on := mode == "on"
+	if mode == "toggle" {
+		var st player.Status
+		if err := call(true, "player.status", nil, &st); err != nil {
+			return err
+		}
+		on = !st.Shuffle
+	}
+	return statusCall("player.shuffle", map[string]any{"on": on})
 }
 
 // oneOf accepts the given number of arguments, each one of valid.
@@ -158,6 +176,48 @@ var muteCmd = &cobra.Command{
 			params["muted"] = args[0] == "on"
 		}
 		return statusCall("player.mute", params)
+	},
+}
+
+var favoriteCmd = &cobra.Command{
+	Use:       "favorite [on|off]",
+	Short:     "Add the playing song to the favorites or remove it; without an argument, toggle",
+	Args:      oneOf(0, 1, "on", "off"),
+	ValidArgs: []string{"on", "off"},
+	RunE: func(_ *cobra.Command, args []string) error {
+		var st player.Status
+		if err := call(true, "player.status", nil, &st); err != nil {
+			return err
+		}
+		t := st.Track
+		if t == nil {
+			return errors.New("nothing is playing")
+		}
+		on := !t.Favorite
+		if len(args) == 1 {
+			on = args[0] == "on"
+		}
+		done := "Added %s to the favorites\n"
+		if !on {
+			done = "Removed %s from the favorites\n"
+		}
+		return report("marks.setFavorite", map[string]any{"library": t.Library, "kind": source.ItemTrack, "id": t.ID, "favorite": on}, done, t.Title)
+	},
+}
+
+var speedCmd = &cobra.Command{
+	Use:   "speed <0.5-2>",
+	Short: "Set the playback speed; needs mpv",
+	Args:  cobra.ExactArgs(1),
+	RunE: func(_ *cobra.Command, args []string) error {
+		var st player.Status
+		if err := call(true, "player.status", nil, &st); err != nil {
+			return err
+		}
+		if !st.CanChangeSpeed {
+			return errors.New("changing the speed needs mpv")
+		}
+		return report("settings.set", map[string]any{"speed": args[0]}, "Speed %s\n", args[0])
 	},
 }
 
@@ -227,7 +287,7 @@ func init() {
 	queueCmd.AddCommand(queueSaveCmd)
 	rootCmd.PersistentFlags().BoolVar(&jsonOutput, "json", false, "Output JSON for programmatic usage (where supported)")
 	rootCmd.AddCommand(versionCmd, daemonCmd, ipcCmd, playCmd, statusCmd, queueCmd, seekCmd, volumeCmd, quitCmd,
-		showCmd, miniCmd, resumeCmd, shuffleCmd, repeatCmd, continueCmd, keepPlayingCmd, muteCmd, sleepCmd)
+		showCmd, miniCmd, resumeCmd, shuffleCmd, repeatCmd, continueCmd, keepPlayingCmd, muteCmd, favoriteCmd, speedCmd, sleepCmd)
 	showCmd.Flags().StringVarP(&shellDir, "config", "c", "", "quickshell dir to run instead of the embedded UI (env: DMUSIC_SHELL_DIR)")
 	rootCmd.Flags().StringVarP(&shellDir, "config", "c", "", "quickshell dir to run instead of the embedded UI (env: DMUSIC_SHELL_DIR)")
 	for _, c := range []struct{ use, short, method string }{

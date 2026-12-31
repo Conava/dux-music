@@ -9,8 +9,8 @@ import (
 
 	"github.com/mewkiz/flac/frame"
 
-	"github.com/Conava/dux-music/core/internal/container/mp4"
-	"github.com/Conava/dux-music/core/internal/container/webm"
+	"github.com/duxlabs-dev/dux-music/core/internal/container/mp4"
+	"github.com/duxlabs-dev/dux-music/core/internal/container/webm"
 )
 
 const (

@@ -26,10 +26,10 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 	duxlyrics "github.com/duxlabs-dev/dux-go/lyrics"
 
-	"github.com/Conava/dux-music/core/internal/atomicfile"
-	"github.com/Conava/dux-music/core/internal/lifecycle"
-	"github.com/Conava/dux-music/core/internal/lyrics/latin"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/atomicfile"
+	"github.com/duxlabs-dev/dux-music/core/internal/lifecycle"
+	"github.com/duxlabs-dev/dux-music/core/internal/lyrics/latin"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 const (
@@ -209,7 +209,7 @@ func (s *Service) endsWithService(ctx context.Context) context.Context {
 func (s *Service) newClient(dir string) *duxlyrics.Client {
 	return duxlyrics.New(duxlyrics.Options{
 		CacheDir:  dir,
-		UserAgent: "dmusic/" + s.cfg.Version + " (+https://github.com/Conava/dux-music)",
+		UserAgent: "dmusic/" + s.cfg.Version + " (+https://github.com/duxlabs-dev/dux-music)",
 		Resolve:   s.resolve,
 	})
 }

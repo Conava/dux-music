@@ -23,8 +23,8 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/atomicfile"
-	"github.com/Conava/dux-music/core/internal/capture"
+	"github.com/duxlabs-dev/dux-music/core/internal/atomicfile"
+	"github.com/duxlabs-dev/dux-music/core/internal/capture"
 )
 
 const (
@@ -46,7 +46,7 @@ const (
 
 // appIDMatch is the rule's pattern. The settings window is a child of the
 // main one with the same app id, so one rule covers both.
-const appIDMatch = `^(io\.github\.conava\.DuxMusic)$`
+const appIDMatch = `^(dev\.duxlabs\.music)$`
 
 var rule = `{"id":"` + RuleID + `","enabled":true,"name":"Dux Music Floating Windows","matchCriteria":{"appId":` + strconv.Quote(appIDMatch) + `},"actions":{"openFloating":true}}`
 
@@ -95,15 +95,15 @@ func removeArgv(comp, id string) []string {
 func Snippet(comp string) string {
 	switch comp {
 	case "hyprland":
-		return "-- hyprland.lua\nhl.window_rule({ match = { class = \"^(io\\\\.github\\\\.conava\\\\.DuxMusic)$\" }, float = true })\n\n" +
-			"# hyprland.conf\nwindowrule = float, class:^(io\\.github\\.conava\\.DuxMusic)$\n\n" +
-			"-- Mini player on top, hyprland.lua\nhl.window_rule({ match = { class = \"^(io\\\\.github\\\\.conava\\\\.DuxMusic)$\", title = \"^(Mini player)$\" }, float = true, pin = true })\n\n" +
-			"# hyprland.conf\nwindowrule = pin, class:^(io\\.github\\.conava\\.DuxMusic)$, title:^(Mini player)$"
+		return "-- hyprland.lua\nhl.window_rule({ match = { class = \"^(dev\\\\.duxlabs\\\\.music)$\" }, float = true })\n\n" +
+			"# hyprland.conf\nwindowrule = float, class:^(dev\\.duxlabs\\.music)$\n\n" +
+			"-- Mini player on top, hyprland.lua\nhl.window_rule({ match = { class = \"^(dev\\\\.duxlabs\\\\.music)$\", title = \"^(Mini player)$\" }, float = true, pin = true })\n\n" +
+			"# hyprland.conf\nwindowrule = pin, class:^(dev\\.duxlabs\\.music)$, title:^(Mini player)$"
 	case "niri":
-		return "window-rule {\n    match app-id=r#\"^io\\.github\\.conava\\.DuxMusic$\"#\n    open-floating true\n}"
+		return "window-rule {\n    match app-id=r#\"^dev\\.duxlabs\\.music$\"#\n    open-floating true\n}"
 	case "mango":
-		return "windowrule=isfloating:1,appid:^io\\.github\\.conava\\.DuxMusic$\n" +
-			"# Mini player on top\nwindowrule=isfloating:1,isoverlay:1,appid:^io\\.github\\.conava\\.DuxMusic$,title:^Mini player$"
+		return "windowrule=isfloating:1,appid:^dev\\.duxlabs\\.music$\n" +
+			"# Mini player on top\nwindowrule=isfloating:1,isoverlay:1,appid:^dev\\.duxlabs\\.music$,title:^Mini player$"
 	}
 	return ""
 }

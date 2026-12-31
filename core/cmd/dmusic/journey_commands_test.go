@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-music/core/internal/player"
+	"github.com/duxlabs-dev/dux-music/core/internal/player"
 )
 
 func TestJourneyEveryCommandAsTextAndJSON(t *testing.T) {
@@ -78,6 +78,9 @@ func TestJourneyEveryCommandAsTextAndJSON(t *testing.T) {
 		"sleep 1 2":                "unexpected argument",
 		"repeat sometimes":         "use off, all, one",
 		"shuffle library":          "needs a name",
+		"shuffle on now":           "unexpected argument",
+		"speed 1.25":               "needs mpv",
+		"output Nowhere":           "no output is called",
 		"shuffle library Nowhere":  "Nowhere",
 		"seek":                     "one position",
 		"seek 1 2":                 "one position",
@@ -103,6 +106,24 @@ func TestJourneyEveryCommandAsTextAndJSON(t *testing.T) {
 	for args, want := range map[string]string{"player.": "player.status", "player.seek pos": "position="} {
 		assert.Contains(t, j.cmd(append([]string{"__complete", "ipc"}, strings.Split(args, " ")...)...), want)
 	}
+}
+
+func TestJourneyFavoriteAndShuffleToggle(t *testing.T) {
+	j := newJourney(t)
+	_, err := j.run("favorite")
+	require.ErrorContains(t, err, "nothing is playing")
+
+	lib := j.addFolder("Home", album("Ada", "Dawn", 3)...)
+	j.do("player.play", params{"library": lib})
+	j.playing("Dawn 1")
+	for _, on := range []bool{true, false} {
+		j.cmd("favorite")
+		assert.Equal(t, on, j.status().Track.Favorite)
+		assert.Equal(t, on, j.tracks(lib)[0].Favorite)
+		j.cmd("shuffle", "toggle")
+		assert.Equal(t, on, j.status().Shuffle)
+	}
+	assert.Equal(t, "Dawn 1", j.status().Track.Title)
 }
 
 func TestJourneyAScriptFollowsWhatPlays(t *testing.T) {

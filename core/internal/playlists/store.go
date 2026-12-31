@@ -14,8 +14,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Conava/dux-music/core/internal/library"
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/library"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // Each entry upgrades the schema by one version; never edit a shipped entry.

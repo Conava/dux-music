@@ -23,9 +23,9 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/capture"
-	"github.com/Conava/dux-music/core/internal/logtext"
-	"github.com/Conava/dux-music/core/internal/player/engine"
+	"github.com/duxlabs-dev/dux-music/core/internal/capture"
+	"github.com/duxlabs-dev/dux-music/core/internal/logtext"
+	"github.com/duxlabs-dev/dux-music/core/internal/player/engine"
 )
 
 // Variables so tests can shorten them.

@@ -13,8 +13,8 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 	"github.com/godbus/dbus/v5"
 
-	"github.com/Conava/dux-music/core/internal/capture"
-	"github.com/Conava/dux-music/core/internal/ipc"
+	"github.com/duxlabs-dev/dux-music/core/internal/capture"
+	"github.com/duxlabs-dev/dux-music/core/internal/ipc"
 )
 
 // The desktop's light/dark preference from the settings portal

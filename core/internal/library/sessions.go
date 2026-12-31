@@ -4,7 +4,7 @@ import (
 	"os"
 	"slices"
 
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // SessionSpec is the browser sign-in of a kind whose source is a

@@ -3,7 +3,7 @@ package library
 import (
 	"os"
 
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // KnowsLink says whether some kind of library could open the link, whether or not there is one.

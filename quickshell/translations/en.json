@@ -606,6 +606,12 @@
     "comment": "badge on AI-generated music"
   },
   {
+    "term": "API",
+    "context": "API",
+    "reference": "Modules/Settings/AboutSettings.qml:132",
+    "comment": "about page daemon api version column label"
+  },
+  {
     "term": "API key",
     "context": "API key",
     "reference": "Modules/Settings/IntegrationsSettings.qml:194, Modules/Settings/ScrobbleSettings.qml:187",
@@ -1208,7 +1214,7 @@
   {
     "term": "Artist biographies (CC BY-SA)",
     "context": "Artist biographies (CC BY-SA)",
-    "reference": "Modules/Settings/AboutSettings.qml:169",
+    "reference": "Modules/Settings/AboutSettings.qml:255",
     "comment": "about page credit"
   },
   {
@@ -1220,13 +1226,13 @@
   {
     "term": "Artist identification",
     "context": "Artist identification",
-    "reference": "Modules/Settings/AboutSettings.qml:163",
+    "reference": "Modules/Settings/AboutSettings.qml:249",
     "comment": "about page credit"
   },
   {
     "term": "Artist images (requires an API key)",
     "context": "Artist images (requires an API key)",
-    "reference": "Modules/Settings/AboutSettings.qml:175",
+    "reference": "Modules/Settings/AboutSettings.qml:261",
     "comment": "about page credit"
   },
   {
@@ -1280,7 +1286,7 @@
   {
     "term": "Audio playback",
     "context": "Audio playback",
-    "reference": "Common/Phrases.qml:280, Modules/Settings/AboutSettings.qml:123",
+    "reference": "Common/Phrases.qml:280, Modules/Settings/AboutSettings.qml:209",
     "comment": "about page credit"
   },
   {
@@ -1354,6 +1360,12 @@
     "context": "Backed up to %1",
     "reference": "Services/BackupService.qml:36",
     "comment": "status after writing a backup, %1 is the file"
+  },
+  {
+    "term": "Backend",
+    "context": "Backend",
+    "reference": "Modules/Settings/AboutSettings.qml:123",
+    "comment": "about page daemon section header"
   },
   {
     "term": "Background",
@@ -1490,7 +1502,7 @@
   {
     "term": "Blocklist of AI-generated music (CC BY-NC 4.0)",
     "context": "Blocklist of AI-generated music (CC BY-NC 4.0)",
-    "reference": "Modules/Settings/AboutSettings.qml:151",
+    "reference": "Modules/Settings/AboutSettings.qml:237",
     "comment": "about page credit"
   },
   {
@@ -1550,7 +1562,7 @@
   {
     "term": "Built-in player",
     "context": "Built-in player",
-    "reference": "Modules/Settings/AboutSettings.qml:128",
+    "reference": "Modules/Settings/AboutSettings.qml:214",
     "comment": "about page credit: the playback used when mpv is missing"
   },
   {
@@ -1558,12 +1570,6 @@
     "context": "Buttons share the title row",
     "reference": "DCommon/Settings/SettingsWindowLayoutPicker.qml:23",
     "comment": "window layout description"
-  },
-  {
-    "term": "By Marlon Kranz",
-    "context": "By Marlon Kranz",
-    "reference": "Modules/Settings/AboutSettings.qml:33",
-    "comment": "about page author row"
   },
   {
     "term": "Cache",
@@ -1838,7 +1844,7 @@
   {
     "term": "Check again",
     "context": "Check again",
-    "reference": "Modules/Settings/AboutSettings.qml:82",
+    "reference": "Modules/Settings/AboutSettings.qml:161",
     "comment": "about page action that checks the installed components again"
   },
   {
@@ -2130,10 +2136,10 @@
     "comment": "details field: the comment tag"
   },
   {
-    "term": "Commit",
-    "context": "Commit",
-    "reference": "Modules/Settings/AboutSettings.qml:65",
-    "comment": "about page row: the git commit of a development build"
+    "term": "Community",
+    "context": "Community",
+    "reference": "Modules/Settings/AboutSettings.qml:68",
+    "comment": "about page card title, chat and community links"
   },
   {
     "term": "Compact",
@@ -2162,8 +2168,8 @@
   {
     "term": "Connected",
     "context": "Connected",
-    "reference": "Modules/Settings/ServerSignIn.qml:641",
-    "comment": "add server dialog, connection test passed"
+    "reference": "Modules/Settings/AboutSettings.qml:140, Modules/Settings/ServerSignIn.qml:641",
+    "comment": "about page daemon status value | add server dialog, connection test passed"
   },
   {
     "term": "Connecting…",
@@ -2242,12 +2248,6 @@
     "context": "Copy the Cookie request header and paste it here.",
     "reference": "Modules/Settings/SessionSignIn.qml:735",
     "comment": "cookie guide step, Cookie is the header's name"
-  },
-  {
-    "term": "Copyright © 2026 Marlon Kranz",
-    "context": "Copyright © 2026 Marlon Kranz",
-    "reference": "Modules/Settings/AboutSettings.qml:71",
-    "comment": "about page license row"
   },
   {
     "term": "Correction imported",
@@ -3114,9 +3114,15 @@
     "comment": "playlist sharing dialog"
   },
   {
+    "term": "Creator",
+    "context": "Creator",
+    "reference": "Modules/Settings/AboutSettings.qml:185",
+    "comment": "about page credit: the person who made the player"
+  },
+  {
     "term": "Credits",
     "context": "Credits",
-    "reference": "Modules/Settings/AboutSettings.qml:101",
+    "reference": "Modules/Settings/AboutSettings.qml:180",
     "comment": "about page section: the projects the player is made from"
   },
   {
@@ -3344,7 +3350,7 @@
   {
     "term": "Design system",
     "context": "Design system",
-    "reference": "Modules/Settings/AboutSettings.qml:105",
+    "reference": "Modules/Settings/AboutSettings.qml:191",
     "comment": "about page credit"
   },
   {
@@ -3406,6 +3412,12 @@
     "context": "Display",
     "reference": "Modules/Settings/LyricsSettings.qml:62",
     "comment": "lyrics settings section label"
+  },
+  {
+    "term": "Docs",
+    "context": "Docs",
+    "reference": "Modules/Settings/AboutSettings.qml:52",
+    "comment": "about page resource button"
   },
   {
     "term": "Don't stop",
@@ -3548,8 +3560,8 @@
   {
     "term": "Dux Music",
     "context": "Dux Music",
-    "reference": "Common/Shortcuts.qml:79, Modules/MainWindow.qml:197, Modules/Settings/AboutSettings.qml:26, Modules/Setup/InterfacePreview.qml:214",
-    "comment": "app name"
+    "reference": "Common/Shortcuts.qml:79, Modules/MainWindow.qml:197, Modules/Settings/AboutSettings.qml:38, Modules/Setup/InterfacePreview.qml:214",
+    "comment": "about page hero, app name | app name"
   },
   {
     "term": "Dux Music Settings",
@@ -4148,7 +4160,7 @@
   {
     "term": "Go libraries and lyrics engine",
     "context": "Go libraries and lyrics engine",
-    "reference": "Modules/Settings/AboutSettings.qml:117",
+    "reference": "Modules/Settings/AboutSettings.qml:203",
     "comment": "about page credit"
   },
   {
@@ -4460,7 +4472,7 @@
   {
     "term": "Installed components",
     "context": "Installed components",
-    "reference": "Modules/Settings/AboutSettings.qml:77",
+    "reference": "Modules/Settings/AboutSettings.qml:156",
     "comment": "about page section: the external programs and services the player uses"
   },
   {
@@ -4682,8 +4694,8 @@
   {
     "term": "Library",
     "context": "Library",
-    "reference": "Common/UiLabels.qml:312",
-    "comment": "navigation destination: tracks, albums, artists and playlists in tabs"
+    "reference": "Common/UiLabels.qml:312, Modules/Settings/AboutSettings.qml:109",
+    "comment": "about page runtime library path | navigation destination: tracks, albums, artists and playlists in tabs"
   },
   {
     "term": "Light",
@@ -4844,7 +4856,7 @@
   {
     "term": "Lyrics",
     "context": "Lyrics",
-    "reference": "Common/UiLabels.qml:431, Modules/LyricsView.qml:94, Modules/MiniPanel.qml:86, Modules/MiniWindow.qml:377, Modules/Settings/AboutSettings.qml:145, Modules/Settings/FullViewPreview.qml:71, Modules/Settings/SettingsTabs.qml:71, Modules/SidePanel.qml:20",
+    "reference": "Common/UiLabels.qml:431, Modules/LyricsView.qml:94, Modules/MiniPanel.qml:86, Modules/MiniWindow.qml:377, Modules/Settings/AboutSettings.qml:231, Modules/Settings/FullViewPreview.qml:71, Modules/Settings/SettingsTabs.qml:71, Modules/SidePanel.qml:20",
     "comment": "song lyrics: page, toggle, settings tab"
   },
   {
@@ -4886,7 +4898,7 @@
   {
     "term": "MIT License",
     "context": "MIT License",
-    "reference": "Modules/Settings/AboutSettings.qml:70",
+    "reference": "Modules/Settings/AboutSettings.qml:272",
     "comment": "about page license footer link"
   },
   {
@@ -5774,8 +5786,14 @@
   {
     "term": "Off",
     "context": "Off",
-    "reference": "Modules/Settings/AboutSettings.qml:146, Modules/Settings/CoverColorRow.qml:10, Modules/Settings/GeneralSettings.qml:391, Modules/Settings/PictureChoiceRow.qml:35, Modules/Settings/PlaybackSettings.qml:102, Modules/Settings/PlaybackSettings.qml:143, Modules/Settings/PrivacyCards.qml:35, Modules/Setup/PlaybackStep.qml:28",
+    "reference": "Modules/Settings/AboutSettings.qml:232, Modules/Settings/CoverColorRow.qml:10, Modules/Settings/GeneralSettings.qml:391, Modules/Settings/PictureChoiceRow.qml:35, Modules/Settings/PlaybackSettings.qml:102, Modules/Settings/PlaybackSettings.qml:143, Modules/Settings/PrivacyCards.qml:35, Modules/Setup/PlaybackStep.qml:28",
     "comment": "auto-continue option | automatic backups option | option that turns something off"
+  },
+  {
+    "term": "Offline",
+    "context": "Offline",
+    "reference": "Modules/Settings/AboutSettings.qml:140",
+    "comment": "about page daemon status value"
   },
   {
     "term": "Often played at this time",
@@ -5858,7 +5876,7 @@
   {
     "term": "Online services",
     "context": "Online services",
-    "reference": "Modules/Settings/AboutSettings.qml:141, Modules/Settings/PrivacyCards.qml:57",
+    "reference": "Modules/Settings/AboutSettings.qml:227, Modules/Settings/PrivacyCards.qml:57",
     "comment": "about page section | privacy settings section: what goes to or comes from the internet"
   },
   {
@@ -6062,7 +6080,7 @@
   {
     "term": "Parts without music in videos (CC BY-NC-SA 4.0)",
     "context": "Parts without music in videos (CC BY-NC-SA 4.0)",
-    "reference": "Modules/Settings/AboutSettings.qml:157",
+    "reference": "Modules/Settings/AboutSettings.qml:243",
     "comment": "about page credit"
   },
   {
@@ -7008,12 +7026,6 @@
     "comment": "details field"
   },
   {
-    "term": "Report an issue",
-    "context": "Report an issue",
-    "reference": "Modules/Settings/AboutSettings.qml:48",
-    "comment": "about page link to the issue tracker"
-  },
-  {
     "term": "Report plays to %1",
     "context": "Report plays to %1",
     "reference": "Modules/Settings/LibraryPage.qml:470",
@@ -7194,6 +7206,12 @@
     "comment": "search group page subtitle, %1 is the query"
   },
   {
+    "term": "Revision",
+    "context": "Revision",
+    "reference": "Modules/Settings/AboutSettings.qml:102",
+    "comment": "about page runtime build revision"
+  },
+  {
     "term": "Rock",
     "context": "Rock",
     "reference": "Common/Phrases.qml:334",
@@ -7204,6 +7222,12 @@
     "context": "Run this in a terminal",
     "reference": "Modules/Settings/BrowserAccessDialog.qml:68, Modules/Settings/SessionSignIn.qml:577",
     "comment": "browser sign-in guide step"
+  },
+  {
+    "term": "Runtime",
+    "context": "Runtime",
+    "reference": "Modules/Settings/AboutSettings.qml:92",
+    "comment": "about page runtime section header"
   },
   {
     "term": "SHA-256 fingerprint: %1",
@@ -7298,7 +7322,7 @@
   {
     "term": "Scrobbling (requires sign-in)",
     "context": "Scrobbling (requires sign-in)",
-    "reference": "Modules/Settings/AboutSettings.qml:180",
+    "reference": "Modules/Settings/AboutSettings.qml:266",
     "comment": "about page credit"
   },
   {
@@ -8136,6 +8160,12 @@
     "comment": "size option"
   },
   {
+    "term": "Socket",
+    "context": "Socket",
+    "reference": "Modules/Settings/AboutSettings.qml:149",
+    "comment": "about page daemon socket row label"
+  },
+  {
     "term": "Some tracks couldn't be loaded",
     "context": "Some tracks couldn't be loaded",
     "reference": "Modules/PlaylistPage.qml:224, Services/OnlineCatalogService.qml:257, Services/PlaylistService.qml:825, Services/PlaylistService.qml:935",
@@ -8194,12 +8224,6 @@
     "context": "Source",
     "reference": "Common/UiConfig.qml:561, Common/UiLabels.qml:90, Common/UiLabels.qml:263, Modules/DetailsDialog.qml:75, Modules/Settings/SaveRuleDialog.qml:88",
     "comment": "download rule dialog: which source the rule covers | track list column"
-  },
-  {
-    "term": "Source code",
-    "context": "Source code",
-    "reference": "Modules/Settings/AboutSettings.qml:40",
-    "comment": "about page link to the repository"
   },
   {
     "term": "Source page",
@@ -8296,6 +8320,12 @@
     "context": "Statistics",
     "reference": "Common/UiLabels.qml:302",
     "comment": "navigation destination: plays per day, top artists and genres"
+  },
+  {
+    "term": "Status",
+    "context": "Status",
+    "reference": "Modules/Settings/AboutSettings.qml:138",
+    "comment": "about page daemon status column label"
   },
   {
     "term": "Stays on this device.",
@@ -8430,6 +8460,12 @@
     "comment": "setting: record what became of suggestions"
   },
   {
+    "term": "Support %1",
+    "context": "Support %1",
+    "reference": "Modules/Settings/AboutSettings.qml:43",
+    "comment": "about page hero button, opens the Ko-fi donation page, %1 is Dux Labs"
+  },
+  {
     "term": "Switching accounts will replace all ratings and synced favorites, and delete cached tracks.",
     "context": "Switching accounts will replace all ratings and synced favorites, and delete cached tracks.",
     "reference": "Modules/Settings/LibraryServerDialog.qml:104",
@@ -8522,7 +8558,7 @@
   {
     "term": "Tag reading and writing (LGPL-2.1)",
     "context": "Tag reading and writing (LGPL-2.1)",
-    "reference": "Modules/Settings/AboutSettings.qml:135",
+    "reference": "Modules/Settings/AboutSettings.qml:221",
     "comment": "about page credit"
   },
   {
@@ -8872,12 +8908,6 @@
     "context": "Third line",
     "reference": "Modules/Settings/IntegrationsSettings.qml:125",
     "comment": "discord presence template"
-  },
-  {
-    "term": "This build",
-    "context": "This build",
-    "reference": "Modules/Settings/AboutSettings.qml:56",
-    "comment": "about page section"
   },
   {
     "term": "This device",
@@ -9254,7 +9284,7 @@
   {
     "term": "UI components and theming",
     "context": "UI components and theming",
-    "reference": "Modules/Settings/AboutSettings.qml:111",
+    "reference": "Modules/Settings/AboutSettings.qml:197",
     "comment": "about page credit"
   },
   {
@@ -9446,7 +9476,7 @@
   {
     "term": "Version",
     "context": "Version",
-    "reference": "Modules/Settings/AboutSettings.qml:59",
+    "reference": "Modules/Settings/AboutSettings.qml:126",
     "comment": "about page daemon version column label"
   },
   {

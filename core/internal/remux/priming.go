@@ -7,7 +7,7 @@ import (
 	"math"
 	"time"
 
-	"github.com/Conava/dux-music/core/internal/container/mp4"
+	"github.com/duxlabs-dev/dux-music/core/internal/container/mp4"
 )
 
 // maxPriming is more than any AAC encoder puts before the audio.

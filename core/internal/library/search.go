@@ -16,7 +16,7 @@ import (
 
 	"modernc.org/sqlite"
 
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // search_rank(query, title, field, field, year) is searchQuery.rank for the

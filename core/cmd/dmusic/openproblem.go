@@ -10,7 +10,7 @@ import (
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 
-	"github.com/Conava/dux-music/core/internal/backup"
+	"github.com/duxlabs-dev/dux-music/core/internal/backup"
 )
 
 // openProblem says why the database at path, holding what, couldn't be opened.

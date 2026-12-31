@@ -8,9 +8,9 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/cast"
-	"github.com/Conava/dux-music/core/internal/devices"
-	"github.com/Conava/dux-music/core/internal/ipc"
+	"github.com/duxlabs-dev/dux-music/core/internal/cast"
+	"github.com/duxlabs-dev/dux-music/core/internal/devices"
+	"github.com/duxlabs-dev/dux-music/core/internal/ipc"
 )
 
 // castBridge is also the devices feature's extra output. This file's init

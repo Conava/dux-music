@@ -49,7 +49,7 @@ servers|SERVER=1|^quickshell/Modules/Settings/(ConnectionCard|ConnectionDialog)\
 builtin|DMUSIC_BACKEND=builtin|^core/internal/player/(backend|engine/engine)\.go$|^quickshell/Services/(OutputService|OutputWatch)\.qml$|^quickshell/Modules/Settings/(DevicesSettings)\.qml$
 latinlyrics||^core/internal/lyrics/(latin/|embedded\.go$)|^core/internal/source/local/lyrics\.go$
 ytmkeep|YTM=1|^core/internal/library/renew\.go$|^core/internal/source/ytmusic/stream/(stale|resolver|ytdlp)\.go$
-ytmflatpak|YTM=1 FLATPAK_ID=io.github.conava.DuxMusic|^quickshell/Modules/Settings/(BrowserAccessDialog)\.qml$|^core/internal/browsersession/window\.go$|^scripts/headless/fakebrowser\.py$
+ytmflatpak|YTM=1 FLATPAK_ID=dev.duxlabs.music|^quickshell/Modules/Settings/(BrowserAccessDialog)\.qml$|^core/internal/browsersession/window\.go$|^scripts/headless/fakebrowser\.py$
 ytmsetup|YTM=1|^quickshell/Modules/(ServiceSetupCard)\.qml$|^quickshell/Modules/Settings/(SessionSignIn|PagesOffer|CommandBox|SignInBadge)\.qml$|^quickshell/Common/(SignIn)\.js$|^core/internal/browsersession/|^core/internal/ipc/(signin|signinwindow)\.go$|^scripts/headless/fakebrowser\.py$
 appsearch|SERVER=1|^quickshell/Modules/(SearchPage|ScopedSearch)\.qml$|^quickshell/Modules/Settings/(SettingsSearch(Index)?)\.(qml|js)$
 ytmusicdata|YTM=1|^core/internal/source/source\.go$|^core/internal/library/(options|favorites|follows|writes|items|links)\.go$|^core/internal/ipc/(catalog|pageshape|favorite)\.go$|^core/internal/saverules/scope\.go$|^core/internal/metrolist/

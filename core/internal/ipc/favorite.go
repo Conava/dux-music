@@ -2,11 +2,11 @@ package ipc
 
 import (
 	"context"
-	"github.com/Conava/dux-music/core/internal/pendingmarks"
+	"github.com/duxlabs-dev/dux-music/core/internal/pendingmarks"
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // applyMark shows a favorite or rating that was taken: in the index, the

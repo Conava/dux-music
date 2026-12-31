@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
 // ErrScanning refuses a scan of a library that is already scanning.
