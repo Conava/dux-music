@@ -6,7 +6,9 @@ const assert = require("assert");
 const source = fs.readFileSync(path.join(__dirname, "../Services/Catalog.js"), "utf8").replace(".pragma library", "");
 const C = new Function(source + "; return { refilled };")();
 
+// qmlformat off
 const lib = (empty, available = true) => ({ id: "nd", available, noticeCodes: empty ? [{ code: "libraryEmpty" }] : [] });
+// qmlformat on
 // [before, now] -> read again
 const cases = {
     "the music is back": [lib(true), lib(false), ["nd"]],

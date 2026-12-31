@@ -572,38 +572,22 @@ Singleton {
         });
     }
 
-    // Plays the radio of a track, the track first: it shows at once and a newer start replaces it while the radio loads.
+    // Plays a track at once; the daemon queues its radio behind it.
     function playRadio(track, shelf) {
-        const ctx = {
-            "type": "radio",
-            "id": track.id,
-            "name": track.title,
-            "shelf": shelf
-        };
-        const id = _beginPick(ctx, track, null, 0, null, true);
-        if (id === 0)
-            return;
-        OnlineCatalogService.radio(track, tracks => {
-            if (!PickGate.isCurrent(root._gate, id)) {
-                root._endPick(id, false);
-                return;
+        _start({
+            "context": {
+                "type": "radio",
+                "id": track.id,
+                "name": track.title,
+                "shelf": shelf
+            },
+            "track": track,
+            "method": "player.radio",
+            "params": {
+                "library": track.library,
+                "id": track.id,
+                "shelf": shelf ?? ""
             }
-            if (tracks.error || tracks.length === 0) {
-                root.notice(I18n.tr("Couldn't start the radio", "toast when a song's radio can't be played"));
-                root._endPick(id, true);
-                return;
-            }
-            root._sendPick(id, "player.play", {
-                "tracks": Catalog.refsOf(tracks),
-                "index": 0,
-                "origin": {
-                    "kind": "radio",
-                    "library": track.library,
-                    "id": track.id,
-                    "name": track.title,
-                    "shelf": ctx.shelf ?? ""
-                }
-            });
         });
     }
 
@@ -1170,6 +1154,10 @@ Singleton {
         log.warn("playback:", e.message);
         if (e.dropped > 0) {
             notice(I18n.tr("Skipped %1 that no longer exist", "snackbar when tracks of a played list no longer exist, %1 is a track count").arg(Phrases.tracks(e.dropped)));
+            return;
+        }
+        if (e.code === "noRadio") {
+            notice(I18n.tr("Couldn't start the radio", "toast when a song's radio can't be played"));
             return;
         }
         if (e.code === "noOutput") {

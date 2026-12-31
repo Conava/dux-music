@@ -231,6 +231,7 @@
               (goForPkgs pkgs)
               gopls
               golangci-lint
+              prek
               gnumake
               nodejs
               python3

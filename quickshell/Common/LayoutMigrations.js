@@ -19,17 +19,17 @@ function oldDefaultBar() {
         "zones": {
             "across": [],
             "left": insts(["cover", Layouts.inst("title", {
-                        "options": {
-                            "favorite": true
-                        }
-                    }), "artists", off("album"), off("libraryBadge"), "castTarget"]),
+                    "options": {
+                        "favorite": true
+                    }
+                }), "artists", off("album"), off("libraryBadge"), "castTarget"]),
             "seekAbove": [],
             "seek": insts(["elapsed", "seekbar", "duration"]),
             "seekBelow": [],
             "controls": insts(transport),
             "right": insts([Layouts.inst("addToPlaylist", {
-                        "placement": "keep"
-                    }), "lyrics", "queue", "device", "volume"])
+                    "placement": "keep"
+                }), "lyrics", "queue", "device", "volume"])
         }
     };
 }
@@ -101,10 +101,10 @@ function barFromOld(zones, albumShown, badgeShown) {
                 return all.concat([Layouts.inst("cover")]);
             if (id === "info")
                 return all.concat([Layouts.inst("title"), Layouts.inst("artists"), Layouts.inst("album", {
-                            "hidden": !albumShown
-                        }), Layouts.inst("libraryBadge", {
-                            "hidden": !badgeShown
-                        }), Layouts.inst("castTarget")]);
+                        "hidden": !albumShown
+                    }), Layouts.inst("libraryBadge", {
+                        "hidden": !badgeShown
+                    }), Layouts.inst("castTarget")]);
             return all.concat([Layouts.inst(id)]);
         }, []);
     return {
@@ -243,9 +243,9 @@ function barShape(bar) {
         }
     };
     return JSON.stringify(barElements(bar).map(zone => zone.map(i => {
-                const options = Object.assign({}, defaults[i.type], i.options);
-                return [i.type, i.hidden === true, i.placement ?? "auto", Object.keys(options).sort().map(k => [k, options[k]])];
-            })));
+            const options = Object.assign({}, defaults[i.type], i.options);
+            return [i.type, i.hidden === true, i.placement ?? "auto", Object.keys(options).sort().map(k => [k, options[k]])];
+        })));
 }
 
 // whether the bar was arranged for a card: its elements or its style differ from the defaults
@@ -364,7 +364,24 @@ function dropEditors(stored) {
     return out;
 }
 
+// A saved Home gets the online library's start page once, so it can be hidden or removed for good
+function addHomeFeed(stored) {
+    if (!Layouts.isObject(stored) || stored.homeFormat >= Layouts.homeFormat)
+        return stored;
+    const out = Layouts.copy(stored);
+    out.homeFormat = Layouts.homeFormat;
+    const zones = out.surfaces?.home?.zones;
+    if (!Array.isArray(zones?.shelves) || zones.shelves.length === 0 || zones.shelves.length >= Layouts.maxShelves)
+        return out;
+    const isFeed = s => s?.type === "serviceShelf" && s.options?.shelf === "feed";
+    if (zones.shelves.some(isFeed))
+        return out;
+    const follows = Math.max(...["search", "continue"].map(type => zones.shelves.findIndex(s => s?.type === type)));
+    zones.shelves.splice(follows + 1, 0, Layouts.serviceShelf("service-feed", "feed"));
+    return out;
+}
+
 // Every step that brings a stored layout up to this version; the same object when there was nothing to do
 function upgradeLayout(stored) {
-    return dropEditors(dropCustomColumns(migrateLooks(stored)));
+    return addHomeFeed(dropEditors(dropCustomColumns(migrateLooks(stored))));
 }

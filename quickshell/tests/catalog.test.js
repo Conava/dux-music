@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Catalog.js"), "utf8").replace(".pragma library", "");
-const C = new Function(source + "; return { library, otherServer, trackPositions, notHeld, sortBy, sortSteps, sortsAnew, queueSort, runSorts, numberedRows, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, applyDiff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, newestFirst, heartedHere, onlyFromService, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, releaseSections, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries, coverParams, listDated, libraryDated, putIn, marked, playlistRows };")();
+const C = new Function(source + "; return { library, otherServer, trackPositions, notHeld, sortBy, sortSteps, sortsAnew, queueSort, runSorts, numberedRows, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, applyDiff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, newestFirst, heartedHere, onlyFromService, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, releaseSections, subscribedArtists, withFollowed, albumSample, curatedSections, pageFeeds, libraryTiles, exploreEntries, coverParams, listDated, libraryDated, putIn, marked, playlistRows };")();
 
 // the Discord preview asks with the album's id inside its library, as the card does
 assert.strictEqual(C.coverParams(C.track({ "library": "a", "id": "1", "albumId": "al:1" }), true).albumId, "al:1");
@@ -535,8 +535,19 @@ assert.deepStrictEqual(C.notIn([{ "library": "a", "id": "1" }, { "library": "b",
 
 // an online library's own page: fixed sections in a fixed order, signed out only what needs no account
 {
-    assert.deepStrictEqual(C.curatedSections(false), ["library", "mixes", "new-from-artists", "new-releases", "trending", "discover", "moods"]);
-    assert.deepStrictEqual(C.curatedSections(true), ["signIn", "new-releases", "trending", "moods"]);
+    assert.deepStrictEqual(C.curatedSections(false), ["library", "mixes", "feed", "new-from-artists", "new-releases", "trending", "discover", "moods"]);
+    assert.deepStrictEqual(C.curatedSections(true), ["signIn", "new-releases", "trending", "feed", "moods"]);
+
+    const song = { "type": "track", "track": {} };
+    const album = { "type": "album", "album": {} };
+    assert.deepStrictEqual(C.pageFeeds([
+        { "id": "quick-picks", "title": "Quick picks", "items": [song, song] },
+        { "id": "FEmusic_mixed_for_you", "title": "Mixed for you", "items": [album] },
+        { "id": "FEmusic_new_releases_albums", "title": "New releases", "items": [album] },
+        { "id": "listen-again", "title": "Listen again", "items": [song, album] },
+        { "id": "empty", "title": "Empty", "items": [] },
+        { "id": "nameless", "title": "", "items": [song] }
+    ]), [{ "id": "quick-picks", "songs": true }, { "id": "listen-again", "songs": false }], "the start page's shelves, without the page's own sections");
 }
 
 // the library row shows the lists that hold something, in a fixed order

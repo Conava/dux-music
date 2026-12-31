@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -49,6 +50,7 @@ func RegisterPlayer(r *Registry, d *Deps) {
 	r.Group("player", func(ctx context.Context, w *ConnWriter, req Request) { handlePlayer(ctx, w, req, *d) },
 		MethodSpec{Name: "player.status", Desc: "Playback state, position, volume, modes and current track", Read: true},
 		MethodSpec{Name: "player.play", Desc: "Replace the queue and play; with nothing given, resume. Files in paths whose tags can't be read are left out; the reply's skipped counts them", Params: []ParamSpec{Opt("tracks", tracksDesc), Opt("paths", pathsDesc), Opt("album", albumDesc), Opt("playlist", "library:playlistId, a server playlist"), Opt("library", listDesc), Opt("sort", "with source"), Opt("artist", "with source"), Opt("favorites", "true: every favorite track"), Opt("index", "queue index (with source or favorites: list row) to start at; that track plays also while blocked, without it the list starts at its first unblocked one"), Opt("shuffle", "true: shuffle these tracks; otherwise they play in order with shuffle off"), Opt("origin", "{kind,library,id,name,albums,shelf}: what the UI is playing (playlist, favorites, …); albums true when it is a list of albums, which shuffle orders by album; shelf the id of the shelf or page it was started from")}},
+		MethodSpec{Name: "player.radio", Desc: "Replace the queue with the radio of a track and play: the track at once, the tracks like it follow when they arrive", Params: []ParamSpec{Req("library", ""), Req("id", "seed track id"), Opt("shelf", "the id of the shelf or page it was started from")}},
 		MethodSpec{Name: "player.resume", Desc: "Play the saved queue from the saved position"},
 		MethodSpec{Name: "player.shuffleFrom", Desc: "Replace the queue with shuffled tracks and play", Params: []ParamSpec{Req("from", "tracks|favorites|library|playlist"), Opt("name", "source or playlist name (or id)"), Opt("play", "false: fill the queue and stay paused"), Opt("stage", "true: fill the queue and load nothing until Play"), Opt("albums", "true: shuffle the order of the albums and keep each album in track order"), Opt("origin", "{kind,shelf}: only the shelf is taken, the id of the shelf or page it was started from")}},
 		MethodSpec{Name: "player.shuffle", Desc: "Shuffle the queue, or restore its order", Params: []ParamSpec{Req("on", "true|false")}},
@@ -315,6 +317,8 @@ func handlePlayer(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 			start = player.FromTop
 		}
 		err = pl.Play(ctx, tracks, start, origin)
+	case "player.radio":
+		err = playRadio(ctx, p, deps)
 	case "player.resume":
 		err = pl.Resume(ctx)
 	case "player.shuffleFrom":
@@ -393,7 +397,7 @@ func handlePlayer(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 	if err != nil {
 		switch req.Method {
 		// These may look their tracks up on a server.
-		case "player.play", "player.shuffleFrom":
+		case "player.play", "player.radio", "player.shuffleFrom":
 			respondErr(w, req.ID, err)
 		default:
 			respondLocal(w, req.ID, err)
@@ -533,6 +537,38 @@ func playRefs(ctx context.Context, p map[string]any, deps Deps, refs []source.Re
 	}
 	return deps.Player.PlayRefs(ctx, refs, index, origin, params.BoolLoose(p, "shuffle"), func(ctx context.Context, refs []source.Ref) ([]source.Track, int) {
 		return resolveEach(ctx, deps, refs)
+	})
+}
+
+func playRadio(ctx context.Context, p map[string]any, deps Deps) error {
+	ref := source.Ref{Library: Str(p, "library"), ID: Str(p, "id")}
+	shelf := Str(p, "shelf")
+	switch {
+	case ref.Library == "" || ref.ID == "":
+		return errors.New("library and id are required")
+	case shelf != "" && !IsShelfID(shelf):
+		return errors.New("shelf is not a shelf id")
+	}
+	rd, err := Capability[source.Radio](deps.Libraries, ref.Library, "radio")
+	if err != nil {
+		return err
+	}
+	seeds, err := deps.Libraries.Tracks(ctx, []source.Ref{ref})
+	if err != nil {
+		return err
+	}
+	seed := seeds[0]
+	origin := player.Origin{Kind: "radio", Library: ref.Library, ID: ref.ID, Name: seed.Title, Shelf: shelf}
+	return deps.Player.PlayRadio(ctx, seed, origin, func(ctx context.Context) ([]source.Track, error) {
+		ctx, cancel := context.WithTimeout(source.WithPriority(ctx, source.PriorityForeground), catalogTimeout)
+		defer cancel()
+		tracks, err := rd.Radio(ctx, ref.ID, defaultRadioTracks)
+		if err != nil {
+			return nil, err
+		}
+		rest := slices.DeleteFunc(slices.Clone(tracks), func(t source.Track) bool { return t.ID == ref.ID })
+		deps.Libraries.Overlay(ctx, &rest)
+		return rest, nil
 	})
 }
 

@@ -1,0 +1,68 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        # the test's expected text ends in a space
+        exclude: /testdata/|^core/internal/history/migrate_test\.go$
+      - id: check-yaml
+      - id: end-of-file-fixer
+        exclude: /testdata/|^assets/LICENSE\.
+  - repo: local
+    hooks:
+      - id: go-mod-tidy
+        name: go mod tidy
+        entry: bash -c 'cd core && go mod tidy'
+        language: system
+        files: ^core/.*\.(go|mod|sum)$
+        pass_filenames: false
+      - id: nix-vendor-hash
+        name: update Nix vendor hash
+        entry: bash -c 'command -v nix >/dev/null 2>&1 || exit 0; scripts/update-vendor-hash.sh --stage'
+        language: system
+        files: ^core/go\.(mod|sum)$
+        pass_filenames: false
+      - id: go-fmt
+        name: gofmt -s
+        entry: bash -c 'cd core && out=$(gofmt -s -l cmd internal) && [ -z "$out" ] || { echo "$out"; exit 1; }'
+        language: system
+        files: ^core/.*\.go$
+        pass_filenames: false
+      - id: go-vet
+        name: go vet
+        entry: make -C core vet
+        language: system
+        files: ^core/.*\.go$
+        pass_filenames: false
+      - id: go-test
+        name: go test
+        entry: make test-go
+        language: system
+        files: ^core/.*\.(go|mod|sum)$
+        pass_filenames: false
+  - repo: local
+    hooks:
+      - id: qml-tests
+        name: QML logic tests
+        entry: make test-qml
+        language: system
+        files: ^quickshell/.*\.(js|qml)$
+        pass_filenames: false
+      - id: settings-search-index
+        name: settings search index is up to date
+        entry: make lint-settings-index
+        language: system
+        files: ^quickshell/.*\.(qml|js|py)$
+        pass_filenames: false
+      - id: i18n
+        name: translation catalogs are up to date
+        entry: make lint-i18n
+        language: system
+        files: ^quickshell/(.*\.(qml|js|py)|translations/.*)$
+        pass_filenames: false
+      - id: no-console-in-qml
+        name: no console.* in QML (use Log service)
+        entry: bash -c 'if grep -nE "console\.(log|error|info|warn|debug)" "$@"; then echo "Use the Log service (Log.info/warn/error/debug/fatal) instead of console.*" >&2; exit 1; fi' --
+        language: system
+        files: ^quickshell/.*\.qml$
+        exclude: ^quickshell/Services/Log\.qml$

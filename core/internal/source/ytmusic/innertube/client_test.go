@@ -179,6 +179,16 @@ func TestWhatEachCallSends(t *testing.T) {
 		assert.ErrorIs(t, err, ErrSignedOut)
 		assert.Empty(t, anonTook())
 	})
+	t.Run("a visitor is named only without a session", func(t *testing.T) {
+		ctx := AsVisitor(t.Context(), node(t, `{"responseContext":{"visitorData":"v1"}}`))
+		for client, want := range map[*Client]string{c: "", anon: "v1"} {
+			_, err := client.Continue(ctx, "tok")
+			require.NoError(t, err)
+			got := append(took(), anonTook()...)
+			require.Len(t, got, 1)
+			assert.Equal(t, want, got[0].Header.Get("X-Goog-Visitor-Id"))
+		}
+	})
 	t.Run("a brand account says so", func(t *testing.T) {
 		assert.Equal(t, []any{"de", "2", true, false}, []any{c.Lang(), c.AuthUser(), c.ActsAsPage(), anon.ActsAsPage()})
 		assert.True(t, c.SignedIn())

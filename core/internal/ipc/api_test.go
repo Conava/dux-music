@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -53,9 +54,13 @@ func newAPIRig(t testing.TB) *apiRig {
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	require.NoError(t, store.AddLibrary(ctx, source.Library{ID: "p", Kind: "fake", Name: "P", Enabled: true}))
+	require.NoError(t, store.AddLibrary(ctx, source.Library{ID: "r", Kind: "radio", Name: "R", Enabled: true, Config: map[string]any{source.ConfigSyncFavorites: false}}))
 	libs := library.NewManager(store, source.Registry{
 		local.Kind: local.Factory(store),
 		"fake":     func(source.Library, source.Env) (source.Source, error) { return rig.server, nil },
+		"radio": func(lib source.Library, _ source.Env) (source.Source, error) {
+			return &radioSource{plainSource{lib}}, nil
+		},
 	}, source.Env{Meter: loudness.Find(false), CacheDir: t.TempDir(), Secrets: &memSecrets{}}, local.Files{})
 	t.Cleanup(libs.Close)
 	require.NoError(t, libs.Load(ctx))
@@ -300,6 +305,33 @@ func TestPlayerAndQueueRequests(t *testing.T) {
 		bad("player.shuffleFrom", obj{"from": "playlist", "name": "nope"}, `no playlist named`),
 		bad("player.shuffleFrom", obj{"from": "favorites"}, "nothing to play"),
 	)
+}
+
+// radioSource plays any track and has a radio for each.
+type radioSource struct{ plainSource }
+
+func (s *radioSource) Track(_ context.Context, id string) (source.Track, error) {
+	return source.Track{Library: "r", ID: id, Title: "Song " + id}, nil
+}
+
+func (s *radioSource) Radio(_ context.Context, id string, n int) ([]source.Track, error) {
+	return []source.Track{{Library: "r", ID: id}, {Library: "r", ID: fmt.Sprint("like ", id, " of ", n), Favorite: true}}, nil
+}
+
+func TestARadioRequestPlaysTheTrackAndWhatIsLikeIt(t *testing.T) {
+	rig := newAPIRig(t)
+	rig.run(t,
+		bad("player.radio", obj{"library": "r"}, "library and id are required"),
+		bad("player.radio", obj{"library": "p", "id": "x"}, "does not support radio"),
+		bad("player.radio", obj{"library": "r", "id": "x", "shelf": "no shelf"}, "shelf is not a shelf id"),
+		ok("player.radio", obj{"library": "r", "id": "x", "shelf": "quick-picks"}, `"title":"Song x"`, `"state":"playing"`),
+	)
+	require.Eventually(t, func() bool { return len(rig.queue(t).Items) == 2 }, testenv.Wait, 5*time.Millisecond)
+	q := rig.queue(t)
+	assert.Equal(t, "x", q.Items[0].Track.ID)
+	assert.Equal(t, "like x of 50", q.Items[1].Track.ID, "the seed is in only once")
+	assert.False(t, q.Items[1].Track.Favorite, "with Sync favorites off the account's like shows no heart")
+	assert.Equal(t, player.Origin{Kind: "radio", Library: "r", ID: "x", Name: "Song x", Shelf: "quick-picks"}, q.Origin)
 }
 
 func TestLibraryAndBrowseRequests(t *testing.T) {

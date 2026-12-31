@@ -8,6 +8,7 @@ Column {
     id: root
 
     property int count: 8
+    property real tileSize: PlayerMetrics.tileSizeS
     // block sizes as fractions of the width or text size they stand in for
     readonly property real titleShare: 0.2
     readonly property real nameShare: 0.75
@@ -32,7 +33,7 @@ Column {
             model: root.count
 
             Item {
-                readonly property real art: PlayerMetrics.tileSizeS
+                readonly property real art: root.tileSize
                 width: art + PlayerMetrics.tileInset * 2
                 height: art + PlayerMetrics.tileInset * 2 + PlayerMetrics.gridCaptionHeight
 

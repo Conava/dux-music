@@ -32,6 +32,14 @@ With Nix, `nix develop` provides the toolchain.
 | `make run-setup` | No libraries, so the first-run setup opens. Secrets added there go to the real keyring |
 | `make run-builtin` | The built-in player instead of mpv |
 
+Install [prek](https://prek.j178.dev/) and activate the pre-commit hooks:
+
+```sh
+prek install
+```
+
+They check only what a commit touches: `gofmt -s`, `go vet`, `go mod tidy` and the Go tests for `core/`; the QML logic tests, the settings index and the translation catalogs for `quickshell/`; whitespace and YAML everywhere. `prek run --all-files` runs them all.
+
 The checks need more than the [requirements](README.md#requirements):
 
 | Tool | Used by |

@@ -210,6 +210,14 @@ func (c *Client) Continue(ctx context.Context, token string) (Node, error) {
 	return c.Post(ctx, "browse", map[string]any{"continuation": token}, AuthOptional)
 }
 
+type visitorKey struct{}
+
+// AsVisitor makes the unsigned requests under ctx as the visitor page was
+// served to: the anonymous home feed continues for no one else.
+func AsVisitor(ctx context.Context, page Node) context.Context {
+	return context.WithValue(ctx, visitorKey{}, page.Get("responseContext", "visitorData").Str())
+}
+
 // BrowseAnon loads a public page without the session, so the account's history stays untouched.
 func (c *Client) BrowseAnon(ctx context.Context, browseID, params string) (Node, error) {
 	return c.post(ctx, "browse", BrowseBody(browseID, params), AuthNever, c.opts.Lang)
@@ -467,6 +475,8 @@ func (c *Client) once(ctx context.Context, endpoint string, payload []byte, sign
 		if id.PageID != "" {
 			h.Set("X-Goog-PageId", id.PageID)
 		}
+	} else if visitor, _ := ctx.Value(visitorKey{}).(string); visitor != "" {
+		h.Set("X-Goog-Visitor-Id", visitor)
 	}
 	h.Set("Cookie", cookie)
 

@@ -66,6 +66,7 @@ func (d *discovery) recommendations(ctx context.Context) ([]source.Shelf, error)
 		}
 		b := d.newShelfBuilder()
 		b.add(n.First("sectionListRenderer").Get("contents"))
+		ctx = innertube.AsVisitor(ctx, n)
 		for range homePages {
 			token := n.First("nextContinuationData").Get("continuation").Str()
 			if token == "" {

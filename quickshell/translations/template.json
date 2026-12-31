@@ -4153,7 +4153,7 @@
   {
     "term": "Dux Music",
     "translation": "",
-    "context": "about page hero, app name | app name",
+    "context": "app name",
     "reference": "",
     "comment": ""
   },
@@ -5995,6 +5995,13 @@
     "term": "Multiple outputs and the equalizer",
     "translation": "",
     "context": "about page: what the PipeWire tools are used for",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Music",
+    "translation": "",
+    "context": "about page hero, app name",
     "reference": "",
     "comment": ""
   },

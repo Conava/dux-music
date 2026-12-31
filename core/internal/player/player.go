@@ -44,6 +44,9 @@ const (
 	// CodeTrackFailed is the code of a TopicError for a track that failed
 	// while the queue moves on.
 	CodeTrackFailed = "trackFailed"
+	// CodeNoRadio is the code of a TopicError for a radio that brought nothing
+	// to play after its first track.
+	CodeNoRadio = "noRadio"
 
 	maxRestarts   = 3
 	restartWindow = time.Minute
@@ -444,8 +447,8 @@ type Player struct {
 	dirty     bool
 	saveTimer <-chan time.Time
 	savedPos  float64
-	// feed tops up a shuffle over whole libraries; feeding is set while a
-	// refill runs.
+	// feed tops up a shuffle over whole libraries or brings a radio; feeding is
+	// set while a refill runs.
 	feed    Feed
 	feeding bool
 	// feedDropped is every library removed while this queue played; a refill

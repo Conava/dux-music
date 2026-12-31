@@ -1,8 +1,11 @@
 package ytmusic
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"math"
+	"math/rand/v2"
 	"regexp"
 	"slices"
 	"strings"
@@ -22,6 +25,10 @@ const (
 	// radioPages bounds the continuation walk of a radio queue.
 	radioPages         = 4
 	defaultRadioTracks = 50
+	// radioPool is how many tracks are read for each one a radio plays, and
+	// radioFirstWeight how much likelier its first is drawn than its last.
+	radioPool        = 2
+	radioFirstWeight = 3.0
 
 	// radioPrefix turns a video id into its automix playlist, params
 	// asks for the radio ("wAEB") the web app uses.
@@ -56,7 +63,10 @@ type discovery struct {
 	// keepVideos leaves music videos in radios; unset, their songs play.
 	keepVideos atomic.Bool
 
-	now   func() time.Time
+	now func() time.Time
+	// random is uniform in [0, 1).
+	random func() float64
+
 	mu    sync.Mutex
 	cache map[string]discoveryCached
 	home  homeShelves
@@ -183,7 +193,7 @@ func runRead[T any](d *discovery, key string, f *readFlight, load func() (T, err
 
 func newDiscovery(c *innertube.Client, remember func([]source.Track)) *discovery {
 	work := lifecycle.New()
-	return &discovery{c: c, remember: remember, now: time.Now, cache: map[string]discoveryCached{}, work: work, home: homeShelves{work: work}}
+	return &discovery{c: c, remember: remember, now: time.Now, random: rand.Float64, cache: map[string]discoveryCached{}, work: work, home: homeShelves{work: work}}
 }
 
 // cachedLoad returns the value stored under key while it is fresh, else the
@@ -410,7 +420,39 @@ func (d *discovery) songFor(el innertube.Node, lt innertube.ListTrack) innertube
 // Radio returns the radio of a track, the seed first, up to n tracks
 // (default 50, at most source.MaxRadioTracks).
 func (d *discovery) Radio(ctx context.Context, seedID string, n int) ([]source.Track, error) {
-	return d.radio(ctx, seedID, n, d.hide.radioPage(ctx, seedID))
+	if n <= 0 {
+		n = defaultRadioTracks
+	}
+	pool, err := d.radio(ctx, seedID, radioPool*n, d.hide.radioPage(ctx, seedID))
+	if err != nil {
+		return nil, err
+	}
+	out := d.mix(pool, seedID, n)
+	d.keep(out)
+	return out, nil
+}
+
+// mix draws n tracks of a radio at random, the seed first and the early ones
+// more often: the service answers a seed with much the same tracks every time.
+func (d *discovery) mix(pool []source.Track, seedID string, n int) []source.Track {
+	type drawn struct {
+		track source.Track
+		key   float64
+	}
+	draws := make([]drawn, len(pool))
+	for i, t := range pool {
+		weight := radioFirstWeight - (radioFirstWeight-1)*float64(i)/float64(len(pool))
+		draws[i] = drawn{t, -math.Log(1-d.random()) / weight}
+		if t.ID == seedID {
+			draws[i].key = -1
+		}
+	}
+	slices.SortStableFunc(draws, func(a, b drawn) int { return cmp.Compare(a.key, b.key) })
+	out := make([]source.Track, min(n, len(draws)))
+	for i := range out {
+		out[i] = draws[i].track
+	}
+	return out
 }
 
 // radio reads the radio's pages until it has n tracks that keep passes: a
@@ -418,9 +460,6 @@ func (d *discovery) Radio(ctx context.Context, seedID string, n int) ([]source.T
 func (d *discovery) radio(ctx context.Context, seedID string, n int, keep func([]source.Track) []source.Track) ([]source.Track, error) {
 	if !catalogID(seedID) {
 		return nil, errors.New("invalid track id")
-	}
-	if n <= 0 {
-		n = defaultRadioTracks
 	}
 	n = min(n, source.MaxRadioTracks)
 	page, err := d.c.Next(ctx, seedID, radioPrefix+seedID, radioParams)
@@ -479,9 +518,7 @@ func (d *discovery) radio(ctx context.Context, seedID string, n int, keep func([
 			break
 		}
 	}
-	out = out[:min(n, len(out))]
-	d.keep(out)
-	return out, nil
+	return out[:min(n, len(out))], nil
 }
 
 // SimilarTracks is the radio of seed without the seed itself.
@@ -496,6 +533,7 @@ func (d *discovery) SimilarTracks(ctx context.Context, seed source.Track, n int)
 	if err != nil {
 		return nil, err
 	}
+	d.keep(tracks)
 	out := make([]source.Track, 0, len(tracks))
 	for _, t := range tracks {
 		if t.ID != seed.ID && len(out) < n {

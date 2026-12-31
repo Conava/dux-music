@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/duxlabs-dev/dux-music/core/internal/source"
+	"github.com/duxlabs-dev/dux-music/core/internal/source/ytmusic/innertube"
 	"github.com/duxlabs-dev/dux-music/core/internal/testenv"
 )
 
@@ -55,6 +56,32 @@ func TestDiscoveryRecommendationShelvesKeepTheirIDs(t *testing.T) {
 	got := albumTypes(albums)
 	assert.Positive(t, got[source.ReleaseSingle])
 	assert.Zero(t, got[""], "no release without a type")
+}
+
+// YouTube Music continues an anonymous home feed only for the visitor it was
+// served to, and answers anyone else without shelves.
+func TestTheAnonymousHomeFeedContinuesAsItsVisitor(t *testing.T) {
+	page := discJSONAt(t, "home.json").(map[string]any)
+	page["responseContext"] = map[string]any{"visitorData": "visitor-1"}
+	cont := `{"continuationContents":{"sectionListContinuation":{"contents":` +
+		discMarshal(t, discJSONAt(t, "home-anon.json", "contents", "singleColumnBrowseResultsRenderer", "tabs").([]any)[0].(map[string]any)["tabRenderer"].(map[string]any)["content"].(map[string]any)["sectionListRenderer"].(map[string]any)["contents"]) + `}}}`
+	tube := &discTube{routes: map[string]string{"browse FEmusic_home": discMarshal(t, page), "browse continuation CONT-home-1": cont}}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		if bytes.Contains(body, []byte("CONT-home-1")) && r.Header.Get("X-Goog-Visitor-Id") != "visitor-1" {
+			_, _ = io.WriteString(w, `{}`)
+			return
+		}
+		tube.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	c, err := innertube.New(innertube.Options{Base: srv.URL, Rate: testRate})
+	require.NoError(t, err)
+
+	shelves, err := newDiscovery(c, nil).Recommendations(t.Context())
+	require.NoError(t, err)
+	assert.Contains(t, discIDs(shelves, func(s source.Shelf) string { return s.ID }), "throwback", "a shelf of the second page")
 }
 
 // shelfTube is a discTube that records whether each request carried the

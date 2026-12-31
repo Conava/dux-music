@@ -149,14 +149,12 @@ func (p *Player) Stop(ctx context.Context) error {
 func (p *Player) Next(ctx context.Context) error {
 	var done chan error
 	err := p.doPlay(ctx, func(ctx context.Context) error {
-		left, skipped := p.leftAtOnce()
+		if p.awaitsRadio() {
+			return nil
+		}
 		// with nowhere to go on to, the track stays
-		if p.queue.Advance() {
-			if skipped {
-				p.turnDown(left)
-			}
-			p.turn = turnNext
-			return p.loadCurrentOrStop(ctx, p.startPending())
+		if moved, err := p.advance(ctx); moved {
+			return err
 		}
 		if p.waiting() && len(p.checking) > 0 {
 			return nil // more may follow once that is over
@@ -164,12 +162,8 @@ func (p *Player) Next(ctx context.Context) error {
 		if p.cfg.Continue == nil || p.queue.Len() == 0 {
 			return errors.New("end of queue")
 		}
-		if p.continueMode() == "" {
-			p.contMode, p.cleared = ContinueSimilar, nil
-		}
 		done = make(chan error, 1)
-		p.goOn = p.mayStart(ctx)
-		p.startContinue(done)
+		p.continueNow(ctx, done)
 		return nil
 	})
 	if err != nil || done == nil {
@@ -182,6 +176,29 @@ func (p *Player) Next(ctx context.Context) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+}
+
+// advance moves on to the next entry and loads it; false when there is none.
+func (p *Player) advance(ctx context.Context) (bool, error) {
+	left, skipped := p.leftAtOnce()
+	if !p.queue.Advance() {
+		return false, nil
+	}
+	if skipped {
+		p.turnDown(left)
+	}
+	p.turn = turnNext
+	return true, p.loadCurrentOrStop(ctx, p.startPending())
+}
+
+// continueNow continues the queue whatever its mode and goes on to what it
+// brings.
+func (p *Player) continueNow(ctx context.Context, done chan<- error) {
+	if p.continueMode() == "" {
+		p.contMode, p.cleared = ContinueSimilar, nil
+	}
+	p.goOn = p.mayStart(ctx)
+	p.startContinue(done)
 }
 
 // Continue turns continuing on for the current queue with mode (random or
@@ -241,6 +258,7 @@ func (p *Player) Previous(ctx context.Context) error {
 	return p.doPlay(ctx, func(ctx context.Context) error {
 		waited := p.waiting()
 		p.goOn = false
+		p.forgetSkip()
 		left, skipped := p.leftAtOnce()
 		if p.active && p.pos-p.musicStart() > previousThreshold || !p.queue.Back() {
 			if waited {

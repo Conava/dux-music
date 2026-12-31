@@ -32,6 +32,7 @@ home|YTM=1|^quickshell/Modules/(HomePage|Shelf|ShelfHeader|ShelfOutline|SpeedDia
 navstyles||^quickshell/Common/(NavFit|NavLayout)\.js$|^quickshell/Widgets/(DFlexibleNavigationBar|DExpandedRail|DBrandIcon)\.qml$|^quickshell/Modules/Settings/(NavStyleCards|PagesSettings)\.qml$
 mini||^quickshell/Modules/(Mini[A-Za-z]*|PlaylistPickList|AddToPlaylistDialog|DisconnectedState)\.qml$|^core/internal/ipc/app\.go$
 pick|YTM=1|^quickshell/Services/(PickGate)\.js$|^quickshell/Services/(PlayerService)\.qml$|^core/internal/player/(queue|refs)\.go$
+feed|YTM=1|^quickshell/Modules/(FeedShelves|HomePage|LibraryHomePage|SkeletonShelf)\.qml$|^core/internal/player/(radio|feed)\.go$|^scripts/headless/feed\.sh$
 playlistorder|SERVER=1|^quickshell/Modules/(PlaylistPage|PlaylistDrag|TrackDropArea)\.qml$|^quickshell/Services/(PlaylistEdits)\.js$
 menus||^quickshell/Modules/(MediaMenu|ItemMenu)\.qml$|^quickshell/Widgets/(DMenu)\.qml$
 library|SERVER=1|^quickshell/Modules/(SourcesPage|PageFab)\.qml$|^quickshell/Modules/Settings/(LibrariesSettings|LibraryPage|LibraryServerDialog)\.qml$|^quickshell/Services/(Replies)\.js$|^core/internal/ipc/library\.go$|^core/internal/source/conflicts\.go$|^core/internal/library/(manager|availability|notify|scan|rescan|update|fingerprint|sessions)\.go$

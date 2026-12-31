@@ -3,6 +3,7 @@ package ytmusic
 import (
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -126,6 +127,7 @@ func newTestDiscoveryIn(t *testing.T, routes map[string]string, lang string, loc
 	rem := &discRemembered{}
 	d := newDiscovery(c, rem.add)
 	d.library = "yt"
+	d.random = func() float64 { return 0 } // radios in the service's order
 	return d, f, rem
 }
 
@@ -190,7 +192,7 @@ func TestDiscoveryCacheExpiresAndStaysBounded(t *testing.T) {
 }
 
 func TestARadioFillsTheQueueAndSimilarTracksLeaveTheSeedOut(t *testing.T) {
-	t.Run("a radio starts with its seed and reads only the pages it needs", func(t *testing.T) {
+	t.Run("a radio starts with its seed and reads only the pages it draws from", func(t *testing.T) {
 		cont := discMarshal(t, map[string]any{"continuationContents": map[string]any{"playlistPanelContinuation": map[string]any{
 			"contents": discJSONAt(t, "next-radio.json", "contents", "singleColumnMusicWatchNextResultsRenderer", "tabbedRenderer", "watchNextTabbedResultsRenderer", "tabs").([]any)[0].(map[string]any)["tabRenderer"].(map[string]any)["content"].(map[string]any)["musicQueueRenderer"].(map[string]any)["content"].(map[string]any)["playlistPanelRenderer"].(map[string]any)["contents"],
 		}}})
@@ -203,9 +205,9 @@ func TestARadioFillsTheQueueAndSimilarTracksLeaveTheSeedOut(t *testing.T) {
 			"next continuation CONT-next-radio-1": cont,
 		})
 
-		got, err := d.Radio(t.Context(), "IluRBvnYMoY", 3)
+		got, err := d.Radio(t.Context(), "IluRBvnYMoY", 2)
 		require.NoError(t, err)
-		assert.Equal(t, []string{"IluRBvnYMoY", "IuwwuuvnvCs", "D-NvQ6VJYtE"}, discIDs(got, discTrackID))
+		assert.Equal(t, []string{"IluRBvnYMoY", "IuwwuuvnvCs"}, discIDs(got, discTrackID))
 		assert.Equal(t, 0, f.count("next continuation CONT-next-radio-1"), "no more pages than the count needs")
 		assert.Equal(t, "Daft Punk", got[0].Artist)
 		assert.Equal(t, "yt", got[0].Library)
@@ -226,6 +228,24 @@ func TestARadioFillsTheQueueAndSimilarTracksLeaveTheSeedOut(t *testing.T) {
 
 		_, err = d.Radio(t.Context(), "bad id", 5)
 		assert.Error(t, err)
+	})
+	t.Run("a radio is another draw each time, the early tracks more often", func(t *testing.T) {
+		d, _, _ := newTestDiscovery(t, map[string]string{"next D-NvQ6VJYtE RDAMVMD-NvQ6VJYtE": "next-radio.json"})
+		d.random = rand.New(rand.NewPCG(1, 2)).Float64
+		drawn, lists := map[string]int{}, map[string]bool{}
+		for range 400 {
+			got, err := d.Radio(t.Context(), "D-NvQ6VJYtE", 3)
+			require.NoError(t, err)
+			list := discIDs(got, discTrackID)
+			require.Len(t, list, 3)
+			require.Equal(t, "D-NvQ6VJYtE", list[0])
+			lists[strings.Join(list, " ")] = true
+			for _, id := range list[1:] {
+				drawn[id]++
+			}
+		}
+		assert.Len(t, lists, 12, "every pair of the other four, in either order")
+		assert.Greater(t, 2*drawn["IluRBvnYMoY"], 3*drawn["WuzkuHDrBAo"], "the service's first comes up far more than its last")
 	})
 	t.Run("similar tracks leave the seed out", func(t *testing.T) {
 		d, _, _ := newTestDiscovery(t, map[string]string{"next IluRBvnYMoY RDAMVMIluRBvnYMoY": "next-radio.json"})

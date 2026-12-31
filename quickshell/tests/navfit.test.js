@@ -18,9 +18,11 @@ const eleven = five.concat([80, 90, 100, 110, 120, 130].map(entry));
 const header = { "start": 12, "end": 144, "title": 80, "titleGap": 12, "icon": 48, "spacing": 4 };
 const bar = { "wide": 760, "margin": 12, "spacing": 8, "minEntry": 60, "icon": 48 };
 const column = { "entry": 64, "labelled": 68, "spacing": 4, "ends": 8 };
+// qmlformat off
 const top = (full, window, labels = true, folded = full) => N.top(full, folded, labels, window, header);
 const bottom = (full, window, labels = true, folded = full) => N.bottom(full, folded, labels, window, bar);
 const rail = (full, height, labels = true, folded = full) => N.rail(full, folded, labels, height, column);
+// qmlformat on
 
 let ran = 0;
 function test(name, fn) {

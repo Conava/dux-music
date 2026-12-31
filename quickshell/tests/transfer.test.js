@@ -268,7 +268,9 @@ test("what a menu holds stays wanted while a watch holds it", () => {
 
 // ---- a menu's rows while an answer comes in
 
+// qmlformat off
 const rowsOf = (...ids) => ids.map(id => ({id: id, text: id}));
+// qmlformat on
 
 test("a menu's first rows come as they are", () => {
     assert.deepStrictEqual(T.settleModel([], rowsOf("a", "b"), ""), rowsOf("a", "b"));

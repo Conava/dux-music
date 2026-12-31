@@ -529,6 +529,8 @@ UiLabels {
             return "recommend";
         case "serviceShelf":
             switch (shelf.options?.shelf) {
+            case "feed":
+                return "recommend";
             case "new-from-artists":
                 return "new_releases";
             case "discover":

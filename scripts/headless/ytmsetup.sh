@@ -39,8 +39,8 @@ cards() { ask countObjects serviceSetupCard; }
 undo_shown() { [ -n "$(ask namedAll Undo)" ]; }
 filled() { [ "$(ask shelves | grep -c '^serviceShelf shown [1-9]')" = 1 ]; }
 online_found() { ask props .searchGroup online | grep -q '"[^"]'; }
-# where the first service shelf sits in Home's layout, 1-based
-layout_first_service() { ask homeShelves | tr ' ' '\n' | grep -n -m1 '^serviceShelf:' | cut -d: -f1; }
+# where the shelf that holds the setup card sits in Home's layout, 1-based
+layout_card_shelf() { ask homeShelves | tr ' ' '\n' | grep -n -m1 '^serviceShelf:mixes' | cut -d: -f1; }
 # a Python expression over the JSON list of `ask props TYPE PROP` as `d`
 propq() { ask props "$1" "$2" | python3 -I -c 'import json, sys; d = json.load(sys.stdin); print(eval(sys.argv[1]))' "$3"; }
 
@@ -49,21 +49,21 @@ hyprctl dispatch "hl.dsp.window.resize({x=1600,y=1000})" >/dev/null
 settle 2
 go home
 
-# 1. the service shelf shows as one setup card; its X removes it, Undo brings it back
-fact "Home holds the service shelf" "$(services)" 1
+# 1. the service shelves show as one setup card; its X removes it, Undo brings it back
+fact "Home holds the service shelves" "$(services)" 2
 fact "one of them draws, as the setup card" "$(services shown)" 1
-fact "the setup card stands where the service shelves are" "$(ask shelves | sed -n "$(layout_first_service)p" | cut -d' ' -f1-3)" "serviceShelf shown 0"
-fact "the service shelves follow continue and favorites" "$(ask homeShelves | tr ' ' '\n' | head -n "$(layout_first_service)" | grep -c '^\(continue\|favoriteTracks\)$')" 2
+fact "the setup card stands where the service shelves are" "$(ask shelves | sed -n "$(layout_card_shelf)p" | cut -d' ' -f1-3)" "serviceShelf shown 0"
+fact "the service shelves follow continue and favorites" "$(ask homeShelves | tr ' ' '\n' | head -n "$(layout_card_shelf)" | grep -c '^\(continue\|favoriteTracks\)$')" 2
 fact "one setup card" "$(cards)" 1
 fact "no service shelf header shows" "$(propq ShelfHeader tagText '[t for t in d if t]')" "[]"
 shot setup-card
 clickrect serviceSetupRemove
 wait_until "the Undo toast" 5 undo_shown
-fact "the X removes the service shelf" "$(services)" 0
+fact "the X removes the service shelves" "$(services)" 0
 fact "no card after the X" "$(cards)" 0
 clicknamed Undo
 services_are() { [ "$(services)" = "$1" ]; }
-wait_until "Undo to bring the shelf back" 5 services_are 1
+wait_until "Undo to bring the shelves back" 5 services_are 2
 fact "Undo brings one card back" "$(cards)" 1
 
 # 2. Log in opens Add source at its Log in step
@@ -181,7 +181,7 @@ wait_until "the dialog to close" 10 ask_is 0 shown "Home shelves"
 fact "the library is pinned and shown" "$(ask navEntries | tr ' ' '\n' | grep -c "^library:$(library)\$")" 1
 fact "the library shows in the navigation" "$([ "$(ask namedAll "YT Music" | grep -c .)" -ge 1 ] && echo yes)" yes
 settle 2
-fact "Home's service shelves" "$(services)" 0
+fact "Home's service shelves" "$(ask homeShelves | tr ' ' '\n' | grep '^serviceShelf:')" serviceShelf:feed
 fact "no Mixes for you shelf" "$(propq ShelfHeader title '"Mixes for you" in d')" False
 shot home-done
 ui closeSettings

@@ -12,6 +12,7 @@ func (p *Player) hush() bool {
 	p.hushes.Add(1)
 	was := p.goOn || (p.active || p.loading != nil) && !p.halted()
 	p.goOn = false
+	p.forgetSkip()
 	if p.loading != nil {
 		p.loading.play = false
 	}

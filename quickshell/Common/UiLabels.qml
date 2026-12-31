@@ -284,6 +284,8 @@ Singleton {
         case "newReleases":
         case "new-from-artists":
             return I18n.tr("New from followed artists", "home shelf of an online library: new releases of followed artists");
+        case "feed":
+            return I18n.tr("Recommended", "home shelf of suggestions from an online library");
         case "mixes":
             return I18n.tr("Mixes for you", "home shelf of an online library: personal mixes");
         case "discover":

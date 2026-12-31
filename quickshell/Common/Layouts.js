@@ -11,6 +11,8 @@ const version = 2;
 const looksFormat = 3;
 // written into every layout: its navigation is in the form NavLayout.js upgrades older ones to
 const navigationFormat = 2;
+// set once a saved Home has been given the online library's own start page (1)
+const homeFormat = 1;
 const maxZone = 32;
 // Home takes more: a full one gets up to three shelves when its layout is upgraded
 const maxShelves = 64;
@@ -37,7 +39,7 @@ function dict(o) {
 
 const shelfTypes = ["search", "continue", "favoriteTracks", "playlists", "recentTracks", "mostPlayed", "recentlyAdded", "favoriteAlbums", "speedDial", "genreChips", "statistics", "playlist", "library", "view", "artist", "recommendation", "serviceShelf", "suggested"];
 // the Home shelves an online library offers; a serviceShelf names one, with its library as source ("" for the first that offers them)
-const serviceShelves = ["mixes"];
+const serviceShelves = ["feed", "mixes"];
 // the app's own suggestions for Home, the `shelf` option of a "suggested" shelf
 const suggestedShelves = ["keepListening", "because", "discover", "newReleases", "forgotten", "timeOfDay", "weekly"];
 // service shelves Home had until the app's own took their place
@@ -355,7 +357,7 @@ function withServiceShelves(shelves, chosen) {
 
 // What the setup starts Home with: these shelves, shown and in this order, each reusing the one Home has (or the default
 // look when it has none); shelves it doesn't list follow unchanged. [type, which]
-const setupHome = [["search", ""], ["continue", ""], ["suggested", "keepListening"], ["playlists", ""], ["suggested", "because"], ["suggested", "newReleases"], ["favoriteTracks", ""], ["recentlyAdded", ""], ["serviceShelf", "mixes"], ["mostPlayed", ""], ["suggested", "discover"], ["statistics", ""]];
+const setupHome = [["search", ""], ["continue", ""], ["serviceShelf", "feed"], ["suggested", "keepListening"], ["playlists", ""], ["suggested", "because"], ["suggested", "newReleases"], ["favoriteTracks", ""], ["recentlyAdded", ""], ["serviceShelf", "mixes"], ["mostPlayed", ""], ["suggested", "discover"], ["statistics", ""]];
 
 function setupHomeShelves(shelves) {
     const isIt = (s, [type, which]) => s.type === type && (which !== "" ? shelfWhich(s) === which : !s.options?.source);
@@ -481,7 +483,7 @@ function defaultSurface(id) {
         return null;
     return {
         "zones": {
-            "shelves": [inst("search"), shelf("continue", "continue", "carousel", "m"), shelf("favorites", "favoriteTracks", "list", "m"), shelf("added", "recentlyAdded", "list", "s", {
+            "shelves": [inst("search"), shelf("continue", "continue", "carousel", "m"), serviceShelf("service-feed", "feed"), shelf("favorites", "favoriteTracks", "list", "m"), shelf("added", "recentlyAdded", "list", "s", {
                     "columns": "auto"
                 }), suggestedShelf("newReleases"), shelf("mostplayed", "mostPlayed", "ranked", "m"), serviceShelf("service-mixes", "mixes"), shelf("playlists", "playlists", "carousel", "m"), suggestedShelf("discover")]
         }
@@ -1193,6 +1195,8 @@ function resetAll(stored) {
     // a reset player look is Floating, not something to migrate again
     if (given.looksFormat >= looksFormat)
         out.looksFormat = looksFormat;
+    if (given.homeFormat >= homeFormat)
+        out.homeFormat = homeFormat;
     return out;
 }
 
@@ -1227,6 +1231,8 @@ function sanitize(stored) {
     };
     if (given.looksFormat >= looksFormat)
         out.looksFormat = looksFormat;
+    if (given.homeFormat >= homeFormat)
+        out.homeFormat = homeFormat;
     if (isObject(given.nowPlaying))
         out.nowPlaying = cleanNowPlaying(given.nowPlaying);
     if (isObject(given.surfaces)) {

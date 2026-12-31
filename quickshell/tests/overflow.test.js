@@ -6,10 +6,12 @@ const assert = require("assert");
 const source = fs.readFileSync(path.join(__dirname, "../Common/Overflow.js"), "utf8").replace(".pragma library", "");
 const O = new Function(source + "; return { overflow, least };")();
 
+// qmlformat off
 const row = (...specs) => specs.map((s, i) => {
     const [type, placement] = s.split(":");
     return { "key": type + i, "type": type, "placement": placement ?? "auto", "width": 10 };
 });
+// qmlformat on
 
 // each item takes 10 + 2 spacing; the ⋮ button 10 + 2
 const cases = [

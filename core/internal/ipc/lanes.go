@@ -76,7 +76,7 @@ var transport = map[string]bool{
 // loads are the methods that replace what plays. A transport command sent
 // after one is meant for the new tracks, so it waits for it.
 var loads = map[string]bool{
-	"player.play": true, "player.shuffleFrom": true, "queue.jump": true, "localPlaylists.play": true,
+	"player.play": true, "player.radio": true, "player.shuffleFrom": true, "queue.jump": true, "localPlaylists.play": true,
 	"queue.takeRemote": true,
 }
 
@@ -102,7 +102,7 @@ var lanes = map[string]access{
 	// Playback and the queue keep one order among themselves and wait for
 	// nothing else that could hang. Settings change how the player behaves.
 	"player.status": reads(lanePlay, laneVolume), "queue.list": reads(lanePlay),
-	"player.play": writes(lanePlay), "player.resume": writes(lanePlay), "player.shuffleFrom": writes(lanePlay),
+	"player.play": writes(lanePlay), "player.radio": writes(lanePlay), "player.resume": writes(lanePlay), "player.shuffleFrom": writes(lanePlay),
 	"player.shuffle": writes(lanePlay), "player.repeat": writes(lanePlay), "player.pause": writes(lanePlay),
 	"player.toggle": writes(lanePlay), "player.stop": writes(lanePlay), "player.next": writes(lanePlay),
 	"player.previous": writes(lanePlay), "player.seek": writes(lanePlay), "player.mute": writes(laneVolume),

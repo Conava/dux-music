@@ -5,6 +5,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Common
+import qs.Services
 import "LayoutMigrations.js" as Migrations
 import "Layouts.js" as Layouts
 import "NavLayout.js" as NavLayout
@@ -151,7 +152,7 @@ Singleton {
             }
             settingsFile._loaded = false;
             fileBroken = true;
-            console.warn("settings file is invalid, not saving over it; a copy has the suffix .bad");
+            Log.warn("settings file is invalid, not saving over it; a copy has the suffix .bad");
             brokenCopy.path = root.settingsPath + ".bad";
             brokenCopy.setText(text);
             return;
@@ -266,7 +267,7 @@ Singleton {
             _loaded = error === FileViewError.FileNotFound;
             root.fileBroken = !_loaded;
             if (!_loaded)
-                console.warn("settings file won't load, not saving over it:", FileViewError.toString(error));
+                Log.warn("settings file won't load, not saving over it:", FileViewError.toString(error));
             root.upgradeLayout();
         }
         // Our own writes arrive here too, some of them twice. Passing through an empty path makes the adapter read
@@ -354,7 +355,7 @@ Singleton {
         atomicWrites: true
         printErrors: false
 
-        onSaveFailed: error => console.warn("settings file couldn't be saved:", FileViewError.toString(error))
+        onSaveFailed: error => Log.warn("settings file couldn't be saved:", FileViewError.toString(error))
     }
 
     FileView {
@@ -382,7 +383,7 @@ Singleton {
             _loaded = true;
             root._applyRail();
         }
-        onSaveFailed: error => console.warn("window state couldn't be saved:", FileViewError.toString(error))
+        onSaveFailed: error => Log.warn("window state couldn't be saved:", FileViewError.toString(error))
         onAdapterUpdated: {
             if (_loaded)
                 stateDebounce.restart();

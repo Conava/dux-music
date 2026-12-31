@@ -320,7 +320,7 @@ SettingsPage {
             root.themeStatus = I18n.tr("Exported to %1", "custom theme export status").arg(path);
         }
         onSaveFailed: error => {
-            console.warn("theme export failed:", path, FileViewError.toString(error));
+            Log.warn("theme export failed:", path, FileViewError.toString(error));
             root.themeStatusError = true;
             root.themeStatus = I18n.tr("Couldn't export to %1", "export failed status").arg(path);
         }

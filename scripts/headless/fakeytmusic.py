@@ -825,7 +825,7 @@ def home_page(offset):
             carousel("Sunday Sessions", [playlist_card(OTHER_PLAYLIST)])]}}}
     title, picks = state.get("home", ("Quick picks", ["headless401", "headless302", "headless103", "headless203"]))
     if os.path.exists(MANYPICKS):
-        picks = list(tracks)[:10]
+        picks = picks + [v for v in tracks if v not in picks]
     quick = [track_row(v, "search") for v in picks]
     out = single_column([
         carousel(title, quick),

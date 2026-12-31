@@ -29,10 +29,10 @@ function hides(blocked, kind, item) {
     if (kind === "track" && hasSong(blocked, item) || Recommend.hides(blocked.artists, Suggestions.artistOf(kind, item)))
         return true;
     return kind !== "artist" && (item?.artists ?? []).some(a => Recommend.hides(blocked.artists, Suggestions.artistOf("artist", {
-                "library": item.library,
-                "id": a.id,
-                "name": a.name
-            })));
+            "library": item.library,
+            "id": a.id,
+            "name": a.name
+        })));
 }
 
 // whether two lists of blocks show and hide the same, in the same order
@@ -55,11 +55,6 @@ function shelves(blocked, list) {
     return list.map(s => Object.assign({}, s, {
             "items": entries(blocked, s.items)
         }));
-}
-
-// a radio keeps the song it was started from
-function radio(blocked, tracks, seedId) {
-    return tracks.filter(t => t.id === seedId || !hides(blocked, "track", t));
 }
 
 // How many songs of the old list go in one request, which the daemon limits in size.

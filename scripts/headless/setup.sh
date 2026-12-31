@@ -180,7 +180,7 @@ wait_until "the library pinned" 20 has_nav "library:$ytm_id"
 wait_until "the service shelves" 20 has_shelf serviceShelf:mixes
 fact "the library is in the navigation" "$(yes_no has_nav "library:$ytm_id")" yes
 fact "Explore is not" "$(yes_no has_nav page:explore)" no
-fact "the service shelf is on Home" "$(ask homeShelves | tr ' ' '\n' | grep -c '^serviceShelf:')" 1
+fact "the service shelves are on Home" "$(ask homeShelves | tr ' ' '\n' | grep -c '^serviceShelf:')" 2
 shot ytm-added
 
 # what goes online and what is kept: asked before anything new is sent, and answered by going on

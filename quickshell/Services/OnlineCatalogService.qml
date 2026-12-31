@@ -490,6 +490,11 @@ Singleton {
         return Refresh.vary(entries, shelfId, drawOf(libraryId, shelfId));
     }
 
+    // a library's last recommendations this session, however old, or null
+    function knownRecommendations(libraryId) {
+        return _recommended[libraryId]?.shelves ?? null;
+    }
+
     // then([{id, title, library, items: [{type, track|album|playlist|artist}]}]); asks once per library
     // while several shelves wait for the same answer. anew: past what is kept.
     function recommendations(libraryId, then, anew) {
@@ -691,14 +696,6 @@ Singleton {
 
     function startRadio(track, shelf) {
         PlayerService.playRadio(track, shelf);
-    }
-
-    // then([track]) with the radio of a track, the track first, or {error, code}
-    function radio(track, then) {
-        DaemonBridge.call("catalog.radio", {
-            "library": track.library,
-            "id": track.id
-        }, reply => then(reply.error ? reply : Blocked.radio(root.blocked, reply.map(t => Catalog.liveTrack(t, track.library)), track.id)));
     }
 
     // Sign-in with a browser session

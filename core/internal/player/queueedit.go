@@ -172,6 +172,7 @@ func (p *Player) Jump(ctx context.Context, index int) error {
 		p.choose()
 		p.forgetFailures()
 		p.goOn = false
+		p.forgetSkip()
 		p.turn, p.restoredUID = turnPick, 0
 		err := p.startQueue(ctx, 0, StartPlaying)
 		if errors.Is(err, errNoneCanPlay) {

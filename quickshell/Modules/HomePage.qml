@@ -28,7 +28,7 @@ Item {
     readonly property bool serviceAdded: sessionKind !== null && PlayerService.libraries.some(l => l.kind === sessionKind.kind && !l.anonymous)
     // the shown service shelves without a library share one setup card, drawn in place of the first of them; before the
     // daemon's library list arrives every shelf is unserved, so the card waits for it
-    readonly property string cardShelf: sessionKind && CatalogService.librariesLoaded && !serviceAdded ? shown.find(s => unserved(s))?.id ?? "" : ""
+    readonly property string cardShelf: sessionKind && CatalogService.librariesLoaded && !serviceAdded ? shown.find(s => unserved(s) && !isFeed(s))?.id ?? "" : ""
 
     Binding {
         target: RecommendationService
@@ -38,6 +38,11 @@ Item {
 
     function unserved(shelf) {
         return shelf.type === "serviceShelf" && OnlineCatalogService.homeShelfLibrary(shelf.options.source ?? "") === "";
+    }
+
+    // the shelves of an online library's own start page, one entry here
+    function isFeed(shelf) {
+        return shelf.type === "serviceShelf" && shelf.options.shelf === "feed";
     }
 
     // a service shelf without a library draws nothing unless it holds the card
@@ -51,7 +56,7 @@ Item {
     }
 
     function hasOptions(shelf) {
-        return UiConfig.isKnown(shelf.type) && ["search", "continue", "genreChips", "statistics"].indexOf(shelf.type) < 0;
+        return UiConfig.isKnown(shelf.type) && !isFeed(shelf) && ["search", "continue", "genreChips", "statistics"].indexOf(shelf.type) < 0;
     }
 
     // Speed dial's size sets its rows; it has no carousel, grid or list
@@ -258,6 +263,8 @@ Item {
                                 return null;
                             if (unserved)
                                 return modelData.id === root.cardShelf ? setupCard : null;
+                            if (root.isFeed(modelData))
+                                return root.editing ? feedOutline : feed;
                             switch (modelData.type) {
                             case "search":
                                 return searchBox;
@@ -281,6 +288,21 @@ Item {
                             ServiceSetupCard {
                                 sessionKind: root.sessionKind
                                 onRemoveRequested: root.removeUnserved()
+                            }
+                        }
+
+                        Component {
+                            id: feed
+                            FeedShelves {
+                                library: OnlineCatalogService.homeShelfLibrary(shelfLoader.modelData.options.source ?? "")
+                                page: ""
+                            }
+                        }
+
+                        Component {
+                            id: feedOutline
+                            ShelfOutline {
+                                hint: UiConfig.shelfEmptyHint(shelfLoader.modelData)
                             }
                         }
 

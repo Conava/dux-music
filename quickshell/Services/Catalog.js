@@ -602,8 +602,8 @@ function setPinned(list, kind, target, on, name) {
     const at = list.findIndex(e => e.kind === kind && e.target === target);
     if (at < 0)
         return on ? list.concat([Object.assign(navEntry(kind, target), name ? {
-                    "name": name
-                } : {})]) : list;
+                "name": name
+            } : {})]) : list;
     return list.map((e, i) => i === at ? Object.assign({}, e, {
             "hidden": !on
         }) : e);
@@ -620,10 +620,12 @@ function artistRefs(library, list, name, id) {
                     "id": a.id ? library + ":" + a.id : "",
                     "name": a.name ?? ""
                 }));
-    return name ? [{
+    return name ? [
+        {
             "id": id ? library + ":" + id : "",
             "name": name
-        }] : [];
+        }
+    ] : [];
 }
 
 // What a cover shows an item to be: "track", "single", "album", "playlist", "artist" or "genre". A release type the
@@ -1598,11 +1600,13 @@ function suggestedFeed(shelf) {
 // Playlist end events that came before the reply they end: [{key, ok, at}], newest last, each kept for maxAge ms
 // and at most max of them.
 function endsRemember(ends, key, ok, now, maxAge, max) {
-    return (ends ?? []).filter(e => e.key !== key && now - e.at <= maxAge).concat([{
+    return (ends ?? []).filter(e => e.key !== key && now - e.at <= maxAge).concat([
+        {
             "key": key,
             "ok": ok,
             "at": now
-        }]).slice(-max);
+        }
+    ]).slice(-max);
 }
 
 // Whether a playlist copy holds all its tracks: loaded, not in part and not cut short
@@ -1718,7 +1722,17 @@ function liveSearchPage(reply, library) {
 // The sections of an online library's own page, in order. Signed out leaves what needs an account: the library row,
 // the mixes and the artists' releases.
 function curatedSections(signedOut) {
-    return signedOut ? ["signIn", "new-releases", "trending", "moods"] : ["library", "mixes", "new-from-artists", "new-releases", "trending", "discover", "moods"];
+    return signedOut ? ["signIn", "new-releases", "trending", "feed", "moods"] : ["library", "mixes", "feed", "new-from-artists", "new-releases", "trending", "discover", "moods"];
+}
+
+// The shelves of a library's own start page that its page here shows, [{id, songs}]: without the two it has as
+// sections of their own. songs: nothing but songs.
+function pageFeeds(shelves) {
+    const sections = ["FEmusic_mixed_for_you", "FEmusic_new_releases_albums"];
+    return shelves.filter(s => s.title !== "" && s.items.length > 0 && sections.indexOf(s.id) < 0).map(s => ({
+                "id": s.id,
+                "songs": s.items.every(i => i.type === "track")
+            }));
 }
 
 // the lists of the library row that hold something; counts: {favorites, albums, playlists, artists}

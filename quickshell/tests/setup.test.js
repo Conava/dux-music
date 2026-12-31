@@ -93,7 +93,9 @@ class FakeModel {
     remove(i) { this.log.push(["remove", this.rows[i].key]); this.rows.splice(i, 1); }
     move(from, to) { this.rows.splice(to, 0, this.rows.splice(from, 1)[0]); this.log.push(["move", this.rows[to].key]); }
 }
+// qmlformat off
 const k = (...keys) => keys.map(key => ({ key, label: key }));
+// qmlformat on
 const keysOf = m => m.rows.map(r => r.key).join("");
 for (const [from, to, edits] of [
     ["abc", "abc", []],

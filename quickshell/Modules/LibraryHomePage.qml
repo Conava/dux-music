@@ -24,6 +24,7 @@ Item {
     readonly property var listed: curated ? curatedList : sections.filter(s => !s.hidden)
     readonly property bool discoverOn: OnlineCatalogService.homeShelfLibrary(libraryId) === libraryId
     readonly property bool playlistsOn: CatalogService.hasCapability(libraryId, "playlists")
+    readonly property bool feedOn: CatalogService.hasCapability(libraryId, "recommendations")
     readonly property bool exploreOn: CatalogService.hasCapability(libraryId, "explore")
     readonly property var library: PlayerService.libraries.find(l => l.id === libraryId) ?? null
     readonly property bool signedOut: library?.anonymous === true
@@ -73,9 +74,14 @@ Item {
     property var overview: null
     readonly property var shownRows: listed.filter(s => available(s.type))
 
-    // Playlists needs the library's server playlists
     function available(type) {
-        return type !== "playlists" || playlistsOn;
+        switch (type) {
+        case "playlists":
+            return playlistsOn;
+        case "feed":
+            return feedOn;
+        }
+        return true;
     }
 
     // a curated section's service shelf, in the style it has on Home
@@ -235,6 +241,8 @@ Item {
                             return libraryRow;
                         case "signIn":
                             return signInCard;
+                        case "feed":
+                            return feedShelves;
                         case "moods":
                             return moodChips;
                         }
@@ -269,6 +277,14 @@ Item {
                             cardName: "librarySignInCard"
                             heading: I18n.tr("Sign in to %1", "library page card that offers to sign in to an online library, %1 is the service").arg(root.name)
                             blurb: I18n.tr("Adds your library and mixes.", "library page card that offers to sign in to an online library")
+                        }
+                    }
+
+                    Component {
+                        id: feedShelves
+
+                        FeedShelves {
+                            library: root.libraryId
                         }
                     }
 

@@ -28,7 +28,7 @@ resize() {
 hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
 resize 1600 1000
 go home
-expect "a new layout's Home order" "$(ask homeShelves | tr -d '\n')" "search continue favoriteTracks recentlyAdded suggested:newReleases mostPlayed serviceShelf:mixes playlists suggested:discover"
+expect "a new layout's Home order" "$(ask homeShelves | tr -d '\n')" "search continue serviceShelf:feed favoriteTracks recentlyAdded suggested:newReleases mostPlayed serviceShelf:mixes playlists suggested:discover"
 
 # with no library offering it, the default service shelf shows as a setup card; its X removes it, Undo brings it back
 services() { ask shelves | grep -c "^serviceShelf${1:+ $1}"; }
@@ -38,11 +38,11 @@ check "the setup card shows" test -n "$(ask rect serviceSetupCard)"
 shot setup-card
 clickrect serviceSetupRemove
 settle 1
-expect "the X removes the service shelf" "$(services)" 0
+expect "the X removes the service shelves" "$(services)" 0
 wait_until "the Undo toast" 5 undo_shown
 clicknamed Undo
 settle 1
-expect "Undo brings it back" "$(services)" 1
+expect "Undo brings it back" "$(services)" 2
 expect "and its setup card" "$(services shown)" 1
 
 for i in $(seq -w 1 40); do

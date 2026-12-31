@@ -61,6 +61,10 @@ func (p *Player) maybeFeed() {
 				p.askAgain()
 				return nil
 			}
+			if radio, ok := feed.(*radioFeed); ok {
+				p.takeRadio(ctx, radio, tracks, err)
+				return nil
+			}
 			if err != nil {
 				// A library didn't answer.
 				log.Warnf("shuffle refill: %v", err)

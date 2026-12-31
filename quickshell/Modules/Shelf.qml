@@ -22,6 +22,10 @@ Column {
     // a library page's section: narrows the album, artist, track, playlist and favorite sources to this library,
     // and the title opens that library's full list
     property string library: ""
+    // the page whose refresh button this follows: a library, "" for Home
+    property string page: library
+    // shows every item, up to shelfFetchLimit
+    property bool whole: false
     readonly property var source: ({
             "type": shelf.type,
             "id": shelf.options.source ?? ""
@@ -231,7 +235,11 @@ Column {
         feedAskedOf = source.id;
         const library = source.id;
         const wanted = feed;
-        feedWaiting = !SettingsData.shelfKnownEmpty(library, "feed:" + wanted);
+        const known = OnlineCatalogService.knownRecommendations(library)?.find(s => s.id === wanted);
+        if (known)
+            feedAll = OnlineCatalogService.drawn(library, "feed:" + wanted, entriesOf(known));
+        else
+            feedWaiting = !SettingsData.shelfKnownEmpty(library, "feed:" + wanted);
         OnlineCatalogService.recommendations(library, shelves => {
             if (root?.source.id !== library || root.feed !== wanted)
                 return;
@@ -497,7 +505,7 @@ Column {
         target: RefreshService
 
         function onStarted(library, seed) {
-            if (library === root.library)
+            if (library === root.page)
                 root.refresh(seed);
         }
     }
@@ -548,7 +556,9 @@ Column {
         }
     ]
     readonly property bool listed: layout === "list" || ranked
-    readonly property int listLimit: ranked ? PlayerMetrics.rankedRows : size === "s" ? 3 : size === "l" ? 10 : 5
+    readonly property int sizeRows: size === "s" ? 3 : size === "l" ? 10 : 5
+    readonly property int wholeRows: whole ? Math.ceil(Math.min(items.length, PlayerMetrics.shelfFetchLimit) / listColumns) : 0
+    readonly property int listLimit: ranked ? PlayerMetrics.rankedRows : Math.max(sizeRows, wholeRows)
     // "auto" fits as many columns of at least listColumnMinWidth as the width allows; the size stays rows per column
     readonly property CountWidth countWidth: CountWidth {
         item: root
@@ -578,7 +588,7 @@ Column {
         return n > 2 && n % 2 === 0 && seeAll !== null ? n - 1 : n;
     }
     // a carousel and a lead shelf hold enough tiles to fill their width; grid and list shuffle the shelfLimit they always did
-    readonly property int shownLimit: layout === "carousel" ? Math.max(PlayerMetrics.shelfLimit, Math.ceil(carouselWidth.width / (tileWidth + PlayerMetrics.tileInset * 2 + Theme.spacingXS))) : layout === "lead" ? leadLimit : PlayerMetrics.shelfLimit
+    readonly property int shownLimit: whole ? PlayerMetrics.shelfFetchLimit : layout === "carousel" ? Math.max(PlayerMetrics.shelfLimit, Math.ceil(carouselWidth.width / (tileWidth + PlayerMetrics.tileInset * 2 + Theme.spacingXS))) : layout === "lead" ? leadLimit : PlayerMetrics.shelfLimit
     readonly property int carouselCount: Math.min(items.length, shownLimit)
     readonly property int gridRows: size === "s" ? 1 : size === "l" ? 3 : 2
     // the type of the library's full list (route libraryList/<library>/<type>) this shelf's title opens
@@ -674,6 +684,10 @@ Column {
 
     function play(index) {
         SuggestionService.act("played", shelfId, kindAt(index), items[index]);
+        if (recommended && kindAt(index) === "track" && OnlineCatalogService.radioCapable(items[index].library)) {
+            PlayerService.playRadio(items[index], shelfId);
+            return;
+        }
         if (mixed) {
             const tracks = items.filter((_, i) => kindAt(i) === "track");
             SuggestionService.queued(shelfId, tracks);
