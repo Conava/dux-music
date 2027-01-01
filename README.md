@@ -1,4 +1,4 @@
-# Dux Music _(dmusic)_
+# Dux Music (dmusic)
 
 ![Dux Music showing recently played albums and the current track](docs/screenshots/home.png)
 
