@@ -13,7 +13,12 @@ Column {
     required property string library
     // the page whose refresh button these shelves follow: a library, "" for Home
     property string page: library
-    property var feeds: []
+    // the style chosen for Home's shelf {layout, size, columns, entries}; null on the library's page
+    property var look: null
+    // feeds that show elsewhere
+    property var skipped: []
+    property var answer: []
+    readonly property var feeds: Catalog.pageFeeds(answer, skipped)
     property bool waiting: false
     readonly property bool hasContent: waiting || feeds.length > 0
     readonly property int placeholders: 3
@@ -24,11 +29,11 @@ Column {
     spacing: PlayerMetrics.shelfSpacing
 
     function show(shelves) {
-        const next = Catalog.pageFeeds(shelves);
-        SettingsData.setShelfEmpty(library, "feed", next.length === 0);
-        const fade = waiting && next.length > 0 && Theme.animationsEnabled;
+        const count = Catalog.pageFeeds(shelves).length;
+        SettingsData.setShelfEmpty(library, "feed", count === 0);
+        const fade = waiting && count > 0 && Theme.animationsEnabled;
         waiting = false;
-        feeds = next;
+        answer = shelves;
         if (fade)
             revealIn.restart();
     }
@@ -62,18 +67,27 @@ Column {
     }
 
     onLibraryChanged: {
-        feeds = [];
+        answer = [];
         load();
     }
     onAccountChanged: {
         if (askedAccount < 0 || askedAccount === account)
             return;
-        feeds = [];
+        answer = [];
         load();
     }
     Component.onCompleted: {
         if (askedAccount < 0)
             load();
+    }
+
+    Connections {
+        target: OnlineCatalogService
+
+        function onRecommendationsAnswered(library, shelves) {
+            if (library === root.library)
+                root.show(shelves);
+        }
     }
 
     Connections {
@@ -115,18 +129,15 @@ Column {
             readonly property bool songs: root.feeds.find(f => f.id === modelData)?.songs ?? false
             shelf: ({
                     "type": "recommendation",
-                    "options": {
+                    "options": Object.assign({
                         "source": root.library,
-                        "feed": feedShelf.modelData,
-                        "layout": feedShelf.songs ? "list" : "carousel",
-                        "columns": "auto",
-                        "size": "m"
-                    }
+                        "feed": feedShelf.modelData
+                    }, Catalog.sectionLook(root.look, feedShelf.songs ? "list" : "carousel"))
                 })
             title: OnlineCatalogService.recommendationTitle(root.library, modelData)
             library: root.library
             page: root.page
-            whole: true
+            whole: !root.look || root.look.entries === "all"
         }
     }
 }

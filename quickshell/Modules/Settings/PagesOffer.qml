@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quickshell
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
@@ -16,29 +17,34 @@ Column {
     // the new library; the offer shows only what it supports
     property string libraryId: ""
 
-    property bool entryOn: true
-    property var shelvesOn: UiConfig.serviceShelfIds.slice()
     property bool searchOn: SettingsService.settings.onlineSearch !== false
     property bool hideAIOn: true
+
+    // the setup's Interface step asks about the shelves instead
+    property bool later: false
 
     // the library is in the list, so its capabilities are known
     readonly property bool ready: CatalogService.library(libraryId) !== null
     readonly property bool exploreOffered: CatalogService.hasCapability(libraryId, "explore")
-    readonly property bool shelvesOffered: CatalogService.hasCapability(libraryId, "homeShelves")
+    readonly property bool shelvesOffered: offer.shelvesOffered
     readonly property bool searchOffered: CatalogService.hasCapability(libraryId, "onlineCatalog")
     readonly property bool hideAIOffered: CatalogService.library(libraryId)?.hideAI !== undefined
     readonly property bool anyOffered: exploreOffered || shelvesOffered || searchOffered || hideAIOffered
     readonly property var choices: ({
             "library": libraryId,
-            "entry": exploreOffered ? entryOn : null,
-            "shelves": shelvesOffered ? UiConfig.serviceShelfIds.filter(id => shelvesOn.indexOf(id) >= 0) : null,
+            "entry": exploreOffered ? later ? true : offer.entry.pin : null,
+            "shelves": shelvesOffered && !later ? offer.rows : null,
             "search": searchOffered ? searchOn : null,
             "hideAI": hideAIOffered ? hideAIOn : null
         })
 
-    function reset() {
-        entryOn = true;
-        shelvesOn = UiConfig.serviceShelfIds.slice();
+    readonly property ServiceOfferModel offer: ServiceOfferModel {
+        libraryId: root.libraryId
+    }
+
+    function reset(skipShelves) {
+        later = skipShelves === true;
+        offer.choice = offer.blank();
         searchOn = SettingsService.settings.onlineSearch !== false;
         hideAIOn = true;
     }
@@ -46,10 +52,6 @@ Column {
     function focusFirst() {
         const first = exploreOffered ? entryRow : shelvesOffered ? shelfRows.itemAt(0) : searchOffered ? searchRow : hideAIRow;
         first?.forceActiveFocus();
-    }
-
-    function toggleShelf(id) {
-        shelvesOn = shelvesOn.indexOf(id) >= 0 ? shelvesOn.filter(s => s !== id) : shelvesOn.concat([id]);
     }
 
     function apply() {
@@ -71,8 +73,9 @@ Column {
         OfferRow {
             id: entryRow
             text: I18n.tr("Source page", "add pages step: the navigation entry that opens the online library's own page")
-            checked: root.entryOn
-            onToggled: value => root.entryOn = value
+            note: root.offer.feedOn ? I18n.tr("Included in Home", "add pages step: the source's page holds nothing Home doesn't") : ""
+            checked: root.offer.entry.on
+            onToggled: value => root.offer.setEntry(value)
         }
     }
 
@@ -82,20 +85,13 @@ Column {
 
         Repeater {
             id: shelfRows
-            model: UiConfig.serviceShelfIds
+            model: ScriptModel {
+                values: root.offer.rows.map(r => r.key)
+            }
 
-            OfferRow {
-                required property string modelData
-
-                text: UiConfig.shelfSourceLabel(modelData)
-                serviceName: UiConfig.shelfService({
-                    "type": "serviceShelf",
-                    "options": {
-                        "shelf": modelData
-                    }
-                })
-                checked: root.shelvesOn.indexOf(modelData) >= 0
-                onToggled: root.toggleShelf(modelData)
+            OfferShelfRow {
+                offer: root.offer
+                serviceName: root.serviceName
             }
         }
     }

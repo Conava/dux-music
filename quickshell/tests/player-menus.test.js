@@ -127,7 +127,7 @@ const cardOptions = np => [np.showAlbum, np.showAddToPlaylist, np.showDevice, np
     const rows = {
         "version": 2,
         "looksFormat": 3,
-        "homeFormat": 1,
+        "homeFormat": 2,
         "items": {
             "track": {
                 "zones": {
@@ -147,7 +147,7 @@ const cardOptions = np => [np.showAlbum, np.showAddToPlaylist, np.showDevice, np
     assert.deepStrictEqual(M.upgradeLayout(rows), {
         "version": 2,
         "looksFormat": 3,
-        "homeFormat": 1,
+        "homeFormat": 2,
         "surfaces": {
             "home": {
                 "zones": {
@@ -161,7 +161,7 @@ const cardOptions = np => [np.showAlbum, np.showAddToPlaylist, np.showDevice, np
     const current = {
         "version": 2,
         "looksFormat": 3,
-        "homeFormat": 1,
+        "homeFormat": 2,
         "nowPlaying": {
             "showAlbum": true
         }

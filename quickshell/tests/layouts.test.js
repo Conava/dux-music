@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const read = file => fs.readFileSync(path.join(__dirname, "../Common", file), "utf8").replace(".pragma library", "").replace(/^\.import .*$/m, "");
-const Layouts = new Function(read("Layouts.js") + "; return { viewPanes, toggleViewPane, effective, isKnownType, setSurface, setPageOptions, setKindDefault, pageOptions, savedViewOptions, kindDefault, parseImport, cleanSurface, resetAll, keepUnchanged, setNowPlaying, sidePanelView, columnSort, sortKeys, columnSize, withColumnSizes, sizeName, sizeValue, setOptionsAt, withServiceShelves, setupHomeShelves, shelfLayouts, defaultShelfLook, optionSchema, version, looksFormat, maxZone, maxOverrides, playerLooks, dict, kinds, isObject, copy, inst, defaultSurface, cleanZone, cleanListOptions, builtinOptions, diff, libraryTabs, withTab, sanitize };")();
+const Layouts = new Function(read("Layouts.js") + "; return { serviceShelf, viewPanes, toggleViewPane, effective, isKnownType, setSurface, setPageOptions, setKindDefault, pageOptions, savedViewOptions, kindDefault, parseImport, cleanSurface, resetAll, keepUnchanged, setNowPlaying, sidePanelView, columnSort, sortKeys, columnSize, withColumnSizes, sizeName, sizeValue, setOptionsAt, setupHomeShelves, shelfLayouts, defaultShelfLook, optionSchema, version, looksFormat, maxZone, maxOverrides, playerLooks, dict, kinds, isObject, copy, inst, defaultSurface, cleanZone, cleanListOptions, builtinOptions, diff, libraryTabs, withTab, sanitize };")();
 const M = new Function("Layouts", read("LayoutMigrations.js") + "; return { migrate, needsMigration, migrateLooks, extraTop, artColorMode };")(Layouts);
 const L = Object.assign({}, Layouts, M);
 const edited = require("./old-settings.js");
@@ -874,7 +874,7 @@ console.log("layouts: ok");
 {
     const shelves = L.effective({}).surfaces.home.zones.shelves;
     const name = s => s.options.shelf ?? s.type;
-    assert.deepStrictEqual(shelves.map(name), ["search", "continue", "feed", "favoriteTracks", "recentlyAdded", "newReleases", "mostPlayed", "mixes", "playlists", "discover"]);
+    assert.deepStrictEqual(shelves.map(name), ["search", "continue", "favoriteTracks", "recentlyAdded", "newReleases", "mostPlayed", "mixes", "playlists", "discover"]);
     assert.strictEqual(new Set(shelves.map(s => s.id)).size, shelves.length, "ids stay unique");
     const stored = {
         "version": 2,
@@ -904,7 +904,6 @@ console.log("layouts: ok");
         "favorites": "list m -",
         "suggested-newreleases": "carousel m -",
         "added": "list s auto",
-        "service-feed": "carousel m -",
         "service-mixes": "carousel m -",
         "mostplayed": "ranked m -",
         "suggested-discover": "lead m -",
@@ -1030,6 +1029,11 @@ console.log("layouts: ok");
     });
     assert.strictEqual(L.defaultShelfLook("favoriteAlbums"), null);
     assert.strictEqual(L.defaultShelfLook("serviceShelf", "bogus"), null);
+    assert.deepStrictEqual(L.defaultShelfLook("serviceShelf", "feed"), {
+        "layout": "auto",
+        "size": "m",
+        "columns": "auto"
+    });
 }
 
 // Library's tabs can be reordered and hidden, and one always shows; a page's cover layout takes its two values only
@@ -1287,23 +1291,6 @@ console.log("layouts: ok");
     assert.ok(L.pageOptions(L.effective(none), "libraryPage", "lib1").sections.every(x => x.hidden), "a library page with every section removed stays empty");
 }
 
-// Home's service shelves: chosen ones are shown (kept in place, missing ones in their usual place), unchosen ones go
-{
-    const homeShelves = eff => eff.surfaces.home.zones.shelves;
-    const name = s => s.options.shelf ?? s.type;
-    const services = list => list.filter(s => s.type === "serviceShelf").map(s => [s.options.shelf, s.hidden]);
-    const home = homeShelves(L.effective({}));
-
-    const edited = home.map(s => s.id === "service-mixes" ? Object.assign({}, s, {
-            "hidden": true
-        }) : s);
-    assert.deepStrictEqual(services(L.withServiceShelves(edited, ["mixes"])), [["mixes", false]], "hidden one shown in place");
-    const removed = home.filter(s => s.id !== "service-mixes");
-    assert.deepStrictEqual(L.withServiceShelves(removed, ["mixes"]).map(name).slice(4, 7), ["newReleases", "mostPlayed", "mixes"], "behind Most played, its usual neighbour");
-    assert.deepStrictEqual(services(L.withServiceShelves(home, [])), []);
-    assert.deepStrictEqual(L.withServiceShelves(home, ["feed", "mixes"]), home, "unchanged when all chosen and shown");
-}
-
 // Home has the app's own New from followed artists and Discover: a saved service version takes their place, keeping
 // its look, or goes when the app's own is already there
 {
@@ -1358,7 +1345,7 @@ console.log("layouts: ok");
     const home = () => L.effective({}).surfaces.home.zones.shelves;
     const key = s => s.options.shelf ?? s.type;
     const list = L.setupHomeShelves(home());
-    assert.deepStrictEqual(list.map(key), ["search", "continue", "feed", "keepListening", "playlists", "because", "newReleases", "favoriteTracks", "recentlyAdded", "mixes", "mostPlayed", "discover", "statistics"]);
+    assert.deepStrictEqual(list.map(key), ["search", "continue", "keepListening", "playlists", "because", "newReleases", "favoriteTracks", "recentlyAdded", "mixes", "mostPlayed", "discover", "statistics"]);
     assert.ok(list.every(s => !s.hidden));
     assert.deepStrictEqual(list.find(s => s.type === "recentlyAdded").options, home().find(s => s.type === "recentlyAdded").options, "a shelf keeps its look");
 
@@ -1378,7 +1365,7 @@ console.log("layouts: ok");
     assert.strictEqual(again.find(s => s.type === "mostPlayed").hidden, false, "a hidden shelf is shown");
     assert.ok(again.some(s => s.type === "playlists" && !s.options.source), "a missing shelf is made");
     assert.strictEqual(again[again.length - 1], sourced, "a shelf it doesn't list follows");
-    assert.strictEqual(again.length, 14);
+    assert.strictEqual(again.length, 13);
     const cleaned = L.effective({
         "version": 2,
         "surfaces": {
@@ -1564,4 +1551,29 @@ console.log("layouts: ok");
     const toggles = [["opens beside the other", ["queue"], "lyrics", false, ["queue", "lyrics"]], ["closes only its own", ["queue", "lyrics"], "queue", false, ["lyrics"]], ["the last one leaves none", ["queue"], "queue", false, []], ["with room for one it takes the other's place", ["queue"], "lyrics", true, ["lyrics"]], ["a hidden one comes to the front", ["queue", "lyrics"], "queue", true, ["queue"]], ["closing the shown one doesn't reveal the hidden one", ["queue", "lyrics"], "lyrics", true, []]];
     for (const [name, open, pane, single, want] of toggles)
         assert.deepStrictEqual(L.toggleViewPane(open, pane, single), want, name);
+}
+
+// the start page's shelf has a style of its own: an automatic layout and how many entries its shelves show
+{
+    const read = options => L.cleanSurface("home", {
+        "zones": {
+            "shelves": [
+                {
+                    "type": "serviceShelf",
+                    "options": options
+                }
+            ]
+        }
+    }).zones.shelves[0].options;
+    assert.deepStrictEqual(read({ "shelf": "feed" }), { "shelf": "feed", "source": "", "layout": "auto", "size": "m", "columns": "auto", "entries": "normal" });
+    const chosen = { "shelf": "feed", "source": "", "layout": "list", "size": "l", "columns": "one", "entries": "all" };
+    assert.deepStrictEqual(read(chosen), chosen);
+    assert.deepStrictEqual(read({ "shelf": "feed", "layout": "ranked", "size": "xl", "columns": "two", "entries": 3 }), read({ "shelf": "feed" }), "junk reads as the default");
+    assert.deepStrictEqual(read({ "shelf": "mixes", "layout": "auto" }), { "shelf": "mixes", "source": "", "layout": "carousel", "size": "m" }, "other service shelves have neither");
+    assert.deepStrictEqual(L.shelfLayouts("serviceShelf", "feed"), ["auto", "carousel", "grid", "list", "lead"]);
+    for (const shelf of ["new-releases", "trending"])
+        assert.strictEqual(read({ "shelf": shelf, "source": "yt" }).shelf, shelf, "a signed-out library's shelf stays what it is");
+
+    const stored = L.setSurface({}, "home", { "zones": { "shelves": [{ "type": "serviceShelf", "options": chosen }] } });
+    assert.deepStrictEqual(L.parseImport(JSON.stringify(stored)).layout.surfaces.home.zones.shelves[0].options, chosen, "and persists");
 }

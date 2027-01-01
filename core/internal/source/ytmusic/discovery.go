@@ -70,6 +70,12 @@ type discovery struct {
 	mu    sync.Mutex
 	cache map[string]discoveryCached
 	home  homeShelves
+	// kinds is what localized shelf headers mean, and refGrace how long a
+	// feed waits to learn it.
+	kinds    shelfKinds
+	refGrace time.Duration
+	// loadWait is how long a first feed waits for the kept kinds.
+	loadWait time.Duration
 	// catRef is the ids of the moods and genres, read once.
 	catRef *categoryReference
 	// refreshed is when a key was last asked for again.
@@ -193,7 +199,7 @@ func runRead[T any](d *discovery, key string, f *readFlight, load func() (T, err
 
 func newDiscovery(c *innertube.Client, remember func([]source.Track)) *discovery {
 	work := lifecycle.New()
-	return &discovery{c: c, remember: remember, now: time.Now, random: rand.Float64, cache: map[string]discoveryCached{}, work: work, home: homeShelves{work: work}}
+	return &discovery{c: c, remember: remember, now: time.Now, random: rand.Float64, refGrace: referenceWait, loadWait: kindsLoadWait, cache: map[string]discoveryCached{}, work: work, home: homeShelves{work: work}}
 }
 
 // cachedLoad returns the value stored under key while it is fresh, else the

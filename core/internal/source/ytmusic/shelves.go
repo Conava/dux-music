@@ -30,6 +30,8 @@ const (
 	exploreMoods       = "FEmusic_moods_and_genres"
 	exploreCategory    = "FEmusic_moods_and_genres_category"
 	mixedForYou        = "FEmusic_mixed_for_you"
+	// pageUserChannel is the page type of a channel that isn't an artist's.
+	pageUserChannel = "MUSIC_PAGE_TYPE_USER_CHANNEL"
 
 	// mixDiscover is the mix kind of the Discover Mix in its cover URL.
 	mixDiscover = 6
@@ -54,19 +56,29 @@ var _ source.HomeShelves = (*Source)(nil)
 // Recommendations reads the home feed: every shelf with items, ids stable
 // between calls (the shelf's own browse id, else its title).
 func (d *discovery) Recommendations(ctx context.Context) ([]source.Shelf, error) {
-	shelves, err := d.recommendations(ctx)
+	feed, err := d.recommendations(ctx)
+	var shelves []source.Shelf
+	if err == nil {
+		shelves = d.withKinds(feed, true)
+	}
 	return d.hide.shelves(ctx, shelves), err
 }
 
-func (d *discovery) recommendations(ctx context.Context) ([]source.Shelf, error) {
-	return refreshable(ctx, d, "home", func() ([]source.Shelf, error) {
+func (d *discovery) recommendations(ctx context.Context) (homeFeed, error) {
+	return refreshable(ctx, d, "home", func() (homeFeed, error) {
+		// alongside the feed, so the disk costs it nothing
+		d.loadKinds()
 		n, err := d.c.Browse(ctx, homeBrowse, "")
 		if err != nil {
-			return nil, err
+			return homeFeed{}, err
 		}
 		b := d.newShelfBuilder()
 		b.add(n.First("sectionListRenderer").Get("contents"))
-		ctx = innertube.AsVisitor(ctx, n)
+		d.awaitKinds(ctx)
+		ref := referenceRead{d: d}
+		defer ref.abort()
+		ref.need(ctx, b.feed())
+		ctx := innertube.AsVisitor(ctx, n)
 		for range homePages {
 			token := n.First("nextContinuationData").Get("continuation").Str()
 			if token == "" {
@@ -76,15 +88,18 @@ func (d *discovery) recommendations(ctx context.Context) ([]source.Shelf, error)
 				break
 			}
 			b.add(n.First("sectionListContinuation").Get("contents"))
+			ref.need(ctx, b.feed())
 		}
 		d.keep(b.tracks)
-		return b.shelves, nil
+		ref.finish(ctx, b.feed())
+		return b.feed(), nil
 	})
 }
 
 type shelfBuilder struct {
 	d       *discovery
 	shelves []source.Shelf
+	metas   []shelfMeta
 	used    map[string]bool
 	tracks  []source.Track
 }
@@ -93,32 +108,69 @@ func (d *discovery) newShelfBuilder() *shelfBuilder {
 	return &shelfBuilder{d: d, shelves: []source.Shelf{}, used: map[string]bool{}}
 }
 
-// add reads the shelves of a section list's contents.
-func (b *shelfBuilder) add(contents innertube.Node) {
+type shelfSection struct {
+	title, strapline, browseID, pageType string
+	items                                []innertube.Node
+}
+
+// readSections reads the headers and items of a section list's shelves.
+func readSections(contents innertube.Node) []shelfSection {
+	var out []shelfSection
 	for _, sec := range contents.Arr() {
-		var title, browseID string
-		var items []innertube.Node
+		var sh shelfSection
+		var title innertube.Node
 		switch {
 		case sec.Get("musicCarouselShelfRenderer").Has():
 			s := sec.Get("musicCarouselShelfRenderer")
-			t := s.Get("header", "musicCarouselShelfBasicHeaderRenderer", "title")
-			title, browseID, items = t.Runs(), t.Get("runs", 0, "navigationEndpoint", "browseEndpoint", "browseId").Str(), s.Get("contents").Arr()
+			h := s.Get("header", "musicCarouselShelfBasicHeaderRenderer")
+			title, sh.strapline, sh.items = h.Get("title"), source.Clean(h.Get("strapline").Runs()), s.Get("contents").Arr()
 		case sec.Get("musicShelfRenderer").Has():
 			s := sec.Get("musicShelfRenderer")
-			t := s.Get("title")
-			title, browseID, items = t.Runs(), t.Get("runs", 0, "navigationEndpoint", "browseEndpoint", "browseId").Str(), s.Get("contents").Arr()
+			title, sh.items = s.Get("title"), s.Get("contents").Arr()
 		case sec.Get("gridRenderer").Has():
 			s := sec.Get("gridRenderer")
-			title, items = s.Get("header", "gridHeaderRenderer", "title").Runs(), s.Get("items").Arr()
+			sh.title, sh.items = source.Clean(s.Get("header", "gridHeaderRenderer", "title").Runs()), s.Get("items").Arr()
 		default:
 			continue
 		}
-		shelf := source.Shelf{Title: source.Clean(title), Items: []source.ShelfItem{}}
-		for _, item := range items {
+		if title.Has() {
+			browse := title.Get("runs", 0, "navigationEndpoint", "browseEndpoint")
+			sh.title, sh.browseID = source.Clean(title.Runs()), browse.Get("browseId").Str()
+			sh.pageType = browse.Get("browseEndpointContextSupportedConfigs", "browseEndpointContextMusicConfig", "pageType").Str()
+		}
+		out = append(out, sh)
+	}
+	return out
+}
+
+func itemID(it innertube.Item) string {
+	switch it.Kind {
+	case innertube.ItemTrack:
+		return it.Track.Track.ID
+	case innertube.ItemAlbum, innertube.ItemSingle:
+		return it.Album.ID
+	case innertube.ItemPlaylist:
+		return it.Playlist.ID
+	case innertube.ItemArtist:
+		return it.Artist.ID
+	}
+	return ""
+}
+
+// feed is what has been added so far.
+func (b *shelfBuilder) feed() homeFeed { return homeFeed{shelves: b.shelves, metas: b.metas} }
+
+// add reads the shelves of a section list's contents.
+func (b *shelfBuilder) add(contents innertube.Node) {
+	for _, sec := range readSections(contents) {
+		shelf := source.Shelf{Title: sec.title, Strapline: sec.strapline, Items: []source.ShelfItem{}}
+		meta := shelfMeta{browseID: sec.browseID, artist: strings.HasPrefix(sec.browseID, "UC") && sec.pageType != pageUserChannel}
+		for _, item := range sec.items {
 			it, ok := parseShelfItem(item)
 			if !ok {
 				continue
 			}
+			meta.items = append(meta.items, itemID(it))
 			if si, ok := b.d.shelfItem(it); ok {
 				shelf.Items = append(shelf.Items, si)
 				if si.Track != nil {
@@ -129,8 +181,9 @@ func (b *shelfBuilder) add(contents innertube.Node) {
 		if len(shelf.Items) == 0 {
 			continue
 		}
-		shelf.ID = b.id(browseID, shelf.Title)
+		shelf.ID = b.id(sec.browseID, shelf.Title)
 		b.shelves = append(b.shelves, shelf)
+		b.metas = append(b.metas, meta)
 	}
 }
 
@@ -292,7 +345,7 @@ func (d *discovery) readExplore(ctx context.Context) (source.ExplorePage, error)
 	if errs[0] == nil {
 		b := d.newShelfBuilder()
 		b.add(explore.First("sectionListRenderer").Get("contents"))
-		page.NewReleases, page.Charts = exploreShelves(b.shelves)
+		page.NewReleases, page.Charts = exploreShelves(d.withKinds(b.feed(), false))
 		d.keep(b.tracks)
 	}
 	resolved := false
@@ -505,7 +558,7 @@ func (d *discovery) categoryShelves(ctx context.Context, id string) ([]source.Sh
 		b := d.newShelfBuilder()
 		b.add(n.First("sectionListRenderer").Get("contents"))
 		d.keep(b.tracks)
-		return b.shelves, nil
+		return d.withKinds(b.feed(), false), nil
 	})
 }
 

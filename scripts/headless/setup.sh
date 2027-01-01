@@ -180,7 +180,7 @@ wait_until "the library pinned" 20 has_nav "library:$ytm_id"
 wait_until "the service shelves" 20 has_shelf serviceShelf:mixes
 fact "the library is in the navigation" "$(yes_no has_nav "library:$ytm_id")" yes
 fact "Explore is not" "$(yes_no has_nav page:explore)" no
-fact "the service shelves are on Home" "$(ask homeShelves | tr ' ' '\n' | grep -c '^serviceShelf:')" 2
+fact "the service shelf is on Home, the start page is not" "$(ask homeShelves | tr ' ' '\n' | grep '^serviceShelf:')" serviceShelf:mixes
 shot ytm-added
 
 # what goes online and what is kept: asked before anything new is sent, and answered by going on
@@ -215,6 +215,23 @@ fact "Tab scrolls to the focused row" "$([ "$(scrolled)" != "$at" ] && echo yes 
 
 # Pages
 next_to 2
+# with hardly any other music, "YouTube Music home" starts on and what it includes starts off
+wait_until "YouTube Music home on Home" 10 has_shelf serviceShelf:feed
+settle 0.6
+switches() { echo "$(checked offer-feed) $(checked offer-mixes) $(enabled offer-mixes) $(checked sourcePageSwitch)"; }
+fact "8 other tracks: YouTube Music home on, Mixes for you and the source page off" "$(switches)" "true false false false"
+fact "and Home has only the combined shelf" "$(ask homeShelves | tr ' ' '\n' | grep '^serviceShelf:')" serviceShelf:feed
+fact "the page is not in the rail" "$(yes_no has_nav "library:$ytm_id")" no
+ask reveal sourcePageSwitch >/dev/null
+settle 0.6
+shot pages-feed
+clickrect offer-feed
+wait_until "Mixes for you back" 10 has_shelf serviceShelf:mixes
+settle 0.6
+fact "switched off, Mixes for you and the source page are back" "$(switches)" "false true true true"
+shot pages-feed-off
+ask reveal playerLookRow >/dev/null
+settle 0.6
 shot pages
 # the setup writes the defaults once: Home, Library, Favorites, Playlists, the libraries, the rest off; Home's shelves in the setup's order
 nav_order() { ask navEntries | cut -d' ' -f1-5; }

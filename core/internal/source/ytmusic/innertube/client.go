@@ -205,6 +205,19 @@ func (c *Client) Browse(ctx context.Context, browseID, params string) (Node, err
 	return c.Post(ctx, "browse", BrowseBody(browseID, params), AuthOptional)
 }
 
+// English says the client asks in English already.
+func (c *Client) English() bool { return c.opts.Lang == "en" }
+
+// BrowseEnglish is Browse with hl=en, for pages read for their English titles.
+func (c *Client) BrowseEnglish(ctx context.Context, browseID, params string) (Node, error) {
+	return c.post(ctx, "browse", BrowseBody(browseID, params), AuthOptional, "en")
+}
+
+// ContinueEnglish is Continue with hl=en.
+func (c *Client) ContinueEnglish(ctx context.Context, token string) (Node, error) {
+	return c.post(ctx, "browse", map[string]any{"continuation": token}, AuthOptional, "en")
+}
+
 // Continue loads the next part of a list from its continuation token.
 func (c *Client) Continue(ctx context.Context, token string) (Node, error) {
 	return c.Post(ctx, "browse", map[string]any{"continuation": token}, AuthOptional)

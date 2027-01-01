@@ -4,6 +4,7 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
+import "../Services/Catalog.js" as Catalog
 
 // Home: the user's shelves, the large search field among them. Edit mode frames each shelf with a bar to drag it,
 // change what it is, set its layout and size, hide or remove it, and ends with a tile that adds one.
@@ -21,6 +22,7 @@ Item {
     readonly property var shown: shelves.filter(s => !s.hidden && UiConfig.isKnown(s.type))
     readonly property var sizes: ["s", "m", "l"]
     readonly property var columnOptions: ["one", "auto"]
+    readonly property var entryCounts: ["normal", "all"]
     // the kind of library that brings the service shelves; null when the daemon offers none
     readonly property var sessionKind: OnlineCatalogService.sessionKinds[0] ?? null
     // a library of the kind exists, enabled or not; the card is for setting the service up, not for enabling it. One
@@ -30,19 +32,42 @@ Item {
     // daemon's library list arrives every shelf is unserved, so the card waits for it
     readonly property string cardShelf: sessionKind && CatalogService.librariesLoaded && !serviceAdded ? shown.find(s => unserved(s) && !isFeed(s))?.id ?? "" : ""
 
+    RecommendationWatch {
+        libraries: root.shown.filter(s => s.type === "recommendation" || root.isFeed(s)).map(s => s.type === "recommendation" ? s.options.source : OnlineCatalogService.feedLibrary(s.options.source ?? ""))
+        active: root.onScreen
+    }
+
     Binding {
         target: RecommendationService
         property: "onHome"
         value: root.onScreen && root.shown.some(s => s.type === "suggested")
     }
 
+    // "YouTube Music home" also shows signed out, with what the library's page has then
     function unserved(shelf) {
-        return shelf.type === "serviceShelf" && OnlineCatalogService.homeShelfLibrary(shelf.options.source ?? "") === "";
+        if (shelf.type !== "serviceShelf")
+            return false;
+        const source = shelf.options.source ?? "";
+        // New releases and Trending also come from the Explore page of a library without an account
+        if (Catalog.exploreEntries(shelf.options.shelf, null) !== null && OnlineCatalogService.exploreLibraries.some(l => l.id === source))
+            return false;
+        return (isFeed(shelf) ? OnlineCatalogService.feedLibrary(source) : OnlineCatalogService.homeShelfLibrary(source)) === "";
     }
 
-    // the shelves of an online library's own start page, one entry here
+    // everything an online library's page shows, one entry here
     function isFeed(shelf) {
         return shelf.type === "serviceShelf" && shelf.options.shelf === "feed";
+    }
+
+    function feedSections(library) {
+        return Catalog.homeSections(OnlineCatalogService.homeShelfLibrary(library) !== library, root.shelves, library);
+    }
+
+    // one of its sections is known to show nothing
+    function sectionEmpty(library, type) {
+        if (type === "library")
+            return !(CatalogService.library(library)?.trackCount > 0) && !PlayerService.playlists.some(p => p.library === library);
+        return SettingsData.shelfKnownEmpty(library, type);
     }
 
     // a service shelf without a library draws nothing unless it holds the card
@@ -51,17 +76,17 @@ Item {
     }
 
     function serviceName(shelf) {
-        const library = OnlineCatalogService.homeShelfLibrary(shelf.options.source ?? "");
-        return library !== "" ? CatalogService.libraryName(library) : UiConfig.shelfSourceLabel(shelf.type);
+        const library = shelf.type === "recommendation" ? shelf.options.source : OnlineCatalogService.homeShelfLibrary(shelf.options.source ?? "");
+        return CatalogService.libraryName(library) || UiConfig.shelfSourceLabel(shelf.type);
     }
 
     function hasOptions(shelf) {
-        return UiConfig.isKnown(shelf.type) && !isFeed(shelf) && ["search", "continue", "genreChips", "statistics"].indexOf(shelf.type) < 0;
+        return UiConfig.isKnown(shelf.type) && ["search", "continue", "genreChips", "statistics"].indexOf(shelf.type) < 0;
     }
 
     // Speed dial's size sets its rows; it has no carousel, grid or list
     function hasLayout(shelf) {
-        return hasOptions(shelf) && shelf.type !== "speedDial" && UiConfig.shelfLayouts(shelf.type).length > 0;
+        return hasOptions(shelf) && shelf.type !== "speedDial" && UiConfig.shelfLayouts(shelf.type, shelf.options.shelf).length > 0;
     }
 
     function setShelves(list) {
@@ -204,7 +229,7 @@ Item {
                     id: cell
                     required property var modelData
                     required property int index
-                    readonly property string sourceLabel: modelData.type === "serviceShelf" ? root.serviceName(modelData) : UiConfig.shelfSourceLabel(modelData.type)
+                    readonly property string sourceLabel: modelData.type === "serviceShelf" || modelData.type === "recommendation" ? root.serviceName(modelData) : UiConfig.shelfSourceLabel(modelData.type)
                     width: parent?.width ?? 0
                     visible: root.editing || shelfLoader.wanted
                     editing: root.editing
@@ -293,16 +318,27 @@ Item {
 
                         Component {
                             id: feed
-                            FeedShelves {
-                                library: OnlineCatalogService.homeShelfLibrary(shelfLoader.modelData.options.source ?? "")
+                            LibrarySections {
+                                // a string, so another change of Home doesn't rebuild the sections
+                                readonly property string types: root.feedSections(libraryId).join(" ")
+                                libraryId: OnlineCatalogService.feedLibrary(shelfLoader.modelData.options.source ?? "")
+                                listed: types.split(" ").map(type => ({
+                                            "type": type
+                                        }))
+                                skippedFeeds: Catalog.homeFeeds(root.shelves, libraryId)
                                 page: ""
+                                look: shelfLoader.modelData.options
+                                wanted: root.onScreen
                             }
                         }
 
                         Component {
                             id: feedOutline
                             ShelfOutline {
-                                hint: UiConfig.shelfEmptyHint(shelfLoader.modelData)
+                                readonly property string library: OnlineCatalogService.feedLibrary(shelfLoader.modelData.options.source ?? "")
+                                // the titles are replaced with every answer, which the kept shelves alone don't announce
+                                readonly property var known: OnlineCatalogService.recommendationTitles ? OnlineCatalogService.knownRecommendations(library) : null
+                                hint: UiConfig.shelfEmptyHint(shelfLoader.modelData, Catalog.sectionsEmpty(root.feedSections(library), known, Catalog.homeFeeds(root.shelves, library), type => root.sectionEmpty(library, type)))
                             }
                         }
 
@@ -430,6 +466,7 @@ Item {
     AddShelfSheet {
         id: typeSheet
         property int index: -1
+        replaced: index
         shelves: root.shelves
         onAdd: shelf => root.setShelves(root.shelves.map((s, i) => i === index ? shelf : s))
     }
@@ -463,7 +500,7 @@ Item {
 
             DButtonGroup {
                 id: layoutGroup
-                readonly property var layouts: optionsDialog.shelf ? UiConfig.shelfLayouts(optionsDialog.shelf.type) : []
+                readonly property var layouts: optionsDialog.shelf ? UiConfig.shelfLayouts(optionsDialog.shelf.type, optionsDialog.shelf.options.shelf) : []
                 visible: optionsDialog.shelf !== null && root.hasLayout(optionsDialog.shelf)
                 model: layouts.map(l => UiConfig.optionLabel(l))
                 currentIndex: layouts.indexOf(optionsDialog.shelf?.options.layout ?? "")
@@ -506,6 +543,24 @@ Item {
                 onSelectionChanged: (index, selected) => {
                     if (selected)
                         root.setOption(optionsDialog.index, "columns", root.columnOptions[index]);
+                }
+            }
+
+            StyledText {
+                visible: entriesGroup.visible
+                text: I18n.tr("Entries per shelf", "view options section: how many entries each shelf shows")
+                font.pixelSize: Theme.fontSizeMedium
+                color: Theme.surfaceVariantText
+            }
+
+            DButtonGroup {
+                id: entriesGroup
+                visible: optionsDialog.shelf !== null && root.isFeed(optionsDialog.shelf)
+                model: [I18n.tr("Standard", "shelf entries option: the usual number"), I18n.tr("All", "shelf entries option: every entry")]
+                currentIndex: root.entryCounts.indexOf(optionsDialog.shelf?.options.entries ?? "")
+                onSelectionChanged: (index, selected) => {
+                    if (selected)
+                        root.setOption(optionsDialog.index, "entries", root.entryCounts[index]);
                 }
             }
         }

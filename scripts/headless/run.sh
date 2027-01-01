@@ -488,6 +488,15 @@ cat >>"$W/tree/shell.qml" <<'Q'
         function back(): void {
             Router.back();
         }
+        function edit(on: bool): void {
+            Router.editing = on;
+        }
+        function pin(kind: string, target: string): void {
+            UiConfig.pin(kind, target);
+        }
+        function unpin(kind: string, target: string): void {
+            UiConfig.unpin(kind, target);
+        }
         function route(): string {
             return Router.route;
         }
@@ -680,6 +689,22 @@ cat >>"$W/tree/shell.qml" <<'Q'
             };
             walk(frameProbe.window().contentItem);
             return n;
+        }
+        // scrolls the open picker sheet of the main window: to the section titled `where`, by a page with "+", not at
+        // all with ""; returns the position and the furthest one, "" without an open sheet
+        function sheetScroll(where: string): string {
+            const sheet = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && i.sections !== undefined && i.opened === true);
+            const view = sheet ? frameProbe.firstIn(sheet, i => i.contentY !== undefined && typeof i.revealRange === "function") : null;
+            if (!view)
+                return "";
+            const max = Math.max(0, view.contentHeight - view.height);
+            const to = y => view.contentY = Math.max(0, Math.min(max, y));
+            const section = where !== "" && where !== "+" ? frameProbe.firstIn(view.contentItem, i => i.modelData?.title === where && i.modelData?.items !== undefined) : null;
+            if (section)
+                to(section.mapToItem(view.contentItem, 0, 0).y);
+            else if (where === "+")
+                to(view.contentY + view.height * 0.85);
+            return Math.round(view.contentY) + " " + Math.round(max);
         }
         // clicks the row labelled `label` of an open picker sheet in the main window; true when one was pressed
         function pickMain(label: string): bool {
@@ -1646,6 +1671,10 @@ cat >>"$W/tree/shell.qml" <<'Q'
         // the shelves Home is set to show, space-separated: a type, or serviceShelf:ID for an online shelf
         function homeShelves(): string {
             return UiConfig.homeShelves().filter(s => !s.hidden).map(s => ["serviceShelf", "suggested"].indexOf(s.type) >= 0 ? s.type + ":" + s.options.shelf : s.type).join(" ");
+        }
+        // every Home shelf with its look, in order, a "!" before a hidden one
+        function homeLooks(): string {
+            return UiConfig.homeShelves().map(s => (s.hidden ? "!" : "") + [s.type, s.options.shelf ?? "", s.options.layout ?? ""].join(":")).join(" ");
         }
         // scrolls the view that holds the item with that objectName in the setup's body (the body itself, or a step's
         // own list) so the item shows in the middle of it; 1 when it did

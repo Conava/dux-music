@@ -11,8 +11,8 @@ const version = 2;
 const looksFormat = 3;
 // written into every layout: its navigation is in the form NavLayout.js upgrades older ones to
 const navigationFormat = 2;
-// set once a saved Home has been given the online library's own start page (1)
-const homeFormat = 1;
+// 1: a saved Home was given the online library's start page by itself; 2: it is no default any more
+const homeFormat = 2;
 const maxZone = 32;
 // Home takes more: a full one gets up to three shelves when its layout is upgraded
 const maxShelves = 64;
@@ -40,6 +40,8 @@ function dict(o) {
 const shelfTypes = ["search", "continue", "favoriteTracks", "playlists", "recentTracks", "mostPlayed", "recentlyAdded", "favoriteAlbums", "speedDial", "genreChips", "statistics", "playlist", "library", "view", "artist", "recommendation", "serviceShelf", "suggested"];
 // the Home shelves an online library offers; a serviceShelf names one, with its library as source ("" for the first that offers them)
 const serviceShelves = ["feed", "mixes"];
+// those an online service also answers without an account, from its Explore page
+const exploreShelves = ["new-releases", "trending"];
 // the app's own suggestions for Home, the `shelf` option of a "suggested" shelf
 const suggestedShelves = ["keepListening", "because", "discover", "newReleases", "forgotten", "timeOfDay", "weekly"];
 // service shelves Home had until the app's own took their place
@@ -308,15 +310,23 @@ function shelf(id, type, layout, size, extra) {
     });
 }
 
+// the start page's shelf picks the layout of each of its shelves unless one is chosen
+const feedLook = {
+    "layout": "auto",
+    "size": "m",
+    "columns": "auto"
+};
+
 function serviceShelf(id, which) {
     return inst("serviceShelf", {
         "id": id,
-        "options": {
+        "options": Object.assign({
             "source": "",
-            "shelf": which,
+            "shelf": which
+        }, which === "feed" ? feedLook : {
             "layout": "carousel",
             "size": "m"
-        }
+        })
     });
 }
 
@@ -337,27 +347,9 @@ function shelfWhich(shelf) {
     return shelf.type === "serviceShelf" || shelf.type === "suggested" ? shelf.options?.shelf ?? "" : "";
 }
 
-// Home's shelves with the chosen service shelves shown: kept ones stay in place, missing ones go behind the
-// shelf they follow on the default Home (the nearest one that is there), unchosen ones are removed
-function withServiceShelves(shelves, chosen) {
-    const isService = s => s.type === "serviceShelf";
-    const kept = shelves.filter(s => !isService(s) || chosen.indexOf(s.options.shelf) >= 0).map(s => isService(s) && s.hidden ? Object.assign({}, s, {
-            "hidden": false
-        }) : s);
-    const missing = chosen.filter(id => !kept.some(s => isService(s) && s.options.shelf === id));
-    const keyOf = s => isService(s) ? s.type + ":" + s.options.shelf : s.type;
-    const usual = defaultSurface("home").zones.shelves.map(keyOf);
-    for (const shelf of missing.map(id => serviceShelf("service-" + id, id))) {
-        const before = usual.slice(0, usual.indexOf(keyOf(shelf))).reverse();
-        const follows = before.find(key => kept.some(s => keyOf(s) === key));
-        kept.splice(follows === undefined ? 0 : kept.findIndex(s => keyOf(s) === follows) + 1, 0, shelf);
-    }
-    return kept;
-}
-
 // What the setup starts Home with: these shelves, shown and in this order, each reusing the one Home has (or the default
 // look when it has none); shelves it doesn't list follow unchanged. [type, which]
-const setupHome = [["search", ""], ["continue", ""], ["serviceShelf", "feed"], ["suggested", "keepListening"], ["playlists", ""], ["suggested", "because"], ["suggested", "newReleases"], ["favoriteTracks", ""], ["recentlyAdded", ""], ["serviceShelf", "mixes"], ["mostPlayed", ""], ["suggested", "discover"], ["statistics", ""]];
+const setupHome = [["search", ""], ["continue", ""], ["suggested", "keepListening"], ["playlists", ""], ["suggested", "because"], ["suggested", "newReleases"], ["favoriteTracks", ""], ["recentlyAdded", ""], ["serviceShelf", "mixes"], ["mostPlayed", ""], ["suggested", "discover"], ["statistics", ""]];
 
 function setupHomeShelves(shelves) {
     const isIt = (s, [type, which]) => s.type === type && (which !== "" ? shelfWhich(s) === which : !s.options?.source);
@@ -423,15 +415,17 @@ function defaultTemplate() {
 }
 
 // the looks a Home shelf of this type offers; ranked numbers a ranking, so only Most played has it
-function shelfLayouts(type) {
+function shelfLayouts(type, which) {
     if (type === "statistics")
         return [];
     const all = ["carousel", "grid", "list", "lead"];
+    if (which === "feed")
+        return ["auto"].concat(all);
     return type === "mostPlayed" ? all.concat(["ranked"]) : all;
 }
 
 // {key: {values: [..] | null (any short text), default?}}
-function optionSchema(id, type) {
+function optionSchema(id, type, which) {
     if (id !== "home" || type === "search" || type === "statistics")
         return {};
     const look = {
@@ -444,17 +438,36 @@ function optionSchema(id, type) {
             "default": "m"
         }
     };
-    if (type === "serviceShelf")
-        return Object.assign({
+    if (type === "serviceShelf") {
+        const service = {
             "source": {
                 "values": null,
                 "default": ""
             },
             "shelf": {
-                "values": serviceShelves.concat(Object.keys(replacedShelves)),
+                "values": serviceShelves.concat(exploreShelves, Object.keys(replacedShelves)),
                 "default": "mixes"
             }
-        }, look);
+        };
+        if (which !== "feed")
+            return Object.assign(service, look);
+        return Object.assign(service, {
+            "layout": {
+                "values": shelfLayouts(type, which),
+                "default": feedLook.layout
+            },
+            "size": look.size,
+            "columns": {
+                "values": ["one", "auto"],
+                "default": feedLook.columns
+            },
+            // of each of its shelves: the usual number of a Home shelf, or all of them
+            "entries": {
+                "values": ["normal", "all"],
+                "default": "normal"
+            }
+        });
+    }
     if (type === "suggested")
         return Object.assign({
             "shelf": {
@@ -483,7 +496,7 @@ function defaultSurface(id) {
         return null;
     return {
         "zones": {
-            "shelves": [inst("search"), shelf("continue", "continue", "carousel", "m"), serviceShelf("service-feed", "feed"), shelf("favorites", "favoriteTracks", "list", "m"), shelf("added", "recentlyAdded", "list", "s", {
+            "shelves": [inst("search"), shelf("continue", "continue", "carousel", "m"), shelf("favorites", "favoriteTracks", "list", "m"), shelf("added", "recentlyAdded", "list", "s", {
                     "columns": "auto"
                 }), suggestedShelf("newReleases"), shelf("mostplayed", "mostPlayed", "ranked", "m"), serviceShelf("service-mixes", "mixes"), shelf("playlists", "playlists", "carousel", "m"), suggestedShelf("discover")]
         }
@@ -507,6 +520,8 @@ function barZones(nowPlaying) {
 // The look a new shelf of this type starts with: the one the default Home gives it, null when the default Home has
 // none. `which` names a service shelf or a suggested one.
 function defaultShelfLook(type, which) {
+    if (type === "serviceShelf" && which === "feed")
+        return Object.assign({}, feedLook);
     const found = type === "suggested" ? suggestedShelf(which) : defaultSurface("home").zones.shelves.find(s => s.type === type && (type !== "serviceShelf" || s.options.shelf === which));
     if (!found)
         return null;
@@ -569,7 +584,7 @@ function cleanZone(id, zoneId, stored, seen) {
             "type": x.type,
             "hidden": x.hidden === true,
             "placement": placements.indexOf(x.placement) >= 0 ? x.placement : "auto",
-            "options": cleanOptions(optionSchema(id, x.type), x.options)
+            "options": cleanOptions(optionSchema(id, x.type, x.options?.shelf), x.options)
         });
     }
     return out;

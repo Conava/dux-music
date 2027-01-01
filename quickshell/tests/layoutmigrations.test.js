@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const read = file => fs.readFileSync(path.join(__dirname, "../Common", file), "utf8").replace(".pragma library", "").replace(/^\.import .*$/m, "");
-const Layouts = new Function(read("Layouts.js") + "; return { serviceShelf, homeFormat, maxShelves, viewPanes, toggleViewPane, effective, setSurface, setPageOptions, setKindDefault, pageOptions, savedViewOptions, kindDefault, parseImport, cleanSurface, resetAll, keepUnchanged, setNowPlaying, sidePanelView, columnSort, sortKeys, columnSize, withColumnSizes, sizeName, sizeValue, setOptionsAt, withServiceShelves, setupHomeShelves, shelfLayouts, defaultShelfLook, optionSchema, version, looksFormat, maxZone, maxOverrides, playerLooks, dict, kinds, isObject, isCustomLine, copy, inst, defaultSurface, cleanZone, cleanListOptions, builtinOptions, diff };")();
+const Layouts = new Function(read("Layouts.js") + "; return { serviceShelf, homeFormat, maxShelves, resetSurface, viewPanes, toggleViewPane, effective, setSurface, setPageOptions, setKindDefault, pageOptions, savedViewOptions, kindDefault, parseImport, cleanSurface, resetAll, keepUnchanged, setNowPlaying, sidePanelView, columnSort, sortKeys, columnSize, withColumnSizes, sizeName, sizeValue, setOptionsAt, setupHomeShelves, shelfLayouts, defaultShelfLook, optionSchema, version, looksFormat, maxZone, maxOverrides, playerLooks, dict, kinds, isObject, isCustomLine, copy, inst, defaultSurface, cleanZone, cleanListOptions, builtinOptions, diff };")();
 const M = new Function("Layouts", read("LayoutMigrations.js") + "; return { migrate, needsMigration, migrateLooks, dropCustomColumns, upgradeLayout, extraTop, artColorMode };")(Layouts);
 const L = Object.assign({}, Layouts, M);
 const edited = require("./old-settings.js");
@@ -70,7 +70,7 @@ const options = patch => Object.assign({}, defaults, patch);
         }
     ]);
     assert.deepStrictEqual(L.pageOptions(eff, "albums", "").lines, ["artist", "year"]);
-    assert.deepStrictEqual(eff.surfaces.home.zones.shelves.slice(1).filter(s => s.id !== "service-feed").map(s => [s.id, s.type, s.options.source, s.options.layout, s.options.size]), edited.homeShelves.map(s => [s.id, s.source.type, s.source.id, s.layout, s.size]));
+    assert.deepStrictEqual(eff.surfaces.home.zones.shelves.slice(1).map(s => [s.id, s.type, s.options.source, s.options.layout, s.options.size]), edited.homeShelves.map(s => [s.id, s.source.type, s.source.id, s.layout, s.size]));
 
     // duration and library leave the track info lines (End of row shows them)
     assert.deepStrictEqual(L.pageOptions(eff, "tracks", "").lines, ["artist", "album", "year"]);
@@ -79,8 +79,8 @@ const options = patch => Object.assign({}, defaults, patch);
     // the Albums page's options served the genre and library pages
     assert.strictEqual(L.pageOptions(eff, "genre", "g1").layout, "list");
     assert.strictEqual(L.pageOptions(eff, "library", "x").tileSize, "l");
-    assert.deepStrictEqual(types(eff.surfaces.home.zones.shelves), ["search", "continue", "serviceShelf", "playlist"]);
-    assert.deepStrictEqual(eff.surfaces.home.zones.shelves[3].options, {
+    assert.deepStrictEqual(types(eff.surfaces.home.zones.shelves), ["search", "continue", "playlist"]);
+    assert.deepStrictEqual(eff.surfaces.home.zones.shelves[2].options, {
         "source": "local:7",
         "layout": "list",
         "size": "l"
@@ -697,11 +697,13 @@ for (const [raw, want] of [[
     assert.strictEqual(L.dropCustomColumns(undefined), undefined);
 }
 
-// a saved Home gets the online library's start page behind Continue listening, once
+// the start page's shelf is no default any more: a Home that had it keeps it, no other gets it
 {
-    const home = (shelves, patch) => Object.assign({
+    const layout = patch => Object.assign({
             "version": 2,
-            "looksFormat": 3,
+            "looksFormat": 3
+        }, patch);
+    const home = (shelves, patch) => layout(Object.assign({
             "surfaces": {
                 "home": {
                     "zones": {
@@ -709,34 +711,81 @@ for (const [raw, want] of [[
                     }
                 }
             }
+        }, patch));
+    const shelf = (type, options, patch) => Object.assign({
+            "id": type.toLowerCase(),
+            "type": type,
+            "options": options ?? {}
         }, patch);
-    const shelf = (type, options) => ({
-                "id": type.toLowerCase(),
-                "type": type,
-                "options": options ?? {}
-            });
     const feed = shelf("serviceShelf", {
-        "shelf": "feed"
+        "source": "",
+        "shelf": "feed",
+        "layout": "carousel",
+        "size": "m"
+    }, {
+        "id": "service-feed",
+        "hidden": true
     });
-    const names = layout => layout.surfaces.home.zones.shelves.map(s => s.options.shelf ?? s.type);
-    const cases = [["behind Continue listening", [shelf("search"), shelf("continue"), shelf("playlists")], ["search", "continue", "feed", "playlists"]], ["first without either", [shelf("playlists")], ["feed", "playlists"]], ["already there", [shelf("playlists"), feed], ["playlists", "feed"]], ["an emptied Home stays empty", [], []], ["a full Home stays as it is", Array(64).fill(shelf("playlists")), Array(64).fill("playlists")],];
-    for (const [why, stored, want] of cases)
-        assert.deepStrictEqual(names(L.upgradeLayout(home(stored))), want, why);
+    const options = out => L.effective(out).surfaces.home.zones.shelves.find(s => s.options.shelf === "feed").options;
+    const names = out => out.surfaces.home.zones.shelves.map(s => s.id);
 
-    const upgraded = L.upgradeLayout(home([shelf("continue")]));
-    const removed = L.setSurface(upgraded, "home", {
+    const kept = L.upgradeLayout(home([shelf("playlists"), feed, shelf("continue")], {
+        "homeFormat": 1
+    }));
+    assert.deepStrictEqual(kept.surfaces.home.zones.shelves.map(s => [s.id, s.hidden]), [["playlists", undefined], ["service-feed", true], ["continue", undefined]], "in its place and hidden");
+    assert.deepStrictEqual(options(kept), {
+        "source": "",
+        "shelf": "feed",
+        "size": "m",
+        "layout": "auto",
+        "columns": "auto",
+        "entries": "normal"
+    }, "its stored style was never a choice");
+    assert.strictEqual(kept.homeFormat, 2);
+
+    // one that showed it through the old default gets that Home written down
+    const old = ["search", "continue", "service-feed", "favorites", "added", "suggested-newreleases", "mostplayed", "service-mixes", "playlists", "suggested-discover"];
+    const written = L.upgradeLayout(layout({
+        "homeFormat": 1
+    }));
+    assert.deepStrictEqual(L.effective(written).surfaces.home.zones.shelves.map(s => s.id), old);
+    assert.strictEqual(written.homeFormat, 2);
+    assert.strictEqual(L.upgradeLayout(written), written, "once");
+
+    // new installs and older layouts never get it
+    for (const stored of [{}, layout({}), home([shelf("continue")]), home([shelf("continue")], {
+            "homeFormat": 2
+        })]) {
+        const out = L.upgradeLayout(stored);
+        assert.ok(!L.effective(out).surfaces.home.zones.shelves.some(s => s.options.shelf === "feed"), JSON.stringify(stored));
+        assert.strictEqual(out.homeFormat, 2);
+    }
+    assert.deepStrictEqual(names(L.upgradeLayout(home([], {
+        "homeFormat": 1
+    }))), [], "an emptied Home stays empty");
+
+    // removing it or resetting Home stays that way
+    const removed = L.setSurface(written, "home", {
         "zones": {
             "shelves": [shelf("continue")]
         }
     });
-    assert.deepStrictEqual(names(L.upgradeLayout(removed)), ["continue"], "a removed one stays away");
-    assert.strictEqual(L.upgradeLayout(L.resetAll(upgraded)).surfaces, undefined, "the default Home isn't written");
-    const reset = L.setSurface(L.resetAll(upgraded), "home", {
+    assert.deepStrictEqual(names(L.upgradeLayout(removed)), ["continue"]);
+    assert.strictEqual(L.upgradeLayout(L.resetSurface(written, "home")).surfaces.home, undefined);
+    assert.strictEqual(L.upgradeLayout(L.resetAll(written)).surfaces, undefined);
+
+    // an entry added afterwards survives a restart, an export and import, and a reset of the rest
+    const added = L.setSurface(removed, "home", {
         "zones": {
-            "shelves": [shelf("continue")]
+            "shelves": [shelf("continue"), feed]
         }
     });
-    assert.deepStrictEqual(names(L.upgradeLayout(reset)), ["continue"], "nor does it come back after a reset");
+    assert.deepStrictEqual(names(L.upgradeLayout(added)), ["continue", "service-feed"]);
+    assert.deepStrictEqual(names(L.parseImport(JSON.stringify(added), L.upgradeLayout).layout), ["continue", "service-feed"]);
+    // an export of the format before imports as it was
+    assert.deepStrictEqual(names(L.parseImport(JSON.stringify(home([feed], {
+        "homeFormat": 1
+    })), L.upgradeLayout).layout), ["service-feed"]);
 }
 
 console.log("layoutmigrations: ok");

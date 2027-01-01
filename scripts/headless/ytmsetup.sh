@@ -7,7 +7,8 @@
 # signed-in Firefox profile in the sandbox HOME signs in at once through Share a browser's login, the Flatpak guide to
 # browser access stays hidden while the daemon names its folders, the shelf fills behind the Add pages step, Mixes for you
 # switched off there stays off Home while the library is pinned and Search shows the YouTube Music group, the kind card
-# then says Already added, the one account of the session shows as a row of its own, and no log holds the cookie.
+# then says Already added, the one account of the session shows as a row of its own, added without an account it offers
+# its own shelves, and no log holds the cookie.
 # Needs YTM=1; run it with both backends (DMUSIC_BACKEND=builtin).
 failed=0
 fact() { # fact NAME ACTUAL WANTED
@@ -50,7 +51,7 @@ settle 2
 go home
 
 # 1. the service shelves show as one setup card; its X removes it, Undo brings it back
-fact "Home holds the service shelves" "$(services)" 2
+fact "Home holds the service shelf" "$(services)" 1
 fact "one of them draws, as the setup card" "$(services shown)" 1
 fact "the setup card stands where the service shelves are" "$(ask shelves | sed -n "$(layout_card_shelf)p" | cut -d' ' -f1-3)" "serviceShelf shown 0"
 fact "the service shelves follow continue and favorites" "$(ask homeShelves | tr ' ' '\n' | head -n "$(layout_card_shelf)" | grep -c '^\(continue\|favoriteTracks\)$')" 2
@@ -63,7 +64,7 @@ fact "the X removes the service shelves" "$(services)" 0
 fact "no card after the X" "$(cards)" 0
 clicknamed Undo
 services_are() { [ "$(services)" = "$1" ]; }
-wait_until "Undo to bring the shelves back" 5 services_are 2
+wait_until "Undo to bring the shelf back" 5 services_are 1
 fact "Undo brings one card back" "$(cards)" 1
 
 # 2. Log in opens Add source at its Log in step
@@ -167,13 +168,29 @@ fact "the profile path shows no field" "$(yes_no in_settings "Cookie header from
 fact "and no window to close" "$(yes_no in_settings "Close the sign-in window")" no
 shot signed-profile
 
-# 7. Add: the shelf fills behind the Add pages step; Mixes for you off leaves it off Home
+# 7. Add: the shelf fills behind the Add pages step. With 100 other tracks "YouTube Music home" starts off; Mixes for
+# you off leaves it off Home
+for i in $(seq 1 100); do cp "$W/music/Test Artist/Test Album/1.flac" "$W/music/Test Artist/Test Album/copy$i.flac"; done
+many_tracks() { [ "$(rpc libraries.list '{}' | jsonq '[l["trackCount"] for l in d if l["kind"] == "local"][0]')" -ge 100 ]; }
+wait_until "100 local tracks" 60 many_tracks
 ask press Add -1 >/dev/null
 wait_until "the library to be added" 30 has_library
 wait_until "the Add pages step" 15 in_settings "Home shelves"
 wait_until "the filled service shelf before Done" 120 filled
+fact "the step says these are recommendations" "$(yes_no in_settings "Recommended changes")" yes
 fact "no setup card once the library exists" "$(cards)" 0
 shot shelves-behind-offer
+offer_switches() { echo "$(ask toggleOn "YouTube Music home") $(ask toggleOn "Mixes for you") $(ask toggleOn "New from followed artists") $(ask toggleOn "Source page")"; }
+fact "YouTube Music home starts off, the others on" "$(offer_switches)" "0 1 1 1"
+ask press "YouTube Music home" 0 >/dev/null
+wait_until "YouTube Music home switched on" 5 ask_is 1 toggleOn "YouTube Music home"
+fact "on, the others are off" "$(offer_switches)" "1 0 0 0"
+fact "with their reasons" "$(ask shown "Included in YouTube Music home") $(ask shown "Included in Home")" "2 1"
+calm settings
+shot offer-feed-on
+ask press "YouTube Music home" 0 >/dev/null
+wait_until "YouTube Music home switched off" 5 ask_is 0 toggleOn "YouTube Music home"
+fact "off again, the others are as before" "$(offer_switches)" "0 1 1 1"
 ask press "Mixes for you" 0 >/dev/null
 wait_until "Mixes for you switched off" 5 ask_is 0 toggleOn "Mixes for you"
 ask press Done -1 >/dev/null
@@ -181,7 +198,7 @@ wait_until "the dialog to close" 10 ask_is 0 shown "Home shelves"
 fact "the library is pinned and shown" "$(ask navEntries | tr ' ' '\n' | grep -c "^library:$(library)\$")" 1
 fact "the library shows in the navigation" "$([ "$(ask namedAll "YT Music" | grep -c .)" -ge 1 ] && echo yes)" yes
 settle 2
-fact "Home's service shelves" "$(ask homeShelves | tr ' ' '\n' | grep '^serviceShelf:')" serviceShelf:feed
+fact "no service shelf on Home" "$(ask homeShelves | tr ' ' '\n' | grep -c '^serviceShelf:')" 0
 fact "no Mixes for you shelf" "$(propq ShelfHeader title '"Mixes for you" in d')" False
 shot home-done
 ui closeSettings
@@ -205,7 +222,57 @@ shot already-added
 wtype -k Escape
 wait_until "Escape to close the dialog" 10 ask_is 0 shown "Music folder"
 
-# 9. the cookie stays out of every log
+# 9. added without an account, the step offers what works signed out, preselected for someone with little else
+rm "$W/music/Test Artist/Test Album"/copy*.flac
+few_tracks() { [ "$(rpc libraries.list '{}' | jsonq '[l["trackCount"] for l in d if l["kind"] == "local"][0]')" -lt 100 ]; }
+wait_until "few local tracks again" 60 few_tracks
+rpc libraries.remove "{\"library\":\"$(library)\"}" >/dev/null
+no_library() { ! has_library; }
+wait_until "the library removed" 30 no_library
+
+# adding it to a Home that already shows two of its shelves leaves them as they are
+ui surface home '{"zones":{"shelves":[{"type":"continue","options":{}},{"type":"serviceShelf","options":{"shelf":"mixes","layout":"grid"}},{"type":"suggested","options":{"shelf":"newReleases","layout":"list"}}]}}'
+own_shelves() { ask homeLooks | tr ' ' '\n' | grep -v ':feed:'; }
+before=$(own_shelves)
+ui addLibrary ytmusic
+wait_until "Paste cookies" 15 in_settings "Paste cookies"
+wl-copy "$cookie"
+ask press "Paste cookies" 0 >/dev/null
+wait_until "signed in again" 30 in_settings "Signed in as Headless, headless@example.com"
+wait_until "Add to be enabled again" 10 add_enabled
+ask press Add -1 >/dev/null
+wait_until "the recommended changes again" 30 in_settings "Recommended changes"
+wait_until "YouTube Music home preselected" 10 ask_is 1 toggleOn "YouTube Music home"
+ask press Done -1 >/dev/null
+wait_until "the dialog to close" 10 ask_is 0 shown "Home shelves"
+fact "YouTube Music home is added" "$(ask homeLooks | tr ' ' '\n' | grep -c ':feed:')" 1
+fact "the shelves already there keep their style and order" "$(own_shelves)" "$before"
+ui closeSettings
+# its first sync and the shelves' requests end before it goes
+synced() { [ "$(rpc libraries.list '{}' | jsonq '[l.get("synced", False) for l in d if l["kind"] == "ytmusic"][0]')" = True ]; }
+wait_until "its first sync" 60 synced
+settle 3
+rpc libraries.remove "{\"library\":\"$(library)\"}" >/dev/null
+wait_until "the library removed again" 30 no_library
+ui surface home '{"zones":{"shelves":[{"type":"continue","options":{}}]}}'
+: >"$W/ytm/anonymous"
+ui addLibrary ytmusic
+wait_until "the option without account" 15 in_settings "Without account"
+ask press "Without account" 0 >/dev/null
+wait_until "the recommended changes" 30 in_settings "Recommended changes"
+anon_switches() { echo "$(ask toggleOn "YouTube Music home") $(ask toggleOn "New releases") $(ask toggleOn "Trending") $(ask toggleOn "Song mixes") $(ask toggleOn "Throwback") $(ask toggleOn "Mixes for you") $(ask toggleOn "New from followed artists")"; }
+fact "signed out: the feed shelf off, the others on, nothing that needs an account" "$(anon_switches)" "0 1 1 1 1 -1 -1"
+calm settings
+shot offer-anonymous
+ask press Done -1 >/dev/null
+wait_until "the dialog to close" 10 ask_is 0 shown "Home shelves"
+fact "its shelves are on Home" "$(ask homeShelves | tr ' ' '\n' | grep -c '^serviceShelf:\(new-releases\|trending\)$') $(ask homeShelves | tr ' ' '\n' | grep -c '^recommendation$')" "2 3"
+ui closeSettings
+go home
+settle 3
+shot home-anonymous
+
+# 10. the cookie stays out of every log
 save_ui_log
 fact "no log holds the session cookie" "$(grep -rIl --exclude='*.png' -e SAPISID -e "$sid" "$W/out" "$XDG_STATE_HOME" 2>/dev/null | wc -l)" 0
 [ "$failed" = 0 ]

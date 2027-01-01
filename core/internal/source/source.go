@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -991,6 +992,12 @@ type HomeShelfPager interface {
 	HomeShelfPage(ctx context.Context, id, cursor string) (Shelf, error)
 }
 
+// ShelfKindsFile keeps what a library learned about its shelves' headers; it
+// goes with the library and its account.
+func ShelfKindsFile(stateDir, library string) string {
+	return filepath.Join(stateDir, "servers", library+".kinds.json")
+}
+
 // ConfigSyncFavorites is the library config key (bool, true when absent)
 // that lets a sync write the server's favorites into the library.
 const ConfigSyncFavorites = "syncFavorites"
@@ -1141,6 +1148,16 @@ type Shelf struct {
 	Title  string      `json:"title"`
 	Items  []ShelfItem `json:"items"`
 	Cursor string      `json:"cursor,omitempty"`
+	// Kind names the shelf in every language and whatever its subject, so a
+	// client can keep it. Empty when unknown; kinds may repeat.
+	Kind string `json:"kind,omitempty"`
+	// KindPending says Kind is empty while a read that may fill it is under way.
+	KindPending bool `json:"kindPending,omitempty"`
+	// KindUnknown says Kind is empty and nothing has looked the title up yet,
+	// nor is about to.
+	KindUnknown bool `json:"kindUnknown,omitempty"`
+	// Strapline is the small line shown above the title.
+	Strapline string `json:"strapline,omitempty"`
 	// Unchecked says tracks were left in unchecked for AI labels; a client
 	// doesn't keep such an answer to show again.
 	Unchecked bool `json:"unchecked,omitempty"`

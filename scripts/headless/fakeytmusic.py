@@ -148,6 +148,7 @@ PLAYLIST_PAGE = ""
 NOFOLLOW = ""
 WIDEPIC = ""
 MANYPICKS = ""
+ALLROWS = ""
 BADPIC = ""
 ROTATE = ""
 ACCOUNTS = ""
@@ -827,10 +828,23 @@ def home_page(offset):
     if os.path.exists(MANYPICKS):
         picks = picks + [v for v in tracks if v not in picks]
     quick = [track_row(v, "search") for v in picks]
-    out = single_column([
+    rows = [
         carousel(title, quick),
         carousel("Albums for you", [album_card(b) for b in ("MPREb_headlessNightGarden", "MPREb_headlessSecondWind")]),
-    ])
+    ]
+    if os.path.exists(ALLROWS):
+        aid = "UCheadlessViolet0003"
+        videos = [track_card(v) for v in ("headless402", "headless601")]
+        for card in videos:
+            card["musicTwoRowItemRenderer"]["navigationEndpoint"]["watchEndpoint"]["watchEndpointMusicSupportedConfigs"] = {
+                "watchEndpointMusicConfig": {"musicVideoType": "MUSIC_VIDEO_TYPE_OMV"}}
+        rows += [
+            carousel("Mixed for you", [playlist_card(OTHER_PLAYLIST)], title_browse="FEmusic_mixed_for_you"),
+            carousel("New releases", [album_card("MPREb_headlessFreshAir")], title_browse="FEmusic_new_releases_albums"),
+            carousel(artists[aid]["name"], [album_card("MPREb_headlessMorningTide")], title_browse=aid),
+            carousel("Music videos for you", videos),
+        ]
+    out = single_column(rows)
     sections = out["contents"]["singleColumnBrowseResultsRenderer"]["tabs"][0]["tabRenderer"]["content"]["sectionListRenderer"]
     sections["continuations"] = [{"nextContinuationData": {"continuation": "CONT:home:1"}}]
     return out
@@ -1706,7 +1720,7 @@ class Server(ThreadingHTTPServer):
 
 
 def serve(directory, portfile, cert, key):
-    global AI, AIDELAY, DIR, BASE, REFUSE, MORE, README, ANONYMOUS, HOLD, HOLDREAD, NOEDIT, OWN_PAGE, PLAYLIST_PAGE, BLOCK, NOFOLLOW, SLOW, AGED, ROTATE, ACCOUNTS, SWITCHER, DOWN, NOSEARCH, WIDEPIC, BADPIC, MANYPICKS
+    global AI, AIDELAY, DIR, BASE, REFUSE, MORE, README, ANONYMOUS, HOLD, HOLDREAD, NOEDIT, OWN_PAGE, PLAYLIST_PAGE, BLOCK, NOFOLLOW, SLOW, AGED, ROTATE, ACCOUNTS, SWITCHER, DOWN, NOSEARCH, WIDEPIC, BADPIC, MANYPICKS, ALLROWS
     DIR = directory
     REFUSE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "refuse")
     BLOCK = os.path.join(os.path.dirname(os.path.abspath(portfile)), "block")
@@ -1717,6 +1731,7 @@ def serve(directory, portfile, cert, key):
     WIDEPIC = os.path.join(os.path.dirname(os.path.abspath(portfile)), "widepic")
     BADPIC = os.path.join(os.path.dirname(os.path.abspath(portfile)), "badpic")
     MANYPICKS = os.path.join(os.path.dirname(os.path.abspath(portfile)), "manypicks")
+    ALLROWS = os.path.join(os.path.dirname(os.path.abspath(portfile)), "allrows")
     HOLD = os.path.join(os.path.dirname(os.path.abspath(portfile)), "hold")
     HOLDREAD = os.path.join(os.path.dirname(os.path.abspath(portfile)), "holdread")
     NOEDIT = os.path.join(os.path.dirname(os.path.abspath(portfile)), "noedit")

@@ -7,6 +7,7 @@ import qs.Services
 import "Format.js" as Format
 import "LayoutMigrations.js" as Migrations
 import "Layouts.js" as Layouts
+import "ServiceOffer.js" as ServiceOffer
 import "NavLayout.js" as NavLayout
 import "Template.js" as Template
 import "../Services/Catalog.js" as Catalog
@@ -394,17 +395,20 @@ UiLabels {
         SettingsService.setSetting("onlineSearch", on);
     }
 
-    // choices: {library: id, entry: bool or null, shelves: [service shelf id] or null, search: bool or null, hideAI: bool
-    // or null}. `entry` is the library's own navigation entry; hideAI is the library's option, which is on until asked. One write per area,
-    // none for an area that already matches. An empty `shelves` removes every service shelf; pass null for an
-    // area the library doesn't offer, which leaves it alone.
+    // choices: {library: id, entry: bool or null, shelves: [ServiceOffer row] or null, search: bool or
+    // null, hideAI: bool or null}. `entry` is the library's own navigation entry; hideAI is the library's option, which is
+    // on until asked. One write per area, none for an area that already matches; pass null for an area the library doesn't
+    // offer, which leaves it alone.
     function applyServicePages(choices) {
+        // shelves first, so pinning the page knows what Home shows
+        if (choices.shelves)
+            setHomeShelves(ServiceOffer.apply(homeShelves(), choices.shelves, choices.library, {
+                "libraries": CatalogService.libraries.map(l => l.id)
+            }));
         if (choices.entry === true && !isPinned("library", choices.library))
-            pin("library", choices.library);
+            pin("library", choices.library, undefined, true);
         else if (choices.entry === false && isPinned("library", choices.library))
             unpin("library", choices.library);
-        if (choices.shelves)
-            setHomeShelves(Layouts.withServiceShelves(homeShelves(), choices.shelves));
         if (choices.search !== null && choices.search !== undefined)
             setOnlineSearch(choices.search);
         if (choices.hideAI === false)
@@ -423,7 +427,13 @@ UiLabels {
         case "view":
             return savedView(id)?.name ?? shelfSourceLabel("view");
         case "recommendation":
-            return OnlineCatalogService.recommendationTitle(id, shelf.options?.feed ?? "") || shelfSourceLabel("recommendation");
+            {
+                // edit mode and the setup name the kind, Home the words the service sends today
+                const feed = shelf.options?.feed ?? "";
+                const sent = OnlineCatalogService.recommendationTitle(id, feed);
+                const fixed = feedKindName(feed);
+                return (generic ? fixed || sent : sent || fixed) || shelfSourceLabel("recommendation");
+            }
         case "serviceShelf":
             return shelfSourceLabel(shelf.options?.shelf ?? "mixes");
         case "suggested":
@@ -447,8 +457,8 @@ UiLabels {
         return session.defaultName;
     }
 
-    // when an empty shelf fills, one short line
-    function shelfEmptyHint(shelf) {
+    // when an empty shelf fills, one short line. answered: its service has answered without it
+    function shelfEmptyHint(shelf, answered) {
         switch (shelf.type === "suggested" ? shelf.options?.shelf : shelf.type) {
         case "favoriteTracks":
         case "favoriteAlbums":
@@ -478,12 +488,24 @@ UiLabels {
         case "weekly":
             return I18n.tr("Shows a new mix each week.", "empty home shelf in edit mode");
         case "serviceShelf":
+            if (!answered)
+                return I18n.tr("Shows suggestions from the service.", "empty home shelf in edit mode");
+            return noDataHint(OnlineCatalogService.feedLibrary(shelf.options.source ?? ""));
         case "recommendation":
-            return I18n.tr("Shows suggestions from the service.", "empty home shelf in edit mode");
+            {
+                if (answered)
+                    return noDataHint(shelf.options?.source ?? "");
+                const name = CatalogService.libraryName(shelf.options?.source ?? "");
+                return name ? I18n.tr("Shows when %1 offers this shelf.", "empty home shelf in edit mode, %1 is the source").arg(name) : I18n.tr("Shows suggestions from the service.", "empty home shelf in edit mode");
+            }
         case "genreChips":
             return I18n.tr("Shows the genres of the music.", "empty home shelf in edit mode");
         }
         return I18n.tr("Shows music once some is available.", "empty home shelf in edit mode");
+    }
+
+    function noDataHint(library) {
+        return I18n.tr("Currently no data from %1, so not shown on Home.", "home shelf in edit mode that the service didn't send, %1 is the source").arg(CatalogService.libraryName(library));
     }
 
     function shelfIcon(shelf) {
@@ -504,7 +526,7 @@ UiLabels {
         case "playlists":
             return "queue_music";
         case "recommendation":
-            return "recommend";
+            return Catalog.feedKind(shelf.options?.feed ?? "")?.icon ?? "recommend";
         case "speedDial":
             return "grid_view";
         case "genreChips":
@@ -535,6 +557,10 @@ UiLabels {
                 return "new_releases";
             case "discover":
                 return "explore";
+            case "new-releases":
+                return "new_releases";
+            case "trending":
+                return "trending_up";
             }
             return "queue_music";
         }
@@ -695,16 +721,24 @@ UiLabels {
         return libraryTabs.indexOf("playlists") >= 0 && shownNavigation.some(e => e.kind === "page" && e.target === "collection") ? "collection" : "playlists";
     }
 
-    function setNavigation(list) {
+    // Adding the page of the library "YouTube Music home" shows says that Home has it all already, with Undo
+    // told: the place that pins already says that Home includes the page
+    function setNavigation(list, told) {
+        const feed = Catalog.shownFeedShelf(homeShelves());
+        const library = feed ? OnlineCatalogService.feedLibrary(feed.options.source ?? "") : "";
+        const before = navigation;
+        const wasPinned = library !== "" && isPinned("library", library);
         SettingsData.layout = Layouts.setList(SettingsData.layout, "navigation", list);
+        if (!told && library !== "" && !wasPinned && isPinned("library", library))
+            DaemonBridge.noticeAction(I18n.tr("Home already includes all of %1", "toast after adding a source's page to the navigation, %1 is the source").arg(CatalogService.libraryName(library)), I18n.tr("Undo", "button that undoes the last action"), () => setNavigation(before));
     }
 
     function isPinned(kind, target) {
         return navigation.some(e => e.kind === kind && e.target === target && !e.hidden);
     }
 
-    function pin(kind, target, name) {
-        setNavigation(Catalog.setPinned(navigation, kind, target, true, name));
+    function pin(kind, target, name, told) {
+        setNavigation(Catalog.setPinned(navigation, kind, target, true, name), told);
     }
 
     function unpin(kind, target) {
@@ -756,8 +790,8 @@ UiLabels {
     }
 
     // the looks a Home shelf of this type offers
-    function shelfLayouts(type) {
-        return Layouts.shelfLayouts(type);
+    function shelfLayouts(type, which) {
+        return Layouts.shelfLayouts(type, which);
     }
 
     function defaultShelfLook(type, which) {

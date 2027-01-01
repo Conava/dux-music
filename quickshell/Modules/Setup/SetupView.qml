@@ -91,6 +91,10 @@ FocusScope {
 
     // the Interface step starts from the default pages and shelves, once; the user's changes after that stay
     property bool interfaceStarted: false
+    // what that step keeps about the online source's switches between visits
+    readonly property var serviceStart: ({
+            "choice": null
+        })
 
     function startInterface(): void {
         if (interfaceStarted)
@@ -124,7 +128,9 @@ FocusScope {
 
     Component {
         id: pagesPart
-        PagesStep {}
+        PagesStep {
+            start: root.serviceStart
+        }
     }
 
     Component {

@@ -77,6 +77,13 @@
     "comment": ""
   },
   {
+    "term": "%1 (included in %2)",
+    "translation": "",
+    "context": "picker item that another home shelf already holds, %1 is the item, %2 that shelf",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "%1 API key",
     "translation": "",
     "context": "artist info API key field title, %1 is the service's name",
@@ -255,6 +262,13 @@
     "term": "%1 has no music right now. Its music folder may be unavailable.",
     "translation": "",
     "context": "why a server library can't be used, %1 is the library",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "%1 home",
+    "translation": "",
+    "context": "home shelf with everything on an online service's page, %1 is the service",
     "reference": "",
     "comment": ""
   },
@@ -875,13 +889,6 @@
     "comment": ""
   },
   {
-    "term": "Add pages",
-    "translation": "",
-    "context": "add library dialog title of the step that offers pages for the new library",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Add playlist",
     "translation": "",
     "context": "offline rule picker title",
@@ -1148,6 +1155,13 @@
     "comment": ""
   },
   {
+    "term": "Albums for you",
+    "translation": "",
+    "context": "name of a kind of home shelf an online service sends",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Album…",
     "translation": "",
     "context": "offline rule kind that asks which album",
@@ -1164,7 +1178,7 @@
   {
     "term": "All",
     "translation": "",
-    "context": "library artists list filter: every artist of the library",
+    "context": "library artists list filter: every artist of the library | shelf entries option: every entry",
     "reference": "",
     "comment": ""
   },
@@ -1449,6 +1463,13 @@
     "comment": ""
   },
   {
+    "term": "Artist spotlight",
+    "translation": "",
+    "context": "name of a kind of home shelf an online service sends",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Artists",
     "translation": "",
     "context": "navigation destination",
@@ -1690,6 +1711,13 @@
     "term": "Bass boost",
     "translation": "",
     "context": "equalizer preset",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Because you listened to…",
+    "translation": "",
+    "context": "name of a kind of home shelf an online service sends",
     "reference": "",
     "comment": ""
   },
@@ -3591,6 +3619,13 @@
     "comment": ""
   },
   {
+    "term": "Covers and remixes",
+    "translation": "",
+    "context": "name of a kind of home shelf an online service sends",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Covers from the server",
     "translation": "",
     "context": "discord presence setting",
@@ -3664,6 +3699,13 @@
     "term": "Current folder",
     "translation": "",
     "context": "state of the last step of a folder path",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Currently no data from %1, so not shown on Home.",
+    "translation": "",
+    "context": "home shelf in edit mode that the service didn't send, %1 is the source",
     "reference": "",
     "comment": ""
   },
@@ -4319,6 +4361,13 @@
     "comment": ""
   },
   {
+    "term": "Entries per shelf",
+    "translation": "",
+    "context": "view options section: how many entries each shelf shows",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Equalizer",
     "translation": "",
     "context": "playback settings section label",
@@ -4727,7 +4776,7 @@
   {
     "term": "Forgotten favorites",
     "translation": "",
-    "context": "home shelf: favorites not played for a long time",
+    "context": "home shelf: favorites not played for a long time | name of a kind of home shelf an online service sends",
     "reference": "",
     "comment": ""
   },
@@ -4763,6 +4812,13 @@
     "term": "From a color",
     "translation": "",
     "context": "color scheme option",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "From the community",
+    "translation": "",
+    "context": "name of a kind of home shelf an online service sends",
     "reference": "",
     "comment": ""
   },
@@ -5012,6 +5068,13 @@
     "comment": ""
   },
   {
+    "term": "Home already includes all of %1",
+    "translation": "",
+    "context": "toast after adding a source's page to the navigation, %1 is the source",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Home is empty. Use the pen button to add shelves.",
     "translation": "",
     "context": "home empty state",
@@ -5166,6 +5229,20 @@
     "comment": ""
   },
   {
+    "term": "Included in %1",
+    "translation": "",
+    "context": "add pages step: why a shelf can't be chosen, %1 is the shelf that holds it",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Included in Home",
+    "translation": "",
+    "context": "add pages step: the source's page holds nothing Home doesn't",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Incorrect user name or password",
     "translation": "",
     "context": "why a server connection test failed",
@@ -5302,6 +5379,13 @@
     "term": "Keep",
     "translation": "",
     "context": "dialog button that keeps a cached track",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Keep listening",
+    "translation": "",
+    "context": "name of a kind of home shelf an online service sends",
     "reference": "",
     "comment": ""
   },
@@ -5558,6 +5642,13 @@
     "comment": ""
   },
   {
+    "term": "Listen again",
+    "translation": "",
+    "context": "name of a kind of home shelf an online service sends",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "ListenBrainz and Last.fm",
     "translation": "",
     "context": "settings sidebar tab hint",
@@ -5624,6 +5715,13 @@
     "term": "Logging out in the browser also signs out Dux Music.",
     "translation": "",
     "context": "sign-in option that shares a browser's login, what follows from it",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Long listens",
+    "translation": "",
+    "context": "name of a kind of home shelf an online service sends",
     "reference": "",
     "comment": ""
   },
@@ -5876,6 +5974,13 @@
     "term": "More for %1",
     "translation": "",
     "context": "menu button of a playlist folder, %1 is its name",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "More from…",
+    "translation": "",
+    "context": "name of a kind of home shelf an online service sends",
     "reference": "",
     "comment": ""
   },
@@ -6169,7 +6274,7 @@
   {
     "term": "New releases",
     "translation": "",
-    "context": "explore section of recently released albums | library page shelf of an online library: recently released albums",
+    "context": "explore section of recently released albums | library page shelf of an online library: recently released albums | name of a kind of home shelf an online service sends",
     "reference": "",
     "comment": ""
   },
@@ -7749,6 +7854,13 @@
     "comment": ""
   },
   {
+    "term": "Quick picks",
+    "translation": "",
+    "context": "name of a kind of home shelf an online service sends",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Quit",
     "translation": "",
     "context": "browser sign-in guide button that quits the app and its player",
@@ -7833,6 +7945,13 @@
     "comment": ""
   },
   {
+    "term": "Recaps",
+    "translation": "",
+    "context": "name of a kind of home shelf an online service sends",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Recently added",
     "translation": "",
     "context": "home shelf of newly indexed albums",
@@ -7861,9 +7980,9 @@
     "comment": ""
   },
   {
-    "term": "Recommended",
+    "term": "Recommended changes",
     "translation": "",
-    "context": "home shelf of suggestions from an online library",
+    "context": "add library dialog title of the step that suggests Home shelves and pages for the new library",
     "reference": "",
     "comment": ""
   },
@@ -9198,6 +9317,13 @@
     "comment": ""
   },
   {
+    "term": "Shows when %1 offers this shelf.",
+    "translation": "",
+    "context": "empty home shelf in edit mode, %1 is the source",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Shuffle",
     "translation": "",
     "context": "button or mode that plays in random order | keyboard shortcut name | shuffle a set of tracks",
@@ -9387,6 +9513,13 @@
     "comment": ""
   },
   {
+    "term": "Similar to…",
+    "translation": "",
+    "context": "name of a kind of home shelf an online service sends",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Single",
     "translation": "",
     "context": "kind of item, in an accessible name",
@@ -9548,6 +9681,13 @@
     "comment": ""
   },
   {
+    "term": "Song mixes",
+    "translation": "",
+    "context": "name of a kind of home shelf an online service sends",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Songs",
     "translation": "",
     "context": "online catalog search: the songs section and its filter",
@@ -9663,6 +9803,13 @@
     "term": "Stacked",
     "translation": "",
     "context": "page options: the cover above the tracks",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Standard",
+    "translation": "",
+    "context": "shelf entries option: the usual number",
     "reference": "",
     "comment": ""
   },
@@ -10577,6 +10724,13 @@
     "comment": ""
   },
   {
+    "term": "Throwback",
+    "translation": "",
+    "context": "name of a kind of home shelf an online service sends",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Tile size",
     "translation": "",
     "context": "page options section | view options section",
@@ -10601,6 +10755,13 @@
     "term": "Today",
     "translation": "",
     "context": "history day header",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Today's biggest hits",
+    "translation": "",
+    "context": "name of a kind of home shelf an online service sends",
     "reference": "",
     "comment": ""
   },
@@ -10713,6 +10874,13 @@
     "term": "Trending",
     "translation": "",
     "context": "custom page icon choice | library page shelf of an online library: the songs on the rise",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Trending songs for you",
+    "translation": "",
+    "context": "name of a kind of home shelf an online service sends",
     "reference": "",
     "comment": ""
   },
@@ -11448,6 +11616,13 @@
     "term": "YouTube refused this connection. Try again later or without a VPN.",
     "translation": "",
     "context": "why a track can't play",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Your daily discover",
+    "translation": "",
+    "context": "name of a kind of home shelf an online service sends",
     "reference": "",
     "comment": ""
   },

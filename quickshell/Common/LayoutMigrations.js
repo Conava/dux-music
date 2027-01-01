@@ -364,24 +364,33 @@ function dropEditors(stored) {
     return out;
 }
 
-// A saved Home gets the online library's start page once, so it can be hidden or removed for good
-function addHomeFeed(stored) {
+// The online library's start page is no default any more. A Home saved while it was one keeps it, written down where
+// the Home was never edited. Its stored style was never a choice, so it turns automatic.
+function keepHomeFeed(stored) {
     if (!Layouts.isObject(stored) || stored.homeFormat >= Layouts.homeFormat)
         return stored;
     const out = Layouts.copy(stored);
     out.homeFormat = Layouts.homeFormat;
-    const zones = out.surfaces?.home?.zones;
-    if (!Array.isArray(zones?.shelves) || zones.shelves.length === 0 || zones.shelves.length >= Layouts.maxShelves)
-        return out;
-    const isFeed = s => s?.type === "serviceShelf" && s.options?.shelf === "feed";
-    if (zones.shelves.some(isFeed))
-        return out;
-    const follows = Math.max(...["search", "continue"].map(type => zones.shelves.findIndex(s => s?.type === type)));
-    zones.shelves.splice(follows + 1, 0, Layouts.serviceShelf("service-feed", "feed"));
+    const shelves = out.surfaces?.home?.zones?.shelves;
+    if (Array.isArray(shelves)) {
+        for (const s of shelves) {
+            if (s?.type === "serviceShelf" && s.options?.shelf === "feed")
+                delete s.options.layout;
+        }
+    } else if (stored.homeFormat === 1) {
+        const home = Layouts.defaultSurface("home");
+        home.zones.shelves.splice(home.zones.shelves.findIndex(s => s.type === "continue") + 1, 0, Layouts.serviceShelf("service-feed", "feed"));
+        const surfaces = Layouts.isObject(out.surfaces) ? out.surfaces : {};
+        const zones = Layouts.isObject(surfaces.home?.zones) ? surfaces.home.zones : {};
+        surfaces.home = {
+            "zones": Object.assign(zones, home.zones)
+        };
+        out.surfaces = surfaces;
+    }
     return out;
 }
 
 // Every step that brings a stored layout up to this version; the same object when there was nothing to do
 function upgradeLayout(stored) {
-    return addHomeFeed(dropEditors(dropCustomColumns(migrateLooks(stored))));
+    return keepHomeFeed(dropEditors(dropCustomColumns(migrateLooks(stored))));
 }

@@ -242,6 +242,7 @@ func (m *Manager) Remove(ctx context.Context, id string) error {
 			log.Warnf("library %s: can't remove what was known of its server: %v", id, err)
 		}
 	}
+	m.removeShelfKinds(id)
 	if off := m.offline.Load(); off != nil {
 		if err := (*off).Clear(ctx, id); err != nil {
 			log.Warnf("clear the cache of library %s: %v", id, err)
@@ -249,6 +250,17 @@ func (m *Manager) Remove(ctx context.Context, id string) error {
 	}
 	m.removeCovers(id)
 	return m.env.Secrets.Delete(id)
+}
+
+// removeShelfKinds deletes what was learned of the shelves of an account.
+func (m *Manager) removeShelfKinds(id string) {
+	dir := cmp.Or(m.env.StateDir, m.env.CacheDir)
+	if dir == "" {
+		return
+	}
+	if err := os.Remove(source.ShelfKindsFile(dir, id)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Warnf("library %s: can't remove what was learned of its shelves: %v", id, err)
+	}
 }
 
 // removeCovers deletes the covers cached for one library. An id that isn't a

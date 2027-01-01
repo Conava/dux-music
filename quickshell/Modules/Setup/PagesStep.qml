@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quickshell
 import qs.Common
 import qs.Services
 import qs.Modules
@@ -8,7 +9,9 @@ import qs.Modules.Settings
 import qs.DCommon.Widgets
 import qs.Widgets
 import "../../Common/Layouts.js" as Layouts
+import "../../Common/ServiceOffer.js" as ServiceOffer
 import "../../Common/Setup.js" as Setup
+import "../../Services/Catalog.js" as Catalog
 
 // A miniature of the app that follows the choices beside them: the player look, the navigation's shown entries and
 // Home's shelves, each in the order they will have, with the Pages editor's handle, and each list with a button
@@ -46,12 +49,69 @@ SetupStep {
     // the key of the row under the pointer or the keyboard, which the miniature marks
     property string markedKey: ""
 
+    // the online source's switches, which survive the step in `start`
+    property var start: null
+    readonly property string serviceLibrary: (OnlineCatalogService.homeShelfLibraries[0] ?? OnlineCatalogService.curatedLibraries[0])?.id ?? ""
+    readonly property bool pageOffered: CatalogService.hasCapability(serviceLibrary, "explore")
+    readonly property ServiceOfferModel offer: ServiceOfferModel {
+        libraryId: root.serviceLibrary
+    }
+    // what the switches stand for, which Home follows
+    readonly property string offerKey: JSON.stringify([offer.rows, offer.entry.on])
+
+    onOfferKeyChanged: Qt.callLater(root.writeOffer)
+    onStartChanged: {
+        if (!start)
+            return;
+        if (start.choice)
+            offer.choice = start.choice;
+        Qt.callLater(root.writeOffer);
+    }
+
+    function writeOffer() {
+        if (!start || offer.rows.length === 0)
+            return;
+        if (offer.choice.before === null)
+            offer.change({
+                "before": offer.feedState,
+                "entryOn": !pageOffered || UiConfig.isPinned("library", serviceLibrary)
+            });
+        const before = UiConfig.homeShelves();
+        const next = ServiceOffer.apply(before, offer.rows, serviceLibrary, {
+            "setup": true,
+            "own": offer.choice.own,
+            "libraries": CatalogService.libraries.map(l => l.id)
+        });
+        const added = next.filter(s => !before.some(b => b.id === s.id)).map(s => s.id);
+        if (added.length > 0)
+            offer.change({
+                "own": offer.choice.own.concat(added)
+            });
+        start.choice = offer.choice;
+        UiConfig.setHomeShelves(next);
+        if (pageOffered)
+            pinPage(offer.entry.on);
+    }
+
+    function pinPage(on) {
+        if (on === UiConfig.isPinned("library", serviceLibrary))
+            return;
+        if (on)
+            UiConfig.pin("library", serviceLibrary, undefined, true);
+        else
+            UiConfig.unpin("library", serviceLibrary);
+    }
+
     function ordered(entry) {
         return !entry.hidden && !(entry.kind === "page" && entry.target === "search") && UiConfig.entryValid(entry);
     }
 
     function listed(shelf) {
-        return !shelf.hidden && (shelf.type !== "serviceShelf" || OnlineCatalogService.homeShelfLibraries.length > 0);
+        if (shelf.hidden || shelf.type !== "serviceShelf" || OnlineCatalogService.homeShelfLibraries.length > 0)
+            return !shelf.hidden;
+        // signed out, a library's Explore page still fills New releases and Trending, and its start page the feed shelf
+        const service = shelf.options.shelf === "feed" ? OnlineCatalogService.curatedLibraries : Catalog.exploreEntries(shelf.options.shelf, null) !== null ? OnlineCatalogService.exploreLibraries : [];
+        return service.some(l => shelf.options.source === "" || l.id === shelf.options.source);
     }
 
     function pageKey(entry) {
@@ -74,13 +134,24 @@ SetupStep {
         (pageList.itemAt(0) as Item)?.forceActiveFocus();
     }
 
+    // after a change by hand the switches show what it left
+    function adopted() {
+        if (offer.rows.length === 0)
+            return;
+        offer.adopt(UiConfig.homeShelves());
+        if (pageOffered && UiConfig.isPinned("library", serviceLibrary) !== offer.entry.on)
+            offer.setEntry(!offer.entry.on);
+    }
+
     // the entries the list doesn't show keep their places in the navigation
     function writePages(next) {
         UiConfig.setNavigation(Layouts.replaceSlots(UiConfig.navigation, ordered, next));
+        adopted();
     }
 
     function writeShelves(next) {
         UiConfig.setHomeShelves(Layouts.replaceSlots(UiConfig.homeShelves(), listed, next));
+        adopted();
     }
 
     component PageRow: SetupRow {
@@ -98,7 +169,13 @@ SetupStep {
         fromService: modelData.kind === "page" && target === "explore"
         // every entry but Home can go: a page is turned off (Add entry brings it back), an added item is dropped
         removable: !(modelData.kind === "page" && target === "home") && !lastShown
-        onRemoveRequested: modelData.kind === "page" ? UiConfig.unpin("page", target) : UiConfig.removeEntry(modelData.kind, target)
+        onRemoveRequested: {
+            if (modelData.kind === "page")
+                UiConfig.unpin("page", target);
+            else
+                UiConfig.removeEntry(modelData.kind, target);
+            root.adopted();
+        }
     }
 
     // A section: its title, then the list.
@@ -251,6 +328,31 @@ SetupStep {
                             width: parent.width
                             spacing: Theme.spacingS
 
+                            SettingsGroup {
+                                visible: root.offer.rows.length > 0
+
+                                Repeater {
+                                    model: ScriptModel {
+                                        values: root.offer.rows.map(r => r.key)
+                                    }
+
+                                    OfferShelfRow {
+                                        offer: root.offer
+                                        serviceName: root.serviceName
+                                    }
+                                }
+
+                                ServiceToggleRow {
+                                    objectName: "sourcePageSwitch"
+                                    visible: root.pageOffered
+                                    serviceName: root.serviceName
+                                    text: I18n.tr("Source page", "add pages step: the navigation entry that opens the online library's own page")
+                                    note: root.offer.feedOn ? I18n.tr("Included in Home", "add pages step: the source's page holds nothing Home doesn't") : ""
+                                    checked: UiConfig.isPinned("library", root.serviceLibrary)
+                                    onToggled: value => root.offer.setEntry(value)
+                                }
+                            }
+
                             DReorderList {
                                 id: shelfList
                                 flickable: listScroll
@@ -300,7 +402,10 @@ SetupStep {
                     "items": UiConfig.pageTargets.filter(p => p !== "search").map(p => entrySheet.item("page", p, UiConfig.pageLabel(p)))
                 }
             ]
-            onPicked: value => UiConfig.pin(value[0], value[1])
+            onPicked: value => {
+                UiConfig.pin(value[0], value[1]);
+                root.adopted();
+            }
         }
 
         AddShelfSheet {

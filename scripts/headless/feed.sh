@@ -1,5 +1,7 @@
-# The YouTube Music page's own shelves: placeholders while the start page loads, then its shelves under Mixes, and a
-# click on a song that plays it and queues its radio behind it. Home shows the same shelves. Needs YTM=1.
+# The YouTube Music page's own shelves: placeholders while the start page loads, then its shelves, YouTube's own rows
+# for Mixed for you and New releases among them, and a click on a song that plays it and queues its radio. Then the
+# page as one Home shelf: added under Continue listening, single shelves greyed out, a warning on pinning the page, and
+# a title that opens the full list. Needs YTM=1.
 failed=0
 fact() { # fact NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then
@@ -30,6 +32,7 @@ hyprctl dispatch "hl.dsp.window.resize({x=1200,y=1000})" >/dev/null
 settle 2
 echo FEmusic_home >"$W/ytm/hold"
 : >"$W/ytm/manypicks"
+: >"$W/ytm/allrows"
 ticket=$(rpc libraries.importSession '{"kind":"ytmusic","cookies":"SAPISID=headless; SID=x"}' | rjq 'd["ticket"]')
 rpc libraries.add "{\"kind\":\"ytmusic\",\"name\":\"\",\"session\":\"$ticket\"}" >/dev/null
 wait_until "the library to be added" 30 test -n "$(library)"
@@ -42,21 +45,99 @@ wait_until "the placeholders" 10 waiting "[true]"
 settle 1
 shot feed-waiting
 rm -f "$W/ytm/hold"
-wait_until "the start page's shelves" 30 titles_are "['quick-picks', 'albums-for-you', 'sunday-sessions']"
+# the rows with a section of their own and the videos are not among them
+group="['quick-picks', 'albums-for-you', 'UCheadlessViolet0003', 'sunday-sessions']"
+wait_until "the start page's shelves" 30 titles_are "$group"
 settle 2
+headers() { ask props ShelfHeader title | python3 -I -c 'import json, sys; d = json.load(sys.stdin); print(" ".join(str(d.count(t)) for t in sys.argv[1:]))' "$@"; }
 fact "every song of the shelf is listed" "$(listed)" 15
+fact "YouTube's rows stand for Mixes for you and New releases" "$(headers "Mixed for you" "Mixes for you" "New releases" "Music videos for you")" "1 0 1 0"
 shot feed-shelves
 
 clicknamed "Greenhouse, Violet Ember"
 wait_until "the clicked song to play" 30 playing Greenhouse
 wait_until "its radio behind it" 20 queue_is 15
 fact "the queue is the song's radio, from this shelf" "$(rpc queue.list '{}' | rjq '(d["origin"]["kind"], d["origin"]["id"], d["origin"]["shelf"], d["items"][0]["track"]["title"])')" "('radio', 'headless401', 'feed-quick-picks', 'Greenhouse')"
+
 go home
-wait_until "the same shelves on Home" 20 titles_are "['quick-picks', 'albums-for-you', 'sunday-sessions']"
+home_has() { ask homeShelves | tr ' ' '\n' | grep -c "^serviceShelf:$1\$"; }
+fact "Home has no start page by default" "$(home_has feed)" 0
+has() { [ "$(ask mainShown "$1")" -ge 1 ]; }
+# a short Home, so the Add shelf tile is on screen
+ui surface home '{"zones":{"shelves":[{"type":"continue","options":{}}]}}'
+ui edit true
+wait_until "the edit page" 10 has "Add shelf"
+clicknamed "Add shelf"
+wait_until "the sheet" 10 has "YouTube Music home"
 settle 2
+shot add-shelf
+position() { ask sheetScroll "" | cut -d' ' -f1; }
+scrolled() { [ "$(position)" -gt 0 ]; }
+# the wheel over the sheet's rows moves it
+read -r wx wy < <(winat)
+pointer m "$((wx + 600))" "$((wy + 700))"
+pointer w 3
+settle 1
+fact "the wheel scrolls the Add shelf sheet" "$(scrolled && echo yes || echo no)" yes
+# sheet_shots NAME: the service's section, page by page to the end of the sheet
+sheet_shots() {
+    local n=1 at max
+    read -r at max < <(ask sheetScroll "YouTube Music")
+    while :; do
+        settle 1
+        shot "$1-$n"
+        [ "$at" -ge "$max" ] && break
+        read -r at max < <(ask sheetScroll +)
+        n=$((n + 1))
+    done
+}
+sheet_shots add-shelf-yt
+ask sheetScroll "Suggested" >/dev/null
+settle 1
+clicknamed "YouTube Music home · YouTube Music"
+added() { [ "$(home_has feed)" = 1 ]; }
+wait_until "the shelf on Home" 10 added
+settle 1
+shot home-editing
+# short again, so the Add shelf tile is on screen
+ui edit false
+ui surface home '{"zones":{"shelves":[{"type":"continue","options":{}},{"type":"serviceShelf","options":{"shelf":"feed"}}]}}'
+ui edit true
+wait_until "the edit page again" 10 has "Add shelf"
+settle 2
+clicknamed "Add shelf"
+wait_until "the single shelves greyed out" 10 has "Mixes for you (included in YouTube Music home)"
+settle 2
+shot add-shelf-included
+sheet_shots add-shelf-yt-included
+fact "the kinds are listed by their fixed names, sent or not" "$(ask mainShown "Quick picks (included in YouTube Music home)") $(ask mainShown "Recaps (included in YouTube Music home)") $(ask mainShown "Artist spotlight (included in YouTube Music home)")" "1 1 1"
+wtype -k Escape
+ui edit false
+ui surface home '{"zones":{"shelves":[{"type":"continue","options":{}},{"type":"serviceShelf","options":{"shelf":"feed"}},{"type":"serviceShelf","options":{"shelf":"mixes"}}]}}'
+wait_until "the start page's shelves on Home" 20 titles_are "$group"
+settle 2
+fact "Home's own Mixes for you and YouTube's row both show" "$(headers "Mixed for you" "Mixes for you")" "1 1"
 shot feed-home
+
+ui unpin library "$lib"
+ui pin library "$lib"
+wait_until "the warning" 10 has "Home already includes all of YouTube Music"
+shot pin-warning
+
+clicknamed "Quick picks, see all"
+wait_until "the full list" 10 ask_is "serviceShelf/$lib/feed:quick-picks" route
+settle 2
+shot feed-full
 expand true
 ui act pane queue
 settle 1.5
 shot feed-radio
+expand false
+go home
+ui surface home '{"zones":{"shelves":[{"type":"recommendation","options":{"source":"'"$lib"'","feed":"recaps"}}]}}'
+ui edit true
+wait_until "why the shelf is missing" 10 has "Currently no data from YouTube Music, so not shown on Home."
+fact "a single shelf is labelled with the service's name" "$(ask mainShown "YouTube Music · Carousel · Medium")" 1
+fact "the missing shelf keeps its fixed name" "$([ "$(ask mainShown "Recaps")" -ge 1 ] && echo yes)" yes
+shot feed-missing
 [ "$failed" = 0 ]

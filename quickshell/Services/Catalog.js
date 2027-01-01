@@ -1576,9 +1576,13 @@ function liveShelves(shelves, library) {
     return (shelves ?? []).map(s => ({
                 "id": s.id ?? "",
                 "title": s.title ?? "",
+                "kind": s.kind ?? "",
+                "strapline": s.strapline ?? "",
                 "library": library,
                 "cursor": s.cursor ?? "",
                 "unchecked": s.unchecked === true,
+                "kindPending": s.kindPending === true,
+                "kindUnknown": s.kindUnknown === true,
                 "items": (s.items ?? []).filter(i => Object.prototype.hasOwnProperty.call(convert, i.type) && i[i.type]).map(i => ({
                             "type": i.type,
                             [i.type]: convert[i.type](i[i.type], library)
@@ -1586,15 +1590,189 @@ function liveShelves(shelves, library) {
             }));
 }
 
-// Whether a recommendation shelf is worth offering as a Home shelf: not one named after an artist (its id is an
-// artist channel, those change with the listening), not a row of videos and not a row of other people's playlists
-function suggestedFeed(shelf) {
-    if (/^UC/.test(shelf.id ?? "") || (shelf.title ?? "") === "")
-        return false;
-    const items = shelf.items ?? [];
-    if (items.length > 0 && items.every(i => i.type === "track" && i.track.video === true))
-        return false;
-    return !(items.length > 0 && items.every(i => i.type === "playlist" && (i.playlist.owner ?? "") !== "" && i.playlist.owner !== "YouTube Music"));
+// The kinds of shelf a library's own start page is known to send, in the order Add shelf lists them. free: it also
+// comes without an account.
+const feedKinds = [["quick-picks", "bolt"], ["listen-again", "replay"], ["keep-listening", "resume"], ["song-mixes", "instant_mix", true], ["your-daily-discover", "explore"], ["trending-songs-for-you", "trending_up"], ["albums-for-you", "album"], ["FEmusic_new_releases_albums", "new_releases", true], ["forgotten-favorites", "favorite"], ["long-listens", "schedule"], ["covers-and-remixes", "queue_music"], ["from-the-community", "group"], ["recaps", "calendar_month"], ["today-s-biggest-hits", "star", true], ["throwback", "history", true], ["because", "headphones"], ["similar", "hub"], ["more-from", "library_music"], ["artist", "artist"]].map(([kind, icon, free]) => ({
+            "kind": kind,
+            "icon": icon,
+            "free": free === true
+        }));
+// nothing but clips and live stations
+const videoKinds = ["listen-together", "music-videos-for-you", "live-performances"];
+
+function feedKind(ref) {
+    return feedKinds.find(k => k.kind === ref) ?? null;
+}
+
+// what a Home shelf keeps of a start page's shelf
+function feedRef(shelf) {
+    return shelf.kind || shelf.id;
+}
+
+// the shelf a Home shelf names: of its kind the first that holds something, else the one with that id
+function findFeed(shelves, ref) {
+    return shelves.find(s => s.kind === ref && s.items.length > 0) ?? shelves.find(s => s.kind === ref) ?? shelves.find(s => s.id === ref);
+}
+
+// not there, but some shelves' kinds aren't known yet or couldn't be looked up, so it may be one of those
+function feedPending(shelves, ref) {
+    return !findFeed(shelves, ref) && (anyPending(shelves) || shelves.some(s => s.kindUnknown === true && (s.title ?? "") !== ""));
+}
+
+// one of no title never shows, so its kind isn't waited for
+function anyPending(shelves) {
+    return shelves.some(s => s.kindPending === true && (s.title ?? "") !== "");
+}
+
+// whether such an answer is asked for again; attempts: how often in a row it was
+function asksAgain(pending, attempts, visible) {
+    return pending && visible && attempts < 2;
+}
+
+// whether two lists of [{type, item}] draw the same tiles
+function sameItems(a, b) {
+    return a.length === b.length && a.every((e, i) => e.type === b[i].type && e.item.id === b[i].item.id);
+}
+
+// The shelves of a library's own start page worth showing: without those of videos only
+function feedShelves(shelves) {
+    return shelves.filter(s => {
+        const items = s.items ?? [];
+        const ref = feedRef(s);
+        if ((s.title ?? "") === "" || items.length === 0 || videoKinds.indexOf(ref) >= 0)
+            return false;
+        return feedKind(ref) !== null || !items.every(i => i.type === "track" && i.track.video === true && !(i.track.duration > 0));
+    });
+}
+
+// ids that carry their subject, so they name a kind even once the shelf is gone
+const subjectIds = [[/^because-you-(listened|like|liked)-/, "because"], [/^similar-to-/, "similar"], [/^more-from-/, "more-from"]];
+
+// Home's shelves with the feeds stored by id moved to their kind, null when none moves. One whose kind Home already
+// has goes instead, unless that would take a shown shelf for a hidden one.
+function upgradeFeeds(shelves, library, answer) {
+    const single = s => s.type === "recommendation" && s.options.source === library;
+    const target = s => {
+        const feed = s.options.feed;
+        if (answer.some(a => a.kind === feed))
+            return "";
+        const kind = answer.find(a => a.id === feed)?.kind || subjectIds.find(p => p[0].test(feed))?.[1] || "";
+        return kind === feed ? "" : kind;
+    };
+    // the shelves that have a kind, as {feed, hidden}
+    const held = shelves.filter(s => single(s) && target(s) === "").map(s => ({
+                "feed": s.options.feed,
+                "hidden": s.hidden === true
+            }));
+    let changed = false;
+    const next = [];
+    for (const s of shelves) {
+        const kind = single(s) ? target(s) : "";
+        if (kind === "") {
+            next.push(s);
+            continue;
+        }
+        changed = true;
+        const twins = held.filter(h => h.feed === kind);
+        if (twins.length > 0 && (s.hidden === true || twins.some(h => !h.hidden)))
+            continue;
+        held.push({
+            "feed": kind,
+            "hidden": s.hidden === true
+        });
+        next.push(Object.assign({}, s, {
+            "options": Object.assign({}, s.options, {
+                "feed": kind
+            })
+        }));
+    }
+    return changed ? next : null;
+}
+
+// a header's words: the title, behind its strapline unless it says that already
+function feedHeading(shelf, join) {
+    const strapline = shelf.strapline ?? "";
+    return strapline === "" || shelf.title.toLowerCase().indexOf(strapline.toLowerCase()) >= 0 ? shelf.title : join(strapline, shelf.title);
+}
+
+// the sections of the library's page that show a row of the start page in place of their own
+const sectionFeeds = {
+    "mixes": "FEmusic_mixed_for_you",
+    "new-releases": "FEmusic_new_releases_albums"
+};
+
+function sectionFeed(type) {
+    return sectionFeeds[type] ?? "";
+}
+
+// kinds the table doesn't name, kept once sent so Add shelf keeps listing them: {library: [{id, title}]}, oldest
+// first. Titles are the service's, so both they and the file are checked.
+const maxRemembered = 64;
+
+function rememberedFeeds(stored, library) {
+    if (!stored || !Object.prototype.hasOwnProperty.call(stored, library) || !Array.isArray(stored[library]))
+        return [];
+    const text = v => typeof v === "string" && v !== "" && !/[\u0000-\u001f\u007f-\u009f]/.test(v);
+    const seen = [];
+    return stored[library].slice(0, maxRemembered).filter(f => {
+        if (!f || !text(f.id) || f.id.length > 256 || !text(f.title) || seen.indexOf(f.id) >= 0 || feedKind(f.id))
+            return false;
+        seen.push(f.id);
+        return true;
+    }).map(f => ({
+                "id": f.id,
+                "title": f.title.slice(0, 200)
+            }));
+}
+
+// stored with an answer's shelves taken in, null when that changes nothing
+function rememberFeeds(stored, library, shelves) {
+    // the start page's mixes are the app's Mixes for you in Add shelf
+    // one without a kind yet may be a table entry under a translated id
+    const offered = feedShelves(shelves).filter(s => s.kind && s.id !== sectionFeeds.mixes);
+    const sent = rememberedFeeds({
+        [library]: offered.map(s => ({
+                    "id": feedRef(s),
+                    "title": s.title
+                }))
+    }, library);
+    const before = rememberedFeeds(stored, library);
+    // an entry under the id of a shelf that has a kind by now
+    const kept = before.filter(f => !offered.some(s => s.id === f.id && feedRef(s) !== f.id));
+    const next = kept.map(f => sent.find(s => s.id === f.id) ?? f).concat(sent.filter(s => !kept.some(f => f.id === s.id)));
+    while (next.length > maxRemembered) {
+        const gone = next.findIndex(f => !sent.some(s => s.id === f.id));
+        next.splice(Math.max(0, gone), 1);
+    }
+    return JSON.stringify(next) === JSON.stringify(before) ? null : Object.assign({}, stored, {
+        [library]: next
+    });
+}
+
+// What Add shelf lists of a library, [{id, title}], title "" for a kind of the table: the table, what was sent of
+// other kinds, then the feeds `held` by Home that neither has
+function offeredFeeds(stored, library, anonymous, held) {
+    const out = feedKinds.filter(k => !anonymous || k.free).map(k => ({
+                "id": k.kind,
+                "title": ""
+            })).concat(rememberedFeeds(stored, library));
+    for (const f of held) {
+        if (f.id !== sectionFeeds.mixes && !feedKind(f.id) && !out.some(o => o.id === f.id))
+            out.push(f);
+    }
+    return out;
+}
+
+// stored without the libraries that are gone, null when all are there
+function pruneFeeds(stored, libraryIds) {
+    const keys = Object.keys(stored ?? {});
+    const kept = keys.filter(k => libraryIds.indexOf(k) >= 0);
+    if (kept.length === keys.length)
+        return null;
+    const next = {};
+    for (const k of kept)
+        next[k] = stored[k];
+    return next;
 }
 
 // Playlist end events that came before the reply they end: [{key, ok, at}], newest last, each kept for maxAge ms
@@ -1725,11 +1903,71 @@ function curatedSections(signedOut) {
     return signedOut ? ["signIn", "new-releases", "trending", "feed", "moods"] : ["library", "mixes", "feed", "new-from-artists", "new-releases", "trending", "discover", "moods"];
 }
 
-// The shelves of a library's own start page that its page here shows, [{id, songs}]: without the two it has as
-// sections of their own. songs: nothing but songs.
-function pageFeeds(shelves) {
-    const sections = ["FEmusic_mixed_for_you", "FEmusic_new_releases_albums"];
-    return shelves.filter(s => s.title !== "" && s.items.length > 0 && sections.indexOf(s.id) < 0).map(s => ({
+// The sections of Home's "YouTube Music home" shelf: the library page's without the sign-in card, and without what
+// Home shows as a shelf of its own
+function homeSections(signedOut, shelves, library) {
+    const releases = shelves.some(s => !s.hidden && s.type === "suggested" && s.options.shelf === "newReleases");
+    // "" follows the account, so it shows nothing without one
+    const own = type => (type === "new-releases" || type === "trending") && shelves.some(s => !s.hidden && s.type === "serviceShelf" && s.options.shelf === type && (s.options.source === library || !signedOut && (s.options.source ?? "") === ""));
+    return curatedSections(signedOut).filter(type => type !== "signIn" && !(releases && type === "new-from-artists") && !own(type));
+}
+
+// Whether none of those sections has anything. startPage: the start page's shelves, null when unknown; known(type):
+// that section was empty at the last answer.
+function sectionsEmpty(types, startPage, skipped, known) {
+    return types.every(type => {
+        if (type === "feed")
+            return startPage !== null ? pageFeeds(startPage, skipped).length === 0 : known(type);
+        const row = sectionFeeds[type];
+        if (row && feedShelves((startPage ?? []).filter(s => s.id === row)).length > 0)
+            return false;
+        return known(type);
+    });
+}
+
+// What a section with a row on the start page shows: "feed" that row, "section" the app's own shelf in its place,
+// "none" nothing, as Home shows it already. answer: the start page's shelves; skipped: its feeds Home shows on their
+// own; home: Home's shelves, [] on the library's page.
+function sectionSource(type, answer, skipped, home) {
+    const row = sectionFeeds[type];
+    if (feedShelves(answer.filter(s => s.id === row)).length > 0)
+        return skipped.indexOf(row) >= 0 ? "none" : "feed";
+    return type === "mixes" && home.some(s => !s.hidden && s.type === "serviceShelf" && s.options.shelf === "mixes") ? "none" : "section";
+}
+
+// the feeds of a library that Home holds as shelves of their own
+function heldFeeds(shelves, library) {
+    return shelves.filter(s => s.type === "recommendation" && s.options.source === library).map(s => s.options.feed);
+}
+
+// those of them it shows
+function homeFeeds(shelves, library) {
+    return heldFeeds(shelves.filter(s => !s.hidden), library);
+}
+
+// Home's visible "YouTube Music home" shelf, null when there is none
+function shownFeedShelf(shelves) {
+    return shelves.find(s => s.type === "serviceShelf" && !s.hidden && s.options.shelf === "feed") ?? null;
+}
+
+// how one of its shelves looks: options as the user chose them (null on the library's page), usual the layout it has
+// when that choice is automatic
+function sectionLook(options, usual) {
+    const chosen = (options?.layout ?? "auto") !== "auto";
+    return {
+        "layout": chosen ? options.layout : usual,
+        "size": options?.size ?? "m",
+        "columns": chosen ? options.columns : "auto"
+    };
+}
+
+// The start page's shelves shown as a group, [{id, songs}]: without those that stand in a section of their own.
+// songs: nothing but songs.
+// skipped: the feeds that show elsewhere
+function pageFeeds(shelves, skipped) {
+    const sections = Object.keys(sectionFeeds).map(sectionFeed);
+    const shown = (skipped ?? []).map(ref => findFeed(shelves, ref)?.id);
+    return feedShelves(shelves).filter(s => sections.indexOf(s.id) < 0 && shown.indexOf(s.id) < 0).map(s => ({
                 "id": s.id,
                 "songs": s.items.every(i => i.type === "track")
             }));

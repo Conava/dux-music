@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Catalog.js"), "utf8").replace(".pragma library", "");
-const C = new Function(source + "; return { library, otherServer, trackPositions, notHeld, sortBy, sortSteps, sortsAnew, queueSort, runSorts, numberedRows, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, applyDiff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, newestFirst, heartedHere, onlyFromService, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, releaseSections, subscribedArtists, withFollowed, albumSample, curatedSections, pageFeeds, libraryTiles, exploreEntries, coverParams, listDated, libraryDated, putIn, marked, playlistRows };")();
+const C = new Function(source + "; return { library, otherServer, trackPositions, notHeld, sortBy, sortSteps, sortsAnew, queueSort, runSorts, numberedRows, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, applyDiff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, feedShelves, rememberFeeds, rememberedFeeds, offeredFeeds, pruneFeeds, feedKinds, feedRef, findFeed, upgradeFeeds, feedHeading, feedPending, anyPending, asksAgain, sameItems, sectionFeed, sectionSource, heldFeeds, homeSections, sectionsEmpty, homeFeeds, shownFeedShelf, sectionLook, newestFirst, heartedHere, onlyFromService, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, releaseSections, subscribedArtists, withFollowed, albumSample, curatedSections, pageFeeds, libraryTiles, exploreEntries, coverParams, listDated, libraryDated, putIn, marked, playlistRows };")();
 
 // the Discord preview asks with the album's id inside its library, as the card does
 assert.strictEqual(C.coverParams(C.track({ "library": "a", "id": "1", "albumId": "al:1" }), true).albumId, "al:1");
@@ -518,19 +518,147 @@ for (const [what, query, top, found, want] of [
 }
 assert.deepStrictEqual(C.notIn([{ "library": "a", "id": "1" }, { "library": "b", "id": "1" }], [{ "library": "a", "id": "1" }]), [{ "library": "b", "id": "1" }], "by library and id");
 
+// which shelves of a library's start page show: counts are videos of all items, as one real start page held them
 {
-    const pl = owner => ({ "type": "playlist", "playlist": { "owner": owner } });
+    const song = { "type": "track", "track": {} };
+    const clip = duration => ({ "type": "track", "track": { "video": true, "duration": duration } });
+    const album = { "type": "album", "album": {} };
+    const mix = (videos, all, duration, other) => Array.from({ "length": all }, (_, i) => i < videos ? clip(duration ?? 0) : other ?? song);
     const cases = [
-        [{ "id": "UCabc", "title": "Aitch", "items": [] }, false, "named after an artist"],
-        [{ "id": "FEmusic_x", "title": "", "items": [] }, false, "no title"],
-        [{ "id": "a", "title": "Community", "items": [pl("someone"), pl("other")] }, false, "playlists of other people"],
-        [{ "id": "b", "title": "Mixes", "items": [pl("YouTube Music"), pl("someone")] }, true, "one of the service's own"],
-        [{ "id": "c", "title": "Albums", "items": [{ "type": "album", "album": {} }] }, true, "albums"],
-        [{ "id": "d", "title": "Listen together", "items": [{ "type": "track", "track": { "video": true } }, { "type": "track", "track": { "video": true } }] }, false, "a row of videos"],
-        [{ "id": "e", "title": "Quick picks", "items": [{ "type": "track", "track": { "video": true } }, { "type": "track", "track": {} }] }, true, "songs among them"],
+        ["listen-again", "", mix(9, 17), true, "Listen again"],
+        ["covers-and-remixes", "", mix(5, 19), true, "Covers and remixes"],
+        ["forgotten-favorites", "", mix(3, 4).concat(album, { "type": "playlist", "playlist": {} }), true, "Forgotten favorites"],
+        ["long-listens", "", mix(17, 20, 2400), true, "Long listens"],
+        ["listen-together", "", mix(5, 6), false, "Listen together"],
+        ["music-videos-for-you", "", mix(10, 10, 200), false, "music videos, whatever their length"],
+        ["live-performances", "", [song], false, "live performances"],
+        ["throwback", "", mix(4, 4), true, "a known kind is never dropped"],
+        ["", "Listen again", mix(4, 4), true, "no kind yet: the id is it"],
+        ["", "Music videos for you", [song], false, "no kind yet, dropped by id"],
+        ["new-kind", "", mix(3, 4), true, "one song keeps an unknown kind"],
+        ["new-kind", "", mix(4, 4), false, "videos only, unknown kind"],
+        ["", "Clips", mix(4, 4), false, "videos only, no kind"],
+        ["", "Sets", mix(4, 4, 900), true, "videos with a length"]
     ];
-    for (const [shelf, want, why] of cases)
-        assert.strictEqual(C.suggestedFeed(shelf), want, why);
+    for (const [kind, title, items, shown, why] of cases) {
+        const id = (title || kind).toLowerCase().replace(/ /g, "-");
+        assert.strictEqual(C.feedShelves([{ "id": id, "kind": kind, "title": title || "Title", "items": items }]).length, shown ? 1 : 0, why);
+    }
+    assert.strictEqual(C.feedShelves([{ "id": "a", "title": "", "items": [song] }, { "id": "b", "title": "B", "items": [] }]).length, 0, "no title or nothing in it");
+    // the length the daemon sends reaches the filter through the UI's tracks
+    const live = C.liveShelves([{ "id": "f", "title": "Sets", "kind": "k", "strapline": "Similar to", "items": [{ "type": "track", "track": { "id": "1", "video": true, "duration": 2400 } }] }], "yt");
+    assert.deepStrictEqual([C.feedShelves(live).length, live[0].kind, live[0].strapline], [1, "k", "Similar to"]);
+}
+
+// a Home shelf names a feed by its kind, else by its id
+{
+    const sent = (id, kind, items) => ({ "id": id, "kind": kind, "title": id, "items": items ?? [{ "type": "track", "track": {} }] });
+    const answer = [sent("similar-to-a", "similar", []), sent("similar-to-b", "similar"), sent("similar-to-c", "similar"), sent("song-mixes", "song-mixes"), sent("plain", "")];
+    assert.strictEqual(C.findFeed(answer, "similar").id, "similar-to-b", "the first of a kind that holds something");
+    assert.strictEqual(C.findFeed(answer, "song-mixes").id, "song-mixes");
+    assert.strictEqual(C.findFeed(answer, "plain").id, "plain", "no kind");
+    assert.strictEqual(C.findFeed(answer, "gone"), undefined);
+    assert.deepStrictEqual([C.feedRef(answer[1]), C.feedRef(answer[4])], ["similar", "plain"]);
+    assert.deepStrictEqual(C.pageFeeds(answer, ["similar"]).map(f => f.id), ["similar-to-c", "song-mixes", "plain"], "only the one Home shows is left out");
+
+    const single = (source, feed, extra) => Object.assign({ "type": "recommendation", "id": feed, "options": { "source": source, "feed": feed, "layout": "list" } }, extra);
+    const home = [{ "type": "search", "options": {} }, single("yt", "similar-to-b"), single("other", "similar-to-b"), single("yt", "song-mixes"), single("yt", "plain")];
+    const next = C.upgradeFeeds(home, "yt", answer);
+    assert.deepStrictEqual(next.map(s => s.options.feed), [undefined, "similar", "similar-to-b", "song-mixes", "plain"], "a stored id moves to the kind");
+    assert.deepStrictEqual([next[1].id, next[1].options.layout], ["similar-to-b", "list"], "same place and look");
+    assert.strictEqual(C.upgradeFeeds(next, "yt", answer), null, "once");
+    assert.strictEqual(C.upgradeFeeds([single("yt", "song-mixes")], "yt", [sent("schnellauswahl", "quick-picks")]), null, "nothing to move it to");
+    assert.deepStrictEqual(C.upgradeFeeds([single("yt", "schnellauswahl")], "yt", [sent("schnellauswahl", "quick-picks")])[0].options.feed, "quick-picks", "a translated id");
+    assert.deepStrictEqual(C.findFeed([sent("similar-to-z", "similar")], "similar").id, "similar-to-z", "another subject next time");
+
+    // ids that named their subject move by their prefix, sent or not
+    const old = ["because-you-listened-to-x", "because-you-liked-y", "similar-to-z", "more-from-w"];
+    assert.deepStrictEqual(C.upgradeFeeds(old.map(id => single("yt", id)), "yt", []).map(s => s.options.feed), ["because", "similar", "more-from"]);
+    const twins = (a, b) => (C.upgradeFeeds([single("yt", "similar", { "hidden": a }), single("yt", "similar-to-z", { "hidden": b })], "yt", []) ?? []).map(s => [s.options.feed, s.hidden]);
+    assert.deepStrictEqual(twins(false, false), [["similar", false]], "no twin");
+    assert.deepStrictEqual(twins(false, true), [["similar", false]]);
+    assert.deepStrictEqual(twins(true, true), [["similar", true]]);
+    assert.deepStrictEqual(twins(true, false), [["similar", true], ["similar", false]], "what was visible stays visible");
+
+    const join = (a, b) => a + " | " + b;
+    assert.strictEqual(C.feedHeading({ "title": "Toza", "strapline": "Similar to" }, join), "Similar to | Toza");
+    assert.strictEqual(C.feedHeading({ "title": "Similar to Toza", "strapline": "SIMILAR TO" }, join), "Similar to Toza");
+    assert.strictEqual(C.feedHeading({ "title": "Toza" }, join), "Toza");
+}
+
+// while the daemon is still working out kinds, a kind that isn't there may only be unnamed so far
+{
+    const sent = (id, kind) => ({ "id": id, "kind": kind, "title": id, "items": [{ "type": "track", "track": {} }] });
+    const partial = [sent("schnellauswahl", ""), sent("mix", "song-mixes")];
+    assert.strictEqual(C.feedPending(partial, "quick-picks"), false, "a shelf without a kind is not one still being worked out");
+    const working = [Object.assign(sent("schnellauswahl", ""), { "kindPending": true }), sent("mix", "song-mixes")];
+    assert.strictEqual(C.feedPending(working, "quick-picks"), true);
+    assert.strictEqual(C.feedPending([Object.assign(sent("x", ""), { "kindPending": true, "title": "" })], "quick-picks"), false, "no title, never shown");
+    assert.strictEqual(C.liveShelves([{ "id": "a", "title": "A", "kindPending": true }], "yt")[0].kindPending, true);
+    assert.strictEqual(C.feedPending(partial, "song-mixes"), false, "it is there");
+    assert.strictEqual(C.feedPending(partial, "schnellauswahl"), false, "saved by id, and there");
+    assert.strictEqual(C.feedPending([sent("mix", "song-mixes")], "quick-picks"), false, "every shelf has its kind: really not sent");
+    assert.strictEqual(C.feedPending([], "quick-picks"), false);
+}
+
+// a kind never looked up leaves the answer incomplete too, without asking again
+{
+    const live = C.liveShelves([{ "id": "x", "title": "X", "kindUnknown": true, "items": [{ "type": "track", "track": { "id": "1" } }] }], "yt");
+    assert.strictEqual(live[0].kindUnknown, true);
+    assert.strictEqual(C.feedPending(live, "quick-picks"), true);
+    assert.strictEqual(C.feedPending(live, "x"), false, "it is there");
+    assert.strictEqual(C.feedPending([Object.assign({}, live[0], { "title": "" })], "quick-picks"), false);
+    assert.strictEqual(C.anyPending(live), false, "nothing is being read");
+    assert.strictEqual(C.rememberFeeds({}, "yt", live), null);
+}
+
+// an answer with a kind still worked out is asked for again, twice at most and only while it shows
+{
+    for (const [pending, attempts, visible, want] of [[true, 0, true, true], [true, 1, true, true], [true, 2, true, false], [true, 0, false, false], [false, 0, true, false]])
+        assert.strictEqual(C.asksAgain(pending, attempts, visible), want, [pending, attempts, visible].join(" "));
+    const list = (...ids) => ids.map(id => ({ "type": "album", "item": { "id": id } }));
+    assert.strictEqual(C.sameItems(list("a", "b"), list("a", "b")), true, "nothing to draw anew");
+    assert.strictEqual(C.sameItems(list("a", "b"), list("b", "a")), false);
+    assert.strictEqual(C.sameItems(list("a"), list("a", "b")), false);
+}
+
+// Add shelf lists the kinds of the table, then what was sent of others
+{
+    const song = { "type": "track", "track": {} };
+    const sent = (id, title, kind, items) => ({ "id": id, "title": title, "kind": kind ?? "", "items": items ?? [song] });
+    const ids = list => list.map(f => f.id);
+    const table = C.feedKinds.map(k => k.kind);
+    assert.strictEqual(table.length, 19);
+    assert.deepStrictEqual(ids(C.offeredFeeds({}, "yt", false, [])), table, "before any answer");
+    assert.deepStrictEqual(ids(C.offeredFeeds({}, "yt", true, [])), ["song-mixes", "FEmusic_new_releases_albums", "today-s-biggest-hits", "throwback"]);
+
+    const answer = [sent("quick-picks", "Quick picks", "quick-picks"), sent("FEmusic_mixed_for_you", "Mixed", "FEmusic_mixed_for_you"), sent("a", "A", "a"), sent("schnellauswahl", "Schnellauswahl"), sent("neu", "B", "new-kind"), sent("v", "Videos", "", [{ "type": "track", "track": { "video": true } }])];
+    const first = C.rememberFeeds({}, "yt", answer);
+    assert.deepStrictEqual(C.rememberedFeeds(first, "yt"), [{ "id": "a", "title": "A" }, { "id": "new-kind", "title": "B" }], "only kinds the table lacks");
+    assert.strictEqual(C.rememberFeeds(first, "yt", [sent("a", "A", "a")]), null, "nothing new, nothing to write");
+    const second = C.rememberFeeds(first, "yt", [sent("c", "C", "c"), sent("a", "A2", "a")]);
+    assert.deepStrictEqual(C.rememberedFeeds(second, "yt").map(f => f.title), ["A2", "B", "C"], "a later answer updates a title, keeps the place and appends");
+    assert.deepStrictEqual(ids(C.rememberedFeeds(C.rememberFeeds(second, "yt", [sent("c", "C", "kind-c")]), "yt")), ["a", "new-kind", "kind-c"], "once it has a kind, the id goes");
+    assert.deepStrictEqual(C.rememberedFeeds(second, "constructor"), []);
+
+    const all = ids(C.offeredFeeds(second, "yt", false, [{ "id": "held", "title": "Held" }, { "id": "similar", "title": "" }, { "id": "a", "title": "A" }]));
+    assert.deepStrictEqual(all, table.concat(["a", "new-kind", "c", "held"]));
+
+    // what the state file holds is not trusted
+    const bad = { "yt": [null, 3, { "id": 5, "title": "x" }, { "id": "a", "title": 7 }, { "id": "b", "title": "line\nbreak" }, { "id": "c\u0000", "title": "C" }, { "id": "x".repeat(257), "title": "long id" }, { "id": "d", "title": "t".repeat(300) }, { "id": "d", "title": "twice" }, { "id": "similar", "title": "of the table" }, { "id": "ok", "title": "Fine" }], "no": "list" };
+    assert.deepStrictEqual(C.rememberedFeeds(bad, "yt").map(f => [f.id, f.title.length]), [["d", 200], ["ok", 4]]);
+    assert.deepStrictEqual(C.rememberedFeeds(bad, "no"), []);
+    assert.deepStrictEqual(C.rememberedFeeds(null, "yt"), []);
+
+    // capped, and what is no longer sent goes first
+    let many = {};
+    for (let i = 0; i < 7; i++)
+        many = C.rememberFeeds(many, "yt", Array.from({ "length": 10 }, (_, j) => sent("s" + (i * 10 + j), "S", "s" + (i * 10 + j)))) ?? many;
+    const kept = ids(C.rememberedFeeds(many, "yt"));
+    assert.deepStrictEqual([kept.length, kept[0], kept[63]], [64, "s6", "s69"]);
+
+    assert.deepStrictEqual(Object.keys(C.pruneFeeds(Object.assign({ "gone": [] }, second), ["yt"])), ["yt"]);
+    assert.strictEqual(C.pruneFeeds(second, ["yt"]), null);
 }
 
 // an online library's own page: fixed sections in a fixed order, signed out only what needs no account
@@ -540,14 +668,72 @@ assert.deepStrictEqual(C.notIn([{ "library": "a", "id": "1" }, { "library": "b",
 
     const song = { "type": "track", "track": {} };
     const album = { "type": "album", "album": {} };
-    assert.deepStrictEqual(C.pageFeeds([
+    const feed = [
         { "id": "quick-picks", "title": "Quick picks", "items": [song, song] },
+        { "id": "UCx", "title": "An artist", "items": [song, album] },
         { "id": "FEmusic_mixed_for_you", "title": "Mixed for you", "items": [album] },
-        { "id": "FEmusic_new_releases_albums", "title": "New releases", "items": [album] },
-        { "id": "listen-again", "title": "Listen again", "items": [song, album] },
-        { "id": "empty", "title": "Empty", "items": [] },
-        { "id": "nameless", "title": "", "items": [song] }
-    ]), [{ "id": "quick-picks", "songs": true }, { "id": "listen-again", "songs": false }], "the start page's shelves, without the page's own sections");
+        { "id": "FEmusic_new_releases_albums", "title": "New releases", "items": [album] }
+    ];
+    assert.deepStrictEqual(C.pageFeeds(feed), [{ "id": "quick-picks", "songs": true }, { "id": "UCx", "songs": false }], "the two with a section of their own stand there");
+}
+
+// "YouTube Music home" holds the library page's sections, without what Home shows as a shelf of its own
+{
+    const shelf = (type, options, hidden) => ({ "type": type, "options": options, "hidden": hidden === true });
+    const mixes = shelf("serviceShelf", { "shelf": "mixes" });
+    const releases = shelf("suggested", { "shelf": "newReleases" });
+    const all = ["library", "mixes", "feed", "new-from-artists", "new-releases", "trending", "discover", "moods"];
+    assert.deepStrictEqual(C.homeSections(false, []), all);
+    assert.deepStrictEqual(C.homeSections(true, []), ["new-releases", "trending", "feed", "moods"], "no sign-in card");
+    assert.deepStrictEqual(C.homeSections(false, [mixes, releases, shelf("suggested", { "shelf": "discover" })]), all.filter(t => t !== "new-from-artists"), "YouTube's Mixed for you stays; the app's own Discover is another one");
+    assert.deepStrictEqual(C.homeSections(false, [shelf("suggested", { "shelf": "newReleases" }, true)]), all, "a hidden shelf shows nothing");
+
+    const explore = (which, source, hidden) => shelf("serviceShelf", { "shelf": which, "source": source }, hidden);
+    const out = (signedOut, shelves) => C.homeSections(signedOut, shelves, "yt");
+    assert.deepStrictEqual(out(true, [explore("new-releases", "yt"), explore("trending", "yt")]), ["feed", "moods"], "shown on their own");
+    assert.deepStrictEqual(out(true, [explore("new-releases", "other"), explore("trending", "yt", true)]), ["new-releases", "trending", "feed", "moods"]);
+    assert.deepStrictEqual(out(true, [explore("trending", "")]), ["new-releases", "trending", "feed", "moods"], "without an account \"\" shows nothing");
+    assert.ok(!out(false, [explore("trending", "")]).includes("trending"));
+
+    // nothing to show only when every section is known to be empty
+    const types = ["library", "mixes", "feed", "trending"];
+    const empty = (start, known) => C.sectionsEmpty(types, start, [], type => known.indexOf(type) >= 0);
+    assert.strictEqual(empty([], ["library", "mixes", "trending"]), true);
+    assert.strictEqual(empty([], ["library", "mixes"]), false, "trending may hold something");
+    assert.strictEqual(empty(null, ["library", "mixes", "trending"]), false, "the start page may hold something");
+    assert.strictEqual(empty(null, types), true);
+    const start = [{ "id": "a", "title": "A", "items": [{ "type": "album", "album": {} }] }];
+    assert.strictEqual(empty(start, ["library", "mixes", "trending"]), false);
+
+    // Mixed for you and New releases are the start page's own rows where it has them
+    const row = (id, items) => ({ "id": id, "title": "Row", "items": items ?? [{ "type": "album", "album": {} }] });
+    const page = [row("FEmusic_mixed_for_you"), row("FEmusic_new_releases_albums")];
+    const source = (type, answer, skipped, home) => C.sectionSource(type, answer, skipped ?? [], home ?? []);
+    assert.deepStrictEqual([C.sectionFeed("mixes"), C.sectionFeed("new-releases"), C.sectionFeed("trending")], ["FEmusic_mixed_for_you", "FEmusic_new_releases_albums", ""]);
+    assert.strictEqual(source("mixes", page), "feed");
+    assert.strictEqual(source("new-releases", page), "feed");
+    assert.strictEqual(source("mixes", page, [], [mixes]), "feed", "also beside the app's Mixes for you");
+    assert.strictEqual(source("mixes", []), "section", "not sent: the section stands in");
+    assert.strictEqual(source("new-releases", [row("FEmusic_new_releases_albums", [])]), "section", "nothing of it to show");
+    assert.strictEqual(source("mixes", [], [], [mixes]), "none", "the stand-in would show twice");
+    assert.strictEqual(source("mixes", [], [], [shelf("serviceShelf", { "shelf": "mixes" }, true)]), "section");
+    assert.strictEqual(source("new-releases", page, ["FEmusic_new_releases_albums"]), "none", "on Home as a shelf of its own");
+    assert.strictEqual(source("new-releases", [], ["FEmusic_new_releases_albums"]), "section", "that shelf shows nothing today");
+
+    const single = (source, feed, hidden) => shelf("recommendation", { "source": source, "feed": feed }, hidden);
+    assert.deepStrictEqual(C.homeFeeds([single("yt", "a"), single("yt", "b", true), single("other", "c")], "yt"), ["a"]);
+    assert.deepStrictEqual(C.heldFeeds([single("yt", "a"), single("yt", "b", true), single("other", "c")], "yt"), ["a", "b"]);
+
+    const combined = shelf("serviceShelf", { "shelf": "feed" });
+    assert.strictEqual(C.shownFeedShelf([mixes, combined]), combined);
+    assert.strictEqual(C.shownFeedShelf([shelf("serviceShelf", { "shelf": "feed" }, true)]), null);
+}
+
+// a chosen style goes to every shelf; automatic leaves each its own
+{
+    assert.deepStrictEqual(C.sectionLook(null, "lead"), { "layout": "lead", "size": "m", "columns": "auto" });
+    assert.deepStrictEqual(C.sectionLook({ "layout": "auto", "size": "l", "columns": "one" }, "list"), { "layout": "list", "size": "l", "columns": "auto" });
+    assert.deepStrictEqual(C.sectionLook({ "layout": "list", "size": "s", "columns": "one" }, "carousel"), { "layout": "list", "size": "s", "columns": "one" });
 }
 
 // the library row shows the lists that hold something, in a fixed order

@@ -9,6 +9,7 @@ import qs.Services
 import "LayoutMigrations.js" as Migrations
 import "Layouts.js" as Layouts
 import "NavLayout.js" as NavLayout
+import "../Services/Catalog.js" as Catalog
 import "StockTheme.js" as StockTheme
 import "Upgrade.js" as Upgrade
 
@@ -85,6 +86,9 @@ Singleton {
     // online Home shelves whose last complete answer was empty: {"libraryId\nshelfId": true}; they reserve no room at
     // the next start. Only that fact is kept, no content.
     property alias emptyShelves: stateAdapter.emptyShelves
+    // the shelves each online library's start page has sent, so they can be added while it doesn't send them; read
+    // through Catalog, which checks them
+    property alias feedShelves: stateAdapter.feedShelves
     // songs hidden by an earlier version, moved to the daemon's blocks once: [{library, id, name, artist}]
     property alias hiddenItems: stateAdapter.hiddenItems
     // what the switches for all online services and for online lyrics turned off, to turn on again: {all, lyrics}
@@ -108,8 +112,37 @@ Singleton {
         emptyShelves = next;
     }
 
+    function rememberFeeds(library, shelves) {
+        const next = Catalog.rememberFeeds(_stateFeeds(), library, shelves);
+        if (next)
+            feedShelves = next;
+    }
+
+    // another account's shelves are not this one's
+    function forgetFeeds(library) {
+        const next = Catalog.pruneFeeds(_stateFeeds(), Object.keys(feedShelves).filter(id => id !== library));
+        if (next)
+            feedShelves = next;
+    }
+
+    function feedTitle(library, feed) {
+        return Catalog.rememberedFeeds(_stateFeeds(), library).find(f => f.id === feed)?.title ?? "";
+    }
+
+    function offeredFeeds(library, anonymous, held) {
+        return Catalog.offeredFeeds(_stateFeeds(), library, anonymous, held);
+    }
+
+    // lists read from the file are sequences, which Array.isArray rejects
+    function _stateFeeds() {
+        return JSON.parse(JSON.stringify(feedShelves ?? {}));
+    }
+
     // forgets the shelves of libraries that no longer exist
     function pruneEmptyShelves(libraryIds) {
+        const feeds = Catalog.pruneFeeds(_stateFeeds(), libraryIds);
+        if (feeds)
+            feedShelves = feeds;
         const next = {};
         let changed = false;
         for (const key of Object.keys(emptyShelves)) {
@@ -402,6 +435,7 @@ Singleton {
             property string libraryTab: ""
             property int navigationFormat: 0
             property var emptyShelves: ({})
+            property var feedShelves: ({})
             property var hiddenItems: []
             property int miniWidth: 0
             property int miniHeight: 0

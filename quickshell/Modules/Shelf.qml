@@ -26,6 +26,8 @@ Column {
     property string page: library
     // shows every item, up to shelfFetchLimit
     property bool whole: false
+    // the full list a recommendation shelf's title opens, instead of its feed's
+    property var opens: null
     readonly property var source: ({
             "type": shelf.type,
             "id": shelf.options.source ?? ""
@@ -177,6 +179,8 @@ Column {
     // quiet placeholders, while its answer is on its way. What the UI already knows of it shows at once and is
     // updated in place; a shelf known to be empty, or one whose answer is empty or fails, takes no room.
     property bool feedWaiting: false
+    // the last request for its feed got no answer
+    property bool feedFailed: false
     readonly property bool waiting: mixed && feedWaiting && items.length === 0
     // the content fades in after a wait
     property real reveal: 1
@@ -235,7 +239,7 @@ Column {
         feedAskedOf = source.id;
         const library = source.id;
         const wanted = feed;
-        const known = OnlineCatalogService.knownRecommendations(library)?.find(s => s.id === wanted);
+        const known = Catalog.findFeed(OnlineCatalogService.knownRecommendations(library) ?? [], wanted);
         if (known)
             feedAll = OnlineCatalogService.drawn(library, "feed:" + wanted, entriesOf(known));
         else
@@ -245,6 +249,7 @@ Column {
                 return;
             if (shelves.error !== undefined) {
                 root.feedWaiting = false;
+                root.feedFailed = true;
                 return;
             }
             root.arriveFeed(library, wanted, shelves);
@@ -252,10 +257,29 @@ Column {
     }
 
     function arriveFeed(library, wanted, shelves) {
-        const entries = entriesOf(shelves.find(s => s.id === wanted));
+        // what showed before stays until the shelf can be told apart
+        if (Catalog.feedPending(shelves, wanted)) {
+            feedWaiting = false;
+            return;
+        }
+        const entries = entriesOf(Catalog.findFeed(shelves, wanted));
         SettingsData.setShelfEmpty(library, "feed:" + wanted, entries.length === 0);
-        arrive(OnlineCatalogService.drawn(library, "feed:" + wanted, entries));
+        const drawn = OnlineCatalogService.drawn(library, "feed:" + wanted, entries);
+        // a repeated answer leaves the tiles that stay alone
+        if (feedWaiting || !Catalog.sameItems(drawn, feedAll))
+            arrive(drawn);
         feedLoaded = true;
+        feedFailed = false;
+    }
+
+    Connections {
+        target: OnlineCatalogService
+        enabled: root.recommended
+
+        function onRecommendationsAnswered(library, shelves) {
+            if (library === root.source.id)
+                root.arriveFeed(library, root.feed, shelves);
+        }
     }
 
     onFeedCapableChanged: {
@@ -579,7 +603,7 @@ Column {
     readonly property CountWidth leadCountWidth: CountWidth {
         item: leadList
     }
-    readonly property int leadLimit: Math.max(PlayerMetrics.shelfLimit + 1, 1 + 2 * Math.ceil((leadCountWidth.width - leadFullWidth) / (smallTileWidth + Theme.spacingXS)))
+    readonly property int leadLimit: whole ? PlayerMetrics.shelfFetchLimit : Math.max(PlayerMetrics.shelfLimit + 1, 1 + 2 * Math.ceil((leadCountWidth.width - leadFullWidth) / (smallTileWidth + Theme.spacingXS)))
     // the lead tile and its columns of two; one item is the lead alone
     readonly property int leadColumns: leadCount === 0 ? 0 : 1 + Math.ceil((leadCount - 1) / 2)
     // the last column is full: an item that would stand alone in it is left to the full page
@@ -621,7 +645,8 @@ Column {
         case "playlists":
             return UiConfig.playlistsRoute() === "collection" ? ["collection", "", "playlists"] : ["playlists", ""];
         case "recommendation":
-            return null;
+            // a shelf that shows all it holds has nothing more to open
+            return opens ?? (whole || !feedCapable || feed === "" ? null : ["serviceShelf", source.id + "/feed:" + feed]);
         case "suggested":
             if (own?.first)
                 return ["serviceShelf", "suggested:" + ownId];
@@ -775,7 +800,7 @@ Column {
 
         sourceComponent: ShelfOutline {
             layout: root.listed ? "rows" : "tiles"
-            hint: UiConfig.shelfEmptyHint(root.shelf)
+            hint: root.recommended && root.feedFailed ? I18n.tr("Couldn't load %1", "toast when a library's albums or tracks can't be loaded, %1 is the library").arg(root.title) : UiConfig.shelfEmptyHint(root.shelf, root.recommended && (root.feedLoaded || SettingsData.shelfKnownEmpty(root.source.id, "feed:" + root.feed)))
             tileWidth: root.layout === "lead" ? root.leadFullWidth : root.tileWidth
             captionHeight: root.captionHeight
         }
@@ -902,7 +927,7 @@ Column {
             item: flow
         }
         readonly property int columns: Math.max(1, Math.floor(countWidth.width / (root.tileWidth + PlayerMetrics.tileInset * 2)))
-        readonly property int wanted: used ? Math.min(root.items.length, columns * root.gridRows) : 0
+        readonly property int wanted: used ? Math.min(root.items.length, root.whole ? PlayerMetrics.shelfFetchLimit : columns * root.gridRows) : 0
         // tiles are only ever added: a narrower width hides the extra ones, so docking a panel rebuilds none
         property int built: 0
         onWantedChanged: built = wanted === 0 ? 0 : Math.max(built, wanted)

@@ -6,9 +6,10 @@ import qs.Modules.Settings
 import qs.Services
 import qs.DCommon.Widgets
 
-// A bottom sheet of grouped choices. sections: [{title, items: [{label, icon, value, done, badge}]}]; badge names
-// the online service an item comes from. "done" items
-// are already in place and say so through doneFormat (%1 is the label). With multiple set, rows are checkboxes
+// A bottom sheet of grouped choices. sections: [{title, items: [{label, icon, value, done, badge, reason}]}]; badge
+// names the online service an item comes from. "done" items
+// are already in place and say so through doneFormat (%1 is the label). reason: another row text that says why the
+// item can't be picked. With multiple set, rows are checkboxes
 // over `chosen` and the sheet stays open.
 DBottomSheet {
     id: root
@@ -95,7 +96,7 @@ DBottomSheet {
                     required property int index
                     readonly property bool ticked: root.chosen.indexOf(modelData.value) >= 0
                     width: section.width
-                    enabled: !modelData.done
+                    enabled: !modelData.done && !modelData.reason
                     surfaceColor: SettingsMetrics.rowColor
                     firstInGroup: index === 0
                     lastInGroup: index === section.modelData.items.length - 1
@@ -153,11 +154,13 @@ DBottomSheet {
                         anchors.right: badge.visible ? badge.left : parent.right
                         anchors.rightMargin: Theme.spacingL
                         anchors.verticalCenter: parent.verticalCenter
-                        text: row.modelData.done ? root.doneFormat.arg(row.modelData.label) : row.modelData.label
+                        text: row.modelData.done ? root.doneFormat.arg(row.modelData.label) : row.modelData.reason || row.modelData.label
                         font.pixelSize: Theme.fontSizeMedium
                         color: row.contentColor
                         elide: Text.ElideRight
-                        wrapMode: Text.NoWrap
+                        // a reason has to be readable, and two lines still fit the row
+                        wrapMode: row.modelData.reason ? Text.Wrap : Text.NoWrap
+                        maximumLineCount: 2
                         horizontalAlignment: Text.AlignLeft
                     }
                 }

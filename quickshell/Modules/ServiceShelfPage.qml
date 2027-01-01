@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Window
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
@@ -8,7 +9,8 @@ import "../Services/Catalog.js" as Catalog
 
 // Everything an online library offers for one of Home's service shelves, as tiles. The route's id is
 // "<library>/<shelf>"; a shelf that has more than its first page loads the rest as the view nears its end.
-// Recently added, of no library, has the id "recent", and a shelf of the app's own "suggested:<shelf>".
+// Recently added, of no library, has the id "recent", and a shelf of the app's own "suggested:<shelf>". A shelf of a
+// library's start page has "<library>/feed:<feed>".
 Item {
     id: root
 
@@ -17,9 +19,12 @@ Item {
     readonly property bool recent: itemId === "recent"
     readonly property string ownShelf: itemId.startsWith("suggested:") ? itemId.slice(10) : ""
     readonly property bool own: ownShelf !== ""
-    readonly property int idCut: itemId.lastIndexOf("/")
+    readonly property int feedCut: itemId.indexOf("/feed:")
+    readonly property string feed: feedCut > 0 ? itemId.slice(feedCut + 6) : ""
+    readonly property bool fed: feed !== ""
+    readonly property int idCut: fed ? feedCut : itemId.lastIndexOf("/")
     readonly property string libraryId: idCut > 0 ? itemId.slice(0, idCut) : ""
-    readonly property string shelfId: recent ? "recentlyAdded" : own ? Catalog.shelfId(suggestedShelf) : itemId.slice(idCut + 1)
+    readonly property string shelfId: recent ? "recentlyAdded" : fed ? Catalog.feedShelfId(feed) : own ? Catalog.shelfId(suggestedShelf) : itemId.slice(idCut + 1)
     readonly property var suggestedShelf: ({
             "type": "suggested",
             "options": {
@@ -28,7 +33,7 @@ Item {
         })
     // Discover says no reason under its items
     readonly property bool explained: own && ownShelf !== "discover"
-    readonly property string title: own ? UiConfig.suggestedTitle(ownShelf) : UiConfig.shelfSourceLabel(shelfId)
+    readonly property string title: fed ? OnlineCatalogService.recommendationTitle(libraryId, feed) || UiConfig.shelfSourceLabel("recommendation") : own ? UiConfig.suggestedTitle(ownShelf) : UiConfig.shelfSourceLabel(shelfId)
     // [{type, item}] of the shelf's feed, mixed kinds
     property var entries: []
     // the next page's cursor
@@ -43,7 +48,7 @@ Item {
     property int generation: 0
     readonly property real tileWidth: PlayerMetrics.gridCellWidth
     // the pages only exist while the library can answer for its shelves
-    readonly property bool gone: !recent && !own && CatalogService.librariesLoaded && OnlineCatalogService.homeShelfLibrary(libraryId) !== libraryId
+    readonly property bool gone: !recent && !own && CatalogService.librariesLoaded && !(fed ? CatalogService.hasCapability(libraryId, "recommendations") : OnlineCatalogService.homeShelfLibrary(libraryId) === libraryId)
     onGoneChanged: {
         if (!gone)
             return;
@@ -110,6 +115,10 @@ Item {
         if (!loading)
             return;
         const asked = generation;
+        if (fed) {
+            loadFeed(asked);
+            return;
+        }
         // the last answer, however old, shows until the fresh one replaces it
         const stale = OnlineCatalogService.knownHomeShelf(libraryId, shelfId);
         const seeded = stale?.items !== undefined;
@@ -133,6 +142,57 @@ Item {
             OnlineCatalogService.homeShelfAll(libraryId, shelfId, answer, true);
         else
             OnlineCatalogService.homeShelf(libraryId, shelfId, answer, true);
+    }
+
+    function feedIn(shelves) {
+        return Catalog.findFeed(shelves, feed) ?? {
+            "items": []
+        };
+    }
+
+    RecommendationWatch {
+        libraries: [root.libraryId]
+        active: root.fed && root.visible && root.Window.visibility !== Window.Minimized && root.Window.visibility !== Window.Hidden
+    }
+
+    Connections {
+        target: OnlineCatalogService
+        enabled: root.fed
+
+        function onRecommendationsAnswered(library, shelves) {
+            if (library !== root.libraryId || root.loading || Catalog.feedPending(shelves, root.feed))
+                return;
+            const shelf = root.feedIn(shelves);
+            const next = shelf.items.map(i => ({
+                        "type": i.type,
+                        "item": i[i.type]
+                    }));
+            if (Catalog.sameItems(next, root.entries))
+                return;
+            root.entries = [];
+            root.take(shelf);
+        }
+    }
+
+    // the start page comes whole, with no further pages
+    function loadFeed(asked) {
+        const wanted = feed;
+        const stale = OnlineCatalogService.knownRecommendations(libraryId);
+        if (stale)
+            take(feedIn(stale));
+        OnlineCatalogService.recommendations(libraryId, shelves => {
+            if (root?.generation !== asked)
+                return;
+            root.loading = false;
+            if (shelves.error !== undefined) {
+                root.failed = !stale;
+                return;
+            }
+            if (stale && Catalog.feedPending(shelves, wanted))
+                return;
+            root.entries = [];
+            root.take(root.feedIn(shelves));
+        });
     }
 
     function take(shelf) {
@@ -170,6 +230,11 @@ Item {
     // the tracks of a mixed shelf play as one queue, from the one clicked
     function play(index) {
         SuggestionService.act("played", shelfId, "track", entries[index].item);
+        // a song of the start page starts its radio, as on its shelf
+        if (fed && OnlineCatalogService.radioCapable(libraryId)) {
+            PlayerService.playRadio(entries[index].item, shelfId);
+            return;
+        }
         const tracks = entries.filter(e => e.type === "track").map(e => e.item);
         SuggestionService.queued(shelfId, tracks);
         PlayerService.playTracks(PlayerService.refsOf(tracks), tracks.indexOf(entries[index].item), {
@@ -257,10 +322,15 @@ Item {
 
             EmptyState {
                 width: parent.width
-                visible: (root.recent && CatalogService.recentLoaded || root.own && RecommendationService.loaded) && !root.loadFailed && root.entries.length === 0
+                visible: (root.recent && CatalogService.recentLoaded || root.own && RecommendationService.loaded || root.fed && !root.loading) && !root.loadFailed && root.entries.length === 0
                 iconName: "library_music"
                 title: I18n.tr("No music", "home empty state title when no library is set up")
-                text: root.own ? UiConfig.shelfEmptyHint(root.suggestedShelf) : ""
+                text: root.own ? UiConfig.shelfEmptyHint(root.suggestedShelf) : root.fed ? UiConfig.shelfEmptyHint({
+                    "type": "recommendation",
+                    "options": {
+                        "source": root.libraryId
+                    }
+                }) : ""
             }
 
             EmptyState {

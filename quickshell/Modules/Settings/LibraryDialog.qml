@@ -261,7 +261,8 @@ WindowDialog {
         offerTimer.stop();
         adding = false;
         if (!offerPages) {
-            offer.reset();
+            // the setup's Interface step asks about "YouTube Music home"
+            offer.reset(true);
             UiConfig.applyServicePages(offer.choices);
             opened = false;
         } else if (offer.anyOffered)
@@ -287,7 +288,7 @@ WindowDialog {
         case "login":
             return sessionIn.title;
         case "offer":
-            return I18n.tr("Add pages", "add library dialog title of the step that offers pages for the new library");
+            return I18n.tr("Recommended changes", "add library dialog title of the step that suggests Home shelves and pages for the new library");
         }
         return I18n.tr("Add source", "libraries settings primary action");
     }

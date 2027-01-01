@@ -253,6 +253,10 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 	}
 	m.noteOptions(lib)
 	m.build(lib)
+	// After the build, which closed the source that may have written it.
+	if otherAccount || anonymous != wasAnonymous {
+		m.removeShelfKinds(id)
+	}
 	if unsure {
 		// The check after the ping compares, however recent the last one was.
 		m.mu.Lock()

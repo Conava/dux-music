@@ -28,6 +28,9 @@ Singleton {
     readonly property var exploreLibraries: _withCapability("explore")
     readonly property var homeShelfLibraries: _withCapability("homeShelves")
 
+    // libraries whose page is the fixed one with the service's sections: signed in, or signed out with Explore
+    readonly property var curatedLibraries: homeShelfLibraries.concat(exploreLibraries.filter(l => !homeShelfLibraries.some(h => h.id === l.id) && PlayerService.libraries.some(p => p.id === l.id && p.anonymous === true)))
+
     // the shelf titles of the last recommendations per "library\nfeed", for Home shelves that name the feed
     property var recommendationTitles: ({})
 
@@ -38,6 +41,7 @@ Singleton {
     readonly property var blocked: BlockService.index
     onBlockedChanged: {
         _recommended = ({});
+        _unresolved = ({});
         _homeShelves = ({});
         _searches = [];
         _answers = ({});
@@ -77,6 +81,7 @@ Singleton {
                     dropped.push(...flights[k]);
         _draws = without(_draws, k => k.startsWith(prefix));
         _recommended = without(_recommended, k => k === libraryId);
+        _unresolved = without(_unresolved, k => k === libraryId);
         _recommending = without(_recommending, k => k.split("\n")[0] === libraryId);
         _homeShelves = without(_homeShelves, k => k.startsWith(prefix));
         _homeShelving = without(_homeShelving, k => k.startsWith(prefix));
@@ -166,8 +171,16 @@ Singleton {
         return homeShelfLibraries.some(l => l.id === source) ? source : "";
     }
 
+    // the "YouTube Music home" shelf's library: source "" is the first; "" when none can answer
+    function feedLibrary(source) {
+        if (source === "")
+            return curatedLibraries[0]?.id ?? "";
+        return curatedLibraries.some(l => l.id === source) ? source : "";
+    }
+
+    // the last answer's, else as it was last sent
     function recommendationTitle(libraryId, feed) {
-        return recommendationTitles[libraryId + "\n" + feed] ?? "";
+        return recommendationTitles[libraryId + "\n" + feed] || SettingsData.feedTitle(libraryId, feed);
     }
 
     // Requests
@@ -495,14 +508,50 @@ Singleton {
         return _recommended[libraryId]?.shelves ?? null;
     }
 
+    // how soon an answer with a shelf whose kind is still being worked out is asked for again
+    readonly property int pendingKindsDelay: 5000
+    // an answer that followed such a one
+    signal recommendationsAnswered(string libraryId, var shelves)
+    // by library: how often in a row its pending answer was asked again, and how many views show its recommendations
+    property var _unresolved: ({})
+    property var _watched: ({})
+
+    // libraries: ids, one per line
+    function watchRecommendations(libraries, by) {
+        for (const id of libraries.split("\n").filter(l => l !== ""))
+            _watched[id] = (_watched[id] ?? 0) + by;
+        _arm();
+    }
+
+    function _due() {
+        return Object.keys(_unresolved).filter(id => Catalog.asksAgain(true, _unresolved[id], _watched[id] > 0) && !_recommending[id]);
+    }
+
+    function _arm() {
+        if (_due().length === 0)
+            kindsTimer.stop();
+        else if (!kindsTimer.running)
+            kindsTimer.start();
+    }
+
     // then([{id, title, library, items: [{type, track|album|playlist|artist}]}]); asks once per library
     // while several shelves wait for the same answer. anew: past what is kept.
     function recommendations(libraryId, then, anew) {
         const hit = _recommended[libraryId];
-        if (!anew && hit && Date.now() - hit.at < recommendationsMaxAge) {
+        const attempts = _unresolved[libraryId];
+        // a pending answer isn't kept for long, until it was asked again often enough
+        const maxAge = attempts !== undefined && Catalog.asksAgain(true, attempts, true) ? pendingKindsDelay : recommendationsMaxAge;
+        if (!anew && hit && Date.now() - hit.at < maxAge) {
             then?.(hit.shelves);
             return;
         }
+        // past the normal time, it may be asked again as often as before
+        if (attempts !== undefined && !Catalog.asksAgain(true, attempts, true))
+            _unresolved[libraryId] = 0;
+        _askRecommendations(libraryId, then, anew);
+    }
+
+    function _askRecommendations(libraryId, then, anew) {
         // a refresh isn't answered by a request from before it
         const key = libraryId + (anew ? "\nanew" : "");
         const waiting = _recommending[key];
@@ -528,19 +577,46 @@ Singleton {
                     "code": reply.code ?? ""
                 };
                 waiters.forEach(w => w?.(failure));
+                root._arm();
                 return;
             }
             const shelves = Blocked.shelves(root.blocked, Catalog.liveShelves(reply, libraryId));
+            const followsPending = root._unresolved[libraryId] !== undefined;
+            if (Catalog.anyPending(shelves))
+                root._unresolved[libraryId] = root._unresolved[libraryId] ?? 0;
+            else
+                delete root._unresolved[libraryId];
             root._recommended[libraryId] = {
                 "shelves": shelves,
                 "at": Date.now()
             };
             const titles = Object.assign({}, root.recommendationTitles);
-            for (const sh of shelves)
-                titles[libraryId + "\n" + sh.id] = sh.title;
+            for (const sh of shelves) {
+                titles[libraryId + "\n" + sh.id] = Catalog.feedHeading(sh, Phrases.join);
+                if (sh.kind !== "")
+                    titles[libraryId + "\n" + sh.kind] = Catalog.feedHeading(Catalog.findFeed(shelves, sh.kind), Phrases.join);
+            }
             root.recommendationTitles = titles;
+            const upgraded = Catalog.upgradeFeeds(UiConfig.homeShelves(), libraryId, shelves);
+            if (upgraded)
+                UiConfig.setHomeShelves(upgraded);
+            SettingsData.rememberFeeds(libraryId, shelves);
             waiters.forEach(w => w?.(shelves));
+            if (followsPending)
+                root.recommendationsAnswered(libraryId, shelves);
+            root._arm();
         });
+    }
+
+    Timer {
+        id: kindsTimer
+        interval: root.pendingKindsDelay
+        onTriggered: {
+            for (const id of root._due()) {
+                root._unresolved[id]++;
+                root._askRecommendations(id, null);
+            }
+        }
     }
 
     // the daemon gives up on a Home shelf after 5 minutes (New from followed artists reads every followed artist), so
@@ -815,6 +891,7 @@ Singleton {
         target: CatalogService
 
         function onAccountChanged(id) {
+            SettingsData.forgetFeeds(id);
             root.forgetAccount(id);
         }
     }

@@ -10,6 +10,7 @@
 package ytmusic
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -247,6 +248,9 @@ func build(lib source.Library, env source.Env, base string) (*Source, error) {
 	s.writer.library = lib.ID
 	s.discovery = newDiscovery(client, s.remember)
 	s.discovery.library = lib.ID
+	if dir := cmp.Or(env.StateDir, env.CacheDir); dir != "" {
+		s.kinds.keepIn(source.ShelfKindsFile(dir, lib.ID), accountMark(lib.Config), client.Lang())
+	}
 	s.pictures = env.Pictures
 	s.picturable = func(u string) bool {
 		_, err := s.coverURL(u, 0)
@@ -309,6 +313,7 @@ func (s *Source) Close() (err error) {
 		if !s.work.Close(closeWait) {
 			log.Warnf("library %s: a YouTube Music read didn't end in time", s.lib.Name)
 		}
+		s.kinds.flush()
 		err = s.streams.Close()
 		s.client.Flush()
 		s.hide.release()

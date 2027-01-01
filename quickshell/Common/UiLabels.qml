@@ -266,7 +266,7 @@ Singleton {
         case "artist":
             return I18n.tr("Artist", "track list column");
         case "recommendation":
-            return I18n.tr("Recommended", "home shelf of suggestions from an online library");
+            return onlineName(OnlineCatalogService.recommendationLibraries);
         case "serviceShelf":
             return onlineName(OnlineCatalogService.homeShelfLibraries);
         case "suggested":
@@ -285,13 +285,62 @@ Singleton {
         case "new-from-artists":
             return I18n.tr("New from followed artists", "home shelf of an online library: new releases of followed artists");
         case "feed":
-            return I18n.tr("Recommended", "home shelf of suggestions from an online library");
+            return I18n.tr("%1 home", "home shelf with everything on an online service's page, %1 is the service").arg(OnlineCatalogService.sessionKinds[0]?.defaultName ?? onlineName(OnlineCatalogService.homeShelfLibraries));
         case "mixes":
             return I18n.tr("Mixes for you", "home shelf of an online library: personal mixes");
         case "discover":
             return I18n.tr("Discover", "home shelf and library page section: an online library's suggestions of new music");
+        case "new-releases":
+            return I18n.tr("New releases", "library page shelf of an online library: recently released albums");
+        case "trending":
+            return I18n.tr("Trending", "library page shelf of an online library: the songs on the rise");
         }
         return type;
+    }
+
+    // the fixed name of a kind of shelf from a service's start page, "" for one this version doesn't know
+    function feedKindName(kind) {
+        switch (kind) {
+        case "quick-picks":
+            return I18n.tr("Quick picks", "name of a kind of home shelf an online service sends");
+        case "listen-again":
+            return I18n.tr("Listen again", "name of a kind of home shelf an online service sends");
+        case "keep-listening":
+            return I18n.tr("Keep listening", "name of a kind of home shelf an online service sends");
+        case "song-mixes":
+            return I18n.tr("Song mixes", "name of a kind of home shelf an online service sends");
+        case "your-daily-discover":
+            return I18n.tr("Your daily discover", "name of a kind of home shelf an online service sends");
+        case "trending-songs-for-you":
+            return I18n.tr("Trending songs for you", "name of a kind of home shelf an online service sends");
+        case "albums-for-you":
+            return I18n.tr("Albums for you", "name of a kind of home shelf an online service sends");
+        case "FEmusic_new_releases_albums":
+            return I18n.tr("New releases", "name of a kind of home shelf an online service sends");
+        case "forgotten-favorites":
+            return I18n.tr("Forgotten favorites", "name of a kind of home shelf an online service sends");
+        case "long-listens":
+            return I18n.tr("Long listens", "name of a kind of home shelf an online service sends");
+        case "covers-and-remixes":
+            return I18n.tr("Covers and remixes", "name of a kind of home shelf an online service sends");
+        case "from-the-community":
+            return I18n.tr("From the community", "name of a kind of home shelf an online service sends");
+        case "recaps":
+            return I18n.tr("Recaps", "name of a kind of home shelf an online service sends");
+        case "today-s-biggest-hits":
+            return I18n.tr("Today's biggest hits", "name of a kind of home shelf an online service sends");
+        case "throwback":
+            return I18n.tr("Throwback", "name of a kind of home shelf an online service sends");
+        case "because":
+            return I18n.tr("Because you listened to…", "name of a kind of home shelf an online service sends");
+        case "similar":
+            return I18n.tr("Similar to…", "name of a kind of home shelf an online service sends");
+        case "more-from":
+            return I18n.tr("More from…", "name of a kind of home shelf an online service sends");
+        case "artist":
+            return I18n.tr("Artist spotlight", "name of a kind of home shelf an online service sends");
+        }
+        return "";
     }
 
     function pageLabel(page) {

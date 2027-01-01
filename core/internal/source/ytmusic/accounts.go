@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -56,6 +57,20 @@ func identityOf(config map[string]any) innertube.Identity {
 		id.PageID = p
 	}
 	return id
+}
+
+// accountMark names the account a library acts as without saying who it is:
+// what SameAccount goes by, hashed.
+func accountMark(config map[string]any) string {
+	anonymous, _ := config[source.ConfigAnonymous].(bool)
+	user, _ := config["username"].(string)
+	key, _ := config[configAccountKey].(string)
+	id := identityOf(config)
+	if key != "" {
+		// the index follows the browser's sign-in order
+		id = innertube.Identity{}
+	}
+	return hashed(fmt.Sprint(anonymous, "\x00", strings.ToLower(user), "\x00", key, "\x00", choiceID(id)))
 }
 
 func choiceID(id innertube.Identity) string {
