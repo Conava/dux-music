@@ -80,6 +80,8 @@ func TestJourneyEveryCommandAsTextAndJSON(t *testing.T) {
 		"shuffle library":          "needs a name",
 		"shuffle on now":           "unexpected argument",
 		"speed 1.25":               "needs mpv",
+		"preserve-pitch off":       "needs mpv",
+		"preserve-pitch maybe":     "use on, off",
 		"output Nowhere":           "no output is called",
 		"shuffle library Nowhere":  "Nowhere",
 		"seek":                     "one position",
@@ -207,4 +209,31 @@ func TestJourneyTheWindowIsOpenedRaisedAndReopened(t *testing.T) {
 	j.relaunched()
 	j.until("the window is back", running)
 	j.do("ui.closing", nil)
+}
+
+func TestJourneyThePitchSwitchFromTheCommandLine(t *testing.T) {
+	// An mpv on the PATH is enough: nothing plays, so none is started.
+	bin := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "mpv"), []byte("#!/bin/sh\nexit 1\n"), 0o700))
+	j := newJourney(t, func() {
+		t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+		t.Setenv("DMUSIC_BACKEND", "")
+	})
+
+	for _, c := range []struct {
+		line, want string
+		kept       bool
+	}{
+		{"preserve-pitch off", "Preserve pitch off", false},
+		{"preserve-pitch off", "Preserve pitch off", false},
+		{"preserve-pitch on", "Preserve pitch on", true},
+		{"preserve-pitch", "Preserve pitch off", false},
+		{"preserve-pitch", "Preserve pitch on", true},
+	} {
+		out, err := j.run(strings.Fields(c.line)...)
+		require.NoError(t, err, c.line)
+		assert.Contains(t, out, c.want, c.line)
+		got := request[struct{ Settings struct{ PreservePitch bool } }](j, "settings.get", nil)
+		assert.Equal(t, c.kept, got.Settings.PreservePitch, c.line)
+	}
 }

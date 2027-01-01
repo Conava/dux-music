@@ -18,6 +18,7 @@ Singleton {
             "replayGain": "track",
             "keepRunning": true,
             "speed": 1,
+            "preservePitch": true,
             // preset, own, bands and correction are the shared sound; outputs holds what differs per device key
             "equalizer": {
                 "enabled": false,
@@ -95,11 +96,12 @@ Singleton {
     property bool sleepInhibit: false
     // status.proxyPassword: the keyring holds one for the proxy
     property bool proxyPassword: false
-    // the player's status: mpv plays and can crossfade and change the speed; the built-in player can't
+    // the player's status: mpv plays and can crossfade, change the speed and keep the pitch; the built-in player can't
     property bool canCrossfade: true
     // the player can fade around pause; an mpv without volume-gain can't
     property bool canFade: true
     property bool canChangeSpeed: true
+    property bool canPreservePitch: true
     property bool canRoute: true
     // the daemon's volume ceiling, 1.3 with the boost on
     readonly property real volumeMax: settings.allowVolumeBoost ? 1.3 : 1
@@ -182,6 +184,7 @@ Singleton {
             _sendEqualizer(value);
             return;
         case "speed":
+        case "preservePitch":
         case "autoContinue":
         case "crossfade":
         case "discordPresence":
@@ -525,6 +528,7 @@ Singleton {
             "replayGain": s.replayGainMode ?? "track",
             "keepRunning": s.keepPlayingOnClose !== false,
             "speed": s.speed ?? 1,
+            "preservePitch": s.preservePitch !== false,
             "equalizer": s.equalizer ?? settings.equalizer,
             "autoContinue": s.autoContinue ?? "similar",
             "crossfade": s.crossfade ?? settings.crossfade,

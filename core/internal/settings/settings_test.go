@@ -100,6 +100,23 @@ func TestPlayerOptions(t *testing.T) {
 	assert.Equal(t, 8.0, got.Crossfade.Seconds, "turning it off keeps the length")
 }
 
+// A file written before the switch existed keeps the pitch.
+func TestPreservePitch(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, FileName), []byte(`{"speed":1.5}`), 0o644))
+	s, err := Open(dir)
+	require.NoError(t, err)
+	assert.True(t, s.Get().PreservePitch)
+	assert.True(t, s.Get().PlayerOptions().PreservePitch)
+
+	_, err = s.Set(map[string]any{"preservePitch": "false"})
+	require.NoError(t, err)
+	s, err = Open(dir)
+	require.NoError(t, err)
+	assert.False(t, s.Get().PreservePitch)
+	assert.False(t, s.Get().PlayerOptions().PreservePitch)
+}
+
 func TestBrokenFileIsAnError(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, FileName), []byte(`{"gaplessMode":`), 0o644))

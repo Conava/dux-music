@@ -236,7 +236,7 @@
   {
     "term": "%1 isn't responding",
     "context": "%1 isn't responding",
-    "reference": "Services/PlayerService.qml:1173",
+    "reference": "Services/PlayerService.qml:1175",
     "comment": "snackbar when a server stops sending a song, %1 is the library"
   },
   {
@@ -464,7 +464,7 @@
   {
     "term": "%1×",
     "context": "%1×",
-    "reference": "Modules/SpeedDialog.qml:18",
+    "reference": "Modules/SpeedDialog.qml:19",
     "comment": "playback speed option"
   },
   {
@@ -1760,7 +1760,7 @@
   {
     "term": "Can't seek while the server is converting this track",
     "context": "Can't seek while the server is converting this track",
-    "reference": "Services/PlayerService.qml:1150",
+    "reference": "Services/PlayerService.qml:1152",
     "comment": "snackbar when the seekbar is used on a stream that can't seek"
   },
   {
@@ -2060,7 +2060,7 @@
   {
     "term": "Close",
     "context": "Close",
-    "reference": "Modules/CoverDialog.qml:166, Modules/DevicePickerDialog.qml:44, Modules/HomePage.qml:629, Modules/MiniWindow.qml:211, Modules/Settings/BrowserAccessDialog.qml:123, Modules/Settings/SettingsView.qml:601, Modules/SleepTimerDialog.qml:83, Modules/SpeedDialog.qml:29, DCommon/Widgets/DWindowHandle.qml:183",
+    "reference": "Modules/CoverDialog.qml:166, Modules/DevicePickerDialog.qml:44, Modules/HomePage.qml:629, Modules/MiniWindow.qml:211, Modules/Settings/BrowserAccessDialog.qml:123, Modules/Settings/SettingsView.qml:601, Modules/SleepTimerDialog.qml:83, Modules/SpeedDialog.qml:44, DCommon/Widgets/DWindowHandle.qml:183",
     "comment": "close button | dialog dismiss button | window handle menu item that closes the window"
   },
   {
@@ -2270,7 +2270,7 @@
   {
     "term": "Correction imported",
     "context": "Correction imported",
-    "reference": "Services/SettingsService.qml:295",
+    "reference": "Services/SettingsService.qml:298",
     "comment": "toast after importing a headphone correction file"
   },
   {
@@ -2396,13 +2396,13 @@
   {
     "term": "Couldn't change the lyrics",
     "context": "Couldn't change the lyrics",
-    "reference": "Services/PlayerService.qml:1132",
+    "reference": "Services/PlayerService.qml:1134",
     "comment": "toast when a lyrics source can't be kept for a track"
   },
   {
     "term": "Couldn't change the lyrics timing",
     "context": "Couldn't change the lyrics timing",
-    "reference": "Services/PlayerService.qml:1145",
+    "reference": "Services/PlayerService.qml:1147",
     "comment": "toast when the lyrics timing of a track can't be changed"
   },
   {
@@ -2540,7 +2540,7 @@
   {
     "term": "Couldn't finish the sign-in",
     "context": "Couldn't finish the sign-in",
-    "reference": "Services/SettingsService.qml:352",
+    "reference": "Services/SettingsService.qml:355",
     "comment": "snackbar when finishing the Last.fm sign-in fails"
   },
   {
@@ -2564,7 +2564,7 @@
   {
     "term": "Couldn't list the lyrics providers",
     "context": "Couldn't list the lyrics providers",
-    "reference": "Services/PlayerService.qml:1110",
+    "reference": "Services/PlayerService.qml:1112",
     "comment": "toast when the lyrics providers can't be read"
   },
   {
@@ -2732,7 +2732,7 @@
   {
     "term": "Couldn't reach the account",
     "context": "Couldn't reach the account",
-    "reference": "Services/SettingsService.qml:368",
+    "reference": "Services/SettingsService.qml:371",
     "comment": "snackbar after a failed scrobbling account test"
   },
   {
@@ -2780,7 +2780,7 @@
   {
     "term": "Couldn't read the correction file",
     "context": "Couldn't read the correction file",
-    "reference": "Services/SettingsService.qml:291",
+    "reference": "Services/SettingsService.qml:294",
     "comment": "toast when an equalizer correction file is refused"
   },
   {
@@ -2894,7 +2894,7 @@
   {
     "term": "Couldn't save the API key",
     "context": "Couldn't save the API key",
-    "reference": "Services/SettingsService.qml:150",
+    "reference": "Services/SettingsService.qml:152",
     "comment": "toast when storing an artist info API key fails"
   },
   {
@@ -2924,7 +2924,7 @@
   {
     "term": "Couldn't save the password",
     "context": "Couldn't save the password",
-    "reference": "Services/SettingsService.qml:243",
+    "reference": "Services/SettingsService.qml:246",
     "comment": "toast when the keyring refuses the proxy password"
   },
   {
@@ -2936,7 +2936,7 @@
   {
     "term": "Couldn't save the setting",
     "context": "Couldn't save the setting",
-    "reference": "Services/OutputService.qml:84, Services/OutputService.qml:95, Services/SettingsService.qml:229, Services/SettingsService.qml:416, Services/SettingsService.qml:434, Services/SettingsService.qml:491, Services/SettingsService.qml:515",
+    "reference": "Services/OutputService.qml:84, Services/OutputService.qml:95, Services/SettingsService.qml:232, Services/SettingsService.qml:419, Services/SettingsService.qml:437, Services/SettingsService.qml:494, Services/SettingsService.qml:518",
     "comment": "toast when the daemon refuses a settings change"
   },
   {
@@ -2996,7 +2996,7 @@
   {
     "term": "Couldn't sign in",
     "context": "Couldn't sign in",
-    "reference": "Services/SettingsService.qml:338",
+    "reference": "Services/SettingsService.qml:341",
     "comment": "toast when connecting a scrobbling account fails"
   },
   {
@@ -3008,7 +3008,7 @@
   {
     "term": "Couldn't sign out",
     "context": "Couldn't sign out",
-    "reference": "Services/SettingsService.qml:362",
+    "reference": "Services/SettingsService.qml:365",
     "comment": "toast when disconnecting a scrobbling account fails"
   },
   {
@@ -3020,7 +3020,7 @@
   {
     "term": "Couldn't start the radio",
     "context": "Couldn't start the radio",
-    "reference": "Services/PlayerService.qml:1160",
+    "reference": "Services/PlayerService.qml:1162",
     "comment": "toast when a song's radio can't be played"
   },
   {
@@ -3056,7 +3056,7 @@
   {
     "term": "Couldn't use the audio output",
     "context": "Couldn't use the audio output",
-    "reference": "Services/PlayerService.qml:1164",
+    "reference": "Services/PlayerService.qml:1166",
     "comment": "snackbar when playback pauses because the sound output failed"
   },
   {
@@ -4220,7 +4220,7 @@
   {
     "term": "GraphicEQ files aren't supported",
     "context": "GraphicEQ files aren't supported",
-    "reference": "Services/SettingsService.qml:288",
+    "reference": "Services/SettingsService.qml:291",
     "comment": "toast when an equalizer correction file is refused"
   },
   {
@@ -4550,7 +4550,7 @@
   {
     "term": "Instrumental",
     "context": "Instrumental",
-    "reference": "Modules/LyricsLine.qml:125, Services/PlayerService.qml:1068",
+    "reference": "Modules/LyricsLine.qml:125, Services/PlayerService.qml:1070",
     "comment": "track has no lyrics because it is instrumental"
   },
   {
@@ -4970,7 +4970,7 @@
   {
     "term": "Lyrics unavailable",
     "context": "Lyrics unavailable",
-    "reference": "Services/PlayerService.qml:1070",
+    "reference": "Services/PlayerService.qml:1072",
     "comment": "lyrics lookup failed"
   },
   {
@@ -5384,7 +5384,7 @@
   {
     "term": "Next",
     "context": "Next",
-    "reference": "Common/UiLabels.qml:474, Modules/KaraokeStage.qml:380, Modules/MiniWindow.qml:416, Modules/Setup/SetupView.qml:287, Modules/ShelfHeader.qml:214",
+    "reference": "Common/UiLabels.qml:474, Modules/KaraokeStage.qml:380, Modules/MiniWindow.qml:416, Modules/Setup/SetupView.qml:287, Modules/ShelfHeader.qml:216",
     "comment": "Next | home shelf arrow | karaoke view: label over the title of the track that plays next | setup button that opens the next step | transport button"
   },
   {
@@ -5504,7 +5504,7 @@
   {
     "term": "No lyrics available",
     "context": "No lyrics available",
-    "reference": "Modules/MiniPanel.qml:158, Services/PlayerService.qml:1072",
+    "reference": "Modules/MiniPanel.qml:158, Services/PlayerService.qml:1074",
     "comment": "lyrics lookup found nothing"
   },
   {
@@ -5672,7 +5672,7 @@
   {
     "term": "Not approved on Last.fm yet",
     "context": "Not approved on Last.fm yet",
-    "reference": "Services/SettingsService.qml:352",
+    "reference": "Services/SettingsService.qml:355",
     "comment": "snackbar when the Last.fm sign-in isn't approved"
   },
   {
@@ -6206,7 +6206,7 @@
   {
     "term": "Paused because the output disconnected",
     "context": "Paused because the output disconnected",
-    "reference": "Services/PlayerService.qml:1168",
+    "reference": "Services/PlayerService.qml:1170",
     "comment": "snackbar when the playing output goes away"
   },
   {
@@ -6268,12 +6268,6 @@
     "context": "PipeWire isn't running",
     "reference": "Common/Phrases.qml:515",
     "comment": "why the equalizer can't start"
-  },
-  {
-    "term": "Pitch is preserved.",
-    "context": "Pitch is preserved.",
-    "reference": "Modules/SpeedDialog.qml:13",
-    "comment": "playback speed note"
   },
   {
     "term": "Play",
@@ -6338,7 +6332,7 @@
   {
     "term": "Playback speed",
     "context": "Playback speed",
-    "reference": "Common/UiLabels.qml:488, Modules/SpeedDialog.qml:12",
+    "reference": "Common/UiLabels.qml:488, Modules/SpeedDialog.qml:13",
     "comment": "now playing button"
   },
   {
@@ -6350,7 +6344,7 @@
   {
     "term": "Playback stopped because of an error",
     "context": "Playback stopped because of an error",
-    "reference": "Services/PlayerService.qml:1197",
+    "reference": "Services/PlayerService.qml:1199",
     "comment": "toast when the player itself fails"
   },
   {
@@ -6582,6 +6576,12 @@
     "comment": "libraries setting: which library a song in several libraries plays from"
   },
   {
+    "term": "Preserve pitch",
+    "context": "Preserve pitch",
+    "reference": "Modules/SpeedDialog.qml:34",
+    "comment": "playback speed switch"
+  },
+  {
     "term": "Preset",
     "context": "Preset",
     "reference": "Modules/Settings/EqualizerCard.qml:129, Modules/Settings/PaletteRows.qml:28, Modules/Settings/PaletteRows.qml:28, Modules/Settings/PaletteRows.qml:40, Modules/Settings/PaletteRows.qml:41, Modules/Settings/ThemeCards.qml:105, Modules/Setup/PlaybackStep.qml:74",
@@ -6638,7 +6638,7 @@
   {
     "term": "Previous",
     "context": "Previous",
-    "reference": "Common/UiLabels.qml:472, Modules/MiniWindow.qml:389, Modules/ShelfHeader.qml:200",
+    "reference": "Common/UiLabels.qml:472, Modules/MiniWindow.qml:389, Modules/ShelfHeader.qml:202",
     "comment": "Previous | home shelf arrow | transport button"
   },
   {
@@ -7190,7 +7190,7 @@
   {
     "term": "Requires mpv.",
     "context": "Requires mpv.",
-    "reference": "Modules/DeviceList.qml:56, Modules/Settings/DevicesSettings.qml:171, Modules/Settings/EqualizerCard.qml:22, Modules/Settings/PlaybackSettings.qml:15, Modules/Setup/PlaybackStep.qml:12, Modules/SpeedDialog.qml:13",
+    "reference": "Modules/DeviceList.qml:56, Modules/Settings/DevicesSettings.qml:171, Modules/Settings/EqualizerCard.qml:22, Modules/Settings/PlaybackSettings.qml:15, Modules/Setup/PlaybackStep.qml:12, Modules/SpeedDialog.qml:14, Modules/SpeedDialog.qml:35",
     "comment": "why a playback setting is unavailable"
   },
   {
@@ -8000,7 +8000,7 @@
   {
     "term": "Shuffle",
     "context": "Shuffle",
-    "reference": "Common/Shortcuts.qml:32, Common/UiLabels.qml:470, Common/UiLabels.qml:547, Modules/ArtistSongsPage.qml:188, Modules/ContinueCard.qml:270, Modules/MiniWindow.qml:451, Modules/PlayButtons.qml:46, Modules/ShelfHeader.qml:225, Modules/SourcesPage.qml:281",
+    "reference": "Common/Shortcuts.qml:32, Common/UiLabels.qml:470, Common/UiLabels.qml:547, Modules/ArtistSongsPage.qml:188, Modules/ContinueCard.qml:270, Modules/MiniWindow.qml:451, Modules/PlayButtons.qml:46, Modules/ShelfHeader.qml:227, Modules/SourcesPage.qml:281",
     "comment": "button or mode that plays in random order | keyboard shortcut name | shuffle a set of tracks"
   },
   {
@@ -8120,7 +8120,7 @@
   {
     "term": "Signed in as %1",
     "context": "Signed in as %1",
-    "reference": "Common/Phrases.qml:303, Modules/Settings/LibraryPage.qml:237, Modules/Settings/LibraryPage.qml:237, Modules/Settings/LibraryPage.qml:280, Modules/Settings/ScrobbleSettings.qml:20, Modules/Settings/SessionSignIn.qml:767, Services/SettingsService.qml:368",
+    "reference": "Common/Phrases.qml:303, Modules/Settings/LibraryPage.qml:237, Modules/Settings/LibraryPage.qml:237, Modules/Settings/LibraryPage.qml:280, Modules/Settings/ScrobbleSettings.qml:20, Modules/Settings/SessionSignIn.qml:767, Services/SettingsService.qml:371",
     "comment": "scrobbling account state, %1 is the user name"
   },
   {
@@ -8234,25 +8234,25 @@
   {
     "term": "Skipped %1 that no longer exist",
     "context": "Skipped %1 that no longer exist",
-    "reference": "Services/PlayerService.qml:1156",
+    "reference": "Services/PlayerService.qml:1158",
     "comment": "snackbar when tracks of a played list no longer exist, %1 is a track count"
   },
   {
     "term": "Skipped a track that couldn't play",
     "context": "Skipped a track that couldn't play",
-    "reference": "Services/PlayerService.qml:1191",
+    "reference": "Services/PlayerService.qml:1193",
     "comment": "toast when one track fails to play and the queue moves on"
   },
   {
     "term": "Skipped tracks from %1 because it's unavailable",
     "context": "Skipped tracks from %1 because it's unavailable",
-    "reference": "Services/PlayerService.qml:1195",
+    "reference": "Services/PlayerService.qml:1197",
     "comment": "snackbar when the queue passes over a library's tracks, %1 is the library"
   },
   {
     "term": "Skipped tracks that require mpv",
     "context": "Skipped tracks that require mpv",
-    "reference": "Services/PlayerService.qml:1186",
+    "reference": "Services/PlayerService.qml:1188",
     "comment": "snackbar when the queue passes over tracks the built-in player can't play"
   },
   {
@@ -8846,7 +8846,7 @@
   {
     "term": "The file has no filters",
     "context": "The file has no filters",
-    "reference": "Services/SettingsService.qml:290",
+    "reference": "Services/SettingsService.qml:293",
     "comment": "toast when an equalizer correction file is refused"
   },
   {
@@ -9938,7 +9938,7 @@
   {
     "term": "YouTube Music history turned off",
     "context": "YouTube Music history turned off",
-    "reference": "Services/SettingsService.qml:646",
+    "reference": "Services/SettingsService.qml:650",
     "comment": "toast when the app stops reporting plays by itself"
   },
   {
@@ -9956,7 +9956,7 @@
   {
     "term": "YouTube is blocking this connection. Playing other available songs for now.",
     "context": "YouTube is blocking this connection. Playing other available songs for now.",
-    "reference": "Services/PlayerService.qml:1178",
+    "reference": "Services/PlayerService.qml:1180",
     "comment": "snackbar when YouTube refuses the connection and the queue goes on with other songs"
   },
   {

@@ -16,6 +16,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-music/core/internal/player"
 	"github.com/duxlabs-dev/dux-music/core/internal/playlists"
+	"github.com/duxlabs-dev/dux-music/core/internal/settings"
 	"github.com/duxlabs-dev/dux-music/core/internal/source"
 )
 
@@ -221,6 +222,37 @@ var speedCmd = &cobra.Command{
 	},
 }
 
+var preservePitchCmd = &cobra.Command{
+	Use:       "preserve-pitch [on|off]",
+	Short:     "Keep the pitch at another speed or let it follow, needs mpv; without an argument, toggle",
+	Args:      oneOf(0, 1, "on", "off"),
+	ValidArgs: []string{"on", "off"},
+	RunE: func(_ *cobra.Command, args []string) error {
+		var st player.Status
+		if err := call(true, "player.status", nil, &st); err != nil {
+			return err
+		}
+		if !st.CanPreservePitch {
+			return errors.New("preserving the pitch needs mpv")
+		}
+		on := len(args) == 1 && args[0] == "on"
+		if len(args) == 0 {
+			var r struct {
+				Settings settings.Settings `json:"settings"`
+			}
+			if err := call(true, "settings.get", nil, &r); err != nil {
+				return err
+			}
+			on = !r.Settings.PreservePitch
+		}
+		state := "off"
+		if on {
+			state = "on"
+		}
+		return report("settings.set", map[string]any{"preservePitch": on}, "Preserve pitch %s\n", state)
+	},
+}
+
 var sleepCmd = &cobra.Command{
 	Use:   "sleep <minutes|end|off|after <number>>",
 	Short: "Stop after some minutes, at the end of the track or of a queue entry, or cancel the sleep timer",
@@ -287,7 +319,7 @@ func init() {
 	queueCmd.AddCommand(queueSaveCmd)
 	rootCmd.PersistentFlags().BoolVar(&jsonOutput, "json", false, "Output JSON for programmatic usage (where supported)")
 	rootCmd.AddCommand(versionCmd, daemonCmd, ipcCmd, playCmd, statusCmd, queueCmd, seekCmd, volumeCmd, quitCmd,
-		showCmd, miniCmd, resumeCmd, shuffleCmd, repeatCmd, continueCmd, keepPlayingCmd, muteCmd, favoriteCmd, speedCmd, sleepCmd)
+		showCmd, miniCmd, resumeCmd, shuffleCmd, repeatCmd, continueCmd, keepPlayingCmd, muteCmd, favoriteCmd, speedCmd, preservePitchCmd, sleepCmd)
 	showCmd.Flags().StringVarP(&shellDir, "config", "c", "", "quickshell dir to run instead of the embedded UI (env: DMUSIC_SHELL_DIR)")
 	rootCmd.Flags().StringVarP(&shellDir, "config", "c", "", "quickshell dir to run instead of the embedded UI (env: DMUSIC_SHELL_DIR)")
 	for _, c := range []struct{ use, short, method string }{

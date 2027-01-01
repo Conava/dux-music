@@ -7315,13 +7315,6 @@
     "comment": ""
   },
   {
-    "term": "Pitch is preserved.",
-    "translation": "",
-    "context": "playback speed note",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Play",
     "translation": "",
     "context": "Play | button that starts playback",
@@ -7675,6 +7668,13 @@
     "term": "Preferred source",
     "translation": "",
     "context": "libraries setting: which library a song in several libraries plays from",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Preserve pitch",
+    "translation": "",
+    "context": "playback speed switch",
     "reference": "",
     "comment": ""
   },

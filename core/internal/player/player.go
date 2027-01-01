@@ -228,8 +228,11 @@ type Options struct {
 	Gapless string
 	// ReplayGain is mpv's replaygain: track, album or no.
 	ReplayGain string
-	// Speed is mpv's speed; mpv keeps the pitch (scaletempo2).
+	// Speed is mpv's speed.
 	Speed float64
+	// PreservePitch is mpv's audio-pitch-correction: at another speed the
+	// pitch stays.
+	PreservePitch bool
 	// Crossfade is how many seconds each track blends into the next; 0 is
 	// off. Consecutive tracks of one album always play gapless.
 	Crossfade float64
@@ -273,7 +276,7 @@ const (
 )
 
 func DefaultOptions() Options {
-	return Options{VolumeMax: 100, Gapless: "weak", ReplayGain: "track", Speed: 1, AutoContinue: ContinueOff, VolumeTarget: VolumeApp}
+	return Options{VolumeMax: 100, Gapless: "weak", ReplayGain: "track", Speed: 1, PreservePitch: true, AutoContinue: ContinueOff, VolumeTarget: VolumeApp}
 }
 
 // Sleep is the sleep timer: Mode off, timer (stop at At, unix seconds),
@@ -333,8 +336,9 @@ type Status struct {
 	CanCrossfade bool   `json:"canCrossfade"`
 	// CanRoute is false on the built-in player: the equalizer and several
 	// outputs are PipeWire sinks that only mpv can reach.
-	CanRoute       bool `json:"canRoute"`
-	CanChangeSpeed bool `json:"canChangeSpeed"`
+	CanRoute         bool `json:"canRoute"`
+	CanChangeSpeed   bool `json:"canChangeSpeed"`
+	CanPreservePitch bool `json:"canPreservePitch"`
 	// Speed is what playback runs at: 1 on the built-in player.
 	Speed float64 `json:"speed"`
 	// VolumeMax is the top of the volume range: 100, or 130 with boost.

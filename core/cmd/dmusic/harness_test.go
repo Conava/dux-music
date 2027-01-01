@@ -69,7 +69,7 @@ func fakeUI(ctx context.Context, args ...string) *exec.Cmd {
 	return exec.CommandContext(ctx, os.Args[0], append([]string{"qs"}, args...)...)
 }
 
-func newJourney(t *testing.T) *journey {
+func newJourney(t *testing.T, setup ...func()) *journey {
 	t.Helper()
 	j := &journey{T: t, home: sandboxHome(t)}
 	bus := testenv.PrivateBus(t)
@@ -78,6 +78,10 @@ func newJourney(t *testing.T) *journey {
 	spawn := spawnDaemon
 	spawnDaemon = func() (string, error) { return "", fmt.Errorf("the journey's daemon is not running") }
 	t.Cleanup(func() { spawnDaemon = spawn })
+	// What the daemon only reads as it starts.
+	for _, f := range setup {
+		f()
+	}
 	j.start()
 	t.Cleanup(j.stop)
 	return j

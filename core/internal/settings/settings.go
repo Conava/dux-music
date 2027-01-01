@@ -34,11 +34,13 @@ type Settings struct {
 	GaplessMode        string `json:"gaplessMode"`
 	ReplayGainMode     string `json:"replayGainMode"`
 	KeepPlayingOnClose bool   `json:"keepPlayingOnClose"`
-	// Speed is the playback rate, pitch kept.
-	Speed        float64   `json:"speed"`
-	Equalizer    Equalizer `json:"equalizer"`
-	Crossfade    Crossfade `json:"crossfade"`
-	AutoContinue string    `json:"autoContinue"`
+	// Speed is the playback rate.
+	Speed float64 `json:"speed"`
+	// PreservePitch keeps the pitch at a speed other than 1.
+	PreservePitch bool      `json:"preservePitch"`
+	Equalizer     Equalizer `json:"equalizer"`
+	Crossfade     Crossfade `json:"crossfade"`
+	AutoContinue  string    `json:"autoContinue"`
 	// AutoContinueLast is what autoContinue was before it was turned off.
 	AutoContinueLast string `json:"autoContinueLast"`
 	// PreferredLibrary is the library a song in several libraries plays from;
@@ -168,6 +170,7 @@ func Defaults() Settings {
 		ReplayGainMode:     "track",
 		KeepPlayingOnClose: true,
 		Speed:              1,
+		PreservePitch:      true,
 		Equalizer:          Equalizer{Sound: Sound{Preset: "flat"}, Outputs: map[string]Sound{}, Presets: map[string][10]float64{}},
 		Crossfade:          Crossfade{Seconds: 5},
 		AutoContinue:       player.ContinueSimilar,
@@ -203,7 +206,7 @@ func (s Settings) PlayerOptions() player.Options {
 	if s.ReplayGainMode == "off" {
 		o.ReplayGain = "no"
 	}
-	o.Speed, o.AutoContinue = s.Speed, s.AutoContinue
+	o.Speed, o.PreservePitch, o.AutoContinue = s.Speed, s.PreservePitch, s.AutoContinue
 	if s.Crossfade.Enabled {
 		o.Crossfade = s.Crossfade.Seconds
 	}
@@ -484,6 +487,8 @@ func apply(s Settings, key string, v any) (Settings, error) {
 			err = fmt.Errorf("%s must be between 0.5 and 2", key)
 		}
 		s.Speed = f
+	case "preservePitch":
+		s.PreservePitch, err = toBool(key, v)
 	case "autoContinue":
 		s.AutoContinue, err = oneOf(key, v, player.ContinueOff, player.ContinueRandom, player.ContinueSimilar)
 	case "autoContinueLast":

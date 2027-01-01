@@ -129,10 +129,19 @@ func TestBuiltinWithoutMPV(t *testing.T) {
 		assert.Equal(t, BackendBuiltin, st.Backend)
 		assert.False(t, st.CanCrossfade)
 		assert.False(t, st.CanChangeSpeed)
+		assert.False(t, st.CanPreservePitch)
 		assert.True(t, st.Seekable)
 		var fades bool
 		require.NoError(t, p.do(ctx, func(context.Context) error { fades = p.crossfadeNext(); return nil }))
 		assert.False(t, fades, "the built-in player never crossfades")
+		var props []string
+		require.NoError(t, p.do(ctx, func(context.Context) error {
+			for _, pr := range p.optionProps() {
+				props = append(props, pr.name)
+			}
+			return nil
+		}))
+		assert.NotContains(t, props, "audio-pitch-correction", "the built-in player refuses the property")
 
 		mu.Lock()
 		defer mu.Unlock()

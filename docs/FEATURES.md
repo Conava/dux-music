@@ -101,6 +101,7 @@ The full list of what Dux Music does. The [README](../README.md) has the short v
 - The sleep timer fades out over its last minute, with either player; the saved volume stays. A cast device is not faded.
 - A proxy for everything the player fetches from the internet (Settings > General): `http://`, `https://` or `socks5://`, with the password in the keyring. Empty keeps the usual environment variables. It covers servers, YouTube Music, lyrics, artist info, scrobbling, mpv's streams and yt-dlp; the home network is reached directly unless that switch is off, and `NO_PROXY` still applies. Casting devices and the sign-in browser window use their own network settings.
 - MPRIS shows the playback speed as Rate and sets it from 0.5 to 2 when the player can change speed (mpv). The speed set there is saved like the one in the app.
+- With mpv, playback speed goes from 0.5 to 2. Preserve pitch in the speed dialog (on by default) keeps the pitch at another speed.
 - Phones can control the player over the network through KDE Connect or GSConnect (through MPRIS), until a LAN remote exists.
 - Casting to a Chromecast through [cast-helper](https://github.com/Conava/cast-helper). The device plays on when the window closes and stops when the app is quit or restarted; after a restart the song waits here, paused.
 - Casting to DLNA devices and Sonos speakers through `cast-helper` 0.5.0 or newer. A Sonos group is one device. AirPlay devices aren't listed, since nothing can be cast to them. They get everything through this computer, server streams included, so it has to stay on, and songs in a format they can't play are converted. Picking another device while one connects or plays takes the cast there. YouTube Music is cast as AAC; a Chromecast needs `cast-helper` 0.5.0 for it too, since the streams go through this computer. DLNA and Sonos have only been tested against simulated devices so far.
@@ -238,6 +239,7 @@ mpv 0.38 or newer is recommended. Without it a built-in player plays FLAC, MP3, 
 - `dmusic favorite` adds the playing song to the favorites or removes it, `dmusic favorite on|off` does only one of the two.
 - `dmusic shuffle on|off|toggle` shuffles the running queue or restores its order. `dmusic shuffle tracks`, `favorites`, `library NAME` and `playlist NAME` start a new one.
 - `dmusic speed 1.25` sets the playback speed, 0.5 to 2. It needs mpv.
+- `dmusic preserve-pitch off` lets the pitch follow the speed, `on` keeps it, and without an argument it toggles. It needs mpv.
 - `dmusic output` lists the outputs, `dmusic output <name>` plays on one, by its name or id.
 - `dmusic mute`, `dmusic repeat` and `dmusic continue` refuse an unknown argument and name the valid ones.
 - `dmusic volume` takes 0 to 100 (up to 130 with Allow volume above 100% in Settings > Playback) and says when it capped a level.

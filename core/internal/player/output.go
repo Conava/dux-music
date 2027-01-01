@@ -604,7 +604,7 @@ func (p *Player) mirror(ctx context.Context, name string, value any) {
 		return
 	}
 	switch name {
-	case "volume", "volume-max", "mute", "speed", "replaygain", "gapless-audio", propGain:
+	case "volume", "volume-max", "mute", "speed", "audio-pitch-correction", "replaygain", "gapless-audio", propGain:
 	case "pause":
 		if p.xf.out == nil {
 			return

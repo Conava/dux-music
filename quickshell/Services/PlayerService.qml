@@ -996,6 +996,8 @@ Singleton {
             SettingsService.canCrossfade = s.canCrossfade === true;
         if (s.canChangeSpeed !== undefined)
             SettingsService.canChangeSpeed = s.canChangeSpeed === true;
+        if (s.canPreservePitch !== undefined)
+            SettingsService.canPreservePitch = s.canPreservePitch === true;
         if (s.canRoute !== undefined)
             SettingsService.canRoute = s.canRoute === true;
         seekable = s.seekable !== false;
