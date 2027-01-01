@@ -30,7 +30,7 @@ func (p *Player) ensureProc(ctx context.Context) error {
 	}
 	p.setBackend(backend)
 	p.devices = proc.builtin || pipewireReachable()
-	p.observe(ctx, proc)
+	logWarnings(ctx, proc)
 	p.applyOptions(ctx)
 	p.applyRepeat(ctx)
 	p.setProp(ctx, "mute", p.mpvMuted())
@@ -42,6 +42,9 @@ func (p *Player) ensureProc(ctx context.Context) error {
 	if p.audioDevice != "" {
 		p.setProp(ctx, "audio-device", p.audioDevice)
 	}
+	// Last: observing reports the current values, and a new mpv's defaults
+	// (volume 100) must not reach the status.
+	p.observe(ctx, proc)
 	return nil
 }
 
@@ -135,6 +138,9 @@ func (p *Player) observe(ctx context.Context, proc *process) {
 			log.Warnf("mpv observe %s: %v", name, err)
 		}
 	}
+}
+
+func logWarnings(ctx context.Context, proc *process) {
 	// --no-terminal keeps mpv quiet, so its warnings (no audio output, a file it can't open) come over IPC
 	if _, err := proc.conn.command(ctx, "request_log_messages", "warn"); err != nil {
 		log.Warnf("mpv request_log_messages: %v", err)

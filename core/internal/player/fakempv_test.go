@@ -181,7 +181,8 @@ var gainError atomic.Value
 // and plays in real time, seeks queued before the core runs them merge the way
 // mpv's queue_seek merges them, a seek event comes before the time-pos it leads
 // to, and a seek in a file whose URL says "unseekable" is dropped without one.
-// Every command is appended to logPath, when one is given.
+// Its volume starts at 100, and observing it or setting it reports it. Every
+// command is appended to logPath, when one is given.
 func playingMPV(logPath string) func(net.Conn) {
 	return func(c net.Conn) { servePlaying(c, logPath) }
 }
@@ -224,6 +225,7 @@ func servePlaying(c net.Conn, logPath string) {
 	// A URL with "silent" loads and then gets nothing; with "silent-once" only
 	// the first time.
 	silenced := map[string]bool{}
+	volume := any(100.0)
 	var base float64
 	var baseAt time.Time
 	var entry int
@@ -285,6 +287,9 @@ func servePlaying(c net.Conn, logPath string) {
 			switch req.Command[0] {
 			case "observe_property":
 				observed[fmt.Sprint(arg(req, 2))] = arg(req, 1)
+				if arg(req, 2) == "volume" {
+					after = func() { prop("volume", volume) }
+				}
 			case "loadfile":
 				entry++
 				id := entry
@@ -336,6 +341,10 @@ func servePlaying(c net.Conn, logPath string) {
 			case "set_property":
 				if e, _ := gainError.Load().(string); e != "" && arg(req, 1) == "volume-gain" {
 					reply["error"] = e
+				}
+				if arg(req, 1) == "volume" {
+					volume = arg(req, 2)
+					after = func() { prop("volume", volume) }
 				}
 				if arg(req, 1) == "pause" {
 					now := pos()

@@ -6,12 +6,16 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/duxlabs-dev/dux-music/core/internal/testenv"
 )
 
 type fakeSystem struct {
@@ -141,4 +145,71 @@ func TestValuesThatAreNoNumbersAreRefused(t *testing.T) {
 	require.NoError(t, err)
 	_, err = json.Marshal(st)
 	assert.NoError(t, err)
+}
+
+// A new mpv starts at volume 100. None of it may reach the status: the desktop
+// shows a volume popup for every change.
+func TestANewMPVDoesNotMoveTheVolume(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := testenv.NewSteps(t)
+		var mu sync.Mutex
+		var seen []float64
+		opts := DefaultOptions()
+		opts.Crossfade = 5
+		p := New(Config{
+			Socket:   filepath.Join(t.TempDir(), "mpv.sock"),
+			Resolver: pathResolver{"a": "/a", "b": "/b"},
+			Options:  opts,
+			Publish: func(topic string, data any) {
+				if topic != TopicStatus {
+					return
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				if v := data.(Status).Volume; len(seen) == 0 || seen[len(seen)-1] != v {
+					seen = append(seen, v)
+				}
+			},
+		})
+		useFake(p, playingMPV(""))
+		ctx := run(t, context.Background(), p)
+		volumes := func() []float64 {
+			synctest.Wait()
+			mu.Lock()
+			defer mu.Unlock()
+			out := seen
+			seen = nil
+			return out
+		}
+		on := func(fn func()) {
+			require.NoError(s, p.do(ctx, func(context.Context) error { fn(); return nil }))
+		}
+		list := tracks("a", "b")
+		list[0].Duration, list[1].Duration = fakeDuration, fakeDuration
+		require.NoError(s, p.SetVolume(ctx, 35, false))
+		volumes()
+
+		s.Step("the first play keeps the saved volume")
+		require.NoError(s, p.Play(ctx, list, 0, Origin{}))
+		time.Sleep(time.Second)
+		assert.Empty(s, slices.DeleteFunc(volumes(), func(v float64) bool { return v == 35 }))
+
+		s.Step("so does one that replaces a crashed mpv")
+		on(func() { _ = p.proc.signal(os.Kill) })
+		time.Sleep(time.Second)
+		assert.Empty(s, slices.DeleteFunc(volumes(), func(v float64) bool { return v == 35 }))
+
+		s.Step("and the second one of a crossfade, with a change made while it waits")
+		require.NoError(s, p.Seek(ctx, 52, false))
+		time.Sleep(2 * time.Second)
+		var waiting bool
+		on(func() { waiting = p.xf != nil && p.xf.in != nil })
+		require.True(s, waiting, "no second mpv is lined up")
+		require.NoError(s, p.SetVolume(ctx, 60, false))
+		time.Sleep(10 * time.Second)
+		st, err := p.Status(ctx)
+		require.NoError(s, err)
+		require.Equal(s, 1, st.Index, "the fade did not happen")
+		assert.Equal(s, []float64{60}, slices.DeleteFunc(volumes(), func(v float64) bool { return v == 35 }))
+	})
 }

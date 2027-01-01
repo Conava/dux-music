@@ -487,7 +487,7 @@ func (p *Player) fadeReady(ctx context.Context, xf *fade, proc *process, err err
 
 // lineUp loads next on proc, paused, and gives the main mpv its fade-out.
 func (p *Player) lineUp(ctx context.Context, xf *fade, proc *process, next Item) error {
-	p.observe(ctx, proc)
+	logWarnings(ctx, proc)
 	props := append(p.optionProps(), prop{"mute", p.mpvMuted()}, prop{"pause", true}, prop{"audio-device", p.audioDevice})
 	for _, pr := range props {
 		if pr.name == "audio-device" && p.audioDevice == "" {
@@ -497,6 +497,8 @@ func (p *Player) lineUp(ctx context.Context, xf *fade, proc *process, next Item)
 			return fmt.Errorf("set %s: %w", pr.name, err)
 		}
 	}
+	// After the options, as in ensureProc.
+	p.observe(ctx, proc)
 	st, ok := p.stream(next.UID)
 	if !ok {
 		return errors.New("the next track isn't resolved yet")
@@ -543,11 +545,12 @@ func (p *Player) startFade() {
 	}
 	p.loaded = false
 	p.dropSeek()
-	// What the new main mpv said while it waited (file loaded, duration);
-	// its pause was only for waiting.
+	// What the new main mpv said while it waited (file loaded, duration). Its
+	// pause was only for waiting, and its volume may be older than a change
+	// made meanwhile.
 	paused := p.paused
 	for _, m := range p.proc.conn.takeEvents() {
-		if m.Event != "property-change" || m.Name != "pause" {
+		if m.Event != "property-change" || m.Name != "pause" && m.Name != "volume" {
 			p.handle(m)
 		}
 	}
