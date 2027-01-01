@@ -96,11 +96,10 @@ Singleton {
     property bool sleepInhibit: false
     // status.proxyPassword: the keyring holds one for the proxy
     property bool proxyPassword: false
-    // the player's status: mpv plays and can crossfade, change the speed and keep the pitch; the built-in player can't
+    // the player's status: mpv plays and can crossfade and keep the pitch at another speed; the built-in player can't
     property bool canCrossfade: true
     // the player can fade around pause; an mpv without volume-gain can't
     property bool canFade: true
-    property bool canChangeSpeed: true
     property bool canPreservePitch: true
     property bool canRoute: true
     // the daemon's volume ceiling, 1.3 with the boost on

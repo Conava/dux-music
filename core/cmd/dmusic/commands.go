@@ -208,16 +208,9 @@ var favoriteCmd = &cobra.Command{
 
 var speedCmd = &cobra.Command{
 	Use:   "speed <0.5-2>",
-	Short: "Set the playback speed; needs mpv",
+	Short: "Set the playback speed",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(_ *cobra.Command, args []string) error {
-		var st player.Status
-		if err := call(true, "player.status", nil, &st); err != nil {
-			return err
-		}
-		if !st.CanChangeSpeed {
-			return errors.New("changing the speed needs mpv")
-		}
 		return report("settings.set", map[string]any{"speed": args[0]}, "Speed %s\n", args[0])
 	},
 }

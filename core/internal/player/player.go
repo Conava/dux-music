@@ -228,7 +228,7 @@ type Options struct {
 	Gapless string
 	// ReplayGain is mpv's replaygain: track, album or no.
 	ReplayGain string
-	// Speed is mpv's speed.
+	// Speed is the backend's playback rate.
 	Speed float64
 	// PreservePitch is mpv's audio-pitch-correction: at another speed the
 	// pitch stays.
@@ -330,16 +330,15 @@ type Status struct {
 	VolumeTarget string `json:"volumeTarget"`
 	SystemVolume bool   `json:"systemVolume"`
 	// Backend plays the audio: BackendMPV or BackendBuiltin, which can't
-	// crossfade or change the speed. Seekable says the current track can
-	// seek.
+	// crossfade or keep the pitch at another speed. Seekable says the current
+	// track can seek.
 	Backend      string `json:"backend"`
 	CanCrossfade bool   `json:"canCrossfade"`
 	// CanRoute is false on the built-in player: the equalizer and several
 	// outputs are PipeWire sinks that only mpv can reach.
 	CanRoute         bool `json:"canRoute"`
-	CanChangeSpeed   bool `json:"canChangeSpeed"`
 	CanPreservePitch bool `json:"canPreservePitch"`
-	// Speed is what playback runs at: 1 on the built-in player.
+	// Speed is what playback runs at.
 	Speed float64 `json:"speed"`
 	// VolumeMax is the top of the volume range: 100, or 130 with boost.
 	VolumeMax float64 `json:"volumeMax"`

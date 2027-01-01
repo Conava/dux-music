@@ -30,7 +30,7 @@ const (
 	ifaceRoot   = "org.mpris.MediaPlayer2"
 	ifacePlayer = "org.mpris.MediaPlayer2.Player"
 	noTrack     = dbus.ObjectPath("/org/mpris/MediaPlayer2/TrackList/NoTrack")
-	// The speed range mpv plays at.
+	// The speed range the players take.
 	minRate, maxRate = 0.5, 2.0
 	// A position this far off where steady playback would be is a seek.
 	seekSlack = 1.5
@@ -78,15 +78,18 @@ type Server struct {
 	pos     float64
 	posAt   time.Time
 	playing bool
-	// rate is the speed the position moves on at; canSpeed says it can change.
-	rate     float64
-	canSpeed bool
+	// rate is the speed the position moves on at.
+	rate float64
 }
 
 // Start exports the player on conn and claims the bus name. Player
 // commands run on ctx.
 func Start(ctx context.Context, conn *dbus.Conn, cfg Config) (*Server, error) {
 	s := &Server{conn: conn, cfg: cfg, ctx: ctx, cmds: make(chan command, 64), trackID: noTrack, posAt: time.Now(), rate: 1}
+	slowest, fastest := 1.0, 1.0
+	if cfg.SetRate != nil {
+		slowest, fastest = minRate, maxRate
+	}
 	ro := func(v any) *prop.Prop { return &prop.Prop{Value: v, Emit: prop.EmitTrue} }
 	rw := func(v any, cb func(*prop.Change) *dbus.Error) *prop.Prop {
 		return &prop.Prop{Value: v, Writable: true, Emit: prop.EmitTrue, Callback: cb}
@@ -110,8 +113,8 @@ func Start(ctx context.Context, conn *dbus.Conn, cfg Config) (*Server, error) {
 			// Clients poll the position and follow Seeked; it changes too often to signal.
 			"Position":      &prop.Prop{Value: int64(0), Emit: prop.EmitFalse},
 			"Rate":          rw(1.0, s.setRate),
-			"MinimumRate":   ro(1.0),
-			"MaximumRate":   ro(1.0),
+			"MinimumRate":   ro(slowest),
+			"MaximumRate":   ro(fastest),
 			"CanGoNext":     ro(false),
 			"CanGoPrevious": ro(false),
 			// playerctl skips players with CanPlay false when it looks for metadata.
@@ -227,7 +230,6 @@ func (s *Server) Update(st player.Status) {
 	s.track = st.Track
 	s.length = st.Duration
 	rate := rateOf(st.Speed)
-	s.canSpeed = st.CanChangeSpeed
 	seeked := s.moveTo(st.Position, st.State == player.StatePlaying, !newTrack, rate)
 	s.mu.Unlock()
 
@@ -236,12 +238,6 @@ func (s *Server) Update(st player.Status) {
 	s.set("Shuffle", st.Shuffle)
 	s.set("Volume", st.Volume/100)
 	s.setFrom("Rate", func() any { return s.rate })
-	lo, hi := 1.0, 1.0
-	if st.CanChangeSpeed {
-		lo, hi = minRate, maxRate
-	}
-	s.set("MinimumRate", lo)
-	s.set("MaximumRate", hi)
 	s.setFrom("Metadata", s.metadata)
 	// Next at the end of the queue continues it.
 	s.set("CanGoNext", st.Length > 0)
@@ -453,10 +449,7 @@ func (s *Server) setVolume(c *prop.Change) *dbus.Error {
 // also restores when the speed doesn't change.
 func (s *Server) setRate(c *prop.Change) *dbus.Error {
 	v := c.Value.(float64)
-	s.mu.Lock()
-	can := s.canSpeed
-	s.mu.Unlock()
-	if !can || s.cfg.SetRate == nil {
+	if s.cfg.SetRate == nil {
 		if v != 1 {
 			return prop.ErrInvalidArg
 		}

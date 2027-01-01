@@ -58,7 +58,6 @@ func (p *Player) status() Status {
 		Backend:          p.backend,
 		CanCrossfade:     !p.builtin(),
 		CanRoute:         !p.builtin(),
-		CanChangeSpeed:   !p.builtin(),
 		CanPreservePitch: !p.builtin(),
 		Speed:            p.speed(),
 		VolumeMax:        p.opts.VolumeMax,

@@ -17,11 +17,12 @@ import (
 type pump struct {
 	e  *engine
 	st Stream
-	// stFmt and stSink are what the stream was opened with; corked mirrors
-	// its pause.
-	stFmt  format
-	stSink string
-	corked bool
+	// stFmt, stSink and stSpeed are what the stream was opened with; corked
+	// mirrors its pause.
+	stFmt   format
+	stSink  string
+	stSpeed float64
+	corked  bool
 
 	cur *entry
 	// frame is the decoder's position in cur; pending holds gained frames
@@ -51,7 +52,7 @@ func (e *engine) pump() {
 func (p *pump) step() {
 	e := p.e
 	e.mu.Lock()
-	cur, paused, reopen, wctx := e.cur, e.paused, e.reopen, e.wctx
+	cur, paused, reopen, speed, wctx := e.cur, e.paused, e.reopen, e.speed, e.wctx
 	seek := -1.0
 	switch {
 	case cur != p.cur:
@@ -85,8 +86,8 @@ func (p *pump) step() {
 		p.loaded()
 		return
 	}
-	if reopen {
-		p.moveDevice()
+	if reopen || p.st != nil && p.stSpeed != speed {
+		p.reopen()
 	}
 	if seek >= 0 {
 		p.seek(seek)
@@ -231,12 +232,15 @@ func (p *pump) outputFailed(sink string, err error) {
 func (p *pump) open() bool {
 	f := p.cur.dec.format()
 	sink := p.e.sink()
-	st, err := p.e.out.Open(f, sink, p.e.props, p.e.wait, false)
+	p.e.mu.Lock()
+	speed := p.e.speed
+	p.e.mu.Unlock()
+	st, err := openAt(p.e.out, f, speed, sink, p.e.props, p.e.wait)
 	if err != nil {
 		p.outputFailed(sink, err)
 		return false
 	}
-	p.st, p.stFmt, p.stSink, p.corked = st, f, sink, false
+	p.st, p.stFmt, p.stSink, p.stSpeed, p.corked = st, f, sink, speed, false
 	p.segAt, p.segFrom = 0, p.frame
 	return true
 }
@@ -416,8 +420,9 @@ func (p *pump) flushed() {
 	}
 }
 
-// moveDevice reopens the stream on the new device, from what was heard.
-func (p *pump) moveDevice() {
+// reopen drops the stream for one on another device or at another speed, which
+// goes on from what was heard.
+func (p *pump) reopen() {
 	if p.st == nil {
 		return
 	}
@@ -425,8 +430,10 @@ func (p *pump) moveDevice() {
 	if err := safely(func() error { return p.cur.dec.seek(heard) }); err == nil {
 		p.frame, p.pending, p.eof = heard, nil, false
 	} else {
-		log.Warnf("built-in player: seek while moving to %s: %v", p.e.sink(), err)
+		log.Warnf("built-in player: seek while reopening %s: %v", p.e.sink(), err)
 	}
+	// A paused pump reports from here until the new stream opens.
+	p.segFrom = p.frame - int64(len(p.pending)/p.stFmt.channels)
 	p.closeStream()
 }
 

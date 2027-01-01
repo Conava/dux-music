@@ -202,7 +202,7 @@ func TestRateFollowsSpeedAndWritesGoThrough(t *testing.T) {
 	}
 	setRate := func(v float64) error { return obj.SetProperty(ifacePlayer+".Rate", dbus.MakeVariant(v)) }
 
-	srv.Update(player.Status{State: player.StatePlaying, Speed: 1.5, CanChangeSpeed: true})
+	srv.Update(player.Status{State: player.StatePlaying, Speed: 1.5})
 	assert.Equal(t, 1.5, get("Rate"))
 	assert.Equal(t, 0.5, get("MinimumRate"))
 	assert.Equal(t, 2.0, get("MaximumRate"))
@@ -216,12 +216,6 @@ func TestRateFollowsSpeedAndWritesGoThrough(t *testing.T) {
 	assert.Equal(t, []float64{2, 1.5}, rates)
 	mu.Unlock()
 	assert.Eventually(t, func() bool { return get("Rate") == 1.5 }, testenv.Wait, 5*time.Millisecond, "a write is replaced by the speed in effect")
-
-	srv.Update(player.Status{State: player.StatePlaying, Speed: 1, CanChangeSpeed: false})
-	assert.Equal(t, 1.0, get("MinimumRate"))
-	assert.Equal(t, 1.0, get("MaximumRate"))
-	assert.Error(t, setRate(1.5))
-	assert.NoError(t, setRate(1))
 }
 
 // The write-back of a client's rate must not replace a speed the player
@@ -242,7 +236,7 @@ func TestARateWriteBackNeverUndoesANewerSpeed(t *testing.T) {
 		require.NoError(t, err)
 		return v.Value()
 	}
-	srv.Update(player.Status{State: player.StatePlaying, Speed: 1.5, CanChangeSpeed: true})
+	srv.Update(player.Status{State: player.StatePlaying, Speed: 1.5})
 
 	require.NoError(t, obj.SetProperty(ifacePlayer+".Rate", dbus.MakeVariant(1.25)))
 	<-entered

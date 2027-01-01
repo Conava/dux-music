@@ -48,7 +48,9 @@ type engine struct {
 	volume    float64
 	volumeMax float64
 	// gainDB is volume-gain: a level on top of volume, 0 to leave it.
-	gainDB  float64
+	gainDB float64
+	// speed is how fast the file plays; the pitch moves with it.
+	speed   float64
 	muted   bool
 	rgMode  string
 	gapless string
@@ -97,7 +99,7 @@ type entry struct {
 func Serve(conn net.Conn, out Output, env []string) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	e := &engine{conn: conn, out: out, ctx: ctx, observed: map[string]bool{}, volume: 100, volumeMax: 130,
+	e := &engine{conn: conn, out: out, ctx: ctx, observed: map[string]bool{}, volume: 100, volumeMax: 130, speed: 1,
 		rgMode: "no", gapless: "weak", device: "auto", seek: -1, wake: make(chan struct{}, 1)}
 	e.props, e.wait = streamProps(env)
 	e.wctx, e.wcancel = context.WithCancel(ctx)
@@ -432,9 +434,16 @@ func (e *engine) set(name string, raw json.RawMessage) error {
 		}
 		e.mu.Unlock()
 	case "speed":
-		if v, ok := num(raw); !ok || v != 1 {
-			return errUnavailable
+		v, ok := num(raw)
+		if !ok || v < 0.5 || v > 2 {
+			return errBadArgs
 		}
+		e.mu.Lock()
+		if v != e.speed {
+			e.speed = v
+			e.bump()
+		}
+		e.mu.Unlock()
 	case "af":
 		if str(raw) != "" {
 			return errUnavailable

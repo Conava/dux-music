@@ -73,7 +73,7 @@ func TestQueueGoesOnWhenTheNextTrackDidNotLineUp(t *testing.T) {
 }
 
 // Without mpv the built-in player plays. The status says what it can't do,
-// crossfade never lines up, the speed stays 1, and a file only mpv plays is
+// crossfade never lines up, the speed applies, and a file only mpv plays is
 // passed over with its own error code.
 func TestBuiltinWithoutMPV(t *testing.T) {
 	t.Run("stops after an entry only mpv plays", stopsAfterAnEntryOnlyMPVPlays)
@@ -128,8 +128,8 @@ func TestBuiltinWithoutMPV(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, BackendBuiltin, st.Backend)
 		assert.False(t, st.CanCrossfade)
-		assert.False(t, st.CanChangeSpeed)
 		assert.False(t, st.CanPreservePitch)
+		assert.Equal(t, 1.5, st.Speed)
 		assert.True(t, st.Seekable)
 		var fades bool
 		require.NoError(t, p.do(ctx, func(context.Context) error { fades = p.crossfadeNext(); return nil }))
@@ -149,7 +149,7 @@ func TestBuiltinWithoutMPV(t *testing.T) {
 		assert.Contains(t, codes, CodeNeedsMPV)
 		require.NotEmpty(t, speeds)
 		for _, s := range speeds {
-			assert.Equal(t, 1.0, s)
+			assert.Equal(t, 1.5, s)
 		}
 	})
 }

@@ -211,7 +211,7 @@ func TestPlayerCommands(t *testing.T) {
 
 	s.Step("what it can't do is refused")
 	for _, args := range [][]any{
-		{"set_property", "speed", 1.5}, {"set_property", "af", "lavfi=[afade=t=out:st=1:d=1]"},
+		{"set_property", "speed", 0.4}, {"set_property", "speed", 2.5}, {"set_property", "speed", "fast"}, {"set_property", "af", "lavfi=[afade=t=out:st=1:d=1]"},
 		{"set_property", "volume", 1001}, {"set_property", "volume", "loud"}, {"set_property", "volume-gain", 3},
 		{"set_property", "pause", "maybe"}, {"set_property", "mute", 1}, {"set_property", "chapter", 1},
 		{"set_property", "file-local-options/end", -1}, {"set_property", "file-local-options/replaygain-fallback", "x"},
@@ -220,6 +220,7 @@ func TestPlayerCommands(t *testing.T) {
 	} {
 		assert.NotEqual(s, "success", c.cmd(args...), "%v", args)
 	}
+	ok("set_property", "speed", 1.5)
 	ok("set_property", "speed", 1)
 	ok("set_property", "af", "")
 

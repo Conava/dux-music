@@ -51,8 +51,7 @@ Singleton {
     property real volume: 0.7
     // false while the current track is a stream the server converts as it plays
     property bool seekable: true
-    // the speed that plays: the built-in player only plays at 1×
-    readonly property real effectiveSpeed: SettingsService.canChangeSpeed ? (SettingsService.settings.speed ?? 1) : 1
+    readonly property real effectiveSpeed: SettingsService.settings.speed ?? 1
     property bool muted: false
     property bool shuffle: false
     // "off" | "all" | "one"
@@ -994,8 +993,6 @@ Singleton {
             SettingsService.canFade = s.canFade === true;
         if (s.canCrossfade !== undefined)
             SettingsService.canCrossfade = s.canCrossfade === true;
-        if (s.canChangeSpeed !== undefined)
-            SettingsService.canChangeSpeed = s.canChangeSpeed === true;
         if (s.canPreservePitch !== undefined)
             SettingsService.canPreservePitch = s.canPreservePitch === true;
         if (s.canRoute !== undefined)

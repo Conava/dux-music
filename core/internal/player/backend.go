@@ -1,6 +1,7 @@
 package player
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -117,13 +118,8 @@ func (p *Player) backendName() string {
 	return "mpv"
 }
 
-// speed is what mpv plays at; the built-in player only plays at 1.
-func (p *Player) speed() float64 {
-	if p.builtin() {
-		return 1
-	}
-	return max(p.opts.Speed, 0.5)
-}
+// speed is what the backend plays at.
+func (p *Player) speed() float64 { return max(cmp.Or(p.opts.Speed, 1), 0.5) }
 
 func (p *Player) observe(ctx context.Context, proc *process) {
 	props := []string{"pause", "time-pos", "duration", "volume", "seekable"}

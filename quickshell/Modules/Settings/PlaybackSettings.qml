@@ -23,7 +23,7 @@ SettingsPage {
             onToggled: value => PlayerService.setSetting("gapless", value)
         }
 
-        // without mpv the rows show what plays (off, 1×) and keep the saved choice for when mpv is back
+        // without mpv the rows show what plays (off) and keep the saved choice for when mpv is back
         SettingsToggleRow {
             text: I18n.tr("Crossfade", "playback setting")
             keywords: "fade"
