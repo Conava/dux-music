@@ -7692,8 +7692,8 @@
     "comment": "what Discord Rich Presence with album covers sends"
   },
   {
-    "term": "Sends title, artist and length to lyrics providers.",
-    "context": "Sends title, artist and length to lyrics providers.",
+    "term": "Sends title, artist, album and length to lyrics providers.",
+    "context": "Sends title, artist, album and length to lyrics providers.",
     "reference": "Modules/Settings/LyricsSettings.qml:44, Modules/Settings/PrivacyCards.qml:25",
     "comment": "online lyrics setting description"
   },

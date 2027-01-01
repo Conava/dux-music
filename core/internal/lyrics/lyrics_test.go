@@ -567,7 +567,7 @@ func (f fakeRecording) fit(answers []*duxlyrics.Result) []fitResult {
 	return out
 }
 
-// Lookups leave the album out, and a song only found without its length or
+// Other providers are never asked with the album, and a song only found without its length or
 // in the cache entries stored with the album is still found.
 func TestFindRetriesWithoutLengthAndAlbum(t *testing.T) {
 	synced := func(text string) *duxlyrics.Lyrics {
@@ -636,7 +636,91 @@ func TestFindRetriesWithoutLengthAndAlbum(t *testing.T) {
 				got += "+" + loose.Synced[0].Text
 			}
 			assert.Equal(t, tt.want, got)
-			assert.Zero(t, albums.Load(), "no provider is asked with the album")
+			assert.Zero(t, albums.Load(), "no other provider is asked with the album")
+		})
+	}
+}
+
+// A provider that only finds some songs by their album is asked again with it,
+// and only then.
+func TestFindAsksAgainWithTheAlbum(t *testing.T) {
+	was := albumProvider
+	albumProvider = "picky"
+	t.Cleanup(func() { albumProvider = was })
+
+	line := func(text string, length int64) *duxlyrics.Lyrics {
+		return &duxlyrics.Lyrics{DurationMS: length, Synced: []duxlyrics.Line{{Start: 1, Text: text}}}
+	}
+	none := &duxlyrics.Lyrics{}
+	// by tells the answers with the album, without it, and without the length
+	by := func(album, plain, short *duxlyrics.Lyrics) func(duxlyrics.Request) (*duxlyrics.Lyrics, error) {
+		return func(r duxlyrics.Request) (*duxlyrics.Lyrics, error) {
+			switch {
+			case r.Album != "":
+				return album, nil
+			case r.Duration > 0:
+				return plain, nil
+			}
+			return short, nil
+		}
+	}
+	picky, other := duxlyrics.Provider("picky"), duxlyrics.Provider("other")
+	tests := []struct {
+		name      string
+		providers []duxlyrics.Provider
+		album     string
+		picky     func(duxlyrics.Request) (*duxlyrics.Lyrics, error)
+		other     *duxlyrics.Lyrics
+		words     bool
+		want      string // the synced line shown, then "+" and a loose answer's
+		asked     int32  // lookups with the album
+	}{
+		{"nothing without it", []duxlyrics.Provider{picky}, "Record", by(line("album", 0), none, none), none, true, "album", 1},
+		{"found without it", []duxlyrics.Provider{picky}, "Record", by(line("album", 0), line("plain", 0), none), none, true, "plain", 0},
+		{"with it beats a loose answer without the length", []duxlyrics.Provider{picky}, "Record", by(line("album", 0), none, line("short", 0)), none, true, "album", 1},
+		{"another version without it", []duxlyrics.Provider{picky}, "Record", by(line("album", 0), line("live", 300000), none), none, true, "album", 1},
+		{"another version with it stays rejected", []duxlyrics.Provider{picky}, "Record", by(line("live", 300000), none, none), none, true, "+live", 1},
+		{"nothing with it either, so without the length", []duxlyrics.Provider{picky}, "Record", by(none, none, line("short", 0)), none, true, "+short", 1},
+		{"a track without an album", []duxlyrics.Provider{picky}, "", by(line("album", 0), none, none), none, true, "", 0},
+		{"the provider is off", []duxlyrics.Provider{other}, "Record", by(line("album", 0), none, none), none, true, "", 0},
+		{"the first show has another provider's lyrics", []duxlyrics.Provider{picky, other}, "Record", by(line("album", 0), none, none), line("other", 0), false, "other", 0},
+		{"the first show has none from anyone", []duxlyrics.Provider{picky, other}, "Record", by(line("album", 0), none, none), none, false, "album", 1},
+		{"a failed lookup", []duxlyrics.Provider{picky}, "Record", func(r duxlyrics.Request) (*duxlyrics.Lyrics, error) {
+			if r.Album != "" {
+				return line("album", 0), nil
+			}
+			return nil, errors.New("offline")
+		}, none, true, "", 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var asked, others atomic.Int32
+			client := duxlyrics.New(duxlyrics.Options{CacheDir: t.TempDir(), Resolve: func(id duxlyrics.Provider) (duxlyrics.Source, bool) {
+				return duxlyrics.Source{Fetch: func(_ context.Context, r duxlyrics.Request) (*duxlyrics.Lyrics, error) {
+					if id == other {
+						if r.Album != "" {
+							others.Add(1)
+						}
+						return tt.other, nil
+					}
+					if r.Album != "" {
+						asked.Add(1)
+					}
+					return tt.picky(r)
+				}}, true
+			}})
+			req := duxlyrics.Request{Title: "t", Artist: "a", Duration: 194 * time.Second, Providers: tt.providers}
+			res, loose, err := find(context.Background(), client, req, tt.album, tt.words)
+			got := ""
+			if err == nil && res.Found && len(res.Synced) > 0 {
+				got = res.Synced[0].Text
+			}
+			if loose != nil {
+				got += "+" + loose.Synced[0].Text
+			}
+			assert.Equal(t, tt.want, got)
+			assert.Equal(t, tt.asked, asked.Load(), "lookups with the album")
+			assert.Zero(t, others.Load(), "no other provider is asked with the album")
 		})
 	}
 }

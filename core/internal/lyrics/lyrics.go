@@ -1030,8 +1030,9 @@ func firstShown(res, loose *duxlyrics.Result, length time.Duration, measurable b
 // request is the lookup for t, and the provider id of its server's lyrics
 // when it has them and they are on.
 func (s *Service) request(ctx context.Context, t source.Track, order []duxlyrics.Provider) (duxlyrics.Request, duxlyrics.Provider) {
-	// The album is left out: tags often name a single or a compilation, and
-	// providers then return a different cut's lyrics or none.
+	// The album is left out (attempts adds it for albumProvider): tags often
+	// name a single or a compilation, and providers then return a different
+	// cut's lyrics or none.
 	req := duxlyrics.Request{
 		Title: t.Title, Artist: t.Artist,
 		Duration:  time.Duration(t.Duration * float64(time.Second)),

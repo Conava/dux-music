@@ -11,12 +11,21 @@ import (
 	duxlyrics "github.com/duxlabs-dev/dux-go/lyrics"
 )
 
-// attempts are the lookups for req in turn: as asked, then without the
-// length so a single edit still finds the album cut's lyrics, then the cache
-// entries stored while lookups still carried the album; tracks kept for
-// offline use rely on them.
+// albumProvider answers without an API key only what it has cached, which for
+// some songs is the lookup with the album.
+var albumProvider = duxlyrics.BetterLyrics
+
+// attempts are the lookups for req in turn: as asked, then albumProvider with
+// the album, then without the length so a single edit still finds the album
+// cut's lyrics, then the cache entries stored while lookups still carried the
+// album; tracks kept for offline use rely on them.
 func attempts(req duxlyrics.Request, album string) []duxlyrics.Request {
 	out := []duxlyrics.Request{req}
+	if album != "" && slices.Contains(req.Providers, albumProvider) {
+		full := req
+		full.Album, full.Providers = album, []duxlyrics.Provider{albumProvider}
+		out = append(out, full)
+	}
 	if req.Duration > 0 {
 		short := req
 		short.Duration = 0
@@ -31,7 +40,8 @@ func attempts(req duxlyrics.Request, album string) []duxlyrics.Request {
 }
 
 // find tries the attempts until one has synced lyrics and keeps the best
-// answer. With words, line timing is asked again without the length, as KuGou
+// answer; with synced lyrics at hand nothing more is asked with the album.
+// With words, line timing is asked again without the length, as KuGou
 // drops a cut whose length is off yet may time its words. After a failed first
 // lookup only the cache is asked, so a flaky network isn't waited out again.
 // A better answer found only without the length, and not reporting a length
@@ -42,6 +52,9 @@ func find(ctx context.Context, client *duxlyrics.Client, req duxlyrics.Request, 
 	var best, other, version answer
 	for i, r := range attempts(req, album) {
 		if i > 0 && best.err != nil && !r.CacheOnly {
+			continue
+		}
+		if r.Album != "" && !r.CacheOnly && tier(best) >= 1 {
 			continue
 		}
 		res, err := client.Lookup(ctx, r)

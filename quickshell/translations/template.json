@@ -8974,7 +8974,7 @@
     "comment": ""
   },
   {
-    "term": "Sends title, artist and length to lyrics providers.",
+    "term": "Sends title, artist, album and length to lyrics providers.",
     "translation": "",
     "context": "online lyrics setting description",
     "reference": "",

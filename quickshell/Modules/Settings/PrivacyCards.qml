@@ -22,7 +22,7 @@ Column {
     readonly property string infoServices: infoNames.length < 2 ? infoNames.join("") : I18n.tr("%1 and %2", "the last two names of a list, %1 is the names before").arg(infoNames.slice(0, -1).join(", ")).arg(infoNames[infoNames.length - 1])
     readonly property string onlineFirst: I18n.tr("Turn on online services first.", "why a setting of an online service is disabled")
     readonly property string serviceFirst: I18n.tr("Add a YouTube Music source first.", "why a setting of the online service is hidden")
-    readonly property string lyricsSent: I18n.tr("Sends title, artist and length to lyrics providers.", "online lyrics setting description")
+    readonly property string lyricsSent: I18n.tr("Sends title, artist, album and length to lyrics providers.", "online lyrics setting description")
     readonly property string artistInfoSent: SettingsService.artistInfoKnown ? I18n.tr("Sends artist names to %1.", "artist info setting description, %1 lists online services").arg(infoServices) : PlayerService.unavailableText
 
     readonly property string skipSent: I18n.tr("Asks SponsorBlock about played music videos.", "skip parts without music setting description")
