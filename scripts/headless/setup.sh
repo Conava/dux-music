@@ -194,6 +194,25 @@ wait_until "the daemon to take the online search off" 10 is False setting online
 clickrect choiceOnlineSearch
 wait_until "the daemon to take it on again" 10 is True setting onlineSearch
 
+# the window getting the focus back leaves the scroll alone, Tab still brings the focused row into view
+scrolled() { prop setupBody contentY; }
+focus_is() { [ "$(ask focused | grep -c .)" = "$1" ]; }
+read -r x y w h _ < <(ask rect setupBody)
+read -r wx wy < <(winat)
+pointer m "$((wx + x + 20))" "$((wy + y + h / 2))"
+pointer w 20
+settle 1
+at=$(scrolled)
+hyprctl dispatch 'hl.dsp.focus({workspace="2"})' >/dev/null
+wait_until "the window to lose the focus" 10 focus_is 0
+hyprctl dispatch 'hl.dsp.focus({workspace="1"})' >/dev/null
+wait_until "the focus back" 10 focus_is 1
+settle 1
+fact "the focus coming back doesn't scroll" "$(scrolled)" "$at"
+wtype -k Tab
+settle 1
+fact "Tab scrolls to the focused row" "$([ "$(scrolled)" != "$at" ] && echo yes || echo no)" yes
+
 # Pages
 next_to 2
 shot pages

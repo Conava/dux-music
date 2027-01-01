@@ -60,7 +60,12 @@ FocusScope {
 
     // a long step follows the keyboard down
     readonly property Item focusedItem: Window.activeFocusItem
+    // a window that regains the focus hands it back to the same item, which must not scroll again
+    property Item revealedItem: null
     onFocusedItemChanged: {
+        if (!focusedItem || focusedItem === revealedItem)
+            return;
+        revealedItem = focusedItem;
         for (let p = focusedItem; p; p = p.parent) {
             if (p !== stage)
                 continue;

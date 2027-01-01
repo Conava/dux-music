@@ -83,7 +83,12 @@ Item {
 
     // Tab goes on through the rows only if the list follows it, which makes the next ones
     readonly property Item focusItem: Window.activeFocusItem
+    // a window that regains the focus hands it back to the same item, which must not scroll again
+    property Item revealedItem: null
     onFocusItemChanged: {
+        if (!focusItem || focusItem === revealedItem)
+            return;
+        revealedItem = focusItem;
         for (let p = focusItem; p; p = p.parent) {
             if (p === list.contentItem) {
                 const top = focusItem.mapToItem(list.contentItem, 0, 0).y;
