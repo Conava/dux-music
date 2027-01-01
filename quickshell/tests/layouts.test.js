@@ -4,13 +4,31 @@ const path = require("path");
 const assert = require("assert");
 
 const read = file => fs.readFileSync(path.join(__dirname, "../Common", file), "utf8").replace(".pragma library", "").replace(/^\.import .*$/m, "");
-const Layouts = new Function(read("Layouts.js") + "; return { removeShelf, shelfHasSize, suggestedShelf, serviceShelf, viewPanes, toggleViewPane, effective, isKnownType, setSurface, setPageOptions, setKindDefault, pageOptions, savedViewOptions, kindDefault, parseImport, cleanSurface, resetAll, keepUnchanged, setNowPlaying, sidePanelView, columnSort, sortKeys, columnSize, withColumnSizes, sizeName, sizeValue, setOptionsAt, setupHomeShelves, shelfLayouts, defaultShelfLook, optionSchema, version, looksFormat, maxZone, maxOverrides, playerLooks, dict, kinds, isObject, copy, inst, defaultSurface, cleanZone, cleanListOptions, builtinOptions, diff, libraryTabs, withTab, sanitize };")();
+const Layouts = new Function(read("Layouts.js") + "; return { columnStart, removeShelf, shelfHasSize, suggestedShelf, serviceShelf, viewPanes, toggleViewPane, effective, isKnownType, setSurface, setPageOptions, setKindDefault, pageOptions, savedViewOptions, kindDefault, parseImport, cleanSurface, resetAll, keepUnchanged, setNowPlaying, sidePanelView, columnSort, sortKeys, columnSize, withColumnSizes, sizeName, sizeValue, setOptionsAt, setupHomeShelves, shelfLayouts, defaultShelfLook, optionSchema, version, looksFormat, maxZone, maxOverrides, playerLooks, dict, kinds, isObject, copy, inst, defaultSurface, cleanZone, cleanListOptions, builtinOptions, diff, libraryTabs, withTab, sanitize };")();
 const M = new Function("Layouts", read("LayoutMigrations.js") + "; return { migrate, needsMigration, migrateLooks, extraTop, artColorMode };")(Layouts);
 const L = Object.assign({}, Layouts, M);
 const edited = require("./old-settings.js");
 
 const types = list => list.filter(i => !i.hidden).map(i => i.type);
 const zoneTypes = (eff, id, zone) => types(eff.surfaces[id].zones[zone]);
+
+// a list's rows are spread evenly over its columns, the first ones taking the extra rows
+{
+    const cases = [
+        [6, 2, [3, 3]],
+        [7, 2, [4, 3]],
+        [10, 2, [5, 5]],
+        [11, 3, [4, 4, 3]],
+        [4, 3, [2, 1, 1]],
+        [5, 1, [5]],
+        [0, 1, [0]],
+    ];
+    for (const [count, columns, want] of cases) {
+        const rows = want.map((_, i) => L.columnStart(count, columns, i + 1) - L.columnStart(count, columns, i));
+        assert.deepStrictEqual(rows, want, count + " in " + columns);
+        assert.strictEqual(L.columnStart(count, columns, 0), 0);
+    }
+}
 
 // Cleaning: the file is never trusted
 {

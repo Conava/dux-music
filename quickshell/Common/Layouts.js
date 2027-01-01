@@ -398,6 +398,11 @@ function replaceSlots(list, pick, next) {
     return out.concat(rest);
 }
 
+// the first row of a column when count rows are spread evenly, the first columns taking the extra ones
+function columnStart(count, columns, index) {
+    return index * Math.floor(count / columns) + Math.min(index, count % columns);
+}
+
 // not replaceSlots, which moves the shelves behind it past those a list doesn't show
 function removeShelf(list, id) {
     return list.filter(s => s.id !== id);

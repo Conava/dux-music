@@ -4,6 +4,7 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
+import "../Common/Layouts.js" as Layouts
 import "../Services/Catalog.js" as Catalog
 import "../Services/Refresh.js" as Refresh
 import "../Services/Releases.js" as Releases
@@ -970,13 +971,13 @@ Column {
             Column {
                 id: listColumn
                 required property int index
-                readonly property int offset: index * root.listLimit
+                readonly property int offset: Layouts.columnStart(root.listCount, listRow.columnCount, index)
                 width: listRow.columnWidth
                 spacing: Theme.groupedListGap
 
                 Repeater {
                     id: rows
-                    model: Math.max(0, Math.min(root.listLimit, root.listCount - listColumn.offset))
+                    model: Layouts.columnStart(root.listCount, listRow.columnCount, listColumn.index + 1) - listColumn.offset
 
                     Loader {
                         id: rowLoader
