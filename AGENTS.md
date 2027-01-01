@@ -1,17 +1,11 @@
 # Dux Music
 
-A standalone music player for Linux in the look and feel of [Dux Shell](https://github.com/duxlabs-dev/dux-shell). It plays local libraries and streams from (Open-)Subsonic, Jellyfin and YouTube Music. Go daemon and CLI plus a QML UI that runs on dux-qt-runtime (`libdux-qt-runtime.so.0`, loaded by `dmusic qs`), built on [dux-qml-common](https://github.com/duxlabs-dev/dux-qml-common) and [dux-go](https://github.com/duxlabs-dev/dux-go).
+A music player for Linux in the look and feel of [Dux Shell](https://github.com/duxlabs-dev/dux-shell): a Go daemon and CLI in `core/`, a QML UI in `quickshell/`. The [README](README.md) and [feature list](docs/FEATURES.md) say what it does, [CONTRIBUTING.md](CONTRIBUTING.md) how to build it.
 
 Names: binary and XDG dirs `dmusic`, app id and icon `dev.duxlabs.music` (the launcher name is just "Music"), MPRIS `org.mpris.MediaPlayer2.dmusic`.
 
-## Repo structure
-
-- `core/`: Go module. `cmd/dmusic` is the CLI and daemon entrypoint, `internal/` holds the packages.
-- `quickshell/`: the UI. `Common/` (Theme, SettingsData, I18n, …), `Services/` (bridge to core, non-UI logic), `Modules/` (windows and views), `Widgets/` (local `D*` widgets), `translations/`.
-- `dux-qml-common/`: submodule, symlinked in as `quickshell/DCommon`.
-- `dux-qt-runtime/`: submodule, built and embedded when the library isn't installed; `QTRUNTIME=0/1` forces either way, CI and releases pin 0.
-
-`core` and `quickshell` talk over a unix socket (requests plus an event stream): changing one side means checking the other.
+- `core` and `quickshell` talk over a unix socket (requests plus an event stream): changing one side means checking the other.
+- `quickshell/DCommon` is the `dux-qml-common` submodule, symlinked in.
 
 ## Working on this project
 
@@ -29,17 +23,15 @@ Names: binary and XDG dirs `dmusic`, app id and icon `dev.duxlabs.music` (the la
 
 ### Commands
 
-- `make check`: `lint` (Go, qmllint, qmlformat, settings index, translations, reserved words in QML; changes nothing), `test`, `test-race`, `build`. CI runs them as parallel jobs, `test` uncached; its weekly run also shuffles and repeats the Go tests.
-- `make test` and `make test-race` reuse cached results of unchanged packages, which don't notice a new mpv or ffmpeg or a file outside `core/`. `TESTFLAGS=-count=1` runs everything, `TESTFLAGS=-shuffle=on` also reorders, `make test-stress COUNT=n` repeats shuffled.
-- `make fmt`, `make settings-index`, `make i18n-extract`: format, regenerate the settings search index, extract strings.
-- `make headless`, `make headless-affected`, `make headless-all`: the sandboxed real app, see below.
-- `make run`: dev build and window with QML hot reload, for the developer. `run-default` and `run-setup` start with fresh settings, the latter with no libraries. `make help` lists the rest.
+- `make help` lists them. `make check` changes nothing; formatting, an outdated settings index and missing strings are fixed with `make fmt`, `make settings-index` and `make i18n-extract`.
+- `make test` and `make test-race` reuse cached results, which don't notice a new mpv or ffmpeg or a file outside `core/`. `TESTFLAGS=-count=1` runs everything.
+- `make run` and its variants are for the developer.
 
 ## Testing without touching the live desktop
 
 The developer's desktop session keeps running while you work. Never restart session services, never `make install`, never use `make run` or `make quit` for tests (`quit` can stop the real player), never write to the real config, and read a script before running it if it touches system state. Don't pick PIDs with `pgrep -f` (it matches your own shell); start test processes yourself and use `$!`.
 
-`make headless` runs the real daemon, window and player in an invisible nested Hyprland with private `HOME`, XDG dirs, session bus and a generated library. It writes screenshots and `ui.log` to a folder, prints the path and fails on QML errors. A clean run says nothing about the look: read the screenshots.
+`make headless` runs the real app in an invisible sandbox, prints the folder with its screenshots and `ui.log`, and fails on QML errors. A clean run says nothing about the look: read the screenshots.
 
 - No scenario run per change. `make headless-affected` once at the end of a batch, after the code has settled: the scenarios for the files changed since `BASE=` (default: merge-base with `origin/master`), `DRY=1` only prints the pick. `make headless-all` (under 10 minutes) before a release.
 - A scenario stays under 90 s and tests only important or breakage-prone flows. A new one needs a row in `scripts/headless/sweep.sh` listing only the files it is about; window chrome and UI files no row names run `smoke`.
@@ -48,16 +40,14 @@ The developer's desktop session keeps running while you work. Never restart sess
 - `lib.sh` lists the helpers for scenarios; add to the `headless` IPC target in `run.sh` what they lack. Wait for a state (`settle`, `wait_until`), not a time. Pointer feel goes through `pointer`/`click`, since QtTest events hide lag.
 - What the table can't know: a new settings page joins `corners.sh`; a new navigation style or player look `navstyles.sh`; a new field, popup or overlay `keys.sh`; a new page's scrolling view declares a `PageScroll` and joins `scroll.sh`.
 - Manual tools outside the table: after changing a motion run `feel.sh` (`FEEL_LEGS="queue press"` for some legs) and report `gaps.txt` before and after; it measures timing, so it takes every session slot. `readme.sh` regenerates `docs/screenshots/` when the look changes.
-- All sessions on the machine share `JOBS_MAX` slots (default: a third of the CPU threads, at least 4).
-- Output goes to `~/.cache/dmusic-headless/<worktree>/<scenario>/`, `latest` pointing at the newest. The last 3 runs and the last failed one stay, nothing older than 14 days; a file named `keep` protects a run.
-- A scenario's limit is `# headless-timeout` (default 150 s). Start a sweep or a longer manual tool detached: `setsid make headless-affected > "$log" 2>&1 & echo $!`, then check on the PID with `timeout 590 tail --pid=PID -f /dev/null; tail -5 "$log"`.
+- Start a sweep or a longer manual tool detached: `setsid make headless-affected > "$log" 2>&1 & echo $!`, then check on the PID with `timeout 590 tail --pid=PID -f /dev/null; tail -5 "$log"`.
 
 ## Architecture rules
 
 - **The daemon owns playback,** the queue, library index, sources and MPRIS. The UI sends commands and renders events. Closing the window must not stop playback when "keep running" is on.
 - **Event driven, never polled.** State changes are pushed as events. The daemon runs all day, so check every change for idle CPU, timers, extra processes and retained memory. A timer needs a reason no event or watch can cover.
-- **mpv plays the audio** when installed, as a child process over its JSON IPC socket; otherwise the built-in engine (`internal/player/engine`) answers the same IPC in-process, with fewer formats and no crossfade or speed. Only `internal/player` talks to either. A crashed backend is restarted and the position restored. A feature that needs mpv checks the capability fields in the player status, never the binary.
-- **Sources are plugins.** A library is an instance of a source kind; a new kind is one package under `internal/source/` plus one registry line. Required behavior is a small interface, optional features are separate interfaces checked with a type assertion. Player, IPC and UI never switch on the kind, they ask for capabilities. A source with `CatalogSync` is read into the same `library.Store` tables as rows with an empty path; until its first sync completes, browsing is live.
+- **Only `internal/player` talks to the playback backend,** mpv or the built-in engine that answers the same IPC. A crashed backend is restarted and the position restored. A feature that needs mpv checks the capability fields in the player status, never the binary.
+- **Sources are plugins.** A library is an instance of a source kind; a new kind is one package under `internal/source/` plus one registry line. Required behavior is a small interface, optional features are separate interfaces checked with a type assertion. Player, IPC and UI never switch on the kind, they ask for capabilities.
 - **Tracks are addressed by library and id,** never by path or URL alone. Local playlists can hold tracks from any library; server playlists are edited through their server.
 - **Credentials go in the keyring,** never in settings, logs, IPC events or crash output. Stream URLs that carry tokens are secrets too.
 - **Optional integrations are detected, never required.** When missing, their UI doesn't show and they do no work.
