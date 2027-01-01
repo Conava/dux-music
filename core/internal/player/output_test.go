@@ -377,3 +377,49 @@ func TestAStopRuleThatCannotFire(t *testing.T) {
 	require.NoError(s, p.Jump(ctx, 3))
 	assert.Equal(s, SleepAfterEntry, mode())
 }
+
+// A receiver plays at 1 whatever speed is saved, and that is what the position
+// is counted at. The saved speed is back once playback is.
+func TestACastReportsSpeedOne(t *testing.T) {
+	s := testenv.NewSteps(t)
+	var mu sync.Mutex
+	var reported []float64
+	opts := DefaultOptions()
+	opts.Speed = 1.5
+	p := New(Config{Socket: filepath.Join(testenv.SocketDir(t), "mpv.sock"), Options: opts, Publish: func(topic string, d any) {
+		if topic == TopicPosition {
+			mu.Lock()
+			reported = append(reported, d.(Position).Speed)
+			mu.Unlock()
+		}
+	}})
+	// A fake mpv, so the saved speed applies here.
+	useStalling(p, 0)
+	ctx := run(t, context.Background(), p)
+	require.NoError(s, p.SetRemote(ctx, &fakeRemote{}, false))
+	speed := func() float64 {
+		s.Helper()
+		st, err := p.Status(ctx)
+		require.NoError(s, err)
+		return st.Speed
+	}
+
+	s.Step("status and position report 1 while casting")
+	require.NoError(s, p.Play(ctx, tracks("a"), 0, Origin{}))
+	q, err := p.Queue(ctx)
+	require.NoError(s, err)
+	require.NoError(s, p.RemoteUpdate(ctx, q.Items[0].UID, 10, false, -1))
+	assert.Equal(s, 1.0, speed())
+	mu.Lock()
+	assert.Equal(s, []float64{1}, reported)
+	mu.Unlock()
+
+	s.Step("a speed set meanwhile is saved, not reported")
+	opts.Speed = 2
+	require.NoError(s, p.Configure(ctx, opts))
+	assert.Equal(s, 1.0, speed())
+
+	s.Step("it applies when playback comes back")
+	require.NoError(s, p.SetRemote(ctx, nil, false))
+	assert.Equal(s, 2.0, speed())
+}

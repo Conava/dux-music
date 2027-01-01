@@ -64,6 +64,9 @@ func (p *Player) status() Status {
 		Seekable:         !p.noSeek || p.remote != nil,
 		CanFade:          !p.noGain,
 	}
+	if p.remote != nil {
+		st.Speed = remoteSpeed
+	}
 	if p.system() {
 		st.Volume, st.Muted, st.VolumeTarget = p.sysVolume, p.sysMuted, VolumeSystem
 	}
@@ -99,6 +102,9 @@ func (p *Player) status() Status {
 	}
 	return st
 }
+
+// remoteSpeed is what a receiver plays at, whatever speed is saved.
+const remoteSpeed = 1.0
 
 // placeAt sets where playback starts or stands, which no earlier time-pos dates.
 func (p *Player) placeAt(pos, last float64) {
@@ -175,8 +181,12 @@ func (p *Player) publishQueue() {
 
 func (p *Player) publishPosition() {
 	p.lastPos = p.pos
-	p.cfg.Publish(TopicPosition, Position{Position: p.pos, Duration: p.dur, Playing: p.active && p.loaded && !p.paused,
-		Speed: p.speed(), At: time.Now().UnixMilli()})
+	pos := Position{Position: p.pos, Duration: p.dur, Playing: p.active && p.loaded && !p.paused,
+		Speed: p.speed(), At: time.Now().UnixMilli()}
+	if p.remote != nil {
+		pos.Speed = remoteSpeed
+	}
+	p.cfg.Publish(TopicPosition, pos)
 }
 
 // publishFailure is publishError that keeps the code of a failure the UI

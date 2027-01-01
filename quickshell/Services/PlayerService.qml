@@ -955,7 +955,7 @@ Singleton {
 
     // p: a status or position report; jump: no easing (a seek, a new track)
     function _syncClock(p, jump) {
-        const rate = p.speed ?? effectiveSpeed;
+        const rate = p.speed ?? (casting ? 1 : effectiveSpeed);
         _clock = PositionClock.sync(_clock, {
             "position": p.position ?? 0,
             "at": p.at ?? 0,
