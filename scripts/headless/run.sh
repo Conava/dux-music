@@ -244,6 +244,9 @@ cat >>"$W/tree/shell.qml" <<'Q'
             case "prompt":
                 Router.prompt(arg, "", arg, () => {});
                 return true;
+            case "edit":
+                Router.editing = arg === "true";
+                return true;
             case "playlistMenu":
                 frameProbe.firstIn(frameProbe.window().contentItem, i => i.kind === "playlist" && i.extraTriggered !== undefined)?.extraTriggered(arg);
                 return true;
@@ -878,7 +881,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
         // build that blocks the window shows as a long wait before the first frame. ACTION: go PAGE | open "PAGE ID" |
         // back | expand true|false count up to the last frame in which a moving part moved; act's actions (forward,
         // next, prev, queueAdd N, queueRemove I, queueMove "FROM TO", pane lyrics|queue, libraryTab NAME, railLabels,
-        // prompt TITLE) count every frame of the window and its menus. queueAdd puts the first N tracks after
+        // prompt TITLE, edit true|false) count every frame of the window and its menus. queueAdd puts the first N tracks after
         // the current one; pane shows that pane in the full view when it is open, else in the panel beside the
         // page; prompt opens a text prompt dialog
         function timed(action: string, arg: string): void {
@@ -1053,13 +1056,16 @@ cat >>"$W/tree/shell.qml" <<'Q'
         }
         // props(TYPE, PROP): JSON array of PROP over the visible items of the main and settings windows and the open
         // menus whose type name starts with TYPE, or with ".NAME" that have a property NAME. A PROP ending in "*" is
-        // multiplied along the item's parents (opacity* is the opacity it is drawn with).
+        // multiplied along the item's parents (opacity* is the opacity it is drawn with). "self" names the object itself, which
+        // tells a kept item from a new one.
         function props(type: string, prop: string): string {
             const name = prop.replace(/\*$/, "");
             const along = prop.endsWith("*");
             const wanted = type.startsWith(".") ? i => i[type.slice(1)] !== undefined : i => String(i).startsWith(type);
             const out = [];
             const value = item => {
+                if (name === "self")
+                    return String(item);
                 if (!along)
                     return item[name];
                 let v = 1;

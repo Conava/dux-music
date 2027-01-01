@@ -13,7 +13,7 @@ import "../Common/ShelfDrag.js" as ShelfDrag
 Item {
     id: root
 
-    // a kept page stays built under other pages, whose pen must not rebuild it in edit mode
+    // a kept page stays built under other pages, whose pen must not put it in edit mode
     readonly property bool current: Router.page === "home"
     readonly property bool editing: Router.editing && current
     readonly property var shelves: UiConfig.surface("home").zones.shelves
@@ -273,16 +273,17 @@ Item {
 
             Repeater {
                 id: shelfFrames
-                // Rows are told apart by their content, so a new order moves the frames and any other change rebuilds its own
+                // Rows are told apart by their content, so a new order moves the frames and any other change rebuilds its own.
+                // Edit mode isn't part of it: building every shelf again stalls the window.
                 model: ScriptModel {
-                    values: (root.editing ? root.shelves : root.shown).map(s => JSON.stringify([root.editing, s]))
+                    values: (root.editing ? root.shelves : root.shown).map(s => JSON.stringify(s))
                 }
 
                 ShelfEditFrame {
                     id: cell
                     required property string modelData
                     required property int index
-                    readonly property var entry: JSON.parse(modelData)[1]
+                    readonly property var entry: JSON.parse(modelData)
                     readonly property string sourceLabel: entry.type === "serviceShelf" || entry.type === "recommendation" ? root.serviceName(entry) : UiConfig.shelfSourceLabel(entry.type)
                     width: parent?.width ?? 0
                     visible: root.editing || shelfLoader.wanted
@@ -328,6 +329,11 @@ Item {
                         readonly property var shelfItem: item
                         readonly property var modelData: cell.entry
                         readonly property bool unserved: root.unserved(modelData)
+                        // edit mode hides the combined shelf; one built before it stays, as building it is the slowest
+                        readonly property bool outsideEdit: !root.editing
+                        property bool wasOutsideEdit: false
+                        onOutsideEditChanged: if (outsideEdit)
+                            wasOutsideEdit = true
                         width: parent?.width ?? 0
                         // nothing of a replaced shelf is built, so it asks for nothing
                         active: !(root.editing && modelData.hidden) && !cell.replaced
@@ -353,7 +359,7 @@ Item {
                             if (unserved)
                                 return modelData.id === root.cardShelf ? setupCard : null;
                             if (root.isFeed(modelData))
-                                return root.editing ? null : feed;
+                                return outsideEdit || wasOutsideEdit ? feed : null;
                             switch (modelData.type) {
                             case "search":
                                 return searchBox;

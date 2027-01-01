@@ -107,6 +107,8 @@ settle 2
 stored=$(ask homeLooks | tr -d '\n')
 fact "Home shows the combined shelf only: no Mixes for you of its own, no buttons of the library" "$(headers "Mixed for you" "Mixes for you" "Quick picks") $(ask mainShown "Artists" | tr -d '\n')" "1 0 1 0"
 shot feed-home
+built=$(ask props FeedShelves self)
+[ "$built" != "[]" ] || fact "the combined shelf is built" "$built" "one"
 ui edit true
 wait_until "the replaced shelves say why" 10 has "Included in YouTube Music home"
 settle 2
@@ -134,6 +136,8 @@ settle 1
 shot add-shelf-on-home
 wtype -k Escape
 ui edit false
+settle 1.5
+fact "edit mode kept the combined shelf built" "$(ask props FeedShelves self)" "$built"
 ui surface home '{"zones":{"shelves":[{"type":"continue","options":{}},{"type":"serviceShelf","options":{"shelf":"mixes"}},{"type":"recommendation","options":{"source":"'"$lib"'","feed":"quick-picks","layout":"list","size":"m"}}]}}'
 back() { [ "$(headers "Mixes for you" "Quick picks")" = "1 1" ]; }
 wait_until "the single shelves without the combined one" 20 back

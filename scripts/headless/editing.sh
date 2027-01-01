@@ -142,6 +142,29 @@ clicknamed Done
 settle 1.5
 expect "Done leaves the frames" "$(ask props ShelfEditFrame editing | tr -d '[]' | tr ',' '\n' | grep -c true)" 0
 
+# entering and leaving edit mode keeps the shelves, and a handle that had the focus doesn't answer afterwards
+ui surface home '{"zones":{"shelves":[{"id":"search","type":"search","options":{},"hidden":false},{"id":"tall","type":"recentlyAdded","options":{"layout":"carousel","size":"m"},"hidden":false}]}}'
+settle 1.5
+kept=$(ask props Shelf_ self)
+[ "$kept" != "[]" ] || fail "no shelf on Home"
+ui edit true
+settle 1.5
+grab "$tall"
+pull 10
+pointer u
+settle 1
+before=$(stored)
+wtype -k Up
+settle 1.5
+[ "$(stored)" != "$before" ] && fact "ok   Up on the focused handle moves the shelf" || fail "Up on the focused handle moves the shelf"
+before=$(stored)
+ui edit false
+settle 1.5
+expect "the shelf is the same one after edit mode" "$(ask props Shelf_ self)" "$kept"
+wtype -k Down
+settle 1.5
+expect "the left handle no longer moves it" "$(stored)" "$before"
+
 # --- the page options sheet
 lines() { ask props PageEditor lines; }
 

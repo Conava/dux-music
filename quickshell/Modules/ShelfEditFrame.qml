@@ -81,6 +81,8 @@ Item {
     Row {
         id: bar
         visible: root.editing
+        // disabling drops the keyboard focus, which hiding alone leaves on a handle or button
+        enabled: root.editing
         x: root.padding
         y: root.padding
         width: parent.width - root.padding * 2
