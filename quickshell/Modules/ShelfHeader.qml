@@ -123,6 +123,8 @@ Item {
         anchors.left: parent.left
         anchors.leftMargin: Theme.spacingS
         anchors.verticalCenter: parent.verticalCenter
+        width: Math.min(implicitWidth, root.width - Theme.spacingS * 2 - (buttons.width > 0 ? buttons.width + Theme.spacingS : 0))
+        wrapMode: Text.NoWrap
         text: root.title
         font.pixelSize: PlayerMetrics.shelfTitleSize
         font.weight: Theme.fontWeightBold
@@ -131,7 +133,7 @@ Item {
 
     Rectangle {
         id: tag
-        readonly property real titleEnd: titleLink.visible ? titleLink.width : Theme.spacingS + plainTitle.implicitWidth
+        readonly property real titleEnd: titleLink.visible ? titleLink.width : Theme.spacingS + plainTitle.width
         readonly property real room: root.width - titleEnd - Theme.spacingS * 3 - (buttons.width > 0 ? buttons.width + Theme.spacingS : 0)
         // a tag that can't show its icon and a few letters is left out
         visible: root.tagText !== "" && room >= height * 2

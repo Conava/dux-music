@@ -7525,6 +7525,13 @@
     "comment": ""
   },
   {
+    "term": "Playlists by %1",
+    "translation": "",
+    "context": "artist page section: playlists the artist made, %1 is the artist",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Playlists in this folder are not deleted.",
     "translation": "",
     "context": "what deleting a playlist folder leaves",

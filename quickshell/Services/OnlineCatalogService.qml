@@ -294,6 +294,7 @@ Singleton {
                 "artist": synced,
                 "topTracks": [],
                 "sections": [],
+                "playlists": [],
                 "related": []
             });
             return;

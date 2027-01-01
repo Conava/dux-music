@@ -51,7 +51,7 @@ func RegisterCatalog(r *Registry, d *Deps) {
 		MethodSpec{Name: "catalog.artistSongs", Desc: "One page of all songs of an online artist", Params: []ParamSpec{Req("library", ""), Req("id", "artist id"), Opt("sort", "newest (default) or plays"), Opt("cursor", "cursor of the previous page, empty for the first")}, Read: true},
 		MethodSpec{Name: "catalog.homeShelf", Desc: "One of Home's shelves for a source's account; empty when the account has none", Params: []ParamSpec{Req("library", ""), Req("id", "new-from-artists, mixes, discover or new-releases"), Opt("cursor", "cursor of the previous page of a shelf that has more; empty for the first page"), Opt("page", "true: the shelf's own page is open, so it is read ahead of background loads"), Opt("refresh", "true: ask the service again rather than answer from what was kept, at most every 30 seconds")}, Read: true},
 		MethodSpec{Name: "catalog.album", Desc: "An album of a source's online catalog with its tracks", Params: []ParamSpec{Req("library", ""), Req("id", "album id")}, Read: true},
-		MethodSpec{Name: "catalog.artist", Desc: "An artist of a source's online catalog: top tracks, album sections, related artists", Params: []ParamSpec{Req("library", ""), Req("id", "artist id")}, Read: true},
+		MethodSpec{Name: "catalog.artist", Desc: "An artist of a source's online catalog: top tracks, album sections, own playlists, related artists", Params: []ParamSpec{Req("library", ""), Req("id", "artist id")}, Read: true},
 		MethodSpec{Name: "catalog.artistAlbums", Desc: "The whole album section of an online artist", Params: []ParamSpec{Req("library", ""), Req("id", "artist id"), Req("section", "section id from catalog.artist")}, Read: true},
 		MethodSpec{Name: "catalog.playlist", Desc: "A playlist of a source's online catalog with its tracks", Params: []ParamSpec{Req("library", ""), Req("id", "playlist id"), Opt("first", firstDesc)}, Read: true},
 		MethodSpec{Name: "catalog.recommendations", Desc: "Suggested shelves for a source's account; where known, kind names a shelf in every language, kindPending says it may still come and kindUnknown that it was never looked up", Params: []ParamSpec{Req("library", ""), Opt("refresh", "true: ask the service again rather than answer from what was kept, at most every 30 seconds")}, Read: true},
@@ -463,6 +463,7 @@ func artistReply(deps Deps, a source.ArtistPage) source.ArtistPage {
 	a.TopTracks = trackList(deps, a.TopTracks)
 	annotate(deps, &a.Artist)
 	a.Related = artistsReply(deps, a.Related)
+	a.Playlists = playlistsReply(deps, a.Playlists)
 	a.Sections = slices.Clone(orEmpty(a.Sections))
 	for i := range a.Sections {
 		a.Sections[i].Albums = albumsReply(deps, a.Sections[i].Albums)

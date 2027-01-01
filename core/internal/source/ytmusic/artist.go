@@ -46,7 +46,8 @@ func releaseType(k innertube.ItemKind) string {
 }
 
 // CatalogArtist reads an artist page: its top songs, the album sections
-// (More says the whole discography is longer) and related artists.
+// (More says the whole discography is longer), the artist's own playlists and
+// related artists.
 func (d *discovery) CatalogArtist(ctx context.Context, id string) (source.ArtistPage, error) {
 	page, err := d.catalogArtist(ctx, id)
 	return d.hide.artistPage(ctx, page), err
@@ -116,11 +117,14 @@ func (d *discovery) artistPage(id string, n innertube.Node, keep bool) (source.A
 		},
 		TopTracks: []source.Track{},
 		Sections:  []source.ArtistSection{},
+		Playlists: []source.Playlist{},
 		Related:   []source.Artist{},
 	}
 	page.SongsID = songsPlaylistID(n)
 	ref := source.ArtistRef{ID: id, Name: name}
 	used := map[string]bool{}
+	listed := map[string]bool{}
+	channel := sub.Get("channelId").Str()
 	var tracks []source.Track
 	sections := n.First("sectionListRenderer").Get("contents")
 	if !sections.Has() {
@@ -151,7 +155,8 @@ func (d *discovery) artistPage(id string, n innertube.Node, keep bool) (source.A
 		var albums []source.Album
 		var related []source.Artist
 		for _, c := range car.Get("contents").Arr() {
-			it, ok := innertube.ItemFromTwoRow(c.Get("musicTwoRowItemRenderer"))
+			r := c.Get("musicTwoRowItemRenderer")
+			it, ok := innertube.ItemFromTwoRow(r)
 			if !ok {
 				continue
 			}
@@ -164,6 +169,12 @@ func (d *discovery) artistPage(id string, n innertube.Node, keep bool) (source.A
 				}
 				if catalogID(a.ID) && a.Name != "" {
 					albums = append(albums, a)
+				}
+			case innertube.ItemPlaylist:
+				// "Featured on" holds other people's playlists; shelf titles are localized, the owner's link isn't.
+				if p := d.playlist(it.Playlist); ownedBy(r, channel) && catalogID(p.ID) && p.Name != "" && !listed[p.ID] {
+					listed[p.ID] = true
+					page.Playlists = append(page.Playlists, p)
 				}
 			case innertube.ItemArtist:
 				if a := d.artist(it.Artist); catalogID(a.ID) && a.Name != "" {
@@ -191,6 +202,14 @@ func (d *discovery) artistPage(id string, n innertube.Node, keep bool) (source.A
 	}
 	d.keep(tracks)
 	return page, nil
+}
+
+// ownedBy reports whether a card's subtitle links the channel behind the
+// artist's Subscribe button.
+func ownedBy(card innertube.Node, channel string) bool {
+	return channel != "" && slices.ContainsFunc(card.Get("subtitle", "runs").Arr(), func(run innertube.Node) bool {
+		return run.Get("navigationEndpoint", "browseEndpoint", "browseId").Str() == channel
+	})
 }
 
 // artistHeader is an artist page's header and the name in it, "" when the page

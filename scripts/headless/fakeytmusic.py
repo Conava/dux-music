@@ -791,6 +791,8 @@ def artist_page(aid):
             "contents": [track_row(v, "artist") for v in songs]}}] if songs else []),
         *discography_section(aid, "album"),
         *discography_section(aid, "single"),
+        *([carousel("Featured on", [shelf_playlist("Late Night Mix", "VLPLheadlessFeatured01", {"text": "YouTube Music"})]),
+           carousel("Playlists by " + a["name"], [shelf_playlist(a["name"] + " Essentials", "VL" + a["songs"], artist_run(aid))])] if songs else []),
         carousel("Fans might also like", others),
     ]
     head = {"musicImmersiveHeaderRenderer": {
@@ -801,6 +803,16 @@ def artist_page(aid):
     out = single_column(secs)
     out["header"] = head
     return out
+
+
+def shelf_playlist(title, browse_id, owner):
+    """A playlist card of an artist page; the owner of the artist's own ones links the artist."""
+    return {"musicTwoRowItemRenderer": {
+        "title": {"runs": [{"text": title}]},
+        "subtitle": {"runs": [{"text": "Playlist"}, BULLET, owner, BULLET, {"text": "1M views"}]},
+        "navigationEndpoint": endpoint(browse_id, "MUSIC_PAGE_TYPE_PLAYLIST"),
+        "thumbnailRenderer": thumb_renderer("pl-" + browse_id),
+    }}
 
 
 def artist_picture(a):

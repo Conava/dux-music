@@ -823,12 +823,13 @@ type CatalogResult struct {
 	Playlists []Playlist `json:"playlists"`
 }
 
-// ArtistPage is an online artist with its top tracks, album sections and
-// related artists.
+// ArtistPage is an online artist with its top tracks, album sections, own
+// playlists and related artists.
 type ArtistPage struct {
 	Artist    Artist          `json:"artist"`
 	TopTracks []Track         `json:"topTracks"`
 	Sections  []ArtistSection `json:"sections"`
+	Playlists []Playlist      `json:"playlists"`
 	Related   []Artist        `json:"related"`
 	// SongsID is a playlist of all the artist's songs, opened with
 	// CatalogPlaylist.

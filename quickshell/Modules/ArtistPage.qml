@@ -55,9 +55,10 @@ Item {
     readonly property var shownReleaseAlbums: Catalog.filterText(releases.filter(a => Catalog.coverKind("album", a, false) !== "single"), filterText)
     readonly property var shownSingles: Catalog.filterText(releases.filter(a => Catalog.coverKind("album", a, false) === "single"), filterText)
     readonly property var shownSongs: Catalog.filterText(songs, filterText)
+    readonly property var shownOwnPlaylists: Catalog.filterText(live?.playlists ?? [], filterText)
     // the artist answer's own sections stand in for the releases where the library has none or they failed
     readonly property bool releaseSections: !hasReleases || releasesFailed
-    readonly property bool liveEmpty: shownTracks.length + shownSongs.length + shownReleaseAlbums.length + shownSingles.length + (releaseSections ? liveSections.length : 0) === 0
+    readonly property bool liveEmpty: shownTracks.length + shownSongs.length + shownReleaseAlbums.length + shownSingles.length + shownOwnPlaylists.length + (releaseSections ? liveSections.length : 0) === 0
     // section id -> the whole section, once "Show all" loaded it; loadingSection is the one in flight
     property var fullSections: ({})
     property string loadingSection: ""
@@ -424,11 +425,17 @@ Item {
                 model: shelf.items
 
                 // ends the row where the user is looking
-                footer: SeeAllTile {
-                    width: shelf.tileWidth + PlayerMetrics.tileInset * 2
-                    height: tileList.height
-                    target: shelf.seeAll
-                    captionHeight: PlayerMetrics.gridCaptionHeight
+                footer: shelf.seeAll === null ? null : seeAllTile
+
+                Component {
+                    id: seeAllTile
+
+                    SeeAllTile {
+                        width: shelf.tileWidth + PlayerMetrics.tileInset * 2
+                        height: tileList.height
+                        target: shelf.seeAll
+                        captionHeight: PlayerMetrics.gridCaptionHeight
+                    }
                 }
 
                 delegate: MediaTile {
@@ -683,6 +690,13 @@ Item {
                                 }
                             }
                         }
+                    }
+
+                    LiveShelf {
+                        shown: root.shownOwnPlaylists.length > 0
+                        title: I18n.tr("Playlists by %1", "artist page section: playlists the artist made, %1 is the artist").arg(root.artist?.name ?? "")
+                        kind: "playlist"
+                        items: root.shownOwnPlaylists
                     }
 
                     Column {

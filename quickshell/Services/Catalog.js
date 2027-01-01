@@ -1550,6 +1550,7 @@ function liveArtist(reply, library) {
                     "more": s.more === true,
                     "albums": (s.albums ?? []).map(al => liveAlbum(al, library))
                 })),
+        "playlists": (reply.playlists ?? []).map(p => livePlaylist(p, library)),
         "related": (reply.related ?? []).map(r => Object.assign(artist(_stamp(r, library)), {
                 "live": true
             }))

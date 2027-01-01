@@ -1,6 +1,7 @@
 # YouTube Music against the fake server (fakeytmusic.py): sign in with pasted cookies, the library syncs, a catalog album
-# found by search plays through the loopback proxy, a like and a playlist edit reach the service, an expired session
-# asks to sign in again, no cookie in a log. Needs YTM=1.
+# found by search plays through the loopback proxy, an artist's page lists only the artist's own playlists and one of
+# them opens, a like and a playlist edit reach the service, an expired session asks to sign in again, no cookie in a
+# log. Needs YTM=1.
 failed=0
 fact() { # fact NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then
@@ -102,6 +103,24 @@ wait_until "the position to keep advancing" 20 position_over "$(awk -v p="$(posi
 fact "the playing track" "$(rpc player.status '{}' | jsonq 'd["track"]["title"]')" Greenhouse
 fact "the media came through the range parameter" "$(ytstate '"mediaRangeHeader" not in d["calls"] and d["calls"].get("media", 0) > 0')" True
 shot ytm-playing
+
+# an artist's page lists the artist's own playlists, and one opens
+artist=UCheadlessAurora0001
+# the other shelves come from later requests and push the playlists down
+shelves_in() { for s in "All songs" "EPs and singles" "Aurora Vale Essentials"; do [ -n "$(ask textPoint "$s")" ] || return 1; done; }
+ui open artist "$lib:$artist"
+wait_until "the artist's shelves" 45 shelves_in
+read -r wx wy < <(winat)
+pointer m "$((wx + 600))" "$((wy + 400))"
+pointer w 30
+settle 1
+shot ytm-artist-playlists
+fact "the featured playlist is left out" "$(ask textPoint "Late Night Mix")" ""
+read -r x y < <(ask textPoint "Aurora Vale Essentials")
+wclick "$x" "$y"
+wait_until "the playlist's page" 15 ask_is "playlist/$lib:OLAK5uy_songsar1headless" route
+settle 1
+shot ytm-artist-playlist-open
 
 # 4. a liked catalog song is in Favorites and the library at once, and still there after the next sync
 favorite() { rpc marks.favorites '{}' | jsonq '"'"$1"'" in [t["id"] for t in d["tracks"]]'; }

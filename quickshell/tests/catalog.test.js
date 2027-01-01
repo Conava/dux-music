@@ -349,6 +349,8 @@ assert.deepStrictEqual(C.contextOf({ "kind": "adhoc", "name": "Picked" }), { "ty
     assert.strictEqual(artist.artist.id, "yt:UC1");
     assert.deepStrictEqual(artist.sections.map(s => [s.id, s.more, s.albums[0].id]), [["albums", true, "yt:MPREb_1"]]);
     assert.deepStrictEqual([artist.topTracks[0].library, artist.related[0].id], ["yt", "yt:UC2"]);
+    const own = C.liveArtist({ "artist": { "id": "UC1" }, "playlists": [{ "id": "PL1", "name": "Full album", "owner": "X" }] }, "yt").playlists[0];
+    assert.deepStrictEqual([own.id, own.name, own.owner, own.live], ["yt:PL1", "Full album", "X", true]);
     const list = C.livePlaylist({ "id": "PL1", "name": "P", "readOnly": true, "tracks": [{ "id": "v1" }, { "id": "v2" }] }, "yt");
     assert.deepStrictEqual([list.id, list.loaded, list.trackCount, list.items.length, list.readOnly, list.live], ["yt:PL1", true, 2, 2, true, true]);
     assert.deepStrictEqual([list.partial, C.livePlaylist({ "id": "PL1", "partial": true }, "yt").partial], [false, true], "a list the service cut short says so");

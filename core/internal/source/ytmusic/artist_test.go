@@ -66,6 +66,68 @@ func TestDiscoveryArtistPageAndFullSection(t *testing.T) {
 	assert.Equal(st, source.ReleaseSingle, again.Sections[1].Albums[0].ReleaseType)
 }
 
+func TestAnArtistPageListsOnlyTheArtistsOwnPlaylists(t *testing.T) {
+	const channel = "UC_kRDKYrUlrbtrSiyu5Tflg"
+	names := func(ps []source.Playlist) []string {
+		out := []string{}
+		for _, p := range ps {
+			out = append(out, p.Name)
+		}
+		return out
+	}
+	own := []string{
+		"Daft Punk - Discovery (Full Album)", "Daft Punk - Alive 2007 (Full Album)", "Daft Punk - Discovery (Official Videos)",
+		"Daft Punk - Homework (Full Album)", "Daft Punk - Official Videos",
+	}
+
+	t.Run("not those featuring them", func(t *testing.T) {
+		d, _, _ := newTestDiscovery(t, artistRoutes())
+		page, err := d.CatalogArtist(t.Context(), artistID)
+		require.NoError(t, err)
+		require.Equal(t, own, names(page.Playlists))
+		assert.Equal(t, source.Playlist{
+			Library: "yt", ID: "PLSdoVPM5WnndSQEXRz704yQkKwx76GvPV", Name: own[0], Owner: "Daft Punk",
+			CoverID: page.Playlists[0].CoverID, ReadOnly: true,
+		}, page.Playlists[0])
+		assert.NotEmpty(t, page.Playlists[0].CoverID)
+	})
+
+	t.Run("not those of another channel", func(t *testing.T) {
+		// the first playlist's owner link is the first one after its title
+		before, after, found := strings.Cut(discFixture(t, "artist.json"), own[0])
+		require.True(t, found)
+		routes := artistRoutes()
+		routes["browse "+artistID] = before + own[0] + strings.Replace(after, channel, "UCsomeoneelse00000000000", 1)
+		d, _, _ := newTestDiscovery(t, routes)
+		page, err := d.CatalogArtist(t.Context(), artistID)
+		require.NoError(t, err)
+		assert.Equal(t, own[1:], names(page.Playlists))
+	})
+
+	// "Featured on" can hold the artist's own playlists too
+	t.Run("each once", func(t *testing.T) {
+		page := mustJSON(t, []byte(discFixture(t, "artist.json"))).(map[string]any)
+		list := page["contents"].(map[string]any)["singleColumnBrowseResultsRenderer"].(map[string]any)["tabs"].([]any)[0].(map[string]any)["tabRenderer"].(map[string]any)["content"].(map[string]any)["sectionListRenderer"].(map[string]any)
+		list["contents"] = append(list["contents"].([]any), list["contents"].([]any)...)
+		routes := artistRoutes()
+		routes["browse "+artistID] = discMarshal(t, page)
+		d, _, _ := newTestDiscovery(t, routes)
+		got, err := d.CatalogArtist(t.Context(), artistID)
+		require.NoError(t, err)
+		assert.Equal(t, own, names(got.Playlists))
+	})
+
+	// an unlinked owner must not match the missing channel
+	t.Run("none without a channel", func(t *testing.T) {
+		routes := artistRoutes()
+		routes["browse "+artistID] = strings.ReplaceAll(discFixture(t, "artist.json"), `"channelId":"`+channel+`",`, "")
+		d, _, _ := newTestDiscovery(t, routes)
+		page, err := d.CatalogArtist(t.Context(), artistID)
+		require.NoError(t, err)
+		assert.Empty(t, page.Playlists)
+	})
+}
+
 func TestAnArtistThatCannotBeShownIsRefused(t *testing.T) {
 	t.Run("an artist that is gone is not found", func(t *testing.T) {
 		d, _, _ := newTestDiscovery(t, map[string]string{"browse UCgone": `{"contents":{}}`})
