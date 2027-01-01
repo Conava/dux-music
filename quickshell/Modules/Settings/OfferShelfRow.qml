@@ -9,6 +9,8 @@ ServiceToggleRow {
     readonly property var row: offer.rows.find(r => r.key === modelData) ?? null
 
     objectName: "offer-" + modelData
+    // New from followed artists is put together by the app
+    tagged: row?.type !== "suggested"
     text: row ? offer.label(row) : ""
     note: row ? offer.note(row) : ""
     enabled: row !== null && !row.included

@@ -153,7 +153,7 @@ SetupStep {
 
     // shown: the rows the list then has; all: Home's shelves
     function saveShelves(shown, all) {
-        if (start && ServiceOffer.touches(shelves, shown, s => UiConfig.shelfService(s) !== ""))
+        if (start && ServiceOffer.touches(shelves, shown, s => UiConfig.needsService(s)))
             start.touched = true;
         UiConfig.setHomeShelves(all);
         placePage();

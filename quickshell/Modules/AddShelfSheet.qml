@@ -112,12 +112,12 @@ PinTargetSheet {
     readonly property string serviceSection: onlineLibraries.find(id => CatalogService.library(id)?.kind === OnlineCatalogService.sessionKinds[0]?.kind) ?? ""
 
     function fromService(which) {
-        return serviceSection !== "" && UiConfig.shelfService({
+        return serviceSection !== "" && UiConfig.needsService({
             "type": "suggested",
             "options": {
                 "shelf": which
             }
-        }) !== "";
+        });
     }
 
     // an online library's section: its service shelves, then one row per kind of feed shelf

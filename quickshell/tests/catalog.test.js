@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Catalog.js"), "utf8").replace(".pragma library", "");
-const C = new Function(source + "; return { library, otherServer, trackPositions, notHeld, sortBy, sortSteps, sortsAnew, queueSort, runSorts, numberedRows, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, applyDiff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, feedShelves, rememberFeeds, rememberedFeeds, offeredFeeds, pruneFeeds, feedKinds, feedRef, findFeed, upgradeFeeds, feedHeading, feedPending, anyPending, asksAgain, sameItems, replacedByFeed, sectionFeed, sectionSource, heldFeeds, homeSections, sectionsEmpty, shownFeedShelf, newestFirst, heartedHere, onlyFromService, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, releaseSections, subscribedArtists, withFollowed, albumSample, curatedSections, pageFeeds, libraryTiles, exploreEntries, coverParams, listDated, libraryDated, putIn, marked, playlistRows };")();
+const C = new Function(source + "; return { library, otherServer, trackPositions, notHeld, sortBy, sortSteps, sortsAnew, queueSort, runSorts, numberedRows, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, applyDiff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, feedShelves, rememberFeeds, rememberedFeeds, offeredFeeds, pruneFeeds, feedKinds, feedRef, findFeed, upgradeFeeds, feedHeading, feedPending, anyPending, asksAgain, sameItems, replacedByFeed, sectionFeed, sectionSource, heldFeeds, homeSections, sectionsEmpty, shownFeedShelf, newestFirst, heartedHere, onlyFromService, needsService, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, releaseSections, subscribedArtists, withFollowed, albumSample, curatedSections, pageFeeds, libraryTiles, exploreEntries, coverParams, listDated, libraryDated, putIn, marked, playlistRows };")();
 
 // the Discord preview asks with the album's id inside its library, as the card does
 assert.strictEqual(C.coverParams(C.track({ "library": "a", "id": "1", "albumId": "al:1" }), true).albumId, "al:1");
@@ -1184,23 +1184,26 @@ assert.strictEqual(C.track({ "id": "t", "year": 2019 }).year, 2019);
         assert.strictEqual(C.heartedHere(event), want, JSON.stringify(event));
 }
 
-// the shelves whose content is all the online service's carry its badge
+// only the online service's own content carries its badge; releases need the service without being its content
 {
     const shelf = (type, options) => ({ type, options: options ?? {} });
     const online = id => id === "yt";
     const cases = [
-        [shelf("serviceShelf", { shelf: "mixes", source: "" }), true],
-        [shelf("recommendation", { source: "yt", feed: "f" }), true],
-        [shelf("suggested", { shelf: "newReleases" }), true],
-        [shelf("suggested", { shelf: "discover" }), false],
-        [shelf("suggested", { shelf: "because" }), false],
-        [shelf("library", { source: "yt" }), true],
-        [shelf("library", { source: "nav" }), false],
-        [shelf("playlist", { source: "yt:PL1" }), true],
-        [shelf("playlist", { source: ":own" }), false],
-        [shelf("artist", { source: "yt:UC1" }), true],
-        [shelf("mostPlayed"), false],
+        [shelf("serviceShelf", { shelf: "mixes", source: "" }), true, true],
+        [shelf("recommendation", { source: "yt", feed: "f" }), true, true],
+        [shelf("suggested", { shelf: "newReleases" }), false, true],
+        [shelf("suggested", { shelf: "discover" }), false, false],
+        [shelf("suggested", { shelf: "because" }), false, false],
+        [shelf("library", { source: "yt" }), true, true],
+        [shelf("library", { source: "nav" }), false, false],
+        [shelf("playlist", { source: "yt:PL1" }), true, true],
+        [shelf("playlist", { source: ":own" }), false, false],
+        [shelf("artist", { source: "yt:UC1" }), true, true],
+        [shelf("mostPlayed"), false, false],
     ];
-    for (const [s, want] of cases)
-        assert.strictEqual(C.onlyFromService(s, online), want, s.type + " " + JSON.stringify(s.options));
+    for (const [s, content, needs] of cases) {
+        const why = s.type + " " + JSON.stringify(s.options);
+        assert.strictEqual(C.onlyFromService(s, online), content, "badge: " + why);
+        assert.strictEqual(C.needsService(s, online), needs, "needs the service: " + why);
+    }
 }

@@ -115,16 +115,19 @@ function rowOrder(descending) {
     };
 }
 
-// Whether everything a Home shelf holds comes from the online service; online(library) says a library is its own.
-// New from followed artists does: only that service lists releases.
+// Whether only the online service can fill a Home shelf: with its own content, or New from followed artists, which
+// the app puts together from releases no other source lists.
+function needsService(shelf, online) {
+    return shelf.type === "suggested" ? shelf.options?.shelf === "newReleases" : onlyFromService(shelf, online);
+}
+
+// Whether a Home shelf shows the online service's own content as it comes; online(library) says a library is its own.
 function onlyFromService(shelf, online) {
     const source = shelf.options?.source ?? "";
     switch (shelf.type) {
     case "serviceShelf":
     case "recommendation":
         return true;
-    case "suggested":
-        return shelf.options?.shelf === "newReleases";
     case "library":
         return online(source);
     case "playlist":

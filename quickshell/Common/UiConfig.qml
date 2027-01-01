@@ -464,12 +464,20 @@ UiLabels {
         return which === "timeOfDay" ? RecommendationService.timeOfDayTitle : shelfSourceLabel(which);
     }
 
-    // the badge of a shelf that holds only an online service's content, "" else
+    function serviceLibrary(id) {
+        const kind = OnlineCatalogService.sessionKinds[0]?.kind;
+        return kind !== undefined && CatalogService.library(id)?.kind === kind;
+    }
+
+    // the badge of a shelf that shows an online service's own content, "" else
     function shelfService(shelf) {
         const session = OnlineCatalogService.sessionKinds[0];
-        if (!session || !Catalog.onlyFromService(shelf, id => CatalogService.library(id)?.kind === session.kind))
-            return "";
-        return session.defaultName;
+        return session && Catalog.onlyFromService(shelf, serviceLibrary) ? session.defaultName : "";
+    }
+
+    // whether only the online service can fill the shelf
+    function needsService(shelf) {
+        return OnlineCatalogService.sessionKinds.length > 0 && Catalog.needsService(shelf, serviceLibrary);
     }
 
     // when an empty shelf fills, one short line. answered: its service has answered without it
