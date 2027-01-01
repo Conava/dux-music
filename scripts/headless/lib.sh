@@ -308,7 +308,9 @@ print(*c["at"])' "${1:-Dux Music}"
 }
 
 pointer() {
+    local new=
     if [ ! -p "$W/ptr" ]; then
+        new=1
         mkfifo "$W/ptr"
         ptr <"$W/ptr" 2>"$W/out/ptr.log" &
         exec 9>"$W/ptr"
@@ -319,6 +321,12 @@ m = json.load(sys.stdin)[0]
 print(2560 * m["scale"] / m["width"], 1440 * m["scale"] / m["height"])')}"
     if [ "$1" = m ] && [ "$ptr_scale" != "1.0 1.0" ]; then
         set -- m $(awk -v s="$ptr_scale" -v x="$2" -v y="$3" 'BEGIN { split(s, f, " "); printf "%d %d", x * f[1] + 0.5, y * f[2] + 0.5 }')
+    fi
+    # The window asks for a pointer only once the virtual one exists, so the first move can come too early and be
+    # lost. Nothing reports when the window is ready, hence a second move after a pause.
+    if [ -n "$new" ] && [ "$1" = m ]; then
+        echo "m $(($2 + 2)) $3" >&9
+        command sleep 0.3
     fi
     echo "$*" >&9
 }
