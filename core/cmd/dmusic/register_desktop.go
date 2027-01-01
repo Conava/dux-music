@@ -205,7 +205,7 @@ func startMpris(d *daemon) error {
 			case player.Status:
 				srv.Update(v)
 			case player.Position:
-				srv.UpdatePosition(v.Position, v.Speed)
+				srv.UpdatePosition(v)
 			}
 		}, player.TopicStatus, player.TopicPosition)
 		if st, err := d.Player.Status(d.Ctx); err == nil {

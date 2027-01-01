@@ -285,9 +285,14 @@ func (p *Player) trySetProp(ctx context.Context, name string, value any) error {
 	// the status in this reply is already right.
 	if v, ok := value.(bool); ok && name == "pause" && v != p.paused {
 		p.paused = v
+		// the position stood still while paused
+		p.timePos = posStamp{}
 		if p.loaded {
 			p.publishPosition()
 		}
+		// Readers count on from a dated position, so the next time-pos goes
+		// out at once.
+		p.lastPos = -1
 	}
 	return nil
 }

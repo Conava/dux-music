@@ -75,6 +75,8 @@ func (p *Player) onProperty(name string, data json.RawMessage) {
 		if p.loaded && was != p.paused {
 			p.publishPosition()
 		}
+		// see trySetProp
+		p.lastPos = -1
 	case "time-pos":
 		var pos float64
 		// Until a pending seek lands, mpv reports where it was before, which

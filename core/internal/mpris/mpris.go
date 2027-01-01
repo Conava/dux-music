@@ -32,8 +32,15 @@ const (
 	noTrack     = dbus.ObjectPath("/org/mpris/MediaPlayer2/TrackList/NoTrack")
 	// The speed range the players take.
 	minRate, maxRate = 0.5, 2.0
-	// A position this far off where steady playback would be is a seek.
-	seekSlack = 1.5
+	// Clients are told with Seeked when the position they count is this many
+	// seconds off: less than a word of lyrics, more than the players' jitter.
+	slack = 0.3
+	// A cast receiver reports rarely and roughly, and clients read the position
+	// again themselves when the status changes.
+	roughSlack = 1.5
+	// The players report the position a few times a second and it is passed on
+	// every second of the song, so one this many seconds old has stalled.
+	maxLead = 2.0
 	// cmdTimeout outlasts a play command's wait for its stream, so a slow server fails there with its own error.
 	cmdTimeout = 35 * time.Second
 )
@@ -75,17 +82,33 @@ type Server struct {
 	track   *source.Track
 	artURL  string
 	length  float64
-	pos     float64
-	posAt   time.Time
-	playing bool
+	// player is the position as the player last said it. client is the one
+	// clients are taken to count on: reset by a new track, a new
+	// PlaybackStatus and Seeked, which make them read or take a position.
+	player, client clock
+	casting        bool
 	// rate is the speed the position moves on at.
 	rate float64
+}
+
+// clock is a position in seconds at a time, and whether it moves on from there.
+type clock struct {
+	pos    float64
+	at     time.Time
+	moving bool
+}
+
+func (c clock) now(rate float64) float64 {
+	if !c.moving {
+		return c.pos
+	}
+	return c.pos + time.Since(c.at).Seconds()*rate
 }
 
 // Start exports the player on conn and claims the bus name. Player
 // commands run on ctx.
 func Start(ctx context.Context, conn *dbus.Conn, cfg Config) (*Server, error) {
-	s := &Server{conn: conn, cfg: cfg, ctx: ctx, cmds: make(chan command, 64), trackID: noTrack, posAt: time.Now(), rate: 1}
+	s := &Server{conn: conn, cfg: cfg, ctx: ctx, cmds: make(chan command, 64), trackID: noTrack, rate: 1}
 	slowest, fastest := 1.0, 1.0
 	if cfg.SetRate != nil {
 		slowest, fastest = minRate, maxRate
@@ -110,7 +133,7 @@ func Start(ctx context.Context, conn *dbus.Conn, cfg Config) (*Server, error) {
 			"Shuffle":        rw(false, s.setShuffle),
 			"Volume":         rw(1.0, s.setVolume),
 			"Metadata":       ro(map[string]dbus.Variant{"mpris:trackid": dbus.MakeVariant(noTrack)}),
-			// Clients poll the position and follow Seeked; it changes too often to signal.
+			// Worked out on each read, see properties. It changes too often to signal.
 			"Position":      &prop.Prop{Value: int64(0), Emit: prop.EmitFalse},
 			"Rate":          rw(1.0, s.setRate),
 			"MinimumRate":   ro(slowest),
@@ -215,23 +238,8 @@ func (s *Server) work() {
 
 // Update mirrors a player status.
 func (s *Server) Update(st player.Status) {
-	status := map[player.State]string{player.StatePlaying: "Playing", player.StatePaused: "Paused"}[st.State]
-	if status == "" {
-		status = "Stopped"
-	}
-	id := trackID(st.Track)
-	s.mu.Lock()
-	newTrack := id != s.trackID
-	if newTrack {
-		s.trackID, s.artURL = id, ""
-		s.pos, s.posAt = st.Position, time.Now()
-	}
-	// The playing track changes too: a rating, edited tags.
-	s.track = st.Track
-	s.length = st.Duration
-	rate := rateOf(st.Speed)
-	seeked := s.moveTo(st.Position, st.State == player.StatePlaying, !newTrack, rate)
-	s.mu.Unlock()
+	status := playbackStatus(st.State)
+	id, newTrack, pos, seeked := s.take(st)
 
 	s.set("PlaybackStatus", status)
 	s.set("LoopStatus", loopStatus(st.Repeat))
@@ -245,10 +253,58 @@ func (s *Server) Update(st player.Status) {
 	s.set("CanPlay", st.Length > 0)
 	s.set("CanPause", st.Length > 0)
 	s.set("CanSeek", st.Track != nil && st.Duration > 0 && st.Seekable)
-	s.setPosition(st.Position, seeked)
+	if seeked {
+		s.seeked(pos)
+	}
 	if newTrack && st.Track != nil && st.Track.CoverID != "" && s.cfg.Cover != nil {
 		go s.fetchCover(id, *st.Track)
 	}
+}
+
+// take records a status. seeked says clients have to be told pos.
+func (s *Server) take(st player.Status) (id dbus.ObjectPath, newTrack bool, pos float64, seeked bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id = trackID(st.Track)
+	newTrack = id != s.trackID
+	if newTrack {
+		s.trackID, s.artURL = id, ""
+	}
+	// The playing track changes too: a rating, edited tags.
+	s.track = st.Track
+	s.length = st.Duration
+	s.casting = st.Casting
+	playing := st.State == player.StatePlaying
+	// A song that loads, waits or stalls says it is playing too, but its
+	// position has no date. A receiver's never has one, and stays at 0 until it
+	// starts.
+	next := clock{pos: st.Position, at: dated(st.At), moving: playing && !st.Loading && (st.At != 0 || st.Casting && st.Position > 0)}
+	// A status may repeat a receiver's last report long after it.
+	if st.Casting && !newTrack && next.moving == s.player.moving && next.pos == s.player.pos {
+		next.at = s.player.at
+	}
+	pos, seeked = s.moveTo(next, playing, newTrack, rateOf(st.Speed))
+	return id, newTrack, pos, seeked
+}
+
+func playbackStatus(state player.State) string {
+	switch state {
+	case player.StatePlaying:
+		return "Playing"
+	case player.StatePaused:
+		return "Paused"
+	}
+	return "Stopped"
+}
+
+// dated is when a position stamped with unix ms was true, now for 0.
+func dated(ms int64) time.Time {
+	now := time.Now()
+	if ms == 0 {
+		return now
+	}
+	// Taken off now, which keeps the monotonic clock.
+	return now.Add(-max(now.Sub(time.UnixMilli(ms)), 0))
 }
 
 func loopStatus(repeat string) string {
@@ -271,31 +327,75 @@ func rateOf(speed float64) float64 {
 }
 
 // UpdatePosition takes the player's periodic position event.
-func (s *Server) UpdatePosition(pos, speed float64) {
-	s.mu.Lock()
-	seeked := s.moveTo(pos, s.playing, true, rateOf(speed))
-	s.mu.Unlock()
-	s.setPosition(pos, seeked)
-}
-
-// moveTo records a new position and says whether it is a jump rather than
-// playback moving on at the previous rate. Callers hold mu.
-func (s *Server) moveTo(pos float64, playing, sameTrack bool, rate float64) bool {
-	expect := s.pos
-	if s.playing {
-		expect += time.Since(s.posAt).Seconds() * s.rate
+func (s *Server) UpdatePosition(p player.Position) {
+	if pos, seeked := s.takePosition(p); seeked {
+		s.seeked(pos)
 	}
-	s.pos, s.posAt, s.playing, s.rate = pos, time.Now(), playing, rate
-	return sameTrack && math.Abs(pos-expect) > seekSlack
 }
 
-func (s *Server) setPosition(pos float64, seeked bool) {
-	us := int64(pos * 1e6)
-	busprop.Set(s.props, ifacePlayer, "Position", us)
-	if seeked {
-		if err := s.conn.Emit(path, ifacePlayer+".Seeked", us); err != nil {
-			log.Debugf("mpris seeked: %v", err)
-		}
+func (s *Server) takePosition(p player.Position) (pos float64, seeked bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	playing := s.client.moving
+	next := clock{pos: p.Position, at: dated(p.At), moving: playing && p.Playing}
+	return s.moveTo(next, playing, false, rateOf(p.Speed))
+}
+
+// moveTo records the player's position and says whether clients have to be
+// told it. playing is whether PlaybackStatus is Playing. Callers hold mu.
+func (s *Server) moveTo(next clock, playing, newTrack bool, rate float64) (pos float64, seeked bool) {
+	counted := s.client.now(s.rate)
+	// A position that stands still while clients count on, as when a song
+	// loads, is told once it moves.
+	news := next.moving || math.Abs(next.pos-s.player.pos) > slack
+	statusChanged := playing != s.client.moving
+	s.player, s.rate = next, rate
+	pos = s.position()
+	off := math.Abs(pos - counted)
+	limit := slack
+	if s.casting {
+		limit = roughSlack
+	}
+	told := newTrack || statusChanged
+	switch {
+	case newTrack:
+	case statusChanged:
+		// Clients read the position again, so only a jump is announced.
+		seeked = off > roughSlack
+	case news && off > limit:
+		told, seeked = true, true
+	}
+	// What clients weren't told, they count on from where they were.
+	s.client = clock{pos: counted, at: time.Now(), moving: playing}
+	if told {
+		s.client.pos = pos
+	}
+	return pos, seeked
+}
+
+// position is where the song is at this moment. Callers hold mu.
+func (s *Server) position() float64 {
+	pos := s.player.now(s.rate)
+	// A receiver reports at its own pace, so its position has no such bound.
+	if !s.casting {
+		pos = min(pos, s.player.pos+maxLead)
+	}
+	if s.length > 0 {
+		pos = min(pos, max(s.length, s.player.pos))
+	}
+	return pos
+}
+
+func (s *Server) positionValue() dbus.Variant {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return dbus.MakeVariant(int64(s.position() * 1e6))
+}
+
+func (s *Server) seeked(pos float64) {
+	// A bus that is gone hears no signals.
+	if err := s.conn.Emit(path, ifacePlayer+".Seeked", int64(pos*1e6)); err != nil {
+		log.Debugf("mpris seeked: %v", err)
 	}
 }
 
@@ -352,8 +452,9 @@ func (s *Server) setLocked(name string, v any) {
 	busprop.Set(s.props, ifacePlayer, name, v)
 }
 
-// properties serves org.freedesktop.DBus.Properties with copies of the maps:
-// prop changes them in place, while a reply is encoded after its lock is gone.
+// properties serves org.freedesktop.DBus.Properties with the Position of the
+// moment of the read, and with copies of the maps: prop changes them in place,
+// while a reply is encoded after its lock is gone.
 type properties struct{ s *Server }
 
 func (p properties) Get(iface, name string) (dbus.Variant, *dbus.Error) {
@@ -362,6 +463,9 @@ func (p properties) Get(iface, name string) (dbus.Variant, *dbus.Error) {
 	v, err := p.s.props.Get(iface, name)
 	if err != nil {
 		return v, err
+	}
+	if iface == ifacePlayer && name == "Position" {
+		return p.s.positionValue(), nil
 	}
 	return copied(v), nil
 }
@@ -372,6 +476,9 @@ func (p properties) GetAll(iface string) (map[string]dbus.Variant, *dbus.Error) 
 	all, err := p.s.props.GetAll(iface)
 	for name, v := range all {
 		all[name] = copied(v)
+	}
+	if iface == ifacePlayer {
+		all["Position"] = p.s.positionValue()
 	}
 	return all, err
 }

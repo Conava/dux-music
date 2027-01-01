@@ -24,6 +24,7 @@ func (p *Player) Configure(ctx context.Context, o Options) error {
 		regain := o.ReplayGain != p.opts.ReplayGain
 		if o.Speed != p.opts.Speed {
 			p.timePos = posStamp{}
+			p.lastPos = -1 // see trySetProp
 		}
 		unproxied := o.HTTPProxy == "" && p.opts.HTTPProxy != ""
 		if o.AutoContinue != p.opts.AutoContinue {

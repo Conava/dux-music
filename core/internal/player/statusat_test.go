@@ -57,8 +57,8 @@ func TestStatusCarriesWhenThePositionWasTrue(t *testing.T) {
 	}
 }
 
-// A restart reloads the track at the position it had, and a new speed changes
-// how the position moves on: the old time-pos dates neither.
+// A restart reloads the track at the position it had, a new speed changes how
+// the position moves on and a pause stops it: the old time-pos dates none.
 func TestARestartOrNewSpeedDropsTheStamp(t *testing.T) {
 	s := testenv.NewSteps(t)
 	dir := t.TempDir()
@@ -85,10 +85,78 @@ func TestARestartOrNewSpeedDropsTheStamp(t *testing.T) {
 		assert.Zero(s, p.status().At)
 	})
 
+	// The command's own status goes out before the backend's pause event.
+	s.Step("a resume drops it before the backend reports it")
+	do(func(ctx context.Context) {
+		dated(ctx)
+		require.NoError(s, p.trySetProp(ctx, "pause", true))
+		require.NoError(s, p.trySetProp(ctx, "pause", false))
+		assert.Zero(s, p.status().At)
+	})
+
 	s.Step("a new speed drops it too")
 	do(dated)
 	o := DefaultOptions()
 	o.Speed = 1.5
 	require.NoError(s, p.Configure(ctx, o))
 	do(func(context.Context) { assert.Zero(s, p.status().At) })
+}
+
+// A pause and a new speed leave the position undated, and its readers count on
+// from a dated one, so the next time-pos goes out without waiting for a second
+// of the song.
+func TestTheTimePosAfterAResumeOrNewSpeedGoesOutAtOnce(t *testing.T) {
+	s := testenv.NewSteps(t)
+	dir := t.TempDir()
+	var last Position
+	p := New(Config{Socket: filepath.Join(dir, "mpv.sock"), Resolver: pathResolver{"a": filepath.Join(dir, "a.wav")},
+		Publish: func(_ string, data any) {
+			if v, ok := data.(Position); ok {
+				last = v
+			}
+		}})
+	useStalling(p, 0)
+	ctx := run(t, context.Background(), p)
+	require.NoError(s, p.Play(ctx, []source.Track{{Library: "l", ID: "a", Title: "a", Duration: 30}}, 0, Origin{Kind: "track"}))
+	do := func(f func(context.Context)) {
+		s.Helper()
+		require.NoError(s, p.do(ctx, func(ctx context.Context) error { f(ctx); return nil }))
+	}
+	timePos := func(pos string) { p.onProperty("time-pos", []byte(pos)) }
+	passedOn := func(pos float64) {
+		s.Helper()
+		assert.Equal(s, pos, last.Position)
+		assert.True(s, last.Playing)
+	}
+	do(func(context.Context) {
+		p.handle(message{Event: "file-loaded"})
+		p.onProperty("pause", []byte("false"))
+		timePos("12")
+	})
+
+	s.Step("a resume by command, before the backend reports it")
+	do(func(ctx context.Context) {
+		require.NoError(s, p.trySetProp(ctx, "pause", true))
+		require.NoError(s, p.trySetProp(ctx, "pause", false))
+		p.publishStatus()
+		timePos("12.1")
+		passedOn(12.1)
+	})
+
+	s.Step("a resume the backend reports by itself")
+	do(func(context.Context) {
+		p.onProperty("pause", []byte("true"))
+		p.onProperty("pause", []byte("false"))
+		timePos("12.2")
+		passedOn(12.2)
+	})
+
+	s.Step("a new speed")
+	o := DefaultOptions()
+	o.Speed = 1.5
+	require.NoError(s, p.Configure(ctx, o))
+	do(func(context.Context) {
+		timePos("12.3")
+		passedOn(12.3)
+	})
 }

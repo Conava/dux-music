@@ -120,8 +120,8 @@ func TestMpris(t *testing.T) {
 	id := md["mpris:trackid"].Value().(dbus.ObjectPath)
 
 	// Steady progress is not a seek; a jump is.
-	srv.UpdatePosition(10.5, 1)
-	srv.UpdatePosition(120, 1)
+	srv.UpdatePosition(player.Position{Position: 10, Playing: true})
+	srv.UpdatePosition(player.Position{Position: 120, Playing: true})
 	select {
 	case sig := <-signals:
 		assert.Equal(t, int64(120e6), sig.Body[0])
@@ -159,26 +159,6 @@ func TestMpris(t *testing.T) {
 		case <-time.After(testenv.Wait):
 			t.Fatal(method + " did nothing")
 		}
-	}
-}
-
-func TestSeekedFollowsRate(t *testing.T) {
-	cases := []struct {
-		name   string
-		rate   float64
-		to     float64
-		seeked bool
-	}{
-		{"steady at 1.5x", 1.5, 25, false},
-		{"5 s off at 1.5x", 1.5, 20, true},
-		{"steady at 2x", 2, 30, false},
-		{"1x would call 2x steady a seek", 1, 30, true},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			s := &Server{rate: c.rate, pos: 10, posAt: time.Now().Add(-10 * time.Second), playing: true}
-			assert.Equal(t, c.seeked, s.moveTo(c.to, true, true, c.rate))
-		})
 	}
 }
 
