@@ -310,20 +310,14 @@ function shelf(id, type, layout, size, extra) {
     });
 }
 
-// the start page's shelf picks the layout of each of its shelves unless one is chosen
-const feedLook = {
-    "layout": "auto",
-    "size": "m",
-    "columns": "auto"
-};
-
 function serviceShelf(id, which) {
+    // the start page's shelf has no look of its own: each of its shelves picks one
     return inst("serviceShelf", {
         "id": id,
         "options": Object.assign({
             "source": "",
             "shelf": which
-        }, which === "feed" ? feedLook : {
+        }, which === "feed" ? {} : {
             "layout": "carousel",
             "size": "m"
         })
@@ -404,6 +398,18 @@ function replaceSlots(list, pick, next) {
     return out.concat(rest);
 }
 
+// not replaceSlots, which moves the shelves behind it past those a list doesn't show
+function removeShelf(list, id) {
+    return list.filter(s => s.id !== id);
+}
+
+// a lead tile, a ranked list and Statistics size themselves; each shelf of the combined one picks its own
+function shelfHasSize(shelf) {
+    if (shelf.type === "serviceShelf" && shelf.options.shelf === "feed")
+        return false;
+    return shelf.type !== "statistics" && ["lead", "ranked"].indexOf(shelf.options.layout) < 0;
+}
+
 // Catalogue
 
 function isKnownType(type) {
@@ -416,11 +422,9 @@ function defaultTemplate() {
 
 // the looks a Home shelf of this type offers; ranked numbers a ranking, so only Most played has it
 function shelfLayouts(type, which) {
-    if (type === "statistics")
+    if (type === "statistics" || which === "feed")
         return [];
     const all = ["carousel", "grid", "list", "lead"];
-    if (which === "feed")
-        return ["auto"].concat(all);
     return type === "mostPlayed" ? all.concat(["ranked"]) : all;
 }
 
@@ -451,16 +455,14 @@ function optionSchema(id, type, which) {
         };
         if (which !== "feed")
             return Object.assign(service, look);
+        // no value of these is valid, so a stored one is dropped
+        const none = {
+            "values": []
+        };
         return Object.assign(service, {
-            "layout": {
-                "values": shelfLayouts(type, which),
-                "default": feedLook.layout
-            },
-            "size": look.size,
-            "columns": {
-                "values": ["one", "auto"],
-                "default": feedLook.columns
-            },
+            "layout": none,
+            "size": none,
+            "columns": none,
             // of each of its shelves: the usual number of a Home shelf, or all of them
             "entries": {
                 "values": ["normal", "all"],
@@ -521,7 +523,7 @@ function barZones(nowPlaying) {
 // none. `which` names a service shelf or a suggested one.
 function defaultShelfLook(type, which) {
     if (type === "serviceShelf" && which === "feed")
-        return Object.assign({}, feedLook);
+        return {};
     const found = type === "suggested" ? suggestedShelf(which) : defaultSurface("home").zones.shelves.find(s => s.type === type && (type !== "serviceShelf" || s.options.shelf === which));
     if (!found)
         return null;

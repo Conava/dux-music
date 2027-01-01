@@ -5,7 +5,7 @@ const assert = require("assert");
 
 const read = file => fs.readFileSync(path.join(__dirname, "../Common", file), "utf8").replace(".pragma library", "").replace(/^\.import .*$/m, "");
 const L = new Function(read("Layouts.js") + "; return { effective, serviceShelf, suggestedShelf, inst, defaultSurface };")();
-const O = new Function("Layouts", read("ServiceOffer.js") + "; return { mainly, rows, pick, touch, adopt, entry, apply, holdsService };")(L);
+const O = new Function("Layouts", read("ServiceOffer.js") + "; return { mainly, rows, pick, touch, entry, apply, holdsService, setupShelves, setupKeys, pageShown, touches };")(L);
 
 const source = (kind, trackCount, patch) => Object.assign({ "kind": kind, "enabled": true, "capabilities": ["scan"], "scanning": false, "lastScan": 1, "trackCount": trackCount }, patch);
 const yt = source("ytmusic", 5000);
@@ -70,29 +70,16 @@ for (const [name, args, want] of [
 // writing the switches to Home
 const home = L.effective({}).surfaces.home.zones.shelves;
 const name = s => (s.hidden ? "!" : "") + (s.options.feed ?? s.options.shelf ?? s.type);
-const setup = { "setup": true };
 const touched = (patch, key, on) => {
     const list = O.rows(cfg(patch));
     return O.rows(cfg(Object.assign({}, patch, O.touch(list, { "picks": null, "off": {} }, key, on))));
 };
 {
-    // after adding the source: what Home shows already stays, with its style and place
-    const styled = home.map(s => s.options.shelf === "mixes" ? Object.assign({}, s, { "options": Object.assign({}, s.options, { "layout": "grid" }) }) : s);
-    const kept = O.apply(styled, O.rows(cfg({})), "yt");
-    assert.deepStrictEqual(kept.filter(s => s.options.shelf !== "feed"), styled, "an existing install's shelves stay");
-    assert.deepStrictEqual(kept.map(name).slice(0, 3), ["search", "continue", "feed"], "under Continue listening");
-
-    // the setup may leave out what the feed shelf holds, and brings it back
-    const on = O.apply(home, O.rows(cfg({})), "yt", setup);
-    assert.ok(on.map(name).includes("!mixes") && on.map(name).includes("!newReleases"), "what it holds is hidden");
-    const own = O.apply(home.filter(s => s.options.shelf !== "mixes"), O.rows(cfg({ "feed": false })), "yt", setup);
-    const added = own.filter(s => s.options.shelf === "mixes").map(s => s.id);
-    assert.ok(!O.apply(own, O.rows(cfg({})), "yt", Object.assign({ "own": added }, setup)).some(s => s.options.shelf === "mixes"), "one the setup added goes");
-    const off = O.apply(on, touched({}, "feed", false), "yt", setup);
-    assert.deepStrictEqual(off.map(name), home.map(name), "switched off, Home is as before");
-    const grid = home.map(s => s.options.shelf === "mixes" ? Object.assign({}, s, { "options": Object.assign({}, s.options, { "layout": "grid" }) }) : s);
-    const held = O.apply(grid, O.rows(cfg({})), "yt", setup);
-    assert.deepStrictEqual(O.apply(held, touched({}, "feed", false), "yt", setup).filter(s => s.options.shelf !== "feed"), grid, "with its style");
+    // what Home holds stays as stored, with or without the feed shelf
+    const on = O.apply(home, O.rows(cfg({})), "yt");
+    assert.deepStrictEqual(on.filter(s => s.options.shelf !== "feed"), home);
+    assert.deepStrictEqual(on.map(name).slice(0, 3), ["search", "continue", "feed"], "under Continue listening");
+    assert.deepStrictEqual(O.apply(on, touched({}, "feed", false), "yt"), home);
 
     const hidden = home.concat([Object.assign(L.serviceShelf("service-feed", "feed"), { "hidden": true })]);
     assert.deepStrictEqual(O.apply(hidden, O.rows(cfg({ "before": "hidden" })), "yt"), hidden, "a hidden one isn't shown again");
@@ -101,18 +88,42 @@ const touched = (patch, key, on) => {
     const on = O.apply(home, O.rows(cfg({ "account": false })), "yt");
     assert.deepStrictEqual(on.map(name).slice(0, 7), ["search", "continue", "new-releases", "trending", "song-mixes", "today-s-biggest-hits", "throwback"]);
     assert.deepStrictEqual(on.slice(2, 5).map(s => s.options.source), ["yt", "yt", "yt"]);
-    assert.ok(on.map(name).includes("mixes"), "shelves not offered are left alone");
-
-    // off because of the counts only: nothing of the user's goes
-    const many = O.rows(cfg({ "account": false, "mainly": false }));
-    assert.deepStrictEqual(O.apply(on, many, "yt"), on, "an untouched switch removes nothing");
-    assert.deepStrictEqual(O.apply(on, many, "yt", setup), on);
-    // the setup takes back what it added itself
-    const added = on.filter(s => !home.some(h => h.id === s.id)).map(s => s.id);
-    assert.deepStrictEqual(O.apply(on, many, "yt", { "setup": true, "own": added }), home);
-    // turned off by hand
+    assert.deepStrictEqual(O.apply(on, O.rows(cfg({ "account": false, "mainly": false })), "yt"), on, "an untouched switch removes nothing");
     const off = O.apply(on, touched({ "account": false }, "trending", false), "yt");
     assert.deepStrictEqual(on.map(name).filter(n => off.map(name).indexOf(n) < 0), ["trending"]);
+}
+
+// the setup writes its preselection as ordinary shelves and takes back only those
+{
+    const keys = (account, mainly) => O.setupKeys(account, true, mainly);
+    const first = O.setupShelves(home, ["feed"], "yt", [], ["yt"]);
+    assert.deepStrictEqual(first.shelves.map(name).slice(0, 3), ["search", "continue", "feed"]);
+    assert.deepStrictEqual(first.shelves.filter(s => s.options.shelf !== "feed"), home, "nothing else changes");
+    assert.deepStrictEqual(O.setupShelves(first.shelves, [], "yt", first.added, ["yt"]), { "shelves": home, "added": [] }, "more music turned up");
+    assert.deepStrictEqual(O.setupShelves(first.shelves, [], "yt", [], ["yt"]).shelves, first.shelves, "one that was there stays");
+    const hidden = home.concat([Object.assign(L.serviceShelf("service-feed", "feed"), { "hidden": true })]);
+    assert.deepStrictEqual(O.setupShelves(hidden, ["feed"], "yt", [], ["yt"]).shelves, hidden, "a hidden one stays hidden");
+
+    const out = O.setupShelves(home, keys(false, true), "yt", [], ["yt"]);
+    assert.deepStrictEqual(out.shelves.map(name).slice(2, 7), ["new-releases", "trending", "song-mixes", "today-s-biggest-hits", "throwback"]);
+    assert.strictEqual(out.added.length, 5);
+    assert.deepStrictEqual([keys(true, true), keys(true, false), keys(false, false), O.setupKeys(true, false, true)], [["feed"], [], [], []]);
+}
+
+// the source's page in the setup: left out beside the feed shelf until it was added or removed by hand
+for (const [feed, choice, want] of [[true, null, false], [false, null, true], [true, true, true], [false, false, false]])
+    assert.strictEqual(O.pageShown(feed, choice), want, [feed, choice].join(" "));
+
+// what counts as a change to the service's rows
+{
+    const yes = id => id.startsWith("y");
+    const changed = (a, b) => O.touches(a.map(id => ({ "id": id })), b.map(id => ({ "id": id })), s => yes(s.id));
+    assert.strictEqual(changed(["a", "y1", "b"], ["y1", "b"]), false, "another row removed");
+    assert.strictEqual(changed(["a", "y1"], ["a", "y1", "b"]), false, "another row added");
+    assert.strictEqual(changed(["a", "y1"], ["a"]), true, "removed");
+    assert.strictEqual(changed(["a"], ["a", "y1"]), true, "added");
+    assert.strictEqual(changed(["a", "y1", "b"], ["y1", "a", "b"]), true, "moved");
+    assert.strictEqual(changed(["a", "b", "y1"], ["b", "a", "y1"]), false, "others moved among themselves");
 }
 
 // shelves of a source that is gone are taken over where they stand; another source's are its own
@@ -134,17 +145,6 @@ const touched = (patch, key, on) => {
 
     assert.deepStrictEqual(["yt", "", "gone"].map(source => O.holdsService(stale(source, "trending"), "trending", "yt", true)), [true, false, false]);
     assert.strictEqual(O.holdsService(stale("", "mixes"), "mixes", "yt", false), true, "\"\" follows the account");
-}
-
-// a shelf removed or added by hand moves its switch
-{
-    const list = O.rows(cfg({ "account": false }));
-    const on = O.apply(home, list, "yt");
-    const trimmed = on.filter(s => name(s) !== "throwback");
-    const got = O.adopt(list, trimmed, "yt");
-    assert.deepStrictEqual([got.feed, got.picks.throwback, got.picks["feed:throwback"], got.picks["new-releases"]], [false, undefined, false, true]);
-    const held = O.rows(cfg({ "account": false, "feed": true }));
-    assert.strictEqual(O.adopt(held, O.apply(on, held, "yt", setup), "yt").picks.trending, true, "a greyed switch keeps its state");
 }
 
 console.log("serviceoffer: ok");

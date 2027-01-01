@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const read = file => fs.readFileSync(path.join(__dirname, "../Common", file), "utf8").replace(".pragma library", "").replace(/^\.import .*$/m, "");
-const Layouts = new Function(read("Layouts.js") + "; return { serviceShelf, viewPanes, toggleViewPane, effective, isKnownType, setSurface, setPageOptions, setKindDefault, pageOptions, savedViewOptions, kindDefault, parseImport, cleanSurface, resetAll, keepUnchanged, setNowPlaying, sidePanelView, columnSort, sortKeys, columnSize, withColumnSizes, sizeName, sizeValue, setOptionsAt, setupHomeShelves, shelfLayouts, defaultShelfLook, optionSchema, version, looksFormat, maxZone, maxOverrides, playerLooks, dict, kinds, isObject, copy, inst, defaultSurface, cleanZone, cleanListOptions, builtinOptions, diff, libraryTabs, withTab, sanitize };")();
+const Layouts = new Function(read("Layouts.js") + "; return { removeShelf, shelfHasSize, suggestedShelf, serviceShelf, viewPanes, toggleViewPane, effective, isKnownType, setSurface, setPageOptions, setKindDefault, pageOptions, savedViewOptions, kindDefault, parseImport, cleanSurface, resetAll, keepUnchanged, setNowPlaying, sidePanelView, columnSort, sortKeys, columnSize, withColumnSizes, sizeName, sizeValue, setOptionsAt, setupHomeShelves, shelfLayouts, defaultShelfLook, optionSchema, version, looksFormat, maxZone, maxOverrides, playerLooks, dict, kinds, isObject, copy, inst, defaultSurface, cleanZone, cleanListOptions, builtinOptions, diff, libraryTabs, withTab, sanitize };")();
 const M = new Function("Layouts", read("LayoutMigrations.js") + "; return { migrate, needsMigration, migrateLooks, extraTop, artColorMode };")(Layouts);
 const L = Object.assign({}, Layouts, M);
 const edited = require("./old-settings.js");
@@ -576,6 +576,25 @@ assert.deepStrictEqual(L.effective(L.parseImport(JSON.stringify(L.migrate(edited
     }).rules.match, "all", "any of one rule joins the filter");
 }
 
+// removing a row takes that shelf out and moves no other, also past the ones a list doesn't show
+{
+    const app = which => Layouts.suggestedShelf(which);
+    const plain = type => Layouts.inst(type, { "id": type });
+    const home = [Layouts.serviceShelf("feed", "feed"), app("because"), app("newReleases"), app("favoriteTracks"), plain("recentlyAdded"), Layouts.serviceShelf("service-mixes", "mixes"), plain("mostPlayed")];
+    const order = list => list.map(s => s.options?.shelf ?? s.type).join(" ");
+    assert.strictEqual(order(Layouts.removeShelf(home, "feed")), "because newReleases favoriteTracks recentlyAdded mixes mostPlayed");
+    assert.strictEqual(order(Layouts.removeShelf(home, home[3].id)), "feed because newReleases recentlyAdded mixes mostPlayed");
+}
+
+// a lead tile, a ranked list, Statistics and the combined service shelf have no tile size to pick
+for (const [shelf, want] of [
+    [Layouts.serviceShelf("feed", "feed"), false],
+    [Layouts.serviceShelf("m", "mixes"), true],
+    [Layouts.inst("statistics", { "id": "s" }), false],
+    [Layouts.inst("recentlyAdded", { "id": "r", "options": { "layout": "lead" } }), false]
+])
+    assert.strictEqual(Layouts.shelfHasSize(shelf), want, shelf.type);
+
 console.log("layouts: ok");
 
 // setOptionsAt writes to the captured target, whatever page is current
@@ -1029,11 +1048,7 @@ console.log("layouts: ok");
     });
     assert.strictEqual(L.defaultShelfLook("favoriteAlbums"), null);
     assert.strictEqual(L.defaultShelfLook("serviceShelf", "bogus"), null);
-    assert.deepStrictEqual(L.defaultShelfLook("serviceShelf", "feed"), {
-        "layout": "auto",
-        "size": "m",
-        "columns": "auto"
-    });
+    assert.deepStrictEqual(L.defaultShelfLook("serviceShelf", "feed"), {});
 }
 
 // Library's tabs can be reordered and hidden, and one always shows; a page's cover layout takes its two values only
@@ -1565,12 +1580,12 @@ console.log("layouts: ok");
             ]
         }
     }).zones.shelves[0].options;
-    assert.deepStrictEqual(read({ "shelf": "feed" }), { "shelf": "feed", "source": "", "layout": "auto", "size": "m", "columns": "auto", "entries": "normal" });
-    const chosen = { "shelf": "feed", "source": "", "layout": "list", "size": "l", "columns": "one", "entries": "all" };
+    assert.deepStrictEqual(read({ "shelf": "feed" }), { "shelf": "feed", "source": "", "entries": "normal" });
+    const chosen = { "shelf": "feed", "source": "", "entries": "all" };
     assert.deepStrictEqual(read(chosen), chosen);
-    assert.deepStrictEqual(read({ "shelf": "feed", "layout": "ranked", "size": "xl", "columns": "two", "entries": 3 }), read({ "shelf": "feed" }), "junk reads as the default");
-    assert.deepStrictEqual(read({ "shelf": "mixes", "layout": "auto" }), { "shelf": "mixes", "source": "", "layout": "carousel", "size": "m" }, "other service shelves have neither");
-    assert.deepStrictEqual(L.shelfLayouts("serviceShelf", "feed"), ["auto", "carousel", "grid", "list", "lead"]);
+    assert.deepStrictEqual(read({ "shelf": "feed", "layout": "list", "size": "l", "columns": "one", "entries": 3 }), read({ "shelf": "feed" }), "its shelves have no common look");
+    assert.deepStrictEqual(read({ "shelf": "mixes", "layout": "auto" }), { "shelf": "mixes", "source": "", "layout": "carousel", "size": "m" }, "other service shelves have no auto");
+    assert.deepStrictEqual(L.shelfLayouts("serviceShelf", "feed"), []);
     for (const shelf of ["new-releases", "trending"])
         assert.strictEqual(read({ "shelf": shelf, "source": "yt" }).shelf, shelf, "a signed-out library's shelf stays what it is");
 

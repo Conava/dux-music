@@ -1,7 +1,8 @@
 # headless-nolib
 # headless-online-notice
 # The first-run setup from a window with no library (music folder, YouTube Music sign-in, the privacy step confirmed at
-# the daemon, the default pages with one removed and added again, Playback reaching the daemon), Finish into the welcome
+# the daemon, the Interface step's rows for YouTube Music alone, beside a large library and without an account, its
+# default pages with one removed and added again, Playback reaching the daemon), Finish into the welcome
 # page, Start playing queues the library paused, no setup after a restart, no QML warning, no cookie in a log. Needs YTM=1.
 failed=0
 fact() { # fact NAME ACTUAL WANTED
@@ -215,27 +216,114 @@ fact "Tab scrolls to the focused row" "$([ "$(scrolled)" != "$at" ] && echo yes 
 
 # Pages
 next_to 2
-# with hardly any other music, "YouTube Music home" starts on and what it includes starts off
+# with hardly any other music, "YouTube Music home" is a row of Home and the rows it replaces and its page are not listed
 wait_until "YouTube Music home on Home" 10 has_shelf serviceShelf:feed
-settle 0.6
-switches() { echo "$(checked offer-feed) $(checked offer-mixes) $(enabled offer-mixes) $(checked sourcePageSwitch)"; }
-fact "8 other tracks: YouTube Music home on, Mixes for you and the source page off" "$(switches)" "true false false false"
-fact "and Home has only the combined shelf" "$(ask homeShelves | tr ' ' '\n' | grep '^serviceShelf:')" serviceShelf:feed
-fact "the page is not in the rail" "$(yes_no has_nav "library:$ytm_id")" no
-ask reveal sourcePageSwitch >/dev/null
-settle 0.6
+row() { yes_no shown "$1"; }
+# the shelf rows and whether the service's page is in the navigation
+rows() { echo "$(row serviceShelf-feed) $(row serviceShelf-mixes) $(row shelf-newReleases) $(yes_no has_nav "library:$ytm_id")"; }
+show_lists() {
+    ask reveal addShelf >/dev/null
+    settle 0.6
+}
+pointer_away() { pointer m 5 5; }
+remove_library() {
+    rpc libraries.remove "{\"library\":\"$1\"}" >/dev/null
+    wait_until "the library removed" 30 is 0 libraries 'len([l for l in d if l["id"] == "'"$1"'"])'
+}
+add_local() {
+    rpc libraries.add "{\"kind\":\"local\",\"name\":\"Music\",\"folders\":[\"$W/music\"]}" >/dev/null
+    wait_until "the folder added" 30 has local_library
+    local_id=$(local_library)
+    wait_until "the scan" 60 scanned "$local_id"
+}
+add_ytm() {
+    rpc libraries.add "{\"kind\":\"ytmusic\",\"name\":\"\",$1}" >/dev/null
+    wait_until "the YouTube Music library" 30 has ytm_library
+    ytm_id=$(ytm_library)
+}
+fact "the switches are gone" "$(ask countObjects sourcePageSwitch | tr -d '\n') $(ask countObjects offer-feed | tr -d '\n')" "0 0"
+pointer_away
+show_lists
+fact "8 other tracks: YouTube Music home listed, what it replaces and its page not" "$(rows)" "yes no no no"
+fact "its note is the row's second line" "$(main_has "Replaces all individual YouTube Music shelves." && echo yes)" yes
 shot pages-feed
-clickrect offer-feed
-wait_until "Mixes for you back" 10 has_shelf serviceShelf:mixes
+remove_library "$local_id"
+wait_until "the rows with YouTube Music alone" 10 has_shelf serviceShelf:feed
 settle 0.6
-fact "switched off, Mixes for you and the source page are back" "$(switches)" "false true true true"
-shot pages-feed-off
+shot pages-ytm-only
+
+# a large library turns up while the pointer is on the list: nothing moves until it leaves
+read -r x y w h _ < <(ask rect serviceShelf-feed)
+read -r wx wy < <(winat)
+pointer m "$((wx + x + w / 2))" "$((wy + y + h / 2))"
+for i in $(seq 1 100); do cp "$W/music/Test Artist/Test Album/1.flac" "$W/music/Test Artist/Test Album/copy$i.flac"; done
+add_local
+settle 1.5
+fact "under the pointer the rows stay" "$(row serviceShelf-feed)" yes
+pointer_away
+gone_feed() { ! has_shelf serviceShelf:feed; }
+wait_until "the usual shelves once the pointer left" 10 gone_feed
+show_lists
+fact "100 other tracks: the usual shelves and the page" "$(rows)" "no yes yes yes"
+shot pages-large
+rm "$W/music/Test Artist/Test Album"/copy*.flac
+remove_library "$local_id"
+add_local
+
+# without an account the selected single shelves are rows
+remove_library "$ytm_id"
+: >"$W/ytm/anonymous"
+add_ytm '"anonymous":true'
+wait_until "the shelves without account" 20 has_shelf serviceShelf:trending
+settle 1
+show_lists
+fact "without an account: single shelves, no YouTube Music home" "$(row serviceShelf-trending) $(row serviceShelf-new-releases) $(row serviceShelf-feed)" "yes yes no"
+shot pages-anonymous
+remove_library "$ytm_id"
+rm "$W/ytm/anonymous"
+ticket=$(rpc libraries.importSession "{\"kind\":\"ytmusic\",\"cookies\":\"$cookie\"}" | jsonq 'd["ticket"]')
+add_ytm "\"session\":\"$ticket\""
+wait_until "YouTube Music home again" 20 has_shelf serviceShelf:feed
+settle 1
+show_lists
+fact "signed in again" "$(rows)" "yes no no no"
+
+# X brings back in place what it replaced, and the page nobody touched
+home_order() { ask homeShelves | tr ' ' '\n' | grep .; }
+kept=$(home_order | grep -vx serviceShelf:feed)
+clickunder serviceShelf-feed "Remove YouTube Music home"
+wait_until "the replaced shelves" 10 shown serviceShelf-mixes
+settle 0.6
+fact "removed: the single shelves and the page are back" "$(rows)" "no yes yes yes"
+fact "and every other shelf stays where it was" "$(home_order)" "$kept"
+shot pages-removed
+add_shelf() {
+    clickrect addShelf
+    settle 1.5
+    wait_until "$1 in the shelf sheet" 10 pick_main "$1"
+    settle 1
+}
+add_shelf "YouTube Music home"
+wait_until "it in the list" 10 shown serviceShelf-feed
+fact "added again, the page goes" "$(rows)" "yes no no no"
+# added by hand, the page stays beside it
+ask reveal addEntry >/dev/null
+settle 0.5 150
+clickrect addEntry
+settle 1.5
+fact "the sheet says the page is included" "$(main_has "Included in Home" && echo yes)" yes
+ask sheetScroll + >/dev/null
+settle 0.6
+shot pages-entry-sheet
+wait_until "the page in the entry sheet" 10 pick_main "YouTube Music"
+settle 1
+fact "the page added beside YouTube Music home" "$(rows)" "yes no no yes"
 ask reveal playerLookRow >/dev/null
 settle 0.6
 shot pages
 # the setup writes the defaults once: Home, Library, Favorites, Playlists, the libraries, the rest off; Home's shelves in the setup's order
 nav_order() { ask navEntries | cut -d' ' -f1-5; }
-fact "the rail starts with Home, Library, Favorites, Playlists and the service's library" "$(nav_order)" "page:home page:collection page:favorites page:playlists library:$ytm_id"
+fact "the rail starts with Home, Library, Favorites and Playlists" "$(nav_order | cut -d' ' -f1-4)" "page:home page:collection page:favorites page:playlists"
 fact "the other pages are off" "$(ask shownEntries | tr ' ' '\n' | grep -c '^page:')" 4
 clickunder page-favorites "Remove Favorites"
 wait_until "Favorites to leave the list" 5 gone ask rect page-favorites

@@ -364,6 +364,21 @@ UiLabels {
         });
     }
 
+    // the library Home's "YouTube Music home" shelf shows, "" without one
+    function feedHolder(shelves) {
+        const feed = Catalog.shownFeedShelf(shelves);
+        return feed ? OnlineCatalogService.feedLibrary(feed.options.source ?? "") : "";
+    }
+
+    // Home keeps such a shelf in its layout but doesn't show it; holder: feedHolder's
+    function replacedByFeed(shelf, holder) {
+        return Catalog.replacedByFeed(shelf, holder, OnlineCatalogService.homeShelfLibrary(holder) === holder);
+    }
+
+    // why a shelf Home leaves out does
+    readonly property string includedNote: I18n.tr("Included in %1", "add pages step: why a shelf can't be chosen, %1 is the shelf that holds it").arg(shelfSourceLabel("feed"))
+    readonly property string feedNote: I18n.tr("Replaces all individual %1 shelves.", "note under the shelf that holds everything of an online service, %1 is the service").arg(OnlineCatalogService.sessionKinds[0]?.defaultName ?? "")
+
     function shownServiceShelves() {
         return homeShelves().filter(s => s.type === "serviceShelf" && !s.hidden).map(s => s.options.shelf);
     }
@@ -488,9 +503,7 @@ UiLabels {
         case "weekly":
             return I18n.tr("Shows a new mix each week.", "empty home shelf in edit mode");
         case "serviceShelf":
-            if (!answered)
-                return I18n.tr("Shows suggestions from the service.", "empty home shelf in edit mode");
-            return noDataHint(OnlineCatalogService.feedLibrary(shelf.options.source ?? ""));
+            return I18n.tr("Shows suggestions from the service.", "empty home shelf in edit mode");
         case "recommendation":
             {
                 if (answered)
@@ -552,7 +565,8 @@ UiLabels {
         case "serviceShelf":
             switch (shelf.options?.shelf) {
             case "feed":
-                return "recommend";
+                // the logo of shelfBrand stands for it
+                return "cloud";
             case "new-from-artists":
                 return "new_releases";
             case "discover":
@@ -568,6 +582,11 @@ UiLabels {
             "kind": shelf.type,
             "target": shelf.options?.source ?? ""
         });
+    }
+
+    // the library kind whose logo replaces a shelf's icon; "" for any other shelf
+    function shelfBrand(shelf) {
+        return shelf.type === "serviceShelf" && shelf.options?.shelf === "feed" ? OnlineCatalogService.sessionKinds[0]?.kind ?? "" : "";
     }
 
     // "Playlist · Road trip": where the current queue came from
@@ -724,8 +743,7 @@ UiLabels {
     // Adding the page of the library "YouTube Music home" shows says that Home has it all already, with Undo
     // told: the place that pins already says that Home includes the page
     function setNavigation(list, told) {
-        const feed = Catalog.shownFeedShelf(homeShelves());
-        const library = feed ? OnlineCatalogService.feedLibrary(feed.options.source ?? "") : "";
+        const library = feedHolder(homeShelves());
         const before = navigation;
         const wasPinned = library !== "" && isPinned("library", library);
         SettingsData.layout = Layouts.setList(SettingsData.layout, "navigation", list);
@@ -798,9 +816,8 @@ UiLabels {
         return Layouts.defaultShelfLook(type, which);
     }
 
-    // a lead tile, a ranked list and Statistics size themselves
     function shelfHasSize(shelf) {
-        return shelf.type !== "statistics" && ["lead", "ranked"].indexOf(shelf.options.layout) < 0;
+        return Layouts.shelfHasSize(shelf);
     }
 
     function setSurface(id, value) {

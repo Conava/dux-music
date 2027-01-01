@@ -5,17 +5,16 @@ import qs.Common
 import qs.Modules.Settings
 import qs.Services
 import qs.DCommon.Widgets
+import qs.Widgets
 
-// A bottom sheet of grouped choices. sections: [{title, items: [{label, icon, value, done, badge, reason}]}]; badge
-// names the online service an item comes from. "done" items
-// are already in place and say so through doneFormat (%1 is the label). reason: another row text that says why the
-// item can't be picked. With multiple set, rows are checkboxes
-// over `chosen` and the sheet stays open.
+// A bottom sheet of grouped choices. sections: [{title, note, items: [{label, icon, brand, value, reason, note,
+// badge}]}]. reason: why the item can't be picked; an item's note says something about one that can. Either is the
+// row's second line. badge names the online service an item comes from. A section's note stands in for its items. With
+// multiple set, rows are checkboxes over `chosen` and the sheet stays open.
 DBottomSheet {
     id: root
 
     property var sections: []
-    property string doneFormat: "%1"
     property bool multiple: false
     property var chosen: []
 
@@ -74,7 +73,7 @@ DBottomSheet {
             required property var modelData
             width: parent.width
             spacing: Theme.groupedListGap
-            visible: modelData.items.length > 0
+            visible: modelData.items.length > 0 || (modelData.note ?? "") !== ""
 
             StyledText {
                 width: parent.width
@@ -87,6 +86,16 @@ DBottomSheet {
                 horizontalAlignment: Text.AlignLeft
             }
 
+            StyledText {
+                width: parent.width
+                visible: text !== ""
+                text: section.modelData.note ?? ""
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.surfaceVariantText
+                wrapMode: Text.Wrap
+                horizontalAlignment: Text.AlignLeft
+            }
+
             Repeater {
                 model: section.modelData.items
 
@@ -95,12 +104,14 @@ DBottomSheet {
                     required property var modelData
                     required property int index
                     readonly property bool ticked: root.chosen.indexOf(modelData.value) >= 0
+                    readonly property string secondLine: modelData.reason || (modelData.note ?? "")
                     width: section.width
-                    enabled: !modelData.done && !modelData.reason
+                    enabled: !modelData.reason
                     surfaceColor: SettingsMetrics.rowColor
                     firstInGroup: index === 0
                     lastInGroup: index === section.modelData.items.length - 1
                     Accessible.name: modelData.badge ? Phrases.join(modelData.label, modelData.badge) : modelData.label
+                    Accessible.description: secondLine
                     Accessible.role: root.multiple ? Accessible.CheckBox : Accessible.ListItem
                     Accessible.checkable: root.multiple
                     Accessible.checked: ticked
@@ -120,9 +131,10 @@ DBottomSheet {
                         // an item of a library shows that library's logo, as on track origins
                         readonly property bool logo: !root.multiple && (row.modelData.library ?? "") !== ""
 
-                        DIcon {
+                        DBrandIcon {
                             anchors.centerIn: parent
                             visible: !icon.logo
+                            brand: row.modelData.brand ?? ""
                             name: root.multiple ? row.ticked ? "check_box" : "check_box_outline_blank" : row.modelData.icon ?? "add"
                             filled: row.ticked
                             size: Theme.iconSize
@@ -148,20 +160,33 @@ DBottomSheet {
                         iconName: OnlineCatalogService.serviceIcon
                     }
 
-                    StyledText {
+                    Column {
                         anchors.left: icon.right
                         anchors.leftMargin: Theme.spacingL
                         anchors.right: badge.visible ? badge.left : parent.right
                         anchors.rightMargin: Theme.spacingL
                         anchors.verticalCenter: parent.verticalCenter
-                        text: row.modelData.done ? root.doneFormat.arg(row.modelData.label) : row.modelData.reason || row.modelData.label
-                        font.pixelSize: Theme.fontSizeMedium
-                        color: row.contentColor
-                        elide: Text.ElideRight
-                        // a reason has to be readable, and two lines still fit the row
-                        wrapMode: row.modelData.reason ? Text.Wrap : Text.NoWrap
-                        maximumLineCount: 2
-                        horizontalAlignment: Text.AlignLeft
+
+                        StyledText {
+                            width: parent.width
+                            text: row.modelData.label
+                            font.pixelSize: Theme.fontSizeMedium
+                            color: row.contentColor
+                            elide: Text.ElideRight
+                            wrapMode: Text.NoWrap
+                            horizontalAlignment: Text.AlignLeft
+                        }
+
+                        StyledText {
+                            width: parent.width
+                            visible: text !== ""
+                            text: row.secondLine
+                            font.pixelSize: Theme.fontSizeSmall
+                            color: row.supportingContentColor
+                            elide: Text.ElideRight
+                            wrapMode: Text.NoWrap
+                            horizontalAlignment: Text.AlignLeft
+                        }
                     }
                 }
             }

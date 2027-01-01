@@ -56,30 +56,9 @@
     "comment": ""
   },
   {
-    "term": "%1 (already on home)",
-    "translation": "",
-    "context": "picker item that is already a home shelf",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "%1 (already pinned)",
-    "translation": "",
-    "context": "picker item that is already in the navigation",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "%1 (copy)",
     "translation": "",
     "context": "name of a duplicated custom page | name of a duplicated playlist",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "%1 (included in %2)",
-    "translation": "",
-    "context": "picker item that another home shelf already holds, %1 is the item, %2 that shelf",
     "reference": "",
     "comment": ""
   },
@@ -1274,9 +1253,23 @@
     "comment": ""
   },
   {
+    "term": "Already on Home",
+    "translation": "",
+    "context": "why a picker item can't be chosen: it is a shelf on Home",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Already on home",
     "translation": "",
     "context": "an item that is already a home shelf",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Already pinned",
+    "translation": "",
+    "context": "why a picker item can't be chosen: it is in the navigation",
     "reference": "",
     "comment": ""
   },
@@ -8309,6 +8302,13 @@
     "comment": ""
   },
   {
+    "term": "Replaces all individual %1 shelves.",
+    "translation": "",
+    "context": "note under the shelf that holds everything of an online service, %1 is the service",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "ReplayGain (album)",
     "translation": "",
     "context": "details field",
@@ -11014,6 +11014,13 @@
     "term": "Unavailable",
     "translation": "",
     "context": "a folder whose files aren't there",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Unavailable while %1 is used.",
+    "translation": "",
+    "context": "add shelf section of an online library, %1 is the shelf that holds everything of it",
     "reference": "",
     "comment": ""
   },

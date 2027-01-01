@@ -3,12 +3,12 @@ import qs.Common
 import qs.Services
 import "../../Common/ServiceOffer.js" as ServiceOffer
 
-// The switches for an online library's Home shelves and page, as the setup and the step after adding it show them.
+// The switches for an online library's Home shelves and page, as the step after adding it shows them.
 QtObject {
     id: root
 
     property string libraryId: ""
-    // what the user chose, replaced on every change; before: the feed shelf on Home when the switches first wrote to it
+    // what the user chose, replaced on every change
     property var choice: blank()
 
     readonly property var library: CatalogService.library(libraryId)
@@ -21,7 +21,7 @@ QtObject {
         "feedOffered": OnlineCatalogService.curatedLibraries.some(l => l.id === libraryId),
         "mainly": ServiceOffer.mainly(CatalogService.libraries, library?.kind ?? ""),
         "feed": choice.feed,
-        "before": choice.before ?? feedState,
+        "before": feedState,
         "picks": choice.picks,
         "off": choice.off
     })
@@ -33,8 +33,6 @@ QtObject {
             "feed": null,
             "picks": null,
             "off": {},
-            "own": [],
-            "before": null,
             "entryOn": true,
             "entryOnFeed": null
         };
@@ -61,11 +59,6 @@ QtObject {
         }));
     }
 
-    // takes over what Home holds after it was changed by hand
-    function adopt(shelves) {
-        change(ServiceOffer.adopt(rows, shelves, libraryId));
-    }
-
     function label(row) {
         if (row.type === "recommendation")
             return UiConfig.feedKindName(row.which);
@@ -73,6 +66,8 @@ QtObject {
     }
 
     function note(row) {
-        return row.included ? I18n.tr("Included in %1", "add pages step: why a shelf can't be chosen, %1 is the shelf that holds it").arg(UiConfig.shelfSourceLabel("feed")) : "";
+        if (row.key === "feed")
+            return UiConfig.feedNote;
+        return row.included ? UiConfig.includedNote : "";
     }
 }

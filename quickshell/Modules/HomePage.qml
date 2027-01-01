@@ -30,17 +30,20 @@ Item {
     readonly property bool serviceAdded: sessionKind !== null && PlayerService.libraries.some(l => l.kind === sessionKind.kind && !l.anonymous)
     // the shown service shelves without a library share one setup card, drawn in place of the first of them; before the
     // daemon's library list arrives every shelf is unserved, so the card waits for it
-    readonly property string cardShelf: sessionKind && CatalogService.librariesLoaded && !serviceAdded ? shown.find(s => unserved(s) && !isFeed(s))?.id ?? "" : ""
+    readonly property string cardShelf: sessionKind && CatalogService.librariesLoaded && !serviceAdded ? shown.find(s => unserved(s) && !isFeed(s) && !UiConfig.replacedByFeed(s, feedHolder))?.id ?? "" : ""
+    readonly property string feedHolder: UiConfig.feedHolder(shelves)
+    // those Home draws: what "YouTube Music home" replaces stays in the model, so the delegates aren't rebuilt
+    readonly property var live: shown.filter(s => !UiConfig.replacedByFeed(s, feedHolder))
 
     RecommendationWatch {
-        libraries: root.shown.filter(s => s.type === "recommendation" || root.isFeed(s)).map(s => s.type === "recommendation" ? s.options.source : OnlineCatalogService.feedLibrary(s.options.source ?? ""))
+        libraries: root.live.filter(s => s.type === "recommendation" || root.isFeed(s)).map(s => s.type === "recommendation" ? s.options.source : OnlineCatalogService.feedLibrary(s.options.source ?? ""))
         active: root.onScreen
     }
 
     Binding {
         target: RecommendationService
         property: "onHome"
-        value: root.onScreen && root.shown.some(s => s.type === "suggested")
+        value: root.onScreen && root.live.some(s => s.type === "suggested")
     }
 
     // "YouTube Music home" also shows signed out, with what the library's page has then
@@ -60,14 +63,15 @@ Item {
     }
 
     function feedSections(library) {
-        return Catalog.homeSections(OnlineCatalogService.homeShelfLibrary(library) !== library, root.shelves, library);
+        return Catalog.homeSections(OnlineCatalogService.homeShelfLibrary(library) !== library);
     }
 
-    // one of its sections is known to show nothing
-    function sectionEmpty(library, type) {
-        if (type === "library")
-            return !(CatalogService.library(library)?.trackCount > 0) && !PlayerService.playlists.some(p => p.library === library);
-        return SettingsData.shelfKnownEmpty(library, type);
+    // what edit mode says about "YouTube Music home", which it shows no picture of: what it does, or why it shows nothing
+    function feedLine(source) {
+        const library = OnlineCatalogService.feedLibrary(source);
+        // the titles are replaced with every answer, which the kept shelves alone don't announce
+        const known = OnlineCatalogService.recommendationTitles ? OnlineCatalogService.knownRecommendations(library) : null;
+        return Catalog.sectionsEmpty(feedSections(library), known, type => SettingsData.shelfKnownEmpty(library, type)) ? UiConfig.noDataHint(library) : UiConfig.feedNote;
     }
 
     // a service shelf without a library draws nothing unless it holds the card
@@ -236,7 +240,11 @@ Item {
                     known: UiConfig.isKnown(modelData.type)
                     readonly property bool picksSong: modelData.type === "suggested" && modelData.options.shelf === "because"
                     title: UiConfig.shelfTitle(modelData, root.editing)
+                    readonly property bool replaced: UiConfig.replacedByFeed(modelData, root.feedHolder)
+                    note: replaced ? UiConfig.includedNote : ""
                     subtitle: {
+                        if (root.editing && root.isFeed(modelData) && !root.unserved(modelData))
+                            return root.feedLine(modelData.options.source ?? "");
                         if (picksSong)
                             return I18n.tr("Picks another song each time the app opens.", "home edit mode: what the More like shelf does");
                         const source = sourceLabel !== title ? sourceLabel : "";
@@ -269,12 +277,16 @@ Item {
                         readonly property var modelData: cell.modelData
                         readonly property bool unserved: root.unserved(modelData)
                         width: parent?.width ?? 0
-                        active: !(root.editing && modelData.hidden)
+                        // nothing of a replaced shelf is built, so it asks for nothing
+                        active: !(root.editing && modelData.hidden) && !cell.replaced
                         // an empty shelf takes no spacing; the setup card shows before any library exists. Kept apart from
                         // `visible`, which a hidden frame would pin to false.
                         readonly property bool wanted: {
+                            if (cell.replaced)
+                                return false;
+                            // edit mode shows the combined shelf as its bar alone
                             if (root.editing)
-                                return cell.known && !modelData.hidden;
+                                return cell.known && !modelData.hidden && !root.isFeed(modelData);
                             // a bar at the top has Search as an entry, so no field here
                             if (modelData.type === "search")
                                 return !Router.headerSearchField && !(UiConfig.navStyle === "bar" && UiConfig.navBarPosition === "top");
@@ -289,7 +301,7 @@ Item {
                             if (unserved)
                                 return modelData.id === root.cardShelf ? setupCard : null;
                             if (root.isFeed(modelData))
-                                return root.editing ? feedOutline : feed;
+                                return root.editing ? null : feed;
                             switch (modelData.type) {
                             case "search":
                                 return searchBox;
@@ -325,20 +337,9 @@ Item {
                                 listed: types.split(" ").map(type => ({
                                             "type": type
                                         }))
-                                skippedFeeds: Catalog.homeFeeds(root.shelves, libraryId)
                                 page: ""
                                 look: shelfLoader.modelData.options
                                 wanted: root.onScreen
-                            }
-                        }
-
-                        Component {
-                            id: feedOutline
-                            ShelfOutline {
-                                readonly property string library: OnlineCatalogService.feedLibrary(shelfLoader.modelData.options.source ?? "")
-                                // the titles are replaced with every answer, which the kept shelves alone don't announce
-                                readonly property var known: OnlineCatalogService.recommendationTitles ? OnlineCatalogService.knownRecommendations(library) : null
-                                hint: UiConfig.shelfEmptyHint(shelfLoader.modelData, Catalog.sectionsEmpty(root.feedSections(library), known, Catalog.homeFeeds(root.shelves, library), type => root.sectionEmpty(library, type)))
                             }
                         }
 

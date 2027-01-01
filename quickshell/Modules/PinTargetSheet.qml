@@ -9,8 +9,11 @@ PickerSheet {
 
     property var leading: []
     property bool enabledLibrariesOnly: false
-    // (kind, id) => true when that target is already in place
+    // (kind, id) => true when that target is already in place, which doneReason then says
     property var isDone: (kind, id) => false
+    property string doneReason: ""
+    // (kind, id) => something to say about a target that can be picked
+    property var noteFor: (kind, id) => ""
 
     // library: the library whose logo the row shows, for items that live on a server
     function item(kind, id, label, library) {
@@ -22,7 +25,8 @@ PickerSheet {
                 "target": id
             }),
             "value": [kind, id],
-            "done": root.isDone(kind, id)
+            "reason": root.isDone(kind, id) ? root.doneReason : "",
+            "note": root.noteFor(kind, id)
         };
     }
 

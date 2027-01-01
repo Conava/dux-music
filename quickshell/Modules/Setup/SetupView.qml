@@ -91,9 +91,12 @@ FocusScope {
 
     // the Interface step starts from the default pages and shelves, once; the user's changes after that stay
     property bool interfaceStarted: false
-    // what that step keeps about the online source's switches between visits
+    // what that step keeps between visits about what it preselected of the online source: whether the user changed any
+    // of it since, the ids of the shelves it added, and the source's page as the user set it, null untouched
     readonly property var serviceStart: ({
-            "choice": null
+            "touched": false,
+            "added": [],
+            "page": null
         })
 
     function startInterface(): void {

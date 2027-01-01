@@ -736,11 +736,8 @@ for (const [raw, want] of [[
     assert.deepStrictEqual(options(kept), {
         "source": "",
         "shelf": "feed",
-        "size": "m",
-        "layout": "auto",
-        "columns": "auto",
         "entries": "normal"
-    }, "its stored style was never a choice");
+    }, "its stored style goes");
     assert.strictEqual(kept.homeFormat, 2);
 
     // one that showed it through the old default gets that Home written down

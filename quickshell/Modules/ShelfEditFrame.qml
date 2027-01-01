@@ -18,6 +18,8 @@ Item {
     property string iconName: ""
     property bool known: true
     property bool hidden: false
+    // why Home leaves a shelf out that isn't hidden, "" when it shows it
+    property string note: ""
     property bool hasStyle: false
     property real bodyHeight: 0
     // set by Home while this shelf is dragged: how far it has moved from its place
@@ -37,7 +39,7 @@ Item {
     signal hideToggled(bool hidden)
     signal removeRequested
 
-    implicitHeight: padding * 2 + barHeight + Math.max(bodyHeight, editing && (hidden || !known) ? Theme.spacingL : 0)
+    implicitHeight: padding * 2 + barHeight + Math.max(bodyHeight, editing && (hidden || note !== "" || !known) ? Theme.spacingL : 0)
     height: implicitHeight
     z: dragging ? 1 : 0
     transform: Translate {
@@ -123,7 +125,7 @@ Item {
                 text: root.known ? root.title : I18n.tr("Not available in this version", "editor row of an element saved by a newer version")
                 font.pixelSize: Theme.fontSizeMedium
                 font.weight: Theme.fontWeightMedium
-                color: root.hidden || !root.known ? Theme.surfaceVariantText : Theme.surfaceText
+                color: root.hidden || root.note !== "" || !root.known ? Theme.surfaceVariantText : Theme.surfaceText
                 elide: Text.ElideRight
                 wrapMode: Text.NoWrap
             }
@@ -131,7 +133,7 @@ Item {
             StyledText {
                 width: parent.width
                 visible: text !== ""
-                text: root.hidden ? I18n.tr("Hidden", "home shelf in edit mode: not shown on Home") : root.subtitle
+                text: root.hidden ? I18n.tr("Hidden", "home shelf in edit mode: not shown on Home") : root.note || root.subtitle
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.surfaceVariantText
                 elide: Text.ElideRight

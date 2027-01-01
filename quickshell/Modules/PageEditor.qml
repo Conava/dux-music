@@ -338,8 +338,7 @@ Item {
                     "items": UiConfig.pageIcons.map(i => ({
                                 "label": i.label,
                                 "icon": i.value,
-                                "value": i.value,
-                                "done": false
+                                "value": i.value
                             }))
                 }
             ]

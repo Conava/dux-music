@@ -251,7 +251,7 @@ Item {
         // closing, the sheet hands focus back; with the dialog open that would take it from the name field
         readonly property NewPageDialog nameDialog: newPageDialog.item as NewPageDialog
         returnFocusItem: nameDialog?.opened ? nameDialog.field : null
-        doneFormat: I18n.tr("%1 (already pinned)", "picker item that is already in the navigation")
+        doneReason: I18n.tr("Already pinned", "why a picker item can't be chosen: it is in the navigation")
         isDone: (kind, id) => UiConfig.isPinned(kind, id)
         leading: [
             {
@@ -260,8 +260,7 @@ Item {
                     {
                         "label": I18n.tr("New custom page", "action and dialog that create a custom page"),
                         "icon": "add",
-                        "value": ["new", ""],
-                        "done": false
+                        "value": ["new", ""]
                     }
                 ].concat(UiConfig.pageTargets.filter(p => p !== "search").map(p => addSheet.item("page", p, UiConfig.pageLabel(p))))
             }

@@ -18,13 +18,9 @@ PinTargetSheet {
 
     // the shelf being replaced, which counts as gone; -1 when adding
     property int replaced: -1
-    // "YouTube Music home" holds the single shelves of its library, so they aren't added beside it
-    readonly property var feedShelf: Catalog.shownFeedShelf(shelves.filter((s, i) => i !== replaced))
-    readonly property string feedHolder: feedShelf ? OnlineCatalogService.feedLibrary(feedShelf.options.source ?? "") : ""
-
-    function includedReason(label) {
-        return I18n.tr("%1 (included in %2)", "picker item that another home shelf already holds, %1 is the item, %2 that shelf").arg(label).arg(UiConfig.shelfSourceLabel("feed"));
-    }
+    // "YouTube Music home" replaces the single shelves of its library, whose section then offers nothing
+    readonly property string feedHolder: UiConfig.feedHolder(shelves.filter((s, i) => i !== replaced))
+    readonly property string onHome: I18n.tr("Already on Home", "why a picker item can't be chosen: it is a shelf on Home")
 
     function hasFeed(library, feed) {
         return shelves.some(s => s.type === "recommendation" && s.options.source === library && s.options.feed === feed);
@@ -44,7 +40,7 @@ PinTargetSheet {
         return SettingsData.offeredFeeds(id, signedOut(id), held);
     }
 
-    function feedItem(library, f, held) {
+    function feedItem(library, f) {
         const label = UiConfig.feedKindName(f.id) || f.title;
         const shelf = {
             "type": "recommendation",
@@ -57,13 +53,12 @@ PinTargetSheet {
             "icon": UiConfig.shelfIcon(shelf),
             "value": ["recommendation", library + ":" + f.id],
             "badge": UiConfig.shelfService(shelf),
-            "done": root.hasFeed(library, f.id),
-            "reason": held ? root.includedReason(label) : ""
+            "reason": root.hasFeed(library, f.id) ? root.onHome : ""
         };
     }
 
-    function exploreItem(library, which, held) {
-        const item = serviceItem(which, held, library);
+    function exploreItem(library, which) {
+        const item = serviceItem(which, library);
         item.value = ["serviceShelf", which, library];
         return item;
     }
@@ -77,7 +72,7 @@ PinTargetSheet {
         return shelves.some(s => s.type === "suggested" && s.options.shelf === which);
     }
 
-    function serviceItem(which, included, library) {
+    function serviceItem(which, library) {
         const label = UiConfig.shelfSourceLabel(which);
         const shelf = {
             "type": "serviceShelf",
@@ -88,14 +83,15 @@ PinTargetSheet {
         return {
             "label": label,
             "icon": UiConfig.shelfIcon(shelf),
+            "brand": UiConfig.shelfBrand(shelf),
             "value": ["serviceShelf", which],
             "badge": UiConfig.shelfService(shelf),
-            "done": root.hasService(which, library),
-            "reason": included ? root.includedReason(label) : ""
+            "reason": root.hasService(which, library) ? root.onHome : "",
+            "note": which === "feed" ? UiConfig.feedNote : ""
         };
     }
 
-    function suggestedItem(which, included) {
+    function suggestedItem(which) {
         const label = UiConfig.shelfSourceLabel(which);
         const shelf = {
             "type": "suggested",
@@ -108,8 +104,7 @@ PinTargetSheet {
             "icon": UiConfig.shelfIcon(shelf),
             "value": ["suggested", which],
             "badge": UiConfig.shelfService(shelf),
-            "done": root.hasSuggested(which),
-            "reason": included ? root.includedReason(label) : ""
+            "reason": root.hasSuggested(which) ? root.onHome : ""
         };
     }
 
@@ -127,14 +122,20 @@ PinTargetSheet {
 
     // an online library's section: its service shelves, then one row per kind of feed shelf
     function librarySection(id) {
-        const held = id === feedHolder;
+        const title = CatalogService.libraryName(id);
+        if (id === feedHolder)
+            return {
+                "title": title,
+                "items": [],
+                "note": I18n.tr("Unavailable while %1 is used.", "add shelf section of an online library, %1 is the shelf that holds everything of it").arg(UiConfig.shelfSourceLabel("feed"))
+            };
         const anonymous = signedOut(id);
-        const service = OnlineCatalogService.homeShelfLibraries.some(l => l.id === id) ? UiConfig.serviceShelfIds.filter(which => which !== "feed").map(which => serviceItem(which, held, id)) : anonymous ? [exploreItem(id, "trending", held)] : [];
-        const suggested = id === serviceSection ? UiConfig.suggestedShelfIds.filter(which => fromService(which)).map(which => suggestedItem(which, feedHolder !== "")) : [];
+        const service = OnlineCatalogService.homeShelfLibraries.some(l => l.id === id) ? UiConfig.serviceShelfIds.filter(which => which !== "feed").map(which => serviceItem(which, id)) : anonymous ? [exploreItem(id, "trending")] : [];
+        const suggested = id === serviceSection ? UiConfig.suggestedShelfIds.filter(which => fromService(which)).map(which => suggestedItem(which)) : [];
         const feeds = OnlineCatalogService.recommendationLibraries.some(l => l.id === id) ? feedsOf(id) : [];
         return {
-            "title": CatalogService.libraryName(id),
-            "items": service.concat(suggested, feeds.map(f => anonymous && f.id === "FEmusic_new_releases_albums" ? exploreItem(id, "new-releases", held) : feedItem(id, f, held)))
+            "title": title,
+            "items": service.concat(suggested, feeds.map(f => anonymous && f.id === "FEmusic_new_releases_albums" ? exploreItem(id, "new-releases") : feedItem(id, f)))
         };
     }
 
@@ -146,10 +147,10 @@ PinTargetSheet {
                         "type": type
                     }),
                     "value": [type, ""],
-                    "done": root.has(type, "")
+                    "reason": root.has(type, "") ? root.onHome : ""
                 }));
         if (OnlineCatalogService.feedLibrary("") !== "")
-            items.splice(UiConfig.shelfSourceTypes.indexOf("continue") + 1, 0, serviceItem("feed", false, ""));
+            items.splice(UiConfig.shelfSourceTypes.indexOf("continue") + 1, 0, serviceItem("feed", ""));
         return items;
     }
 
@@ -183,7 +184,7 @@ PinTargetSheet {
     }
 
     title: I18n.tr("Add shelf", "home edit action")
-    doneFormat: I18n.tr("%1 (already on home)", "picker item that is already a home shelf")
+    doneReason: onHome
     enabledLibrariesOnly: true
     isDone: (kind, id) => root.has(kind, id)
     leading: [
@@ -193,7 +194,7 @@ PinTargetSheet {
         },
         {
             "title": I18n.tr("Recommendations", "home shelf kind: the app's own suggestions"),
-            "items": UiConfig.suggestedShelfIds.filter(which => !root.fromService(which)).map(which => root.suggestedItem(which, false))
+            "items": UiConfig.suggestedShelfIds.filter(which => !root.fromService(which)).map(which => root.suggestedItem(which))
         }
     ].concat(root.onlineLibraries.map(id => root.librarySection(id)))
     // an answer brings the kinds this version doesn't know yet

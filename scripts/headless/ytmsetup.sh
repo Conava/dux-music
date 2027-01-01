@@ -182,6 +182,7 @@ fact "no setup card once the library exists" "$(cards)" 0
 shot shelves-behind-offer
 offer_switches() { echo "$(ask toggleOn "YouTube Music home") $(ask toggleOn "Mixes for you") $(ask toggleOn "New from followed artists") $(ask toggleOn "Source page")"; }
 fact "YouTube Music home starts off, the others on" "$(offer_switches)" "0 1 1 1"
+fact "it says what it replaces" "$(ask shown "Replaces all individual YouTube Music shelves.")" 1
 ask press "YouTube Music home" 0 >/dev/null
 wait_until "YouTube Music home switched on" 5 ask_is 1 toggleOn "YouTube Music home"
 fact "on, the others are off" "$(offer_switches)" "1 0 0 0"

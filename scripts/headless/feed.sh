@@ -1,7 +1,7 @@
 # The YouTube Music page's own shelves: placeholders while the start page loads, then its shelves, YouTube's own rows
 # for Mixed for you and New releases among them, and a click on a song that plays it and queues its radio. Then the
-# page as one Home shelf: added under Continue listening, single shelves greyed out, a warning on pinning the page, and
-# a title that opens the full list. Needs YTM=1.
+# page as one Home shelf: added under Continue listening, replacing the single shelves on Home and in Add shelf, a
+# warning on pinning the page, and a title that opens the full list. Needs YTM=1.
 failed=0
 fact() { # fact NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then
@@ -99,25 +99,47 @@ added() { [ "$(home_has feed)" = 1 ]; }
 wait_until "the shelf on Home" 10 added
 settle 1
 shot home-editing
-# short again, so the Add shelf tile is on screen
+# short again, so the Add shelf tile is on screen. The single shelves are stored beside the combined one
 ui edit false
-ui surface home '{"zones":{"shelves":[{"type":"continue","options":{}},{"type":"serviceShelf","options":{"shelf":"feed"}}]}}'
+ui surface home '{"zones":{"shelves":[{"type":"continue","options":{}},{"type":"serviceShelf","options":{"shelf":"feed"}},{"type":"serviceShelf","options":{"shelf":"mixes"}},{"type":"recommendation","options":{"source":"'"$lib"'","feed":"quick-picks","layout":"list","size":"m"}}]}}'
+wait_until "the combined shelf" 20 titles_are "$group"
+settle 2
+stored=$(ask homeLooks | tr -d '\n')
+fact "Home shows the combined shelf only: no Mixes for you of its own, no buttons of the library" "$(headers "Mixed for you" "Mixes for you" "Quick picks") $(ask mainShown "Artists" | tr -d '\n')" "1 0 1 0"
+shot feed-home
 ui edit true
-wait_until "the edit page again" 10 has "Add shelf"
+wait_until "the replaced shelves say why" 10 has "Included in YouTube Music home"
 settle 2
+fact "the combined shelf says what it does" "$(ask mainShown "Replaces all individual YouTube Music shelves.")" 1
+fact "both single shelves stay listed, without content" "$(ask mainShown "Included in YouTube Music home")" 2
+fact "the stored layout is untouched" "$(ask homeLooks | tr -d '\n')" "$stored"
+shot edit-replaced
+# with no layout to pick, the Style of the combined shelf, the first one with a button, offers only the entries
+clicknamed "Style"
+wait_until "the Style dialog" 10 has "Entries per shelf"
+settle 1
+fact "its Style has no layout or tile size" "$(ask mainShown "Layout") $(ask mainShown "Tile size")" "0 0"
+shot style-dialog
+wtype -k Escape
+settle 1
 clicknamed "Add shelf"
-wait_until "the single shelves greyed out" 10 has "Mixes for you (included in YouTube Music home)"
+wait_until "the emptied section" 10 has "Unavailable while YouTube Music home is used."
+ask sheetScroll "YouTube Music" >/dev/null
 settle 2
-shot add-shelf-included
-sheet_shots add-shelf-yt-included
-fact "the kinds are listed by their fixed names, sent or not" "$(ask mainShown "Quick picks (included in YouTube Music home)") $(ask mainShown "Recaps (included in YouTube Music home)") $(ask mainShown "Artist spotlight (included in YouTube Music home)")" "1 1 1"
+fact "none of its shelves is offered" "$(ask mainShown "Recaps") $(ask mainShown "Artist spotlight")" "0 0"
+shot add-shelf-note
+fact "a shelf on Home says so under its name" "$([ "$(ask mainShown "Already on Home")" -ge 1 ] && echo yes)" yes
+ask sheetScroll "Suggested" >/dev/null
+settle 1
+shot add-shelf-on-home
 wtype -k Escape
 ui edit false
-ui surface home '{"zones":{"shelves":[{"type":"continue","options":{}},{"type":"serviceShelf","options":{"shelf":"feed"}},{"type":"serviceShelf","options":{"shelf":"mixes"}}]}}'
-wait_until "the start page's shelves on Home" 20 titles_are "$group"
-settle 2
-fact "Home's own Mixes for you and YouTube's row both show" "$(headers "Mixed for you" "Mixes for you")" "1 1"
-shot feed-home
+ui surface home '{"zones":{"shelves":[{"type":"continue","options":{}},{"type":"serviceShelf","options":{"shelf":"mixes"}},{"type":"recommendation","options":{"source":"'"$lib"'","feed":"quick-picks","layout":"list","size":"m"}}]}}'
+back() { [ "$(headers "Mixes for you" "Quick picks")" = "1 1" ]; }
+wait_until "the single shelves without the combined one" 20 back
+fact "without it the single shelves show again" "$(headers "Mixes for you" "Quick picks")" "1 1"
+ui surface home '{"zones":{"shelves":[{"type":"continue","options":{}},{"type":"serviceShelf","options":{"shelf":"feed"}}]}}'
+wait_until "the combined shelf again" 20 titles_are "$group"
 
 ui unpin library "$lib"
 ui pin library "$lib"

@@ -15,10 +15,8 @@ Column {
     required property var listed
     // the page whose refresh button the sections follow: a library, "" for Home
     property string page: libraryId
-    // the style chosen for Home's shelf {layout, size, columns, entries}; null on a library's page
+    // the options of Home's shelf, whose `entries` the sections follow; null on a library's page
     property var look: null
-    // feeds that show elsewhere
-    property var skippedFeeds: []
     // false while a kept page is behind another
     property bool wanted: true
     component SectionLoader: Loader {
@@ -79,7 +77,6 @@ Column {
     }
     // the start page's shelves, for the sections that show one of its rows; null until answered
     property var startPage: null
-    readonly property var homeShelves: page === "" ? UiConfig.homeShelves() : []
 
     // the library's Explore overview, which its Moods and genres chips show
     property var overview: null
@@ -102,10 +99,13 @@ Column {
         };
         return {
             "type": "serviceShelf",
-            "options": Object.assign({
+            "options": {
                 "source": libraryId,
-                "shelf": type
-            }, Catalog.sectionLook(look, layouts[type] ?? "carousel"))
+                "shelf": type,
+                "layout": layouts[type] ?? "carousel",
+                "size": "m",
+                "columns": "auto"
+            }
         };
     }
 
@@ -155,11 +155,11 @@ Column {
         };
     }
 
-    // "feed" | "section" | "none" as Catalog.sectionSource has it, "" while the start page is on its way
+    // "feed" | "section" as Catalog.sectionSource has it, "" while the start page is on its way
     function sourceOf(type) {
         if (feedOn && startPage === null)
             return "";
-        return Catalog.sectionSource(type, startPage ?? [], skippedFeeds, homeShelves);
+        return Catalog.sectionSource(type, startPage ?? []);
     }
 
     // a row of the start page at a section's place, in the section's style and with its full list
@@ -275,8 +275,6 @@ Column {
                     return feedRow;
                 case "section":
                     return shelfSection;
-                case "none":
-                    return null;
                 }
                 return rowWait;
             }
@@ -343,7 +341,6 @@ Column {
                     library: root.libraryId
                     page: root.page
                     look: root.look
-                    skipped: root.skippedFeeds
                 }
             }
 

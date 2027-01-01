@@ -1903,21 +1903,17 @@ function curatedSections(signedOut) {
     return signedOut ? ["signIn", "new-releases", "trending", "feed", "moods"] : ["library", "mixes", "feed", "new-from-artists", "new-releases", "trending", "discover", "moods"];
 }
 
-// The sections of Home's "YouTube Music home" shelf: the library page's without the sign-in card, and without what
-// Home shows as a shelf of its own
-function homeSections(signedOut, shelves, library) {
-    const releases = shelves.some(s => !s.hidden && s.type === "suggested" && s.options.shelf === "newReleases");
-    // "" follows the account, so it shows nothing without one
-    const own = type => (type === "new-releases" || type === "trending") && shelves.some(s => !s.hidden && s.type === "serviceShelf" && s.options.shelf === type && (s.options.source === library || !signedOut && (s.options.source ?? "") === ""));
-    return curatedSections(signedOut).filter(type => type !== "signIn" && !(releases && type === "new-from-artists") && !own(type));
+// The sections of Home's "YouTube Music home" shelf: the library page's without the saved lists and the sign-in card
+function homeSections(signedOut) {
+    return curatedSections(signedOut).filter(type => type !== "signIn" && type !== "library");
 }
 
 // Whether none of those sections has anything. startPage: the start page's shelves, null when unknown; known(type):
 // that section was empty at the last answer.
-function sectionsEmpty(types, startPage, skipped, known) {
+function sectionsEmpty(types, startPage, known) {
     return types.every(type => {
         if (type === "feed")
-            return startPage !== null ? pageFeeds(startPage, skipped).length === 0 : known(type);
+            return startPage !== null ? pageFeeds(startPage).length === 0 : known(type);
         const row = sectionFeeds[type];
         if (row && feedShelves((startPage ?? []).filter(s => s.id === row)).length > 0)
             return false;
@@ -1925,14 +1921,10 @@ function sectionsEmpty(types, startPage, skipped, known) {
     });
 }
 
-// What a section with a row on the start page shows: "feed" that row, "section" the app's own shelf in its place,
-// "none" nothing, as Home shows it already. answer: the start page's shelves; skipped: its feeds Home shows on their
-// own; home: Home's shelves, [] on the library's page.
-function sectionSource(type, answer, skipped, home) {
-    const row = sectionFeeds[type];
-    if (feedShelves(answer.filter(s => s.id === row)).length > 0)
-        return skipped.indexOf(row) >= 0 ? "none" : "feed";
-    return type === "mixes" && home.some(s => !s.hidden && s.type === "serviceShelf" && s.options.shelf === "mixes") ? "none" : "section";
+// What a section with a row on the start page shows: "feed" that row, "section" the app's own shelf in its place.
+// answer: the start page's shelves
+function sectionSource(type, answer) {
+    return feedShelves(answer.filter(s => s.id === sectionFeeds[type])).length > 0 ? "feed" : "section";
 }
 
 // the feeds of a library that Home holds as shelves of their own
@@ -1940,34 +1932,33 @@ function heldFeeds(shelves, library) {
     return shelves.filter(s => s.type === "recommendation" && s.options.source === library).map(s => s.options.feed);
 }
 
-// those of them it shows
-function homeFeeds(shelves, library) {
-    return heldFeeds(shelves.filter(s => !s.hidden), library);
-}
-
 // Home's visible "YouTube Music home" shelf, null when there is none
 function shownFeedShelf(shelves) {
     return shelves.find(s => s.type === "serviceShelf" && !s.hidden && s.options.shelf === "feed") ?? null;
 }
 
-// how one of its shelves looks: options as the user chose them (null on the library's page), usual the layout it has
-// when that choice is automatic
-function sectionLook(options, usual) {
-    const chosen = (options?.layout ?? "auto") !== "auto";
-    return {
-        "layout": chosen ? options.layout : usual,
-        "size": options?.size ?? "m",
-        "columns": chosen ? options.columns : "auto"
-    };
+// Whether Home leaves a shelf out because its "YouTube Music home" shelf shows it. library: that shelf's, "" without
+// one; account: signed in there, which "" as a shelf's library stands for
+function replacedByFeed(shelf, library, account) {
+    if (library === "")
+        return false;
+    const source = shelf.options?.source ?? "";
+    switch (shelf.type) {
+    case "recommendation":
+        return source === library;
+    case "serviceShelf":
+        return shelf.options.shelf !== "feed" && (source === library || account && source === "");
+    case "suggested":
+        return account && shelf.options.shelf === "newReleases";
+    }
+    return false;
 }
 
 // The start page's shelves shown as a group, [{id, songs}]: without those that stand in a section of their own.
 // songs: nothing but songs.
-// skipped: the feeds that show elsewhere
-function pageFeeds(shelves, skipped) {
+function pageFeeds(shelves) {
     const sections = Object.keys(sectionFeeds).map(sectionFeed);
-    const shown = (skipped ?? []).map(ref => findFeed(shelves, ref)?.id);
-    return feedShelves(shelves).filter(s => sections.indexOf(s.id) < 0 && shown.indexOf(s.id) < 0).map(s => ({
+    return feedShelves(shelves).filter(s => sections.indexOf(s.id) < 0).map(s => ({
                 "id": s.id,
                 "songs": s.items.every(i => i.type === "track")
             }));

@@ -13,12 +13,10 @@ Column {
     required property string library
     // the page whose refresh button these shelves follow: a library, "" for Home
     property string page: library
-    // the style chosen for Home's shelf {layout, size, columns, entries}; null on the library's page
+    // the options of Home's shelf, whose `entries` the shelves follow; null on the library's page
     property var look: null
-    // feeds that show elsewhere
-    property var skipped: []
     property var answer: []
-    readonly property var feeds: Catalog.pageFeeds(answer, skipped)
+    readonly property var feeds: Catalog.pageFeeds(answer)
     property bool waiting: false
     readonly property bool hasContent: waiting || feeds.length > 0
     readonly property int placeholders: 3
@@ -129,10 +127,13 @@ Column {
             readonly property bool songs: root.feeds.find(f => f.id === modelData)?.songs ?? false
             shelf: ({
                     "type": "recommendation",
-                    "options": Object.assign({
+                    "options": {
                         "source": root.library,
-                        "feed": feedShelf.modelData
-                    }, Catalog.sectionLook(root.look, feedShelf.songs ? "list" : "carousel"))
+                        "feed": feedShelf.modelData,
+                        "layout": feedShelf.songs ? "list" : "carousel",
+                        "size": "m",
+                        "columns": "auto"
+                    }
                 })
             title: OnlineCatalogService.recommendationTitle(root.library, modelData)
             library: root.library

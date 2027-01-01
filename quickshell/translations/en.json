@@ -48,28 +48,10 @@
     "comment": "offline rule picker item that is already cached"
   },
   {
-    "term": "%1 (already on home)",
-    "context": "%1 (already on home)",
-    "reference": "Modules/AddShelfSheet.qml:186",
-    "comment": "picker item that is already a home shelf"
-  },
-  {
-    "term": "%1 (already pinned)",
-    "context": "%1 (already pinned)",
-    "reference": "Modules/Settings/PagesSettings.qml:254, Modules/Setup/PagesStep.qml:397",
-    "comment": "picker item that is already in the navigation"
-  },
-  {
     "term": "%1 (copy)",
     "context": "%1 (copy)",
     "reference": "Modules/BrowsePage.qml:258, Services/PlaylistService.qml:493",
     "comment": "name of a duplicated custom page | name of a duplicated playlist"
-  },
-  {
-    "term": "%1 (included in %2)",
-    "context": "%1 (included in %2)",
-    "reference": "Modules/AddShelfSheet.qml:26",
-    "comment": "picker item that another home shelf already holds, %1 is the item, %2 that shelf"
   },
   {
     "term": "%1 API key",
@@ -692,7 +674,7 @@
   {
     "term": "Add a music folder or server.",
     "context": "Add a music folder or server.",
-    "reference": "Modules/BrowseList.qml:719, Modules/ContinueCard.qml:41, Modules/HomePage.qml:387",
+    "reference": "Modules/BrowseList.qml:719, Modules/ContinueCard.qml:41, Modules/HomePage.qml:388",
     "comment": "home empty state when no library is set up"
   },
   {
@@ -710,7 +692,7 @@
   {
     "term": "Add a source to continue.",
     "context": "Add a source to continue.",
-    "reference": "Modules/Setup/SetupView.qml:244",
+    "reference": "Modules/Setup/SetupView.qml:247",
     "comment": "setup footer reason while no library is added"
   },
   {
@@ -740,7 +722,7 @@
   {
     "term": "Add entry",
     "context": "Add entry",
-    "reference": "Modules/Settings/PagesSettings.qml:194, Modules/Settings/PagesSettings.qml:250, Modules/Setup/PagesStep.qml:303, Modules/Setup/PagesStep.qml:396",
+    "reference": "Modules/Settings/PagesSettings.qml:194, Modules/Settings/PagesSettings.qml:250, Modules/Setup/PagesStep.qml:313, Modules/Setup/PagesStep.qml:383",
     "comment": "navigation settings action"
   },
   {
@@ -782,13 +764,13 @@
   {
     "term": "Add shelf",
     "context": "Add shelf",
-    "reference": "Modules/AddShelfSheet.qml:185, Modules/HomePage.qml:426, Modules/Setup/PagesStep.qml:323",
+    "reference": "Modules/AddShelfSheet.qml:186, Modules/HomePage.qml:427, Modules/Setup/PagesStep.qml:333",
     "comment": "home edit action"
   },
   {
     "term": "Add source",
     "context": "Add source",
-    "reference": "Modules/BrowseList.qml:729, Modules/HomePage.qml:388, Modules/Settings/LibrariesSettings.qml:172, Modules/Settings/LibraryDialog.qml:293",
+    "reference": "Modules/BrowseList.qml:729, Modules/HomePage.qml:389, Modules/Settings/LibrariesSettings.qml:172, Modules/Settings/LibraryDialog.qml:293",
     "comment": "libraries settings primary action"
   },
   {
@@ -920,7 +902,7 @@
   {
     "term": "Adds your library and mixes.",
     "context": "Adds your library and mixes.",
-    "reference": "Modules/LibrarySections.qml:335",
+    "reference": "Modules/LibrarySections.qml:333",
     "comment": "library page card that offers to sign in to an online library"
   },
   {
@@ -944,7 +926,7 @@
   {
     "term": "Album",
     "context": "Album",
-    "reference": "Common/Phrases.qml:109, Common/Phrases.qml:244, Common/UiConfig.qml:579, Common/UiLabels.qml:78, Modules/AlbumPage.qml:109, Modules/DetailsDialog.qml:74, Modules/SearchPage.qml:210, Modules/Settings/DownloadsSettings.qml:488, Modules/Settings/PlaybackSettings.qml:102, Modules/Settings/SaveRuleDialog.qml:108, Modules/Setup/PlaybackStep.qml:28",
+    "reference": "Common/Phrases.qml:109, Common/Phrases.qml:244, Common/UiConfig.qml:598, Common/UiLabels.qml:78, Modules/AlbumPage.qml:109, Modules/DetailsDialog.qml:74, Modules/SearchPage.qml:210, Modules/Settings/DownloadsSettings.qml:488, Modules/Settings/PlaybackSettings.qml:102, Modules/Settings/SaveRuleDialog.qml:108, Modules/Setup/PlaybackStep.qml:28",
     "comment": "an album: page label, list column, ReplayGain mode | kind of item, in an accessible name | kind of the top search result"
   },
   {
@@ -1010,7 +992,7 @@
   {
     "term": "All",
     "context": "All",
-    "reference": "Modules/BrowseList.qml:648, Modules/HomePage.qml:559",
+    "reference": "Modules/BrowseList.qml:648, Modules/HomePage.qml:560",
     "comment": "library artists list filter: every artist of the library | shelf entries option: every entry"
   },
   {
@@ -1092,10 +1074,22 @@
     "comment": "why a folder can't be added, %1 is the library that holds it"
   },
   {
+    "term": "Already on Home",
+    "context": "Already on Home",
+    "reference": "Modules/AddShelfSheet.qml:23",
+    "comment": "why a picker item can't be chosen: it is a shelf on Home"
+  },
+  {
     "term": "Already on home",
     "context": "Already on home",
     "reference": "Modules/BrowsePage.qml:142, Modules/MediaMenu.qml:90",
     "comment": "an item that is already a home shelf"
+  },
+  {
+    "term": "Already pinned",
+    "context": "Already pinned",
+    "reference": "Modules/Settings/PagesSettings.qml:254, Modules/Setup/PagesStep.qml:384",
+    "comment": "why a picker item can't be chosen: it is in the navigation"
   },
   {
     "term": "Already played",
@@ -1220,7 +1214,7 @@
   {
     "term": "Artist",
     "context": "Artist",
-    "reference": "Common/Phrases.qml:246, Common/UiConfig.qml:583, Common/UiLabels.qml:76, Common/UiLabels.qml:267, Modules/ArtistPage.qml:483, Modules/DetailsDialog.qml:70, Modules/ItemMenu.qml:112, Modules/SearchPage.qml:208, Modules/Settings/DownloadsSettings.qml:490, Modules/Settings/SaveRuleDialog.qml:108, Modules/StatisticsPage.qml:265",
+    "reference": "Common/Phrases.qml:246, Common/UiConfig.qml:602, Common/UiLabels.qml:76, Common/UiLabels.qml:267, Modules/ArtistPage.qml:483, Modules/DetailsDialog.qml:70, Modules/ItemMenu.qml:112, Modules/SearchPage.qml:208, Modules/Settings/DownloadsSettings.qml:490, Modules/Settings/SaveRuleDialog.qml:108, Modules/StatisticsPage.qml:265",
     "comment": "kind of the top search result | track list column"
   },
   {
@@ -1364,7 +1358,7 @@
   {
     "term": "Back",
     "context": "Back",
-    "reference": "Common/Shortcuts.qml:38, Modules/ExplorePage.qml:152, Modules/NowPlayingView.qml:214, Modules/PageHeader.qml:97, Modules/Settings/LibraryDialog.qml:576, Modules/Settings/LibraryServerDialog.qml:121, Modules/Settings/SettingsView.qml:922, Modules/Setup/SetupView.qml:263",
+    "reference": "Common/Shortcuts.qml:38, Modules/ExplorePage.qml:152, Modules/NowPlayingView.qml:214, Modules/PageHeader.qml:97, Modules/Settings/LibraryDialog.qml:576, Modules/Settings/LibraryServerDialog.qml:121, Modules/Settings/SettingsView.qml:922, Modules/Setup/SetupView.qml:266",
     "comment": "dialog button that returns to the previous step | keyboard shortcut name | menu entry that returns to the previous menu | page header back button"
   },
   {
@@ -1784,7 +1778,7 @@
   {
     "term": "Card",
     "context": "Card",
-    "reference": "Modules/Settings/FullViewCards.qml:23, Modules/Settings/NowPlayingSettings.qml:79, Modules/Settings/NowPlayingSettings.qml:174, Modules/Setup/PagesStep.qml:288",
+    "reference": "Modules/Settings/FullViewCards.qml:23, Modules/Settings/NowPlayingSettings.qml:79, Modules/Settings/NowPlayingSettings.qml:174, Modules/Setup/PagesStep.qml:298",
     "comment": "full view controls option: a raised card | player look option"
   },
   {
@@ -2066,7 +2060,7 @@
   {
     "term": "Close",
     "context": "Close",
-    "reference": "Modules/CoverDialog.qml:166, Modules/DevicePickerDialog.qml:44, Modules/HomePage.qml:570, Modules/MiniWindow.qml:211, Modules/Settings/BrowserAccessDialog.qml:123, Modules/Settings/SettingsView.qml:601, Modules/SleepTimerDialog.qml:83, Modules/SpeedDialog.qml:29, DCommon/Widgets/DWindowHandle.qml:183",
+    "reference": "Modules/CoverDialog.qml:166, Modules/DevicePickerDialog.qml:44, Modules/HomePage.qml:571, Modules/MiniWindow.qml:211, Modules/Settings/BrowserAccessDialog.qml:123, Modules/Settings/SettingsView.qml:601, Modules/SleepTimerDialog.qml:83, Modules/SpeedDialog.qml:29, DCommon/Widgets/DWindowHandle.qml:183",
     "comment": "close button | dialog dismiss button | window handle menu item that closes the window"
   },
   {
@@ -2150,7 +2144,7 @@
   {
     "term": "Columns",
     "context": "Columns",
-    "reference": "Modules/HomePage.qml:533, Modules/PageEditor.qml:201",
+    "reference": "Modules/HomePage.qml:534, Modules/PageEditor.qml:201",
     "comment": "home shelf list columns section | page options section: the columns of a track list"
   },
   {
@@ -3176,7 +3170,7 @@
   {
     "term": "Currently no data from %1, so not shown on Home.",
     "context": "Currently no data from %1, so not shown on Home.",
-    "reference": "Common/UiConfig.qml:508",
+    "reference": "Common/UiConfig.qml:521",
     "comment": "home shelf in edit mode that the service didn't send, %1 is the source"
   },
   {
@@ -3188,13 +3182,13 @@
   {
     "term": "Custom page",
     "context": "Custom page",
-    "reference": "Common/UiConfig.qml:591, Common/UiLabels.qml:265, Modules/PageEditor.qml:275",
+    "reference": "Common/UiConfig.qml:610, Common/UiLabels.qml:265, Modules/PageEditor.qml:275",
     "comment": "a custom page: page label, playback context"
   },
   {
     "term": "Custom pages",
     "context": "Custom pages",
-    "reference": "Modules/PinTargetSheet.qml:35",
+    "reference": "Modules/PinTargetSheet.qml:39",
     "comment": "add shelf section"
   },
   {
@@ -3302,7 +3296,7 @@
   {
     "term": "Delete",
     "context": "Delete",
-    "reference": "Common/UiLabels.qml:590, Modules/ListeningDataDialog.qml:9, Modules/PageEditor.qml:359, Modules/Settings/DownloadedTracks.qml:286, Modules/Settings/EqualizerCard.qml:164",
+    "reference": "Common/UiLabels.qml:590, Modules/ListeningDataDialog.qml:9, Modules/PageEditor.qml:358, Modules/Settings/DownloadedTracks.qml:286, Modules/Settings/EqualizerCard.qml:164",
     "comment": "button or menu entry that deletes | button that deletes something | confirm button that deletes an item"
   },
   {
@@ -3356,7 +3350,7 @@
   {
     "term": "Delete this page?",
     "context": "Delete this page?",
-    "reference": "Modules/PageEditor.qml:357",
+    "reference": "Modules/PageEditor.qml:356",
     "comment": "delete custom page confirmation title"
   },
   {
@@ -3584,7 +3578,7 @@
   {
     "term": "Drag to reorder.",
     "context": "Drag to reorder.",
-    "reference": "Modules/HomePage.qml:174",
+    "reference": "Modules/HomePage.qml:178",
     "comment": "home edit mode hint"
   },
   {
@@ -3740,7 +3734,7 @@
   {
     "term": "Entries per shelf",
     "context": "Entries per shelf",
-    "reference": "Modules/HomePage.qml:551",
+    "reference": "Modules/HomePage.qml:552",
     "comment": "view options section: how many entries each shelf shows"
   },
   {
@@ -3926,7 +3920,7 @@
   {
     "term": "Finish",
     "context": "Finish",
-    "reference": "Modules/Setup/SetupView.qml:279",
+    "reference": "Modules/Setup/SetupView.qml:282",
     "comment": "setup button on the last step"
   },
   {
@@ -3962,7 +3956,7 @@
   {
     "term": "Floating",
     "context": "Floating",
-    "reference": "Modules/Settings/NowPlayingSettings.qml:79, Modules/Settings/NowPlayingSettings.qml:174, Modules/Setup/PagesStep.qml:288",
+    "reference": "Modules/Settings/NowPlayingSettings.qml:79, Modules/Settings/NowPlayingSettings.qml:174, Modules/Setup/PagesStep.qml:298",
     "comment": "player look option"
   },
   {
@@ -3974,7 +3968,7 @@
   {
     "term": "Folder",
     "context": "Folder",
-    "reference": "Common/UiConfig.qml:587, Modules/Settings/DownloadsSettings.qml:382, Modules/Settings/LibraryDialog.qml:342, Modules/Settings/LibraryPage.qml:400, Modules/Settings/SaveRuleDialog.qml:219",
+    "reference": "Common/UiConfig.qml:606, Modules/Settings/DownloadsSettings.qml:382, Modules/Settings/LibraryDialog.qml:342, Modules/Settings/LibraryPage.qml:400, Modules/Settings/SaveRuleDialog.qml:219",
     "comment": "library dialog folder field | playback context: a folder of a library"
   },
   {
@@ -4172,7 +4166,7 @@
   {
     "term": "Genre",
     "context": "Genre",
-    "reference": "Common/UiConfig.qml:585, Common/UiLabels.qml:82, Modules/DetailsDialog.qml:77",
+    "reference": "Common/UiConfig.qml:604, Common/UiLabels.qml:82, Modules/DetailsDialog.qml:77",
     "comment": "view info line"
   },
   {
@@ -4310,13 +4304,13 @@
   {
     "term": "Hidden",
     "context": "Hidden",
-    "reference": "Modules/ShelfEditFrame.qml:134, Widgets/DInstanceRow.qml:42, DCommon/Settings/SettingsWindowLayoutPicker.qml:32",
+    "reference": "Modules/ShelfEditFrame.qml:136, Widgets/DInstanceRow.qml:42, DCommon/Settings/SettingsWindowLayoutPicker.qml:32",
     "comment": "element in an editor, hidden but kept in its place | home shelf in edit mode: not shown on Home | window layout: no title area at all"
   },
   {
     "term": "Hide",
     "context": "Hide",
-    "reference": "Modules/ShelfEditFrame.qml:177, Widgets/DInstanceRow.qml:228",
+    "reference": "Modules/ShelfEditFrame.qml:179, Widgets/DInstanceRow.qml:228",
     "comment": "eye button on an editor row | home edit mode: hide a shelf"
   },
   {
@@ -4334,25 +4328,25 @@
   {
     "term": "History",
     "context": "History",
-    "reference": "Common/UiLabels.qml:351, Modules/HistoryPage.qml:44, Modules/HomePage.qml:195",
+    "reference": "Common/UiLabels.qml:351, Modules/HistoryPage.qml:44, Modules/HomePage.qml:199",
     "comment": "navigation destination"
   },
   {
     "term": "Home",
     "context": "Home",
-    "reference": "Common/UiLabels.qml:349, Modules/HomePage.qml:173, Modules/Setup/InterfacePreview.qml:353",
+    "reference": "Common/UiLabels.qml:349, Modules/HomePage.qml:177, Modules/Setup/InterfacePreview.qml:353",
     "comment": "navigation destination"
   },
   {
     "term": "Home already includes all of %1",
     "context": "Home already includes all of %1",
-    "reference": "Common/UiConfig.qml:733",
+    "reference": "Common/UiConfig.qml:751",
     "comment": "toast after adding a source's page to the navigation, %1 is the source"
   },
   {
     "term": "Home is empty. Use the pen button to add shelves.",
     "context": "Home is empty. Use the pen button to add shelves.",
-    "reference": "Modules/HomePage.qml:396",
+    "reference": "Modules/HomePage.qml:397",
     "comment": "home empty state"
   },
   {
@@ -4364,7 +4358,7 @@
   {
     "term": "Home page shelves",
     "context": "Home page shelves",
-    "reference": "Modules/Setup/PagesStep.qml:320",
+    "reference": "Modules/Setup/PagesStep.qml:330",
     "comment": "setup: section of the switches for the shelves on Home"
   },
   {
@@ -4484,13 +4478,13 @@
   {
     "term": "Included in %1",
     "context": "Included in %1",
-    "reference": "Modules/Settings/ServiceOfferModel.qml:76",
+    "reference": "Common/UiConfig.qml:379",
     "comment": "add pages step: why a shelf can't be chosen, %1 is the shelf that holds it"
   },
   {
     "term": "Included in Home",
     "context": "Included in Home",
-    "reference": "Modules/Settings/PagesOffer.qml:76, Modules/Setup/PagesStep.qml:350",
+    "reference": "Modules/Settings/PagesOffer.qml:76, Modules/Setup/PagesStep.qml:385",
     "comment": "add pages step: the source's page holds nothing Home doesn't"
   },
   {
@@ -4712,7 +4706,7 @@
   {
     "term": "Layout",
     "context": "Layout",
-    "reference": "Modules/HomePage.qml:496, Modules/PageEditor.qml:222, Modules/PageEditor.qml:244, Modules/Settings/AppearanceSettings.qml:251, Modules/Settings/GeneralSettings.qml:238, DCommon/Settings/SettingsWindowLayoutPicker.qml:61",
+    "reference": "Modules/HomePage.qml:497, Modules/PageEditor.qml:222, Modules/PageEditor.qml:244, Modules/Settings/AppearanceSettings.qml:251, Modules/Settings/GeneralSettings.qml:238, DCommon/Settings/SettingsWindowLayoutPicker.qml:61",
     "comment": "appearance settings section label | general setting: every customization as one file | noun, settings section title for arrangement options | page options section | view options section"
   },
   {
@@ -5102,7 +5096,7 @@
   {
     "term": "Moods and genres",
     "context": "Moods and genres",
-    "reference": "Modules/LibrarySections.qml:356",
+    "reference": "Modules/LibrarySections.qml:353",
     "comment": "library page shelf: chips of the moods and genres to explore"
   },
   {
@@ -5132,7 +5126,7 @@
   {
     "term": "More like %1",
     "context": "More like %1",
-    "reference": "Common/UiConfig.qml:448",
+    "reference": "Common/UiConfig.qml:463",
     "comment": "home shelf title: suggestions similar to an artist, album or track that was played"
   },
   {
@@ -5186,7 +5180,7 @@
   {
     "term": "Move %1",
     "context": "Move %1",
-    "reference": "Modules/ShelfEditFrame.qml:71",
+    "reference": "Modules/ShelfEditFrame.qml:73",
     "comment": "accessible name of a home shelf's drag handle, %1 is the shelf"
   },
   {
@@ -5390,7 +5384,7 @@
   {
     "term": "Next",
     "context": "Next",
-    "reference": "Common/UiLabels.qml:474, Modules/KaraokeStage.qml:380, Modules/MiniWindow.qml:416, Modules/Setup/SetupView.qml:279, Modules/ShelfHeader.qml:214",
+    "reference": "Common/UiLabels.qml:474, Modules/KaraokeStage.qml:380, Modules/MiniWindow.qml:416, Modules/Setup/SetupView.qml:282, Modules/ShelfHeader.qml:214",
     "comment": "Next | home shelf arrow | karaoke view: label over the title of the track that plays next | setup button that opens the next step | transport button"
   },
   {
@@ -5522,7 +5516,7 @@
   {
     "term": "No music",
     "context": "No music",
-    "reference": "Modules/BrowseList.qml:712, Modules/HomePage.qml:386, Modules/ServiceShelfPage.qml:327",
+    "reference": "Modules/BrowseList.qml:712, Modules/HomePage.qml:387, Modules/ServiceShelfPage.qml:327",
     "comment": "home empty state title when no library is set up"
   },
   {
@@ -5564,7 +5558,7 @@
   {
     "term": "No shelves",
     "context": "No shelves",
-    "reference": "Modules/Setup/PagesStep.qml:384",
+    "reference": "Modules/Setup/PagesStep.qml:371",
     "comment": "empty list of the shelves on Home"
   },
   {
@@ -5660,7 +5654,7 @@
   {
     "term": "Not a layout file",
     "context": "Not a layout file",
-    "reference": "Common/UiConfig.qml:861",
+    "reference": "Common/UiConfig.qml:878",
     "comment": "why a layout file can't be imported"
   },
   {
@@ -5684,7 +5678,7 @@
   {
     "term": "Not available in this version",
     "context": "Not available in this version",
-    "reference": "Modules/ShelfEditFrame.qml:123",
+    "reference": "Modules/ShelfEditFrame.qml:125",
     "comment": "editor row of an element saved by a newer version"
   },
   {
@@ -6158,7 +6152,7 @@
   {
     "term": "Pages",
     "context": "Pages",
-    "reference": "Modules/Settings/PagesSettings.qml:258, Modules/Settings/SettingsTabs.qml:47, Modules/Setup/PagesStep.qml:300, Modules/Setup/PagesStep.qml:401",
+    "reference": "Modules/Settings/PagesSettings.qml:258, Modules/Settings/SettingsTabs.qml:47, Modules/Setup/PagesStep.qml:310, Modules/Setup/PagesStep.qml:389",
     "comment": "add entry section | settings sidebar tab label"
   },
   {
@@ -6248,7 +6242,7 @@
   {
     "term": "Picks another song each time the app opens.",
     "context": "Picks another song each time the app opens.",
-    "reference": "Modules/HomePage.qml:241",
+    "reference": "Modules/HomePage.qml:249",
     "comment": "home edit mode: what the More like shelf does"
   },
   {
@@ -6368,13 +6362,13 @@
   {
     "term": "Player",
     "context": "Player",
-    "reference": "Modules/Settings/NowPlayingSettings.qml:22, Modules/Setup/PagesStep.qml:283",
+    "reference": "Modules/Settings/NowPlayingSettings.qml:22, Modules/Setup/PagesStep.qml:293",
     "comment": "now playing surface: the player at the bottom or side"
   },
   {
     "term": "Player look",
     "context": "Player look",
-    "reference": "Modules/Settings/NowPlayingSettings.qml:172, Modules/Setup/PagesStep.qml:287",
+    "reference": "Modules/Settings/NowPlayingSettings.qml:172, Modules/Setup/PagesStep.qml:297",
     "comment": "now playing setting"
   },
   {
@@ -6416,7 +6410,7 @@
   {
     "term": "Playlist",
     "context": "Playlist",
-    "reference": "Common/Phrases.qml:111, Common/Phrases.qml:242, Common/UiConfig.qml:581, Common/UiLabels.qml:261, Modules/SearchPage.qml:212, Modules/Settings/DownloadsSettings.qml:486, Modules/Settings/SaveRuleDialog.qml:108",
+    "reference": "Common/Phrases.qml:111, Common/Phrases.qml:242, Common/UiConfig.qml:600, Common/UiLabels.qml:261, Modules/SearchPage.qml:212, Modules/Settings/DownloadsSettings.qml:486, Modules/Settings/SaveRuleDialog.qml:108",
     "comment": "home shelf source kind | kind of item, in an accessible name | kind of the top search result"
   },
   {
@@ -6446,7 +6440,7 @@
   {
     "term": "Playlists",
     "context": "Playlists",
-    "reference": "Common/UiLabels.qml:44, Common/UiLabels.qml:259, Modules/PinTargetSheet.qml:31, Services/BackupService.qml:68, Services/CatalogService.qml:276",
+    "reference": "Common/UiLabels.qml:44, Common/UiLabels.qml:259, Modules/PinTargetSheet.qml:35, Services/BackupService.qml:68, Services/CatalogService.qml:276",
     "comment": "part of a backup | playlists: page, section, library feature"
   },
   {
@@ -6752,7 +6746,7 @@
   {
     "term": "Radio",
     "context": "Radio",
-    "reference": "Common/UiConfig.qml:599",
+    "reference": "Common/UiConfig.qml:618",
     "comment": "playback context: tracks similar to a song"
   },
   {
@@ -6836,7 +6830,7 @@
   {
     "term": "Recommendations",
     "context": "Recommendations",
-    "reference": "Common/UiLabels.qml:273, Modules/AddShelfSheet.qml:195",
+    "reference": "Common/UiLabels.qml:273, Modules/AddShelfSheet.qml:196",
     "comment": "home shelf kind: the app's own suggestions"
   },
   {
@@ -6866,7 +6860,7 @@
   {
     "term": "Refresh",
     "context": "Refresh",
-    "reference": "Modules/HomePage.qml:188, Modules/LibraryHomePage.qml:69, Modules/ServiceShelfPage.qml:263",
+    "reference": "Modules/HomePage.qml:192, Modules/LibraryHomePage.qml:69, Modules/ServiceShelfPage.qml:263",
     "comment": "tooltip of the button that loads new suggestions"
   },
   {
@@ -6878,7 +6872,7 @@
   {
     "term": "Remove",
     "context": "Remove",
-    "reference": "Modules/KeepButton.qml:107, Modules/QueueList.qml:366, Modules/SearchPopup.qml:341, Modules/ServiceSetupCard.qml:97, Modules/Settings/DownloadedTracks.qml:198, Modules/Settings/DownloadsSettings.qml:278, Modules/Settings/DownloadsSettings.qml:538, Modules/Settings/DownloadsSettings.qml:568, Modules/Settings/LibraryPage.qml:39, Modules/Settings/LibraryPage.qml:535, Modules/Setup/LibrariesStep.qml:21, Modules/Setup/LibrariesStep.qml:104, Modules/ShelfEditFrame.qml:184, Widgets/DInstanceRow.qml:247",
+    "reference": "Modules/KeepButton.qml:107, Modules/QueueList.qml:366, Modules/SearchPopup.qml:341, Modules/ServiceSetupCard.qml:97, Modules/Settings/DownloadedTracks.qml:198, Modules/Settings/DownloadsSettings.qml:278, Modules/Settings/DownloadsSettings.qml:538, Modules/Settings/DownloadsSettings.qml:568, Modules/Settings/LibraryPage.qml:39, Modules/Settings/LibraryPage.qml:535, Modules/Setup/LibrariesStep.qml:21, Modules/Setup/LibrariesStep.qml:104, Modules/ShelfEditFrame.qml:186, Widgets/DInstanceRow.qml:247",
     "comment": "Remove | button that removes an item | home edit mode: remove a shelf"
   },
   {
@@ -6998,7 +6992,7 @@
   {
     "term": "Removed \"%1\" from home",
     "context": "Removed \"%1\" from home",
-    "reference": "Modules/HomePage.qml:116, Modules/HomePage.qml:123",
+    "reference": "Modules/HomePage.qml:120, Modules/HomePage.qml:127",
     "comment": "toast after removing a home shelf"
   },
   {
@@ -7122,6 +7116,12 @@
     "comment": "after undoing a restore, %1 is a backup file"
   },
   {
+    "term": "Replaces all individual %1 shelves.",
+    "context": "Replaces all individual %1 shelves.",
+    "reference": "Common/UiConfig.qml:380",
+    "comment": "note under the shelf that holds everything of an online service, %1 is the service"
+  },
+  {
     "term": "ReplayGain (album)",
     "context": "ReplayGain (album)",
     "reference": "Modules/DetailsDialog.qml:77",
@@ -7202,7 +7202,7 @@
   {
     "term": "Reset",
     "context": "Reset",
-    "reference": "Modules/HomePage.qml:583, Modules/PageEditor.qml:117, Modules/PageEditor.qml:321, Modules/PageHeader.qml:233, Modules/Settings/GeneralSettings.qml:284, Modules/Settings/GeneralSettings.qml:542, Modules/Settings/NowPlayingSettings.qml:156, Modules/Settings/PagesSettings.qml:243, Modules/Settings/ShortcutsPage.qml:69, Widgets/DMenu.qml:494",
+    "reference": "Modules/HomePage.qml:584, Modules/PageEditor.qml:117, Modules/PageEditor.qml:321, Modules/PageHeader.qml:233, Modules/Settings/GeneralSettings.qml:284, Modules/Settings/GeneralSettings.qml:542, Modules/Settings/NowPlayingSettings.qml:156, Modules/Settings/PagesSettings.qml:243, Modules/Settings/ShortcutsPage.qml:69, Widgets/DMenu.qml:494",
     "comment": "Reset | button that restores the defaults"
   },
   {
@@ -7238,7 +7238,7 @@
   {
     "term": "Reset home?",
     "context": "Reset home?",
-    "reference": "Modules/HomePage.qml:581",
+    "reference": "Modules/HomePage.qml:582",
     "comment": "reset home confirmation title"
   },
   {
@@ -7532,7 +7532,7 @@
   {
     "term": "Search results",
     "context": "Search results",
-    "reference": "Common/UiConfig.qml:597",
+    "reference": "Common/UiConfig.qml:616",
     "comment": "playback context label"
   },
   {
@@ -7754,7 +7754,7 @@
   {
     "term": "Settings",
     "context": "Settings",
-    "reference": "Common/Shortcuts.qml:37, Common/UiConfig.qml:646, Modules/CatalogSearchPage.qml:164, Modules/MainWindow.qml:420, Modules/NavRail.qml:253, Modules/RecordingOff.qml:6, Modules/SearchPage.qml:162, Modules/SearchPage.qml:588, Modules/Settings/SettingsView.qml:513, Modules/Settings/SettingsView.qml:610, Modules/Settings/SettingsView.qml:1028, Modules/Setup/InterfacePreview.qml:292",
+    "reference": "Common/Shortcuts.qml:37, Common/UiConfig.qml:665, Modules/CatalogSearchPage.qml:164, Modules/MainWindow.qml:420, Modules/NavRail.qml:253, Modules/RecordingOff.qml:6, Modules/SearchPage.qml:162, Modules/SearchPage.qml:588, Modules/Settings/SettingsView.qml:513, Modules/Settings/SettingsView.qml:610, Modules/Settings/SettingsView.qml:1028, Modules/Setup/InterfacePreview.qml:292",
     "comment": "keyboard shortcut name | navigation rail entry | the settings window"
   },
   {
@@ -7802,7 +7802,7 @@
   {
     "term": "Show",
     "context": "Show",
-    "reference": "Modules/ShelfEditFrame.qml:177, Widgets/DInstanceRow.qml:228",
+    "reference": "Modules/ShelfEditFrame.qml:179, Widgets/DInstanceRow.qml:228",
     "comment": "eye button on an editor row | home edit mode: show a hidden shelf"
   },
   {
@@ -7886,97 +7886,97 @@
   {
     "term": "Shows a new mix each week.",
     "context": "Shows a new mix each week.",
-    "reference": "Common/UiConfig.qml:489",
+    "reference": "Common/UiConfig.qml:504",
     "comment": "empty home shelf in edit mode"
   },
   {
     "term": "Shows favorites not played lately.",
     "context": "Shows favorites not played lately.",
-    "reference": "Common/UiConfig.qml:485",
+    "reference": "Common/UiConfig.qml:500",
     "comment": "empty home shelf in edit mode"
   },
   {
     "term": "Shows favorites.",
     "context": "Shows favorites.",
-    "reference": "Common/UiConfig.qml:465",
+    "reference": "Common/UiConfig.qml:480",
     "comment": "empty home shelf in edit mode"
   },
   {
     "term": "Shows listening statistics.",
     "context": "Shows listening statistics.",
-    "reference": "Common/UiConfig.qml:471",
+    "reference": "Common/UiConfig.qml:486",
     "comment": "empty home shelf"
   },
   {
     "term": "Shows music often played at this time of day.",
     "context": "Shows music often played at this time of day.",
-    "reference": "Common/UiConfig.qml:487",
+    "reference": "Common/UiConfig.qml:502",
     "comment": "empty home shelf in edit mode"
   },
   {
     "term": "Shows music once some is available.",
     "context": "Shows music once some is available.",
-    "reference": "Common/UiConfig.qml:504",
+    "reference": "Common/UiConfig.qml:517",
     "comment": "empty home shelf in edit mode"
   },
   {
     "term": "Shows new music after some listening.",
     "context": "Shows new music after some listening.",
-    "reference": "Common/UiConfig.qml:481",
+    "reference": "Common/UiConfig.qml:496",
     "comment": "empty home shelf in edit mode"
   },
   {
     "term": "Shows new releases from followed artists.",
     "context": "Shows new releases from followed artists.",
-    "reference": "Common/UiConfig.qml:483",
+    "reference": "Common/UiConfig.qml:498",
     "comment": "empty home shelf in edit mode"
   },
   {
     "term": "Shows playlists.",
     "context": "Shows playlists.",
-    "reference": "Common/UiConfig.qml:475",
+    "reference": "Common/UiConfig.qml:490",
     "comment": "empty home shelf in edit mode"
   },
   {
     "term": "Shows recently added music.",
     "context": "Shows recently added music.",
-    "reference": "Common/UiConfig.qml:473",
+    "reference": "Common/UiConfig.qml:488",
     "comment": "empty home shelf in edit mode"
   },
   {
     "term": "Shows recently played music.",
     "context": "Shows recently played music.",
-    "reference": "Common/UiConfig.qml:467",
+    "reference": "Common/UiConfig.qml:482",
     "comment": "empty home shelf"
   },
   {
     "term": "Shows started albums and playlists.",
     "context": "Shows started albums and playlists.",
-    "reference": "Common/UiConfig.qml:477",
+    "reference": "Common/UiConfig.qml:492",
     "comment": "empty home shelf in edit mode"
   },
   {
     "term": "Shows suggestions from the service.",
     "context": "Shows suggestions from the service.",
-    "reference": "Common/UiConfig.qml:492, Common/UiConfig.qml:499",
+    "reference": "Common/UiConfig.qml:506, Common/UiConfig.qml:512",
     "comment": "empty home shelf in edit mode"
   },
   {
     "term": "Shows suggestions once a few songs are favorites.",
     "context": "Shows suggestions once a few songs are favorites.",
-    "reference": "Common/UiConfig.qml:479",
+    "reference": "Common/UiConfig.qml:494",
     "comment": "empty home shelf in edit mode"
   },
   {
     "term": "Shows the genres of the music.",
     "context": "Shows the genres of the music.",
-    "reference": "Common/UiConfig.qml:502",
+    "reference": "Common/UiConfig.qml:515",
     "comment": "empty home shelf in edit mode"
   },
   {
     "term": "Shows the most played music.",
     "context": "Shows the most played music.",
-    "reference": "Common/UiConfig.qml:469",
+    "reference": "Common/UiConfig.qml:484",
     "comment": "empty home shelf"
   },
   {
@@ -7988,7 +7988,7 @@
   {
     "term": "Shows when %1 offers this shelf.",
     "context": "Shows when %1 offers this shelf.",
-    "reference": "Common/UiConfig.qml:499",
+    "reference": "Common/UiConfig.qml:512",
     "comment": "empty home shelf in edit mode, %1 is the source"
   },
   {
@@ -8060,7 +8060,7 @@
   {
     "term": "Sign in to %1",
     "context": "Sign in to %1",
-    "reference": "Modules/LibrarySections.qml:334, Modules/Settings/SessionSignIn.qml:63",
+    "reference": "Modules/LibrarySections.qml:332, Modules/Settings/SessionSignIn.qml:63",
     "comment": "highlighted sign-in option and its step, %1 is the service | library page card that offers to sign in to an online library, %1 is the service"
   },
   {
@@ -8348,13 +8348,13 @@
   {
     "term": "Source",
     "context": "Source",
-    "reference": "Common/UiConfig.qml:589, Common/UiLabels.qml:90, Common/UiLabels.qml:263, Modules/DetailsDialog.qml:77, Modules/Settings/SaveRuleDialog.qml:88",
+    "reference": "Common/UiConfig.qml:608, Common/UiLabels.qml:90, Common/UiLabels.qml:263, Modules/DetailsDialog.qml:77, Modules/Settings/SaveRuleDialog.qml:88",
     "comment": "download rule dialog: which source the rule covers | track list column"
   },
   {
     "term": "Source page",
     "context": "Source page",
-    "reference": "Modules/Settings/PagesOffer.qml:75, Modules/Setup/PagesStep.qml:349",
+    "reference": "Modules/Settings/PagesOffer.qml:75",
     "comment": "add pages step: the navigation entry that opens the online library's own page"
   },
   {
@@ -8366,7 +8366,7 @@
   {
     "term": "Sources",
     "context": "Sources",
-    "reference": "Common/UiLabels.qml:46, Common/UiLabels.qml:92, Modules/PinTargetSheet.qml:39, Modules/Settings/SettingsTabs.qml:14, Modules/Setup/SetupView.qml:33, Modules/SourcesPage.qml:95, Services/BackupService.qml:64",
+    "reference": "Common/UiLabels.qml:46, Common/UiLabels.qml:92, Modules/PinTargetSheet.qml:43, Modules/Settings/SettingsTabs.qml:14, Modules/Setup/SetupView.qml:33, Modules/SourcesPage.qml:95, Services/BackupService.qml:64",
     "comment": "part of a backup | the music sources: page, settings tab, section, Library tab, folder path"
   },
   {
@@ -8408,7 +8408,7 @@
   {
     "term": "Standard",
     "context": "Standard",
-    "reference": "Modules/HomePage.qml:559",
+    "reference": "Modules/HomePage.qml:560",
     "comment": "shelf entries option: the usual number"
   },
   {
@@ -8534,7 +8534,7 @@
   {
     "term": "Style",
     "context": "Style",
-    "reference": "Modules/Setup/AppearanceStep.qml:45, Modules/ShelfEditFrame.qml:167",
+    "reference": "Modules/Setup/AppearanceStep.qml:45, Modules/ShelfEditFrame.qml:169",
     "comment": "home edit mode: a shelf's layout and size | navigation settings section"
   },
   {
@@ -8576,7 +8576,7 @@
   {
     "term": "Suggested",
     "context": "Suggested",
-    "reference": "Modules/AddShelfSheet.qml:191",
+    "reference": "Modules/AddShelfSheet.qml:192",
     "comment": "add shelf section"
   },
   {
@@ -8870,7 +8870,7 @@
   {
     "term": "The file is too large",
     "context": "The file is too large",
-    "reference": "Common/UiConfig.qml:859, Modules/Settings/AppearanceSettings.qml:285",
+    "reference": "Common/UiConfig.qml:876, Modules/Settings/AppearanceSettings.qml:285",
     "comment": "why a layout file can't be imported | why a theme file can't be imported"
   },
   {
@@ -9110,7 +9110,7 @@
   {
     "term": "This will also remove its navigation entry and home shelf. No music is deleted.",
     "context": "This will also remove its navigation entry and home shelf. No music is deleted.",
-    "reference": "Modules/PageEditor.qml:358",
+    "reference": "Modules/PageEditor.qml:357",
     "comment": "delete custom page confirmation"
   },
   {
@@ -9188,7 +9188,7 @@
   {
     "term": "This will restore the default home shelves.",
     "context": "This will restore the default home shelves.",
-    "reference": "Modules/HomePage.qml:582",
+    "reference": "Modules/HomePage.qml:583",
     "comment": "reset home confirmation"
   },
   {
@@ -9200,7 +9200,7 @@
   {
     "term": "Tile size",
     "context": "Tile size",
-    "reference": "Modules/HomePage.qml:515, Modules/PageEditor.qml:257",
+    "reference": "Modules/HomePage.qml:516, Modules/PageEditor.qml:257",
     "comment": "page options section | view options section"
   },
   {
@@ -9428,7 +9428,7 @@
   {
     "term": "Type",
     "context": "Type",
-    "reference": "Modules/NewPageDialog.qml:44, Modules/Settings/LibraryDialog.qml:472, Modules/ShelfEditFrame.qml:158",
+    "reference": "Modules/NewPageDialog.qml:44, Modules/Settings/LibraryDialog.qml:472, Modules/ShelfEditFrame.qml:160",
     "comment": "add server dialog: the kind of server | custom page dialog: what the page lists | home edit mode: change what a shelf shows"
   },
   {
@@ -9442,6 +9442,12 @@
     "context": "Unavailable",
     "reference": "Modules/SourcesPage.qml:532",
     "comment": "a folder whose files aren't there"
+  },
+  {
+    "term": "Unavailable while %1 is used.",
+    "context": "Unavailable while %1 is used.",
+    "reference": "Modules/AddShelfSheet.qml:130",
+    "comment": "add shelf section of an online library, %1 is the shelf that holds everything of it"
   },
   {
     "term": "Unblock",
@@ -9464,7 +9470,7 @@
   {
     "term": "Undo",
     "context": "Undo",
-    "reference": "Common/UiConfig.qml:733, Modules/Settings/GeneralSettings.qml:352, Modules/Settings/GeneralSettings.qml:510, Modules/Snackbar.qml:107",
+    "reference": "Common/UiConfig.qml:751, Modules/Settings/GeneralSettings.qml:352, Modules/Settings/GeneralSettings.qml:510, Modules/Snackbar.qml:107",
     "comment": "button that undoes the last action | snackbar button that reverts a removal"
   },
   {
@@ -9968,7 +9974,7 @@
   {
     "term": "Your library",
     "context": "Your library",
-    "reference": "Modules/LibrarySections.qml:323",
+    "reference": "Modules/LibrarySections.qml:321",
     "comment": "library page row of the lists saved in an online library"
   },
   {

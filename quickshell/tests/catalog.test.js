@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Catalog.js"), "utf8").replace(".pragma library", "");
-const C = new Function(source + "; return { library, otherServer, trackPositions, notHeld, sortBy, sortSteps, sortsAnew, queueSort, runSorts, numberedRows, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, applyDiff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, feedShelves, rememberFeeds, rememberedFeeds, offeredFeeds, pruneFeeds, feedKinds, feedRef, findFeed, upgradeFeeds, feedHeading, feedPending, anyPending, asksAgain, sameItems, sectionFeed, sectionSource, heldFeeds, homeSections, sectionsEmpty, homeFeeds, shownFeedShelf, sectionLook, newestFirst, heartedHere, onlyFromService, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, releaseSections, subscribedArtists, withFollowed, albumSample, curatedSections, pageFeeds, libraryTiles, exploreEntries, coverParams, listDated, libraryDated, putIn, marked, playlistRows };")();
+const C = new Function(source + "; return { library, otherServer, trackPositions, notHeld, sortBy, sortSteps, sortsAnew, queueSort, runSorts, numberedRows, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, applyDiff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, feedShelves, rememberFeeds, rememberedFeeds, offeredFeeds, pruneFeeds, feedKinds, feedRef, findFeed, upgradeFeeds, feedHeading, feedPending, anyPending, asksAgain, sameItems, replacedByFeed, sectionFeed, sectionSource, heldFeeds, homeSections, sectionsEmpty, shownFeedShelf, newestFirst, heartedHere, onlyFromService, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, releaseSections, subscribedArtists, withFollowed, albumSample, curatedSections, pageFeeds, libraryTiles, exploreEntries, coverParams, listDated, libraryDated, putIn, marked, playlistRows };")();
 
 // the Discord preview asks with the album's id inside its library, as the card does
 assert.strictEqual(C.coverParams(C.track({ "library": "a", "id": "1", "albumId": "al:1" }), true).albumId, "al:1");
@@ -559,7 +559,7 @@ assert.deepStrictEqual(C.notIn([{ "library": "a", "id": "1" }, { "library": "b",
     assert.strictEqual(C.findFeed(answer, "plain").id, "plain", "no kind");
     assert.strictEqual(C.findFeed(answer, "gone"), undefined);
     assert.deepStrictEqual([C.feedRef(answer[1]), C.feedRef(answer[4])], ["similar", "plain"]);
-    assert.deepStrictEqual(C.pageFeeds(answer, ["similar"]).map(f => f.id), ["similar-to-c", "song-mixes", "plain"], "only the one Home shows is left out");
+    assert.deepStrictEqual(C.pageFeeds(answer).map(f => f.id), ["similar-to-b", "similar-to-c", "song-mixes", "plain"]);
 
     const single = (source, feed, extra) => Object.assign({ "type": "recommendation", "id": feed, "options": { "source": source, "feed": feed, "layout": "list" } }, extra);
     const home = [{ "type": "search", "options": {} }, single("yt", "similar-to-b"), single("other", "similar-to-b"), single("yt", "song-mixes"), single("yt", "plain")];
@@ -677,64 +677,56 @@ assert.deepStrictEqual(C.notIn([{ "library": "a", "id": "1" }, { "library": "b",
     assert.deepStrictEqual(C.pageFeeds(feed), [{ "id": "quick-picks", "songs": true }, { "id": "UCx", "songs": false }], "the two with a section of their own stand there");
 }
 
-// "YouTube Music home" holds the library page's sections, without what Home shows as a shelf of its own
+// "YouTube Music home" holds the library page's sections, without the saved lists and the sign-in card
 {
-    const shelf = (type, options, hidden) => ({ "type": type, "options": options, "hidden": hidden === true });
-    const mixes = shelf("serviceShelf", { "shelf": "mixes" });
-    const releases = shelf("suggested", { "shelf": "newReleases" });
-    const all = ["library", "mixes", "feed", "new-from-artists", "new-releases", "trending", "discover", "moods"];
-    assert.deepStrictEqual(C.homeSections(false, []), all);
-    assert.deepStrictEqual(C.homeSections(true, []), ["new-releases", "trending", "feed", "moods"], "no sign-in card");
-    assert.deepStrictEqual(C.homeSections(false, [mixes, releases, shelf("suggested", { "shelf": "discover" })]), all.filter(t => t !== "new-from-artists"), "YouTube's Mixed for you stays; the app's own Discover is another one");
-    assert.deepStrictEqual(C.homeSections(false, [shelf("suggested", { "shelf": "newReleases" }, true)]), all, "a hidden shelf shows nothing");
-
-    const explore = (which, source, hidden) => shelf("serviceShelf", { "shelf": which, "source": source }, hidden);
-    const out = (signedOut, shelves) => C.homeSections(signedOut, shelves, "yt");
-    assert.deepStrictEqual(out(true, [explore("new-releases", "yt"), explore("trending", "yt")]), ["feed", "moods"], "shown on their own");
-    assert.deepStrictEqual(out(true, [explore("new-releases", "other"), explore("trending", "yt", true)]), ["new-releases", "trending", "feed", "moods"]);
-    assert.deepStrictEqual(out(true, [explore("trending", "")]), ["new-releases", "trending", "feed", "moods"], "without an account \"\" shows nothing");
-    assert.ok(!out(false, [explore("trending", "")]).includes("trending"));
-
-    // nothing to show only when every section is known to be empty
-    const types = ["library", "mixes", "feed", "trending"];
-    const empty = (start, known) => C.sectionsEmpty(types, start, [], type => known.indexOf(type) >= 0);
-    assert.strictEqual(empty([], ["library", "mixes", "trending"]), true);
-    assert.strictEqual(empty([], ["library", "mixes"]), false, "trending may hold something");
-    assert.strictEqual(empty(null, ["library", "mixes", "trending"]), false, "the start page may hold something");
-    assert.strictEqual(empty(null, types), true);
-    const start = [{ "id": "a", "title": "A", "items": [{ "type": "album", "album": {} }] }];
-    assert.strictEqual(empty(start, ["library", "mixes", "trending"]), false);
+    assert.deepStrictEqual(C.homeSections(false), ["mixes", "feed", "new-from-artists", "new-releases", "trending", "discover", "moods"]);
+    assert.deepStrictEqual(C.homeSections(true), ["new-releases", "trending", "feed", "moods"]);
 
     // Mixed for you and New releases are the start page's own rows where it has them
     const row = (id, items) => ({ "id": id, "title": "Row", "items": items ?? [{ "type": "album", "album": {} }] });
     const page = [row("FEmusic_mixed_for_you"), row("FEmusic_new_releases_albums")];
-    const source = (type, answer, skipped, home) => C.sectionSource(type, answer, skipped ?? [], home ?? []);
     assert.deepStrictEqual([C.sectionFeed("mixes"), C.sectionFeed("new-releases"), C.sectionFeed("trending")], ["FEmusic_mixed_for_you", "FEmusic_new_releases_albums", ""]);
-    assert.strictEqual(source("mixes", page), "feed");
-    assert.strictEqual(source("new-releases", page), "feed");
-    assert.strictEqual(source("mixes", page, [], [mixes]), "feed", "also beside the app's Mixes for you");
-    assert.strictEqual(source("mixes", []), "section", "not sent: the section stands in");
-    assert.strictEqual(source("new-releases", [row("FEmusic_new_releases_albums", [])]), "section", "nothing of it to show");
-    assert.strictEqual(source("mixes", [], [], [mixes]), "none", "the stand-in would show twice");
-    assert.strictEqual(source("mixes", [], [], [shelf("serviceShelf", { "shelf": "mixes" }, true)]), "section");
-    assert.strictEqual(source("new-releases", page, ["FEmusic_new_releases_albums"]), "none", "on Home as a shelf of its own");
-    assert.strictEqual(source("new-releases", [], ["FEmusic_new_releases_albums"]), "section", "that shelf shows nothing today");
+    assert.strictEqual(C.sectionSource("mixes", page), "feed");
+    assert.strictEqual(C.sectionSource("new-releases", page), "feed");
+    assert.strictEqual(C.sectionSource("mixes", []), "section", "not sent: the section stands in");
+    assert.strictEqual(C.sectionSource("new-releases", [row("FEmusic_new_releases_albums", [])]), "section", "nothing of it to show");
 
-    const single = (source, feed, hidden) => shelf("recommendation", { "source": source, "feed": feed }, hidden);
-    assert.deepStrictEqual(C.homeFeeds([single("yt", "a"), single("yt", "b", true), single("other", "c")], "yt"), ["a"]);
-    assert.deepStrictEqual(C.heldFeeds([single("yt", "a"), single("yt", "b", true), single("other", "c")], "yt"), ["a", "b"]);
+    // nothing to show only when every section is known to be empty
+    const types = ["mixes", "feed", "trending"];
+    const empty = (start, known) => C.sectionsEmpty(types, start, type => known.indexOf(type) >= 0);
+    assert.strictEqual(empty([], ["mixes", "trending"]), true);
+    assert.strictEqual(empty([], ["mixes"]), false, "trending may hold something");
+    assert.strictEqual(empty(null, ["mixes", "trending"]), false, "the start page may hold something");
+    assert.strictEqual(empty(null, types), true);
+    assert.strictEqual(empty([row("a")], ["mixes", "trending"]), false);
 
+    const shelf = (type, options, hidden) => ({ "type": type, "options": options, "hidden": hidden === true });
     const combined = shelf("serviceShelf", { "shelf": "feed" });
-    assert.strictEqual(C.shownFeedShelf([mixes, combined]), combined);
+    assert.strictEqual(C.shownFeedShelf([shelf("continue", {}), combined]), combined);
     assert.strictEqual(C.shownFeedShelf([shelf("serviceShelf", { "shelf": "feed" }, true)]), null);
+    assert.deepStrictEqual(C.heldFeeds([shelf("recommendation", { "source": "yt", "feed": "a" }), shelf("recommendation", { "source": "other", "feed": "c" })], "yt"), ["a"]);
+
+    // what Home leaves out while it shows that shelf
+    const service = (which, source) => shelf("serviceShelf", { "shelf": which, "source": source ?? "" });
+    const single = source => shelf("recommendation", { "source": source, "feed": "quick-picks" });
+    const app = which => shelf("suggested", { "shelf": which });
+    for (const [s, library, account, want, why] of [
+        [single("yt"), "yt", true, true, "a single feed shelf"],
+        [single("other"), "yt", true, false, "of another library"],
+        [service("mixes"), "yt", true, true, "Mixes for you"],
+        [service("new-releases", "yt"), "yt", false, true, "New releases without account"],
+        [service("trending", "yt"), "yt", false, true, "Trending"],
+        [service("mixes"), "yt", false, false, "\"\" follows the account"],
+        [service("mixes", "other"), "yt", true, false, "of another library"],
+        [app("newReleases"), "yt", true, true, "only this service lists releases"],
+        [app("newReleases"), "yt", false, false, "not in the shelf without account"],
+        [app("discover"), "yt", true, false, "the app's own"],
+        [combined, "yt", true, false, "itself"],
+        [single("yt"), "", true, false, "no such shelf on Home"]
+    ])
+        assert.strictEqual(C.replacedByFeed(s, library, account), want, why);
 }
 
-// a chosen style goes to every shelf; automatic leaves each its own
-{
-    assert.deepStrictEqual(C.sectionLook(null, "lead"), { "layout": "lead", "size": "m", "columns": "auto" });
-    assert.deepStrictEqual(C.sectionLook({ "layout": "auto", "size": "l", "columns": "one" }, "list"), { "layout": "list", "size": "l", "columns": "auto" });
-    assert.deepStrictEqual(C.sectionLook({ "layout": "list", "size": "s", "columns": "one" }, "carousel"), { "layout": "list", "size": "s", "columns": "one" });
-}
 
 // the library row shows the lists that hold something, in a fixed order
 {

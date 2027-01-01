@@ -133,26 +133,46 @@ function place(shelves, shelf, added) {
     return Math.max(-1, ...follows) + 1;
 }
 
-// the switches as Home stands, after it was changed by hand. Greyed ones keep their own state
-function adopt(list, shelves, library) {
-    const shown = r => shelves.some(s => !s.hidden && holds(s, r, library));
-    const picks = {};
-    let feed = null;
-    for (const r of list) {
-        if (r.key === "feed")
-            feed = shown(r);
-        else
-            picks[r.key] = r.included && !shown(r) ? r.want : shown(r);
-    }
+// what the setup preselects for someone who mainly uses the service
+function setupKeys(account, feedOffered, mainly) {
+    if (!mainly)
+        return [];
+    return account ? feedOffered ? ["feed"] : [] : accountFree;
+}
+
+// Home's shelves with the setup's preselection as ordinary rows, and the ids it added. added: those of an earlier call,
+// which go once their key isn't preselected. A shelf already there, hidden too, is left as it is.
+function setupShelves(shelves, keys, library, added, libraries) {
+    const wanted = keys.map(k => row(k, true, false));
+    const kept = shelves.filter(s => added.indexOf(s.id) < 0 || wanted.some(r => holds(s, r, library)));
+    const next = apply(kept, wanted.filter(r => !kept.some(s => holds(s, r, library))), library, {
+        "libraries": libraries
+    });
     return {
-        "feed": feed,
-        "picks": picks
+        "shelves": next,
+        "added": next.filter(s => added.indexOf(s.id) >= 0 || !kept.some(k => k.id === s.id)).map(s => s.id)
     };
 }
 
+// whether the setup has the source's page in the navigation; choice: as the user set it by hand, null untouched
+function pageShown(feedListed, choice) {
+    return choice ?? !feedListed;
+}
+
+// whether a list went from before to after in a way that adds, removes or moves a row that is the service's
+function touches(before, after, ofService) {
+    const ids = list => list.map(x => x.id);
+    const own = list => ids(list.filter(ofService)).sort().join(" ");
+    if (own(before) !== own(after))
+        return true;
+    const common = (list, other) => list.filter(x => ids(other).indexOf(x.id) >= 0);
+    const places = list => list.map((x, i) => ofService(x) ? x.id + ":" + ids(list.slice(0, i)).sort().join(",") : "").join(" ").trim();
+    return places(common(before, after)) !== places(common(after, before));
+}
+
 // Home's shelves with the switches applied. A shelf on Home goes only when its switch was turned off; the app's own is
-// hidden instead. opts: {libraries: all ids, whose shelves of one no longer there are taken over; setup: the setup step,
-// which also hides what the feed shelf holds; own: ids of the shelves it added itself, which it takes back}
+// hidden instead. What the feed shelf holds stays. opts: {libraries: all ids, whose shelves of one no longer there are
+// taken over}
 function apply(shelves, list, library, opts) {
     const libraries = opts?.libraries;
     let next = shelves.slice();
@@ -179,12 +199,8 @@ function apply(shelves, list, library, opts) {
             const shelf = made(r, library);
             next.splice(place(next, shelf, added), 0, shelf);
             added.push(shelf);
-        } else if (have && !have.hidden) {
-            const own = opts?.setup === true && (opts.own ?? []).indexOf(have.id) >= 0;
-            if (!(r.included ? opts?.setup === true : r.off || own))
-                continue;
-            // one the user had keeps its style for when it shows again
-            if (r.type === "suggested" || r.included && !own)
+        } else if (have && !have.hidden && r.off && !r.included) {
+            if (r.type === "suggested")
                 change(have, {
                     "hidden": true
                 });

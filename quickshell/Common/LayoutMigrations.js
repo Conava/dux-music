@@ -365,19 +365,14 @@ function dropEditors(stored) {
 }
 
 // The online library's start page is no default any more. A Home saved while it was one keeps it, written down where
-// the Home was never edited. Its stored style was never a choice, so it turns automatic.
+// the Home was never edited.
 function keepHomeFeed(stored) {
     if (!Layouts.isObject(stored) || stored.homeFormat >= Layouts.homeFormat)
         return stored;
     const out = Layouts.copy(stored);
     out.homeFormat = Layouts.homeFormat;
     const shelves = out.surfaces?.home?.zones?.shelves;
-    if (Array.isArray(shelves)) {
-        for (const s of shelves) {
-            if (s?.type === "serviceShelf" && s.options?.shelf === "feed")
-                delete s.options.layout;
-        }
-    } else if (stored.homeFormat === 1) {
+    if (!Array.isArray(shelves) && stored.homeFormat === 1) {
         const home = Layouts.defaultSurface("home");
         home.zones.shelves.splice(home.zones.shelves.findIndex(s => s.type === "continue") + 1, 0, Layouts.serviceShelf("service-feed", "feed"));
         const surfaces = Layouts.isObject(out.surfaces) ? out.surfaces : {};
