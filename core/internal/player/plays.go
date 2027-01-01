@@ -35,7 +35,7 @@ func (p *Player) beginPlay(uid uint64, start, at float64) {
 	p.reloading = 0
 	if uid == p.playUID && (start > 0 || reload) {
 		// A counted track taken back to its start while nothing played.
-		if p.counted && start < p.musicStart()+maxHeardStep && p.heardPos-start > minCountedTrack/2 {
+		if p.counted && start < p.musicStart()+maxHeardStep && p.heardPos-start > p.replayStep() {
 			p.startOver(at, turnPrevious)
 			return
 		}
@@ -60,6 +60,15 @@ func (p *Player) startOver(pos float64, t turn) {
 	p.openListen(pos)
 }
 
+// replayStep is how far a counted track must be taken back to its start to be
+// another listen: half the music of a short one.
+func (p *Player) replayStep() float64 {
+	if p.dur > 0 {
+		return min((p.dur-p.cutLength())/2, maxReplayStep)
+	}
+	return maxReplayStep
+}
+
 func (p *Player) countPlay(pos float64) {
 	prev := p.heardPos
 	step := pos - prev
@@ -82,7 +91,7 @@ func (p *Player) countPlay(pos float64) {
 		case loops && jumped && end > 0 && prev >= end-slack:
 			p.startOver(pos, turnPlayed)
 			return
-		case p.counted && pos < from+maxHeardStep && step < -minCountedTrack/2:
+		case p.counted && pos < from+maxHeardStep && step < -p.replayStep():
 			p.startOver(pos, turnPrevious)
 			return
 		}
@@ -113,7 +122,7 @@ func (p *Player) countPlay(pos float64) {
 		}
 	}
 	it, ok := p.queue.Current()
-	if p.counted || !ok || (p.dur > 0 && p.dur < minCountedTrack) {
+	if p.counted || !ok {
 		return
 	}
 	need := maxNeeded
@@ -174,11 +183,10 @@ func (p *Player) notePlayed(uid uint64) {
 	p.session = append(p.session, t)[max(0, len(p.session)+1-sessionMax):]
 }
 
-// Thresholds for a play that counts, as Last.fm defines a scrobble: half the
-// track or 4 minutes, for tracks of 30 seconds or more. Position steps
-// above maxHeardStep are seeks, not listening.
+// A play counts at half the track or 4 minutes. Position steps above
+// maxHeardStep are seeks, not listening.
 const (
-	minCountedTrack = 30.0
-	maxNeeded       = 240.0
-	maxHeardStep    = 3.0
+	maxNeeded     = 240.0
+	maxHeardStep  = 3.0
+	maxReplayStep = 15.0
 )

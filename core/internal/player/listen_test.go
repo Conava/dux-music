@@ -143,6 +143,17 @@ func (r *listenRig) play(ids ...string) {
 	r.ok(r.p.Play(r.ctx, list, 0, Origin{Kind: "album", Library: "l", ID: "al", Name: "An album"}))
 }
 
+// playShort plays a track of the given length. The fake reports every file as
+// fakeDuration long, so the length is set again after the load.
+func (r *listenRig) playShort(length float64) {
+	r.t.Helper()
+	list := tracks("a")
+	list[0].Duration = length
+	r.ok(r.p.Play(r.ctx, list, 0, Origin{}))
+	r.listen(0)
+	r.on(func(p *Player) { p.dur = length })
+}
+
 func (r *listenRig) seek(pos float64) {
 	r.t.Helper()
 	r.ok(r.p.Seek(r.ctx, pos, false))
@@ -336,6 +347,24 @@ func TestEveryListenBeginsAndEnds(t *testing.T) {
 			r.ok(r.p.Previous(r.ctx))
 			r.listen(5)
 		}, want: []string{"a picked>previous 35s counted", "a previous>quit 5s"}, plays: 1},
+		{name: "half of a short track counts", do: func(r *listenRig) {
+			r.playShort(20)
+			r.listen(11)
+		}, want: []string{"a picked>quit 11s counted"}, plays: 1},
+		{name: "a counted short track taken back to its start", do: func(r *listenRig) {
+			r.playShort(20)
+			r.listen(12)
+			r.ok(r.p.Previous(r.ctx))
+			r.listen(5)
+		}, want: []string{"a picked>previous 12s counted", "a previous>quit 5s"}, plays: 1},
+		{name: "a counted short track taken back while stopped", do: func(r *listenRig) {
+			r.playShort(20)
+			r.listen(12)
+			r.ok(r.p.Stop(r.ctx))
+			r.seek(0)
+			r.ok(r.p.Resume(r.ctx))
+			r.listen(5)
+		}, want: []string{"a picked>stopped 12s counted", "a previous>quit 5s"}, plays: 1},
 		{name: "the cast device reporting an entry that is gone", do: func(r *listenRig) {
 			r.ok(r.p.SetRemote(r.ctx, &fakeRemote{}, false))
 			r.play("a")
@@ -475,7 +504,7 @@ func TestEveryListenBeginsAndEnds(t *testing.T) {
 			for _, pos := range []float64{1, 3, 5, 7, 6.9, 8} {
 				r.ok(r.p.RemoteUpdate(r.ctx, 1, pos, false, -1))
 			}
-		}, want: []string{"a picked>quit 8s cast"}},
+		}, want: []string{"a picked>quit 8s counted cast"}, plays: 1},
 		{name: "the cast ending by itself, then another list", do: func(r *listenRig) {
 			r.ok(r.p.SetRemote(r.ctx, &fakeRemote{}, false))
 			r.play("a")

@@ -635,6 +635,65 @@ func TestPlayFromADownLibraryReachesEveryTarget(t *testing.T) {
 	assert.Zero(t, s.Status().Queued)
 }
 
+// Last.fm takes no track under 30 seconds, by whatever route the play reaches it.
+func TestShortTracksStayOffLastFM(t *testing.T) {
+	synctest.Test(t, testShortTracksStayOffLastFM)
+}
+
+func testShortTracksStayOffLastFM(t *testing.T) {
+	ctx := context.Background()
+	steps := testenv.NewSteps(t)
+	f := &fakeServices{}
+	server := &serverSource{localSource: localSource{"srv"}}
+	l := libs{"srv": server}
+	s := newTestService(t, l, f, t.TempDir())
+	require.NoError(steps, s.ConnectListenBrainz(ctx, "good"))
+	_, err := s.StartLastFM(ctx, "key", "shh")
+	require.NoError(steps, err)
+	require.NoError(steps, s.FinishLastFM(ctx))
+	lasting := func(title string, seconds float64) source.Track {
+		tr := track("srv", title)
+		tr.Duration = seconds
+		return tr
+	}
+
+	steps.Step("a short play goes everywhere else")
+	s.report(lasting("short", 29.9), false, time.Now())
+	s.report(lasting("thirty", 30), false, time.Now())
+	s.report(lasting("unknown length", 0), false, time.Now())
+	lb, fm := f.take()
+	assert.Equal(steps, []string{"single short", "single thirty", "single unknown length"}, lb)
+	assert.Equal(steps, []string{"track.scrobble thirty", "track.scrobble unknown length"}, fm)
+	assert.Equal(steps, []string{"short", "thirty", "unknown length"}, server.taken())
+
+	steps.Step("now playing still names it")
+	s.report(lasting("short", 20), true, time.Time{})
+	_, fm = f.take()
+	assert.Equal(steps, []string{"track.updateNowPlaying short"}, fm)
+
+	steps.Step("a play queued while its library was down")
+	l.set("srv", nil)
+	s.report(lasting("queued", 20), false, time.Now())
+	l.set("srv", server)
+	s.Flush()
+	synctest.Wait()
+	lb, fm = f.take()
+	assert.Equal(steps, []string{"single queued"}, lb)
+	assert.Empty(steps, fm)
+	assert.Zero(steps, s.Status().Queued)
+
+	steps.Step("a play queued for a server that is replaced")
+	l.set("srv", nil)
+	s.report(lasting("replaced", 20), false, time.Now())
+	s.DropServerPlays("srv")
+	assert.Equal(steps, 1, s.Status().Queued, "for ListenBrainz alone")
+	s.Flush()
+	synctest.Wait()
+	lb, fm = f.take()
+	assert.Equal(steps, []string{"single replaced"}, lb)
+	assert.Empty(steps, fm)
+}
+
 func TestServicesGetTheRightArtist(t *testing.T) {
 	ctx := context.Background()
 	two := track("loc", "duo")

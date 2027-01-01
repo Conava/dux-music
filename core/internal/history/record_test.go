@@ -271,7 +271,8 @@ func TestImport(t *testing.T) {
 		{Track: newer, StartedAt: testNow - 6000, Heard: 49},
 		{Track: long, StartedAt: testNow - 4000, Heard: 239},
 		{Track: long, StartedAt: testNow - 3000, Heard: 240},
-		{Track: short, StartedAt: testNow - 2000, Heard: 20},
+		{Track: short, StartedAt: testNow - 2000, Heard: 10},
+		{Track: short, StartedAt: testNow - 1000, Heard: 9},
 		{Track: long, StartedAt: testNow - 2000, Heard: 0.5},
 		{Track: long, StartedAt: 0, Heard: 300},
 		{Track: source.Track{ID: "nolibrary"}, StartedAt: testNow, Heard: 300},
@@ -284,7 +285,7 @@ func TestImport(t *testing.T) {
 
 	added, err := s.Import(ctx, listens, marks)
 	require.NoError(t, err)
-	assert.Equal(t, 7, added)
+	assert.Equal(t, 8, added)
 	want := []string{
 		"a 1799991000 0 counted=0 heard=99 ?-?/200 began=? ended=? flags=32 off=120 src=?",
 		"a 1799992000 0 counted=1 heard=100 ?-?/200 began=? ended=? flags=32 off=? src=?",
@@ -293,7 +294,8 @@ func TestImport(t *testing.T) {
 		"a 1799995000 0 counted=1 heard=150 0-150/200 began=1 ended=2 flags=0 off=0 src=?",
 		"long 1799996000 0 counted=0 heard=239 ?-?/? began=? ended=? flags=32 off=? src=?",
 		"long 1799997000 0 counted=1 heard=240 ?-?/? began=? ended=? flags=32 off=? src=?",
-		"short 1799998000 0 counted=0 heard=20 ?-?/20 began=? ended=? flags=32 off=? src=?",
+		"short 1799998000 0 counted=1 heard=10 ?-?/20 began=? ended=? flags=32 off=? src=?",
+		"short 1799999000 0 counted=0 heard=9 ?-?/20 began=? ended=? flags=32 off=? src=?",
 	}
 	assert.Equal(t, want, rows(t, s))
 	assert.Equal(t, []any{map[string]any{"type": "imported"}}, told)
@@ -306,7 +308,7 @@ func TestImport(t *testing.T) {
 	for _, p := range list {
 		titles = append(titles, p.Track.Title)
 	}
-	assert.Equal(t, []string{"", "a", "newer", "a"}, titles, "our snapshot stays; a new track gets the newest of theirs")
+	assert.Equal(t, []string{"", "", "a", "newer", "a"}, titles, "our snapshot stays; a new track gets the newest of theirs")
 
 	added, err = s.Import(ctx, listens, marks)
 	require.NoError(t, err)

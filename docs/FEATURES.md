@@ -104,7 +104,7 @@ The full list of what Dux Music does. The [README](../README.md) has the short v
 - Phones can control the player over the network through KDE Connect or GSConnect (through MPRIS), until a LAN remote exists.
 - Casting to a Chromecast through [cast-helper](https://github.com/Conava/cast-helper). The device plays on when the window closes and stops when the app is quit or restarted; after a restart the song waits here, paused.
 - Casting to DLNA devices and Sonos speakers through `cast-helper` 0.5.0 or newer. A Sonos group is one device. AirPlay devices aren't listed, since nothing can be cast to them. They get everything through this computer, server streams included, so it has to stay on, and songs in a format they can't play are converted. Picking another device while one connects or plays takes the cast there. YouTube Music is cast as AAC; a Chromecast needs `cast-helper` 0.5.0 for it too, since the streams go through this computer. DLNA and Sonos have only been tested against simulated devices so far.
-- Scrobbling to ListenBrainz, Last.fm and the server. Each source turns either off on its own.
+- Scrobbling to ListenBrainz, Last.fm and the server. A play counts after half the track or 4 minutes; tracks under 30 seconds are not scrobbled to Last.fm. Each source turns either off on its own.
 - Send hearts to ListenBrainz (Settings > Scrobbling, off by default): a heart set or removed on a track in the app is sent as feedback, in order and retried like scrobbles. ListenBrainz files it under the MusicBrainz recording, so a track it can't match is skipped. Imports and syncs send nothing. While scrobbling to ListenBrainz or the online services are off, no heart is sent; queued ones wait until it is on again.
 
 ### Without mpv

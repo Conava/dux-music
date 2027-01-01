@@ -381,12 +381,12 @@ const (
 )
 
 // counts is the rule for a listen that counts as a play: half the track or 4
-// minutes heard, for tracks of 30 seconds or more (player.countPlay).
+// minutes heard (player.countPlay).
 func counts(heard, duration float64) bool {
 	if duration <= 0 {
 		return heard >= 240
 	}
-	return duration >= 30 && heard >= min(duration/2, 240)
+	return heard >= min(duration/2, 240)
 }
 
 // Import adds listens and marks that aren't stored yet and says how many

@@ -360,12 +360,24 @@ func (s *Service) report(t source.Track, nowPlaying bool, at time.Time) {
 	s.deliver(src, li, nowPlaying, nil)
 }
 
+// lastFMShortest is the shortest track Last.fm's scrobbling rules accept, in
+// seconds.
+const lastFMShortest = 30
+
+// takes says whether target accepts a play of li. An unknown length passes.
+func takes(target string, li Listen) bool {
+	return target != LastFM || li.Duration <= 0 || li.Duration >= lastFMShortest
+}
+
 // deliver sends a play to every target of its library (without src, to the
 // accounts only) and queues what failed for a reason that may pass. Targets
 // in down already failed this run and are queued without another try.
 func (s *Service) deliver(src source.Source, li Listen, nowPlaying bool, down map[string]bool) {
 	sent, queued := false, false
 	for _, target := range s.targets(src, li.Library) {
+		if !nowPlaying && !takes(target, li) {
+			continue
+		}
 		p := pending{Target: target, Listen: li}
 		held := target == targetLibrary && s.cfg.Libraries.Uncompared(li.Library)
 		if held && nowPlaying {
@@ -485,7 +497,9 @@ func (s *Service) DropServerPlays(library string) {
 		case p.Target == targetUnknown:
 			var out []pending
 			for _, target := range accounts {
-				out = append(out, pending{Target: target, Listen: p.Listen})
+				if takes(target, p.Listen) {
+					out = append(out, pending{Target: target, Listen: p.Listen})
+				}
 			}
 			return out
 		}
