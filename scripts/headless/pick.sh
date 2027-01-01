@@ -80,7 +80,8 @@ ui surface home '{"zones":{"shelves":[{"id":"new","type":"suggested","hidden":fa
 go home
 wait_until "the service shelves" 60 shelf_filled
 # the releases are read one artist at a time, and each one can reorder the shelf
-tiles() { [ "$(ask props MediaTile label | jsonq 'len(d)')" = "$1" ]; }
+# the 13 New Light albums and Fresh Air; through April the shelf also holds last year's releases
+tiles() { [ "$(ask props MediaTile label | jsonq 'sum(l.startswith(("New Light ", "Fresh Air,")) for l in d)')" = "$1" ]; }
 wait_until "all the new releases" 90 tiles 14
 settle 2
 shot pick-home
