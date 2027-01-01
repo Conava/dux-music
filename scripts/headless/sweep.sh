@@ -59,7 +59,7 @@ copies|SERVER=1 YTM=1|^core/internal/library/(copies|streams)\.go$|^core/interna
 restart|YTM=1|^core/cmd/dmusic/(restart|daemon|commands)\.go$|^core/internal/ipc/server\.go$
 codecs|DMUSIC_BACKEND=builtin|^core/internal/player/engine/|^core/internal/container/|^core/internal/source/local/(tags|container|details)\.go$
 castdevices|CAST=1|^core/internal/cast/|^core/cmd/dmusic/register_cast\.go$|^quickshell/Modules/(DeviceButton|DeviceList|DevicePickerDialog)\.qml$
-editing||^quickshell/Modules/(ShelfEditFrame|AddShelfSheet|PageEditor)\.qml$|^quickshell/Common/(EditSnapshot)\.js$
+editing||^quickshell/Modules/(ShelfEditFrame|AddShelfSheet|PageEditor|HomePage)\.qml$|^quickshell/Common/(EditSnapshot|ShelfDrag)\.js$
 sorting||^quickshell/Modules/(BrowseList|TrackSortButton|TrackListHeaderRow)\.qml$
 tracklist||^quickshell/Modules/(TrackList|TrackRow|RowEnd|SearchBox)\.qml$|^quickshell/Common/(RowModel)\.qml$|^quickshell/Common/(ColumnDrag)\.js$|^core/internal/library/(paging|store|search)\.go$|^scripts/headless/headercheck\.py$
 equalizer|DMUSIC_BACKEND=builtin|^core/internal/devices/|^core/internal/settings/(equalizer|eqfile)\.go$|^core/cmd/dmusic/register_desktop\.go$|^quickshell/Modules/Settings/(EqualizerCard|EqPresetDropdown)\.qml$

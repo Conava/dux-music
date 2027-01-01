@@ -22,16 +22,22 @@ Item {
     property string note: ""
     property bool hasStyle: false
     property real bodyHeight: 0
-    // set by Home while this shelf is dragged: how far it has moved from its place
-    property real dragOffset: 0
+    // set by Home during a drag: how far from its place in the column the frame is drawn, eased unless it follows the
+    // pointer
+    property real offset: 0
+    property bool follows: false
+    // drawn over the others, from the start of its drag until another one starts
+    property bool lifted: false
     readonly property bool dragging: handleDrag.active
     default property alias content: body.data
     readonly property real padding: editing ? Theme.spacingM : 0
     readonly property real barHeight: editing ? bar.height + Theme.spacingS : 0
 
+    signal dragStarted
     // translation is the pointer's move since the press, sceneY where it is now
     signal dragMoved(real translation, real sceneY)
     signal dragEnded
+    signal dragCanceled
     // a key step on the handle: -1 up, 1 down
     signal stepRequested(int delta)
     signal typeRequested
@@ -41,9 +47,26 @@ Item {
 
     implicitHeight: padding * 2 + barHeight + Math.max(bodyHeight, editing && (hidden || note !== "" || !known) ? Theme.spacingL : 0)
     height: implicitHeight
-    z: dragging ? 1 : 0
+    z: lifted ? 1 : 0
     transform: Translate {
-        y: root.dragOffset
+        y: root.offset
+    }
+
+    Behavior on offset {
+        enabled: !root.follows && Theme.animationsEnabled
+        NumberAnimation {
+            duration: Theme.expressiveDurations.expressiveDefaultSpatial
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Theme.expressiveCurves.expressiveDefaultSpatial
+        }
+    }
+
+    // moves the frame without easing
+    function jump(to) {
+        const was = follows;
+        follows = true;
+        offset = to;
+        follows = was;
     }
 
     Rectangle {
@@ -105,12 +128,20 @@ Item {
                 id: handleDrag
                 target: null
                 xAxis.enabled: false
-                onActiveChanged: {
-                    if (active)
-                        handle.forceActiveFocus(Qt.MouseFocusReason);
-                    else
+                // a cancelled grab reports inactive before canceled, so the end waits for that
+                function end() {
+                    if (!active)
                         root.dragEnded();
                 }
+                onActiveChanged: {
+                    if (!active) {
+                        Qt.callLater(handleDrag.end);
+                        return;
+                    }
+                    handle.forceActiveFocus(Qt.MouseFocusReason);
+                    root.dragStarted();
+                }
+                onCanceled: root.dragCanceled()
                 onTranslationChanged: if (active)
                     root.dragMoved(translation.y, centroid.scenePosition.y)
             }

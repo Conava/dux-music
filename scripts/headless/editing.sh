@@ -1,5 +1,5 @@
 # Editing a page in place. Home's edit mode: every shelf stands in a frame, Hide dims a shelf and Show brings it back, a
-# drag moves a shelf to where its middle ends up, and Done leaves the frames. A list page's options sheet: its column
+# drag makes the others give way as it goes and stops at the first and last place, and Done leaves the frames. A list page's options sheet: its column
 # toggles keep the catalogue's order and land in this page's own options only, and Escape closes it.
 failed=0
 fact() { echo "$1" >>"$W/out/facts.txt"; }
@@ -45,6 +45,90 @@ pointer u
 settle 1.5
 shot homeedit-dragged
 if [ "$(titles)" != "$first" ]; then fact "ok   a drag reorders: $(titles)"; else fail "a drag reorders"; fi
+
+# a tall shelf dragged up just past a small bar: it lands above the bar and below the search field, and the bar makes room
+# before the release
+stored() { ask homeLooks | tr -d '\n'; }
+nth() { titles | python3 -I -c 'import json, sys; print(json.load(sys.stdin)[int(sys.argv[1])])' "$1"; }
+handle_y() { ask namedAll "Move $1" | head -1 | awk '{ print $2 }'; }
+grab() { # TITLE: press its handle
+    local x y w h
+    read -r x y w h < <(ask namedAll "Move $1" | head -1)
+    read -r wx wy < <(winat)
+    gx=$((wx + x + w / 2))
+    gy=$((wy + y + h / 2))
+    pointer m "$gx" "$gy"
+    sleep 0.3
+    pointer d
+    sleep 0.2
+}
+pull() { # DY: move the held pointer there in steps
+    local step
+    for step in 1 2 3 4 5 6; do
+        pointer m "$gx" "$((gy + $1 * step / 6))"
+        sleep 0.05
+    done
+    settle 1.5
+}
+ui surface home '{"zones":{"shelves":[{"id":"search","type":"search","options":{},"hidden":false},{"id":"small","type":"favoriteTracks","options":{"layout":"list","size":"m"},"hidden":true},{"id":"tall","type":"recentlyAdded","options":{"layout":"carousel","size":"m"},"hidden":false}]}}'
+clicknamed "Page options"
+settle 2
+search=$(nth 0) small=$(nth 1) tall=$(nth 2)
+search_y=$(handle_y "$search") small_y=$(handle_y "$small") tall_y=$(handle_y "$tall")
+before=$(stored)
+grab "$tall"
+pull "$((small_y + 12 - tall_y))"
+shot homeedit-live
+moved_y=$(handle_y "$small")
+[ "$moved_y" -gt "$((small_y + 100))" ] && fact "ok   the bar moves out of the way while dragging: $small_y -> $moved_y" || fail "the bar moves out of the way while dragging: $small_y -> $moved_y"
+expect "nothing is written before the release" "$(stored)" "$before"
+pointer u
+settle 1.5
+shot homeedit-dropped
+expect "the tall shelf lands between the search field and the bar" "$(titles)" "[\"$search\",\"$tall\",\"$small\"]"
+expect "the bar stays where it moved to" "$(handle_y "$small")" "$moved_y"
+expect "the released shelf takes the bar's place" "$(handle_y "$tall")" "$small_y"
+
+grab "$tall"
+pull "-$gy"
+shot homeedit-top
+expect "a drag stops at the first shelf's place" "$(handle_y "$tall")" "$search_y"
+pointer u
+settle 1.5
+expect "and lands first" "$(titles)" "[\"$tall\",\"$search\",\"$small\"]"
+
+# leaving edit mode mid-drag changes nothing
+before=$(stored)
+grab "$tall"
+pull 500
+wtype -k Escape
+settle 1.5
+pointer u
+settle 1.5
+expect "a cancelled drag writes nothing" "$(stored)" "$before"
+expect "Escape leaves edit mode" "$(ask props ShelfEditFrame editing | grep -c true)" 0
+clicknamed "Page options"
+settle 2
+shot homeedit-cancelled
+expect "and no shelf stays out of place" "$(titles) $(handle_y "$tall")" "[\"$tall\",\"$search\",\"$small\"] $search_y"
+
+# a drag ends without writing when the layout changes under it
+offsets() { ask props ShelfEditFrame offset; }
+displaced() {
+    [ "$(offsets)" != "[0,0,0]" ] && fact "ok   $1: $(offsets)" || fail "$1: $(offsets)"
+}
+grab "$tall"
+pull 500
+displaced "the drag is on before the layout changes"
+# the dragged shelf is hidden from outside
+ui surface home '{"zones":{"shelves":[{"id":"tall","type":"recentlyAdded","options":{"layout":"carousel","size":"m"},"hidden":true},{"id":"search","type":"search","options":{},"hidden":false},{"id":"small","type":"favoriteTracks","options":{"layout":"list","size":"m"},"hidden":true}]}}'
+settle 1.5
+shot homeedit-changed
+expect "an outside change mid-drag leaves no shelf displaced" "$(offsets)" "[0,0,0]"
+before=$(stored)
+pointer u
+settle 1.5
+expect "and the release writes nothing" "$(stored)" "$before"
 
 # the shelf picker (a shelf's Type button): rounded scrim corners, short of the header, no per-genre or random entries
 clicknamed Type

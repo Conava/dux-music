@@ -1,10 +1,12 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quickshell
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
 import "../Services/Catalog.js" as Catalog
+import "../Common/ShelfDrag.js" as ShelfDrag
 
 // Home: the user's shelves, the large search field among them. Edit mode frames each shelf with a bar to drag it,
 // change what it is, set its layout and size, hide or remove it, and ends with a tile that adds one.
@@ -18,7 +20,6 @@ Item {
     readonly property bool hasLibraries: CatalogService.libraries.length > 0
     // the shelves that read from the daemon ask only while Home is on screen; it stays built while hidden
     readonly property bool onScreen: visible && Window.visibility !== Window.Minimized && Window.visibility !== Window.Hidden
-    // the header field and the libraries only toggle a delegate; a new model would rebuild every shelf
     readonly property var shown: shelves.filter(s => !s.hidden && UiConfig.isKnown(s.type))
     readonly property var sizes: ["s", "m", "l"]
     readonly property var columnOptions: ["one", "auto"]
@@ -127,12 +128,27 @@ Item {
         Router.offerUndo(I18n.tr("Removed \"%1\" from home", "toast after removing a home shelf").arg(name), () => UiConfig.setSurface("home", before));
     }
 
-    // the shelf being dragged and how far it has moved, scrolling included
+    // the shelf being dragged, the place it would take and how far the pointer has moved it, scrolling included. Only
+    // the frames move until the release writes the order.
     property int dragIndex: -1
+    property int dragSlot: -1
     property real dragTranslation: 0
     property real dragSceneY: 0
     property real dragStartContent: 0
     readonly property real dragDy: dragIndex < 0 ? 0 : dragTranslation + flick.contentY - dragStartContent
+    // any other write may rebuild the dragged frame, whose handler then never reports the end
+    readonly property string layoutKey: JSON.stringify(shelves)
+
+    onDragDyChanged: arrange()
+    onEditingChanged: cancelDrag()
+    onOnScreenChanged: cancelDrag()
+    onLayoutKeyChanged: cancelDrag()
+
+    function frames() {
+        return Array.from({
+            length: shelfFrames.count
+        }, (_, i) => shelfFrames.itemAt(i));
+    }
 
     function moveShelf(from, to) {
         if (to < 0 || to >= shelves.length || to === from)
@@ -142,29 +158,59 @@ Item {
         setShelves(next);
     }
 
-    function dragMove(index, translation, sceneY) {
-        if (dragIndex !== index) {
-            dragIndex = index;
-            dragStartContent = flick.contentY;
-        }
-        dragTranslation = translation;
-        dragSceneY = sceneY;
+    function dragStart(index) {
+        frames().forEach((frame, i) => frame.lifted = frame.follows = i === index);
+        dragTranslation = 0;
+        dragStartContent = flick.contentY;
+        dragSlot = index;
+        dragIndex = index;
     }
 
-    // the shelf goes where its middle now is among the others' middles
+    function dragMove(index, translation, sceneY) {
+        if (dragIndex !== index)
+            return;
+        dragSceneY = sceneY;
+        dragTranslation = translation;
+    }
+
+    // puts the dragged frame under the pointer and the others out of its way
+    function arrange() {
+        if (dragIndex < 0)
+            return;
+        const all = frames();
+        const heights = all.map(frame => frame.height);
+        const gap = column.spacing;
+        const offset = ShelfDrag.clamp(heights, gap, dragIndex, dragDy);
+        dragSlot = ShelfDrag.slot(heights, gap, dragIndex, dragSlot, all[dragIndex].y + offset);
+        all.forEach((frame, i) => frame.offset = i === dragIndex ? offset : ShelfDrag.shift(heights, gap, dragIndex, dragSlot, i));
+    }
+
+    // writes the order shown; each frame stays where it is seen and eases the rest of the way
     function dragEnd(index) {
         if (dragIndex !== index)
             return;
-        const me = shelfFrames.itemAt(index);
-        const middle = me.y + me.height / 2 + dragDy;
-        let to = 0;
-        for (let i = 0; i < shelves.length; i++) {
-            const other = shelfFrames.itemAt(i);
-            if (i !== index && other && other.y + other.height / 2 < middle)
-                to++;
-        }
+        const to = dragSlot;
+        const seen = frames().map(frame => ({
+                    "frame": frame,
+                    "y": frame.y + frame.offset
+                }));
         dragIndex = -1;
         moveShelf(index, to);
+        column.forceLayout();
+        seen.forEach(was => {
+            was.frame.jump(was.y - was.frame.y);
+            was.frame.follows = false;
+            was.frame.offset = 0;
+        });
+    }
+
+    function cancelDrag() {
+        if (dragIndex < 0)
+            return;
+        dragIndex = -1;
+        frames().forEach(frame => {
+            frame?.jump(0);
+        });
     }
 
     PageHeader {
@@ -227,36 +273,39 @@ Item {
 
             Repeater {
                 id: shelfFrames
-                model: root.editing ? root.shelves : root.shown
+                // Rows are told apart by their content, so a new order moves the frames and any other change rebuilds its own
+                model: ScriptModel {
+                    values: (root.editing ? root.shelves : root.shown).map(s => JSON.stringify([root.editing, s]))
+                }
 
                 ShelfEditFrame {
                     id: cell
-                    required property var modelData
+                    required property string modelData
                     required property int index
-                    readonly property string sourceLabel: modelData.type === "serviceShelf" || modelData.type === "recommendation" ? root.serviceName(modelData) : UiConfig.shelfSourceLabel(modelData.type)
+                    readonly property var entry: JSON.parse(modelData)[1]
+                    readonly property string sourceLabel: entry.type === "serviceShelf" || entry.type === "recommendation" ? root.serviceName(entry) : UiConfig.shelfSourceLabel(entry.type)
                     width: parent?.width ?? 0
                     visible: root.editing || shelfLoader.wanted
                     editing: root.editing
-                    known: UiConfig.isKnown(modelData.type)
-                    readonly property bool picksSong: modelData.type === "suggested" && modelData.options.shelf === "because"
-                    title: UiConfig.shelfTitle(modelData, root.editing)
-                    readonly property bool replaced: UiConfig.replacedByFeed(modelData, root.feedHolder)
+                    known: UiConfig.isKnown(entry.type)
+                    readonly property bool picksSong: entry.type === "suggested" && entry.options.shelf === "because"
+                    title: UiConfig.shelfTitle(entry, root.editing)
+                    readonly property bool replaced: UiConfig.replacedByFeed(entry, root.feedHolder)
                     note: replaced ? UiConfig.includedNote : ""
                     subtitle: {
-                        if (root.editing && root.isFeed(modelData) && !root.unserved(modelData))
-                            return root.feedLine(modelData.options.source ?? "");
+                        if (root.editing && root.isFeed(entry) && !root.unserved(entry))
+                            return root.feedLine(entry.options.source ?? "");
                         if (picksSong)
                             return I18n.tr("Picks another song each time the app opens.", "home edit mode: what the More like shelf does");
                         const source = sourceLabel !== title ? sourceLabel : "";
-                        if (!root.hasOptions(modelData))
+                        if (!root.hasOptions(entry))
                             return source;
-                        return Phrases.joinAll([source, root.hasLayout(modelData) ? UiConfig.optionLabel(modelData.options.layout) : "", UiConfig.shelfHasSize(modelData) ? UiConfig.optionLabel(modelData.options.size) : ""]);
+                        return Phrases.joinAll([source, root.hasLayout(entry) ? UiConfig.optionLabel(entry.options.layout) : "", UiConfig.shelfHasSize(entry) ? UiConfig.optionLabel(entry.options.size) : ""]);
                     }
-                    badge: UiConfig.shelfService(modelData)
-                    hidden: modelData.hidden
-                    hasStyle: root.hasOptions(modelData)
+                    badge: UiConfig.shelfService(entry)
+                    hidden: entry.hidden
+                    hasStyle: root.hasOptions(entry)
                     bodyHeight: shelfLoader.wanted ? shelfLoader.height : 0
-                    dragOffset: root.dragIndex === index ? root.dragDy : 0
                     onTypeRequested: {
                         typeSheet.index = index;
                         typeSheet.opened = true;
@@ -266,15 +315,18 @@ Item {
                             "hidden": hidden
                         })
                     onRemoveRequested: root.removeShelf(index)
+                    onHeightChanged: root.arrange()
+                    onDragStarted: root.dragStart(index)
                     onDragMoved: (translation, sceneY) => root.dragMove(index, translation, sceneY)
                     onDragEnded: root.dragEnd(index)
+                    onDragCanceled: root.cancelDrag()
                     onStepRequested: delta => root.moveShelf(index, index + delta)
 
                     Loader {
                         id: shelfLoader
                         // untyped: the three shelf components share hasContent, not a type
                         readonly property var shelfItem: item
-                        readonly property var modelData: cell.modelData
+                        readonly property var modelData: cell.entry
                         readonly property bool unserved: root.unserved(modelData)
                         width: parent?.width ?? 0
                         // nothing of a replaced shelf is built, so it asks for nothing
